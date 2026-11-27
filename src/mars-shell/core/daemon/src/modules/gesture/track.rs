@@ -352,6 +352,6 @@ mod goldens {
             assert_eq!(end, case["out"]["end"], "{line}");
             cases += 1;
         }
-        assert_eq!((cases, moves), (1008, 10024));
+        assert_eq!((cases, moves), (48, 713));
     }
 }

@@ -248,7 +248,7 @@ const SUB_FIELD: usize = 2;
 const SCORE_FIELD: usize = 3;
 const KEY_FIELD: usize = 4;
 const WRONG_SHOWN: usize = 25;
-const AT_LEAST_CASES: usize = 7000;
+const AT_LEAST_CASES: usize = 6000;
 const AT_LEAST_ACT_CASES: usize = 120;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

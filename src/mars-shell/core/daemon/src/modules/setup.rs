@@ -378,6 +378,6 @@ mod goldens {
             }
             n += 1;
         }
-        assert!(n > 1000, "{n}");
+        assert!(n > 700, "{n}");
     }
 }

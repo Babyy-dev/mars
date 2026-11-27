@@ -700,7 +700,7 @@ mod goldens {
                 n += 1;
             }
         }
-        assert_eq!(n, 1500);
+        assert_eq!(n, 37);
     }
 
     #[test]

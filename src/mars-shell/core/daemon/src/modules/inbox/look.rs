@@ -397,7 +397,7 @@ mod goldens {
                 chats += 1;
             }
         }
-        assert_eq!((texts, times, chats), (2556, 5160, 600));
+        assert_eq!((texts, times, chats), (2377, 5160, 598));
     }
 }
 

@@ -243,7 +243,7 @@ fn endpoints_panel_and_bar_against_their_python() {
         }
     }
     assert!(
-        scenarios > 200 && states > 400 && rows > 1000,
+        scenarios > 40 && states > 100 && rows > 600,
         "{scenarios} {states} {rows}"
     );
 }

@@ -131,3 +131,24 @@ the same outputs.
 - `swipe.jsonl` hand-picked cases: under 5 units moves nothing; a right-ish drag to the left is
   inverted; one past the cap; a vertical one is Hyprland's other gesture; four fingers aren't
   ours. Random moves are dithering, vertical, or a swipe that changes its mind.
+
+## How they were cut
+
+The recordings were cut down once, after the old shell was gone (nothing can record them
+again):
+
+- Every line is compact JSON (no spaces outside strings). Where each line is checked on its
+  own (launcher, claude, clipboard, emoji, inbox_look, bar, notify, inbox, calendar), a line
+  that repeats an earlier one exactly is dropped.
+- The random runs of audio, dictate, emoji_place (`place`), inbox_chats, inbox_status,
+  inbox_thread, media (the players' runs), power (the scenarios), power_daemon, setup, swipe and
+  vpn keep only the cases that together reach every code region at every hit-count bucket (1,
+  2, 3, 4-7, 8-15, 16-31, 32-127, more) the whole recording reached, and every input and output
+  shape (each field's type, emptiness and sign), measured per case with `-C
+  instrument-coverage` over all of `daemon/src`. Then mutants of the module's code (comparisons,
+  min/max, rounding, `&&`/`||`, `+`/`-`, `==`/`!=`, booleans) were run against the whole
+  recording and the cut one, and for each mutant only the whole one caught, the smallest case
+  that catches it was put back.
+- Hand-picked cases (vpn's first 11, swipe's first 8, media's scripted run, dictate's negative
+  runs), the grids and every case that isn't part of a random run were kept whole.
+- The tests' case counts are the counts after the cut.

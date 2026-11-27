@@ -627,7 +627,7 @@ mod goldens {
         }
         assert_eq!(
             (n["list"], n["window"], n["peek"], n["switcher"]),
-            (250, 700, 300, 300)
+            (34, 19, 12, 8)
         );
     }
 }

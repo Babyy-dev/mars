@@ -178,6 +178,6 @@ mod goldens {
             );
             n += 1;
         }
-        assert_eq!(n, 305);
+        assert_eq!(n, 239);
     }
 }

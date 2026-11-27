@@ -1611,8 +1611,8 @@ mod goldens {
             check_end(scenario.thread.as_ref().unwrap(), &c, n);
             scenarios += 1;
         }
-        assert_eq!(scenarios, 200);
-        assert!(steps > 2500, "{steps}");
+        assert_eq!(scenarios, 63);
+        assert!(steps > 800, "{steps}");
     }
 }
 

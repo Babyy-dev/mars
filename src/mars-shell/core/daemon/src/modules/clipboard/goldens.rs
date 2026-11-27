@@ -107,7 +107,7 @@ fn items_rows_and_search_against_their_python() {
     }
     fs::remove_dir_all(&tree).ok();
     assert!(
-        items_checked > 400 && searches > 10,
+        items_checked > 300 && searches > 10,
         "{items_checked} {searches}"
     );
 }

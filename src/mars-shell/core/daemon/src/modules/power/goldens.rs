@@ -390,7 +390,7 @@ fn readings_against_the_panel_and_the_bar() {
             _ => {}
         }
     }
-    assert!(steps > 400, "{steps}");
+    assert!(steps > 250, "{steps}");
 }
 
 #[test]

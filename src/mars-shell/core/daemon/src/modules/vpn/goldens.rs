@@ -99,7 +99,7 @@ const KEYS: [&str; 12] = [
     "Nowhere",
     "Mullvad/ZZ",
 ];
-const CASES: usize = 411;
+const CASES: usize = 61;
 
 fn check_case(paths: &Paths, number: usize, c: &Value) {
     let f = model::read(paths);

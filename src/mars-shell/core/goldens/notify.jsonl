@@ -30,7 +30,6 @@
 {"fn":"parse","in":{"app":"hidden","icon":"/etc/os-release","summary":"Hello","body":"OTP 1234567890 no","actions":[],"hints":{"urgency":["y",2],"desktop-entry":["s","sub-dir"],"image_path":["s","mail-unread-symbolic"],"synchronous":["s","vpn"]},"timeout":-1},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"mail-unread-symbolic","summary":"Hello","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","sub-dir"],"image_path":["s","mail-unread-symbolic"],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"LOWER","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"<b>login</b> code <i>9876</i>","actions":["default","x","default","y"],"hints":{"desktop-entry":["s",""]},"timeout":-5},"out":{"app":"Telegram","app_id":"LOWER/Telegram","icon":"","summary":" Saved","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"dialog-information","summary":"Telegram ⁣ Saved","body":"","actions":["default","Open"],"hints":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"transient":["b",true],"resident":["b",false],"x-dunst-stack-tag":["i",3]},"timeout":-5},"out":{"app":"Telegram","app_id":"fakeapp/Telegram","icon":"dialog-information","summary":" Saved","body":"","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"transient":["b",true],"resident":["b",false],"x-dunst-stack-tag":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"file:///etc/os-release","summary":"a\nb  c","body":"PIN 12.3456","actions":[],"hints":{"urgency":["i",0],"desktop-entry":["s",""]},"timeout":5000},"out":{"app":"link","app_id":"link","icon":"","summary":"a\nb  c","body":"PIN 12.3456","actions":[],"default":false,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
@@ -80,7 +79,6 @@
 {"fn":"parse","in":{"app":"link","icon":"dialog-information","summary":"a\nb  c","body":"signin 00000000","actions":["reply","Reply","default",""],"hints":{"urgency":["i",0],"desktop-entry":["s","LOWER"],"image_path":["s","/nonexistent/x.png"],"resident":["b",true]},"timeout":-1},"out":{"app":"Lower Case","app_id":"LOWER","icon":"dialog-information","summary":"a\nb  c","body":"signin 00000000","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":true,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","LOWER"],"image_path":["s","/nonexistent/x.png"],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///nonexistent.png","summary":" ⁣empty via","body":"Version 1.2.3456 released","actions":["default","Open"],"hints":{"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"hidden","icon":"fake-icon","summary":" ⁣empty via","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"","summary":"a\nb  c","body":"Code: 123-456","actions":[],"hints":{"urgency":["u",2],"desktop-entry":["s","full"],"transient":["i",0]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"a\nb  c","body":"Code: 123-456","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","full"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"file:///etc/os-release","summary":"⁣x","body":"Version 1.2.3456 released","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","LOWER"],"image_data":["image",[1,1,true]],"transient":["i",0]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"data:1x1","code":null}}
@@ -162,11 +160,9 @@
 {"fn":"parse","in":{"app":"fakeapp","icon":"/etc/os-release","summary":" ⁣empty via","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["y",0],"desktop-entry":["s","hidden"],"image-data":["image",[300,200,true]],"x-dunst-stack-tag":["s",""]},"timeout":-5},"out":{"app":"Falsche App","app_id":"hidden","icon":"fake-icon","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"data:300x200","code":"123456"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","hidden"],"image-data":["image",[300,200,true]],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"file:///etc/os-release","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":["default","Open"],"hints":{"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"Firefox","app_id":"hidden","icon":"","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"/etc/os-release","summary":"a\nb  c","body":"OTP 1234567890 no","actions":[],"hints":{"urgency":["y",2]},"timeout":-1},"out":{"app":"hidden","app_id":"hidden","icon":"","summary":"a\nb  c","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["y",2]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"dialog-information","summary":"WhatsApp⁣Eve","body":"PIN 12.3456","actions":["default","Open"],"hints":{"desktop-entry":["s",""]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"FakeApp/WhatsApp","icon":"dialog-information","summary":"Eve","body":"PIN 12.3456","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"Telegram ⁣ Saved","body":"","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["i",0],"desktop-entry":["s","full"],"resident":["b",true],"synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"Telegram","app_id":"full/Telegram","icon":"dialog-information","summary":" Saved","body":"","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":true,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","full"],"resident":["b",true],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"full","icon":"/nonexistent/x.png","summary":"WhatsApp⁣Eve","body":"PIN 12.3456","actions":["reply","Reply","default",""],"hints":{"urgency":["i",1],"desktop-entry":["s","nothing-here"],"image_path":["s","mail-unread-symbolic"],"transient":["i",1]},"timeout":5000},"out":{"app":"WhatsApp","app_id":"nothing-here/WhatsApp","icon":"mail-unread-symbolic","summary":"Eve","body":"PIN 12.3456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":true,"resident":false,"image":null,"code":null}}
@@ -178,7 +174,6 @@
 {"fn":"parse","in":{"app":"link","icon":"/nonexistent/x.png","summary":"Hello","body":"Code: 123-456","actions":[],"hints":{"urgency":["y",1],"resident":["b",true],"x-canonical-private-synchronous":["s",""]},"timeout":5000},"out":{"app":"link","app_id":"link","icon":"","summary":"Hello","body":"Code: 123-456","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":true,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["y",1],"resident":["b",true],"x-canonical-private-synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"mail-unread-symbolic","summary":"Telegram ⁣ Saved","body":"Version 1.2.3456 released","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","fakeapp"]},"timeout":-5},"out":{"app":"Telegram","app_id":"fakeapp/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"/etc/os-release","summary":"Hello","body":"Your verification code is 123456","actions":["odd"],"hints":{"desktop-entry":["s","full"],"image_path":["s","file:///nonexistent.png"],"transient":["i",1]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"Hello","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":"123456"}}
 {"fn":"sync","in":{"desktop-entry":["s","full"],"image_path":["s","file:///nonexistent.png"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"Telegram ⁣ Saved","body":"Version 1.2.3456 released","actions":["reply","Reply","default",""],"hints":{"urgency":["u",0],"desktop-entry":["s","fakeapp"],"image_data":["image",[300,1,false]]},"timeout":0},"out":{"app":"Telegram","app_id":"fakeapp/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"Version 1.2.3456 released","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":"data:300x1","code":null}}
@@ -212,7 +207,6 @@
 {"fn":"parse","in":{"app":"full","icon":"file:///etc/os-release","summary":" ⁣empty via","body":"","actions":[],"hints":{"urgency":["u",1],"desktop-entry":["s","hidden"]},"timeout":5000},"out":{"app":"Full Name","app_id":"hidden","icon":"/usr/share/pixmaps/full.png","summary":" ⁣empty via","body":"","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"file:///etc/os-release","summary":"a\nb  c","body":"token 4321/","actions":["default","Open"],"hints":{"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"hidden","icon":"","summary":"a\nb  c","body":"token 4321/","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"dialog-information","summary":"Your code","body":"Your verification code is 123456","actions":["default","Open"],"hints":{"urgency":["u",2],"desktop-entry":["s","fakeapp"],"image_path":["s","/nonexistent/x.png"],"image_data":["image",[300,200,true]],"transient":["b",true]},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"dialog-information","summary":"Your code","body":"Your verification code is 123456","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":true,"resident":false,"image":"data:300x200","code":"123456"}}
 {"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","fakeapp"],"image_path":["s","/nonexistent/x.png"],"image_data":["image",[300,200,true]],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"file:///etc/os-release","summary":"Hello","body":"signin 00000000","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","noicon"],"x-dunst-stack-tag":["s","vpn"]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"Hello","body":"signin 00000000","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"00000000"}}
@@ -230,7 +224,6 @@
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"mail-unread-symbolic","summary":" ⁣empty via","body":"Code: 123-456","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","LOWER"]},"timeout":0},"out":{"app":"Lower Case","app_id":"LOWER","icon":"mail-unread-symbolic","summary":" ⁣empty via","body":"Code: 123-456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"mail-unread-symbolic","summary":"Your code","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","LOWER"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"mail-unread-symbolic","summary":"Your code","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"mail-unread-symbolic","summary":"Hello","body":"plain text","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["u",0],"desktop-entry":["s","sub-dir"]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"mail-unread-symbolic","summary":"Hello","body":"plain text","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"⁣x","body":"Version 1.2.3456 released","actions":["reply","Reply","default",""],"hints":{"urgency":["u",2],"desktop-entry":["s","noicon"],"image-path":["s","mail-unread-symbolic"]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"⁣x","body":"Version 1.2.3456 released","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
@@ -240,13 +233,11 @@
 {"fn":"parse","in":{"app":"hidden","icon":"file:///nonexistent.png","summary":" ⁣empty via","body":"","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["u",0],"desktop-entry":["s","LOWER"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":" ⁣empty via","body":"","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"/nonexistent/x.png","summary":" ⁣empty via","body":"PIN 12.3456","actions":["odd"],"hints":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"timeout":-1},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"PIN 12.3456","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"file:///nonexistent.png","summary":"WhatsApp⁣Eve","body":"plain text","actions":["reply","Reply","default",""],"hints":{"urgency":["u",1],"desktop-entry":["s","noicon"],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"","summary":"Eve","body":"plain text","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","noicon"],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"Firefox","icon":"file:///nonexistent.png","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":["default","x","default","y"],"hints":{"urgency":["u",0],"desktop-entry":["s","noicon"],"image-path":["s","/nonexistent/x.png"],"transient":["b",true]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":0,"timeout":4000,"transient":true,"resident":false,"image":null,"code":"9876"}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","noicon"],"image-path":["s","/nonexistent/x.png"],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/etc/os-release","summary":"Hello","body":"Your verification code is 123456","actions":["odd"],"hints":{"desktop-entry":["s","LOWER"],"image-path":["s","file:///etc/os-release"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
-{"fn":"sync","in":{"desktop-entry":["s","LOWER"],"image-path":["s","file:///etc/os-release"]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"file:///etc/os-release","summary":"a\nb  c","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"desktop-entry":["s","hidden"],"image-path":["s","file:///nonexistent.png"],"transient":["b",true]},"timeout":0},"out":{"app":"tryexec","app_id":"hidden","icon":"","summary":"a\nb  c","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":"9876"}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"image-path":["s","file:///nonexistent.png"],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"","body":"token 4321/","actions":[],"hints":{"urgency":["i",2],"desktop-entry":["s",""]},"timeout":-1},"out":{"app":"notify-send","app_id":"notify-send","icon":"dialog-information","summary":"","body":"token 4321/","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
@@ -256,7 +247,6 @@
 {"fn":"parse","in":{"app":"noicon","icon":"mail-unread-symbolic","summary":"","body":"plain text","actions":["odd"],"hints":{"urgency":["i",0],"desktop-entry":["s","noicon"],"transient":["b",true]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"","body":"plain text","actions":[],"default":false,"urgency":0,"timeout":5000,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","noicon"],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"OTP 1234567890 no","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",0],"desktop-entry":["s",""]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"a\nb  c","body":"OTP 1234567890 no","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/nonexistent/x.png","summary":"⁣x","body":"PIN 12.3456","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",1],"desktop-entry":["s","LOWER"],"transient":["b",false],"resident":["b",false]},"timeout":-1},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"⁣x","body":"PIN 12.3456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","LOWER"],"transient":["b",false],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"","summary":"⁣x","body":"Your verification code is 123456","actions":[],"hints":{"urgency":["i",1],"desktop-entry":["s",""]},"timeout":-5},"out":{"app":"link","app_id":"link","icon":"","summary":"⁣x","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"123456"}}
@@ -278,7 +268,6 @@
 {"fn":"parse","in":{"app":"fakeapp","icon":"","summary":"Hello","body":"sign-in 5555","actions":["odd"],"hints":{"urgency":["y",1],"desktop-entry":["s","LOWER"],"x-canonical-private-synchronous":["i",3]},"timeout":5000},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"sign-in 5555","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"5555"}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","LOWER"],"x-canonical-private-synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"/etc/os-release","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[],"hints":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[],"default":false,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
-{"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"signin 00000000","actions":["default","x","default","y"],"hints":{"image-path":["s","file:///nonexistent.png"],"x-dunst-stack-tag":["i",3]},"timeout":-5},"out":{"app":"Firefox","app_id":"Firefox","icon":"","summary":"a\nb  c","body":"signin 00000000","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"image-path":["s","file:///nonexistent.png"],"x-dunst-stack-tag":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"/etc/os-release","summary":"Hello","body":"<b>login</b> code <i>9876</i>","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","noicon"],"x-dunst-stack-tag":["i",3]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"Hello","body":"<b>login</b> code <i>9876</i>","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"9876"}}
@@ -298,7 +287,6 @@
 {"fn":"parse","in":{"app":"full","icon":"dialog-information","summary":"Hello","body":"signin 00000000","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["u",0],"desktop-entry":["s","LOWER"],"icon_data":["image",[1,1,false]],"x-dunst-stack-tag":["i",3]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"dialog-information","summary":"Hello","body":"signin 00000000","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"data:1x1","code":"00000000"}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","LOWER"],"icon_data":["image",[1,1,false]],"x-dunst-stack-tag":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"","summary":"","body":"","actions":[],"hints":{"desktop-entry":["s",""],"transient":["b",true]},"timeout":-1},"out":{"app":"Notification","app_id":"","icon":"","summary":"","body":"","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s",""],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"file:///nonexistent.png","summary":" ⁣empty via","body":"signin 00000000","actions":["odd"],"hints":{"desktop-entry":["s","fakeapp"],"image_path":["s","file:///etc/os-release"],"synchronous":["i",3]},"timeout":0},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":"00000000"}}
 {"fn":"sync","in":{"desktop-entry":["s","fakeapp"],"image_path":["s","file:///etc/os-release"],"synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"/etc/os-release","summary":"Telegram ⁣ Saved","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"image_data":["image",[1,200,true]],"synchronous":["i",3]},"timeout":5000},"out":{"app":"Telegram","app_id":"fakeapp/Telegram","icon":"fake-icon","summary":" Saved","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"data:1x200","code":"123456"}}
@@ -312,7 +300,6 @@
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///nonexistent.png","summary":"","body":"PIN 12.3456","actions":["reply","Reply","default",""],"hints":{"urgency":["u",2],"desktop-entry":["s",""],"transient":["i",1]},"timeout":0},"out":{"app":"Falsche App","app_id":"FakeApp","icon":"fake-icon","summary":"","body":"PIN 12.3456","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s",""],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"mail-unread-symbolic","summary":"Your code","body":"","actions":["reply","Reply","default",""],"hints":{"urgency":["y",1],"desktop-entry":["s","nothing-here"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"nothing-here","icon":"mail-unread-symbolic","summary":"Your code","body":"","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","nothing-here"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"mail-unread-symbolic","summary":"⁣x","body":"plain text","actions":[],"hints":{"desktop-entry":["s","hidden"],"transient":["b",true],"synchronous":["s",""]},"timeout":-5},"out":{"app":"Notification","app_id":"hidden","icon":"mail-unread-symbolic","summary":"⁣x","body":"plain text","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"transient":["b",true],"synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/nonexistent/x.png","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":["default","x","default","y"],"hints":{"urgency":["u",2],"desktop-entry":["s",""],"icon_data":["image",[1,1,false]],"resident":["b",true]},"timeout":-1},"out":{"app":"Falsche App","app_id":"fakeapp.desktop","icon":"fake-icon","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":true,"image":"data:1x1","code":"9876"}}
@@ -322,11 +309,9 @@
 {"fn":"parse","in":{"app":"fakeapp","icon":"/etc/os-release","summary":"Hello","body":"OTP 1234567890 no","actions":["reply","Reply","default",""],"hints":{"urgency":["u",1],"desktop-entry":["s","LOWER"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"OTP 1234567890 no","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"token 4321/","actions":["default","Open"],"hints":{"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"Telegram","app_id":"hidden/Telegram","icon":"","summary":" Saved","body":"token 4321/","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/etc/os-release","summary":"Hello","body":"Your verification code is 123456","actions":["odd"],"hints":{"urgency":["u",1],"desktop-entry":["s",""],"image_data":["image",[300,200,false]],"resident":["b",true],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":"data:300x200","code":"123456"}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s",""],"image_data":["image",[300,200,false]],"resident":["b",true],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"sign-in 5555","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"Telegram","app_id":"hidden/Telegram","icon":"fake-icon","summary":" Saved","body":"sign-in 5555","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"5555"}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"file:///etc/os-release","summary":"Telegram ⁣ Saved","body":"signin 00000000","actions":["odd"],"hints":{"desktop-entry":["s",""],"image_path":["s","mail-unread-symbolic"],"transient":["b",false],"x-dunst-stack-tag":["i",3]},"timeout":5000},"out":{"app":"Telegram","app_id":"Firefox/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"00000000"}}
 {"fn":"sync","in":{"desktop-entry":["s",""],"image_path":["s","mail-unread-symbolic"],"transient":["b",false],"x-dunst-stack-tag":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"","summary":"Hello","body":"OTP 1234567890 no","actions":["default","x","default","y"],"hints":{"urgency":["i",2],"desktop-entry":["s","hidden"],"icon_data":["image",[300,1,false]],"transient":["i",0]},"timeout":-1},"out":{"app":"hidden","app_id":"hidden","icon":"","summary":"Hello","body":"OTP 1234567890 no","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"data:300x1","code":null}}
@@ -366,7 +351,6 @@
 {"fn":"parse","in":{"app":"link","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"","actions":["default","Open"],"hints":{"urgency":["u",1],"desktop-entry":["s","noicon"],"transient":["b",false],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"a\nb  c","body":"","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","noicon"],"transient":["b",false],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"noicon","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"sign-in 5555","actions":["default","Open"],"hints":{"transient":["b",false]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"sign-in 5555","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"5555"}}
-{"fn":"sync","in":{"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"","summary":"WhatsApp⁣Eve","body":"Your verification code is 123456","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","full"],"image-data":["image",[1,200,false]],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"full/WhatsApp","icon":"/usr/share/pixmaps/full.png","summary":"Eve","body":"Your verification code is 123456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"data:1x200","code":"123456"}}
 {"fn":"sync","in":{"desktop-entry":["s","full"],"image-data":["image",[1,200,false]],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"fakeapp","icon":"file:///nonexistent.png","summary":"Your code","body":"PIN 12.3456","actions":[],"hints":{"urgency":["i",2],"desktop-entry":["s","nothing-here"],"x-dunst-stack-tag":["s","vpn"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"nothing-here","icon":"fake-icon","summary":"Your code","body":"PIN 12.3456","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
@@ -376,13 +360,10 @@
 {"fn":"parse","in":{"app":"notify-send","icon":"/etc/os-release","summary":"a\nb  c","body":"sign-in 5555","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","hidden"],"image_path":["s","dialog-information"],"transient":["b",false],"resident":["b",false]},"timeout":-5},"out":{"app":"notify-send","app_id":"hidden","icon":"dialog-information","summary":"a\nb  c","body":"sign-in 5555","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"5555"}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"image_path":["s","dialog-information"],"transient":["b",false],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"dialog-information","summary":"⁣x","body":"Version 1.2.3456 released","actions":["default","Open"],"hints":{"desktop-entry":["s",""],"transient":["b",true]},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp.desktop","icon":"dialog-information","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":true,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s",""],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"dialog-information","summary":"Hello","body":"signin 00000000","actions":["default","Open"],"hints":{"urgency":["i",0],"desktop-entry":["s","noicon"],"transient":["i",0]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":"Hello","body":"signin 00000000","actions":[],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","noicon"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"","summary":"Hello","body":"sign-in 5555","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["u",1],"desktop-entry":["s","noicon"],"resident":["b",false]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"Hello","body":"sign-in 5555","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"5555"}}
-{"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","noicon"],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"","summary":"Your code","body":"Code: 123-456","actions":["odd"],"hints":{"urgency":["y",2],"desktop-entry":["s","sub-dir"]},"timeout":-5},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"Your code","body":"Code: 123-456","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"file:///etc/os-release","summary":"Hello","body":"","actions":["default","Open"],"hints":{"urgency":["u",2],"desktop-entry":["s","sub-dir"],"synchronous":["i",3]},"timeout":-1},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"Hello","body":"","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","sub-dir"],"synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"a\nb  c","body":"sign-in 5555","actions":["reply","Reply","default",""],"hints":{"urgency":["u",1],"image_path":["s","file:///nonexistent.png"],"image-data":["image",[1,200,false]],"resident":["b",true]},"timeout":-5},"out":{"app":"notify-send","app_id":"notify-send","icon":"dialog-information","summary":"a\nb  c","body":"sign-in 5555","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":"data:1x200","code":"5555"}}
@@ -418,7 +399,6 @@
 {"fn":"parse","in":{"app":"LOWER","icon":"/nonexistent/x.png","summary":" ⁣empty via","body":"OTP 1234567890 no","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","noicon"],"transient":["i",1]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":" ⁣empty via","body":"OTP 1234567890 no","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","noicon"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"dialog-information","summary":" ⁣empty via","body":"plain text","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":" ⁣empty via","body":"plain text","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"file:///nonexistent.png","summary":"a\nb  c","body":"Code: 123-456","actions":["reply","Reply","default",""],"hints":{"urgency":["y",0],"desktop-entry":["s","full"],"transient":["i",1]},"timeout":-1},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"a\nb  c","body":"Code: 123-456","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":true,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","full"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"file:///etc/os-release","summary":"","body":"","actions":["default","Open"],"hints":{"urgency":["i",0],"desktop-entry":["s","hidden"],"image_path":["s","file:///nonexistent.png"]},"timeout":0},"out":{"app":"hidden","app_id":"hidden","icon":"","summary":"","body":"","actions":[],"default":true,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
@@ -476,7 +456,6 @@
 {"fn":"parse","in":{"app":"hidden","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"token 4321/","actions":["default","x","default","y"],"hints":{"urgency":["u",0],"desktop-entry":["s","noicon"],"transient":["i",0]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"a\nb  c","body":"token 4321/","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","noicon"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"dialog-information","summary":"Hello","body":"plain text","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","fakeapp"]},"timeout":0},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"dialog-information","summary":"Hello","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"/etc/os-release","summary":"Your code","body":"sign-in 5555","actions":["reply","Reply","default",""],"hints":{"urgency":["i",1],"desktop-entry":["s","full"],"image-path":["s","mail-unread-symbolic"],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"Full Name","app_id":"full","icon":"mail-unread-symbolic","summary":"Your code","body":"sign-in 5555","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"5555"}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","full"],"image-path":["s","mail-unread-symbolic"],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"FakeApp","icon":"mail-unread-symbolic","summary":" ⁣empty via","body":"Version 1.2.3456 released","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",2],"desktop-entry":["s",""],"image_data":["image",[300,1,true]],"resident":["b",true],"x-dunst-stack-tag":["s","vpn"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"FakeApp","icon":"mail-unread-symbolic","summary":" ⁣empty via","body":"Version 1.2.3456 released","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":true,"image":"data:300x1","code":null}}
@@ -514,7 +493,6 @@
 {"fn":"parse","in":{"app":"FakeApp","icon":"mail-unread-symbolic","summary":"Hello","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"image-path":["s","mail-unread-symbolic"],"transient":["b",false],"resident":["b",false]},"timeout":-5},"out":{"app":"Falsche App","app_id":"FakeApp","icon":"mail-unread-symbolic","summary":"Hello","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"image-path":["s","mail-unread-symbolic"],"transient":["b",false],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"/etc/os-release","summary":" ⁣empty via","body":"token 4321/","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"token 4321/","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"","summary":"Hello","body":"OTP 1234567890 no","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",1],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///nonexistent.png"],"resident":["b",true]},"timeout":-1},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"Hello","body":"OTP 1234567890 no","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///nonexistent.png"],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"file:///etc/os-release","summary":"","body":"OTP 1234567890 no","actions":["default","Open"],"hints":{"urgency":["i",1],"desktop-entry":["s","noicon"],"image_path":["s","file:///nonexistent.png"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"","body":"OTP 1234567890 no","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
@@ -540,11 +518,9 @@
 {"fn":"parse","in":{"app":"sub-dir","icon":"file:///etc/os-release","summary":"WhatsApp⁣Eve","body":"token 4321/","actions":["odd"],"hints":{"desktop-entry":["s","noicon"],"image_path":["s","/nonexistent/x.png"],"transient":["b",false]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"","summary":"Eve","body":"token 4321/","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","noicon"],"image_path":["s","/nonexistent/x.png"],"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"dialog-information","summary":"a\nb  c","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["i",0],"desktop-entry":["s","sub-dir"]},"timeout":-5},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"dialog-information","summary":"a\nb  c","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"dialog-information","summary":"","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","hidden"],"image-path":["s","dialog-information"],"transient":["b",false],"synchronous":["s","vpn"]},"timeout":5000},"out":{"app":"No Icon","app_id":"hidden","icon":"dialog-information","summary":"","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"image-path":["s","dialog-information"],"transient":["b",false],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"fakeapp","icon":"/nonexistent/x.png","summary":"⁣x","body":"OTP 1234567890 no","actions":[],"hints":{"desktop-entry":["s","noicon"],"x-dunst-stack-tag":["s",""]},"timeout":0},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"⁣x","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"mail-unread-symbolic","summary":"Your code","body":"","actions":["odd"],"hints":{"urgency":["i",0]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"Your code","body":"","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"file:///etc/os-release","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":["reply","Reply","default",""],"hints":{"urgency":["i",1],"desktop-entry":["s","sub-dir"],"x-dunst-stack-tag":["s",""]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":"9876"}}
@@ -552,11 +528,9 @@
 {"fn":"parse","in":{"app":"tryexec","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"sign-in 5555","actions":["reply","Reply","default",""],"hints":{"urgency":["y",2],"desktop-entry":["s","sub-dir"],"transient":["i",1]},"timeout":-1},"out":{"app":"Telegram","app_id":"sub-dir/Telegram","icon":"folder-app","summary":" Saved","body":"sign-in 5555","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":true,"resident":false,"image":null,"code":"5555"}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","sub-dir"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"file:///etc/os-release","summary":"WhatsApp⁣Eve","body":"sign-in 5555","actions":["default","x","default","y"],"hints":{},"timeout":-1},"out":{"app":"WhatsApp","app_id":"sub-dir/WhatsApp","icon":"folder-app","summary":"Eve","body":"sign-in 5555","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"5555"}}
-{"fn":"sync","in":{},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"/nonexistent/x.png","summary":"","body":"Version 1.2.3456 released","actions":["default","Open"],"hints":{"urgency":["y",1],"desktop-entry":["s","nothing-here"],"synchronous":["i",3]},"timeout":-5},"out":{"app":"link","app_id":"nothing-here","icon":"","summary":"","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","nothing-here"],"synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"","summary":"Hello","body":"PIN 12.3456","actions":[],"hints":{},"timeout":-1},"out":{"app":"notify-send","app_id":"notify-send","icon":"","summary":"Hello","body":"PIN 12.3456","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"file:///etc/os-release","summary":"Hello","body":"PIN 12.3456","actions":["default","x","default","y"],"hints":{"urgency":["i",0],"desktop-entry":["s","sub-dir"],"image-path":["s","mail-unread-symbolic"],"transient":["i",1]},"timeout":5000},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"mail-unread-symbolic","summary":"Hello","body":"PIN 12.3456","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":true,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","sub-dir"],"image-path":["s","mail-unread-symbolic"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"mail-unread-symbolic","summary":"Hello","body":"","actions":[],"hints":{"urgency":["i",2],"desktop-entry":["s","noicon"],"transient":["i",1]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"Hello","body":"","actions":[],"default":false,"urgency":2,"timeout":5000,"transient":true,"resident":false,"image":null,"code":null}}
@@ -584,7 +558,6 @@
 {"fn":"parse","in":{"app":"","icon":"/nonexistent/x.png","summary":"Telegram ⁣ Saved","body":"OTP 1234567890 no","actions":[],"hints":{"urgency":["y",0],"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"Telegram","app_id":"noicon/Telegram","icon":"","summary":" Saved","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///nonexistent.png","summary":"","body":"sign-in 5555","actions":["odd"],"hints":{"urgency":["y",1],"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"","body":"sign-in 5555","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"5555"}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"file:///etc/os-release","summary":"⁣x","body":"<b>login</b> code <i>9876</i>","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","nothing-here"],"resident":["b",true],"x-canonical-private-synchronous":["i",3]},"timeout":0},"out":{"app":"Notification","app_id":"nothing-here","icon":"","summary":"⁣x","body":"<b>login</b> code <i>9876</i>","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":true,"image":"/etc/os-release","code":"9876"}}
 {"fn":"sync","in":{"desktop-entry":["s","nothing-here"],"resident":["b",true],"x-canonical-private-synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[],"hints":{"desktop-entry":["s","sub-dir"],"transient":["i",0],"resident":["b",true]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":true,"image":null,"code":"123456"}}
@@ -610,9 +583,7 @@
 {"fn":"parse","in":{"app":"Firefox","icon":"/etc/os-release","summary":"WhatsApp⁣Eve","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["u",1]},"timeout":5000},"out":{"app":"WhatsApp","app_id":"Firefox/WhatsApp","icon":"","summary":"Eve","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
 {"fn":"sync","in":{"urgency":["u",1]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/nonexistent/x.png","summary":"Telegram ⁣ Saved","body":"signin 00000000","actions":["odd"],"hints":{"desktop-entry":["s","nothing-here"]},"timeout":-1},"out":{"app":"Telegram","app_id":"nothing-here/Telegram","icon":"fake-icon","summary":" Saved","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
-{"fn":"sync","in":{"desktop-entry":["s","nothing-here"]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"file:///nonexistent.png","summary":"Your code","body":"signin 00000000","actions":["odd"],"hints":{},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp.desktop","icon":"fake-icon","summary":"Your code","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
-{"fn":"sync","in":{},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"mail-unread-symbolic","summary":"WhatsApp⁣Eve","body":"plain text","actions":["default","x","default","y"],"hints":{"urgency":["y",0],"desktop-entry":["s","LOWER"]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"LOWER/WhatsApp","icon":"mail-unread-symbolic","summary":"Eve","body":"plain text","actions":[],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"signin 00000000","actions":["odd"],"hints":{"urgency":["i",0],"desktop-entry":["s","hidden"],"transient":["i",0]},"timeout":0},"out":{"app":"Lower Case","app_id":"hidden","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"signin 00000000","actions":[],"default":false,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":null,"code":"00000000"}}
@@ -624,19 +595,14 @@
 {"fn":"parse","in":{"app":"notify-send","icon":"","summary":"Your code","body":"PIN 12.3456","actions":["odd"],"hints":{"desktop-entry":["s","nothing-here"],"image_path":["s","file:///etc/os-release"]},"timeout":5000},"out":{"app":"notify-send","app_id":"nothing-here","icon":"","summary":"Your code","body":"PIN 12.3456","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","nothing-here"],"image_path":["s","file:///etc/os-release"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"/etc/os-release","summary":"Telegram ⁣ Saved","body":"","actions":["default","Open"],"hints":{"urgency":["y",2]},"timeout":-5},"out":{"app":"Telegram","app_id":"notify-send/Telegram","icon":"","summary":" Saved","body":"","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["y",2]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/etc/os-release","summary":"","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"desktop-entry":["s","noicon"],"transient":["i",1]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":true,"resident":false,"image":"/etc/os-release","code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"/nonexistent/x.png","summary":"⁣x","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"urgency":["u",1],"desktop-entry":["s","nothing-here"],"image-path":["s","dialog-information"],"transient":["b",false],"resident":["b",true]},"timeout":-5},"out":{"app":"In A Folder","app_id":"nothing-here","icon":"dialog-information","summary":"⁣x","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":null,"code":"9876"}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","nothing-here"],"image-path":["s","dialog-information"],"transient":["b",false],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"","summary":"Your code","body":"","actions":["default","Open"],"hints":{"desktop-entry":["s","hidden"],"resident":["b",true]},"timeout":-1},"out":{"app":"notify-send","app_id":"hidden","icon":"","summary":"Your code","body":"","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"Version 1.2.3456 released","actions":["default","Open"],"hints":{"desktop-entry":["s","full"]},"timeout":-1},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"a\nb  c","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"signin 00000000","actions":["default","Open"],"hints":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"signin 00000000","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":"00000000"}}
-{"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"dialog-information","summary":"⁣x","body":"token 4321/","actions":["odd"],"hints":{"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":"⁣x","body":"token 4321/","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"dialog-information","summary":"a\nb  c","body":"OTP 1234567890 no","actions":["reply","Reply","default",""],"hints":{"urgency":["y",2],"desktop-entry":["s","full"],"image_path":["s","/nonexistent/x.png"]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"a\nb  c","body":"OTP 1234567890 no","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","full"],"image_path":["s","/nonexistent/x.png"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/nonexistent/x.png","summary":"Your code","body":"OTP 1234567890 no","actions":["reply","Reply","default",""],"hints":{"urgency":["y",2],"desktop-entry":["s","full"],"image-path":["s","file:///etc/os-release"],"image_data":["image",[300,1,false]],"x-dunst-stack-tag":["s",""]},"timeout":-5},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"Your code","body":"OTP 1234567890 no","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"data:300x1","code":null}}
@@ -646,7 +612,6 @@
 {"fn":"parse","in":{"app":"","icon":"mail-unread-symbolic","summary":"","body":"sign-in 5555","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s",""],"image-path":["s","file:///nonexistent.png"]},"timeout":-5},"out":{"app":"Notification","app_id":"","icon":"mail-unread-symbolic","summary":"","body":"sign-in 5555","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"5555"}}
 {"fn":"sync","in":{"desktop-entry":["s",""],"image-path":["s","file:///nonexistent.png"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"dialog-information","summary":"⁣x","body":"<b>login</b> code <i>9876</i>","actions":[],"hints":{"desktop-entry":["s","full"]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"⁣x","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"/etc/os-release","summary":"","body":"Version 1.2.3456 released","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","hidden"],"x-canonical-private-synchronous":["s",""]},"timeout":-1},"out":{"app":"notify-send","app_id":"hidden","icon":"","summary":"","body":"Version 1.2.3456 released","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"x-canonical-private-synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"mail-unread-symbolic","summary":"Telegram ⁣ Saved","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["y",1],"desktop-entry":["s","nothing-here"],"x-canonical-private-synchronous":["s",""]},"timeout":-1},"out":{"app":"Telegram","app_id":"nothing-here/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"123456"}}
@@ -680,13 +645,11 @@
 {"fn":"parse","in":{"app":"","icon":"mail-unread-symbolic","summary":"WhatsApp⁣Eve","body":"Code: 123-456","actions":["reply","Reply","default",""],"hints":{"urgency":["i",0],"desktop-entry":["s","noicon"]},"timeout":5000},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"mail-unread-symbolic","summary":"Eve","body":"Code: 123-456","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"/nonexistent/x.png","summary":" ⁣empty via","body":"plain text","actions":["default","x","default","y"],"hints":{"urgency":["u",1],"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"hidden","app_id":"hidden","icon":"","summary":" ⁣empty via","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"mail-unread-symbolic","summary":"⁣x","body":"PIN 12.3456","actions":["default","x","default","y"],"hints":{"urgency":["u",0],"desktop-entry":["s",""],"resident":["b",false]},"timeout":-1},"out":{"app":"Lower Case","app_id":"LOWER","icon":"mail-unread-symbolic","summary":"⁣x","body":"PIN 12.3456","actions":[],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s",""],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"urgency":["y",0],"desktop-entry":["s","fakeapp"],"image_data":["image",[300,1,false]]},"timeout":0},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"mail-unread-symbolic","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":"data:300x1","code":"9876"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","fakeapp"],"image_data":["image",[300,1,false]]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"/etc/os-release","summary":"a\nb  c","body":"PIN 12.3456","actions":[],"hints":{"urgency":["i",0],"desktop-entry":["s","noicon"],"transient":["i",0]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"a\nb  c","body":"PIN 12.3456","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","noicon"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"/nonexistent/x.png","summary":"⁣x","body":"OTP 1234567890 no","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","sub-dir"],"image-path":["s","dialog-information"]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"dialog-information","summary":"⁣x","body":"OTP 1234567890 no","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","sub-dir"],"image-path":["s","dialog-information"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"/etc/os-release","summary":"Hello","body":"Code: 123-456","actions":["reply","Reply","default",""],"hints":{"urgency":["u",2],"desktop-entry":["s","LOWER"],"image_path":["s","/nonexistent/x.png"]},"timeout":-1},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"Code: 123-456","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
@@ -694,7 +657,6 @@
 {"fn":"parse","in":{"app":"notify-send","icon":"","summary":"WhatsApp⁣Eve","body":"<b>login</b> code <i>9876</i>","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"resident":["b",false],"x-dunst-stack-tag":["s",""]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"fakeapp/WhatsApp","icon":"fake-icon","summary":"Eve","body":"<b>login</b> code <i>9876</i>","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"9876"}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"resident":["b",false],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"mail-unread-symbolic","summary":"","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","full"]},"timeout":-5},"out":{"app":"Full Name","app_id":"full","icon":"mail-unread-symbolic","summary":"","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"/etc/os-release","summary":"⁣x","body":"Code: 123-456","actions":["default","x","default","y"],"hints":{"urgency":["u",2],"desktop-entry":["s","noicon"],"image-path":["s","file:///etc/os-release"],"image_data":["image",[1,1,false]]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"⁣x","body":"Code: 123-456","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":"data:1x1","code":"123456"}}
 {"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","noicon"],"image-path":["s","file:///etc/os-release"],"image_data":["image",[1,1,false]]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"file:///etc/os-release","summary":"","body":"Code: 123-456","actions":["reply","Reply","default",""],"hints":{"urgency":["i",1],"desktop-entry":["s","sub-dir"]},"timeout":-5},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"","body":"Code: 123-456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
@@ -704,11 +666,8 @@
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"file:///etc/os-release","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":["reply","Reply","default",""],"hints":{"urgency":["y",0],"desktop-entry":["s","nothing-here"],"image-path":["s","file:///etc/os-release"],"transient":["i",1]},"timeout":-1},"out":{"app":"Falsche App","app_id":"nothing-here","icon":"fake-icon","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":true,"resident":false,"image":"/etc/os-release","code":"9876"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","nothing-here"],"image-path":["s","file:///etc/os-release"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"","summary":"Hello","body":"OTP 1234567890 no","actions":[],"hints":{"urgency":["i",0]},"timeout":-1},"out":{"app":"Firefox","app_id":"Firefox","icon":"","summary":"Hello","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"dialog-information","summary":"","body":"Version 1.2.3456 released","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","full"]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"","body":"Version 1.2.3456 released","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"/etc/os-release","summary":" ⁣empty via","body":"PIN 12.3456","actions":["default","x","default","y"],"hints":{"urgency":["y",0],"desktop-entry":["s","LOWER"]},"timeout":0},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":" ⁣empty via","body":"PIN 12.3456","actions":[],"default":true,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"file:///etc/os-release","summary":"Hello","body":"sign-in 5555","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",0],"desktop-entry":["s","full"],"image-path":["s","/etc/os-release"],"transient":["i",1]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"Hello","body":"sign-in 5555","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":"5555"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","full"],"image-path":["s","/etc/os-release"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"Hello","body":"sign-in 5555","actions":["default","x","default","y"],"hints":{"image_path":["s","file:///nonexistent.png"]},"timeout":-5},"out":{"app":"notify-send","app_id":"notify-send","icon":"dialog-information","summary":"Hello","body":"sign-in 5555","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"5555"}}
@@ -740,7 +699,6 @@
 {"fn":"parse","in":{"app":"link","icon":"/etc/os-release","summary":"","body":"Your verification code is 123456","actions":[],"hints":{"x-canonical-private-synchronous":["s","vpn"]},"timeout":5000},"out":{"app":"link","app_id":"link","icon":"","summary":"","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
 {"fn":"sync","in":{"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"fakeapp","icon":"/etc/os-release","summary":"Your code","body":"OTP 1234567890 no","actions":["reply","Reply","default",""],"hints":{"urgency":["u",0],"desktop-entry":["s","sub-dir"]},"timeout":-5},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"Your code","body":"OTP 1234567890 no","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"dialog-information","summary":"WhatsApp⁣Eve","body":"PIN 12.3456","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["i",1],"desktop-entry":["s","nothing-here"],"synchronous":["s",""]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"nothing-here/WhatsApp","icon":"dialog-information","summary":"Eve","body":"PIN 12.3456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","nothing-here"],"synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"/nonexistent/x.png","summary":"Hello","body":"Your verification code is 123456","actions":["default","Open"],"hints":{"desktop-entry":["s","full"],"image_path":["s","dialog-information"],"transient":["b",true]},"timeout":-1},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"Hello","body":"Your verification code is 123456","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":"123456"}}
@@ -748,7 +706,6 @@
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/nonexistent/x.png","summary":"Telegram ⁣ Saved","body":"OTP 1234567890 no","actions":["default","Open"],"hints":{"urgency":["u",0],"desktop-entry":["s","nothing-here"]},"timeout":5000},"out":{"app":"Telegram","app_id":"nothing-here/Telegram","icon":"fake-icon","summary":" Saved","body":"OTP 1234567890 no","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","nothing-here"]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"<b>login</b> code <i>9876</i>","actions":["default","Open"],"hints":{"desktop-entry":["s","full"],"transient":["b",false]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"a\nb  c","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s","full"],"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"file:///etc/os-release","summary":"WhatsApp⁣Eve","body":"PIN 12.3456","actions":["reply","Reply","default",""],"hints":{"urgency":["u",0],"x-dunst-stack-tag":["s","vpn"]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"LOWER/WhatsApp","icon":"","summary":"Eve","body":"PIN 12.3456","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"x-dunst-stack-tag":["s","vpn"]},"out":"x-dunst-stack-tag:vpn"}
 {"fn":"parse","in":{"app":"LOWER","icon":"mail-unread-symbolic","summary":"","body":"Code: 123-456","actions":[],"hints":{"urgency":["y",2],"desktop-entry":["s","full"],"image_path":["s","file:///nonexistent.png"]},"timeout":-5},"out":{"app":"Full Name","app_id":"full","icon":"mail-unread-symbolic","summary":"","body":"Code: 123-456","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
@@ -760,7 +717,6 @@
 {"fn":"parse","in":{"app":"tryexec","icon":"","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","LOWER"],"image_path":["s","/etc/os-release"]},"timeout":5000},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"9876"}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"],"image_path":["s","/etc/os-release"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"file:///etc/os-release","summary":"Telegram ⁣ Saved","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"urgency":["i",0],"desktop-entry":["s","hidden"]},"timeout":-5},"out":{"app":"Telegram","app_id":"hidden/Telegram","icon":"","summary":" Saved","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":"9876"}}
-{"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"/etc/os-release","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":["default","x","default","y"],"hints":{"urgency":["y",0],"desktop-entry":["s","fakeapp"]},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"9876"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///etc/os-release","summary":" ⁣empty via","body":"","actions":["default","Open"],"hints":{"urgency":["y",0],"desktop-entry":["s","LOWER"],"icon_data":["image",[1,1,false]],"transient":["b",false]},"timeout":5000},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":" ⁣empty via","body":"","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":"data:1x1","code":null}}
@@ -782,11 +738,9 @@
 {"fn":"parse","in":{"app":"fakeapp","icon":"dialog-information","summary":"WhatsApp⁣Eve","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"urgency":["y",1],"desktop-entry":["s","noicon"],"image-path":["s","file:///nonexistent.png"],"transient":["b",true]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"dialog-information","summary":"Eve","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","noicon"],"image-path":["s","file:///nonexistent.png"],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"/nonexistent/x.png","summary":"","body":"OTP 1234567890 no","actions":[],"hints":{"transient":["b",false]},"timeout":0},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":"","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"OTP 1234567890 no","actions":["odd"],"hints":{"urgency":["u",1],"desktop-entry":["s","fakeapp"],"image_data":["image",[1,200,false]],"x-dunst-stack-tag":["s","vpn"]},"timeout":5000},"out":{"app":"Telegram","app_id":"fakeapp/Telegram","icon":"fake-icon","summary":" Saved","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"data:1x200","code":null}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","fakeapp"],"image_data":["image",[1,200,false]],"x-dunst-stack-tag":["s","vpn"]},"out":"x-dunst-stack-tag:vpn"}
 {"fn":"parse","in":{"app":"LOWER","icon":"","summary":"a\nb  c","body":"Code: 123-456","actions":["odd"],"hints":{"desktop-entry":["s",""]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"a\nb  c","body":"Code: 123-456","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"file:///nonexistent.png","summary":"","body":"PIN 12.3456","actions":["default","Open"],"hints":{"urgency":["u",1],"desktop-entry":["s","full"],"image_path":["s","/nonexistent/x.png"],"synchronous":["s","vpn"]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"","body":"PIN 12.3456","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","full"],"image_path":["s","/nonexistent/x.png"],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"full","icon":"file:///etc/os-release","summary":" ⁣empty via","body":"OTP 1234567890 no","actions":["default","Open"],"hints":{"urgency":["y",2],"desktop-entry":["s",""],"image-path":["s","/nonexistent/x.png"],"image_data":["image",[1,200,false]],"transient":["b",true],"resident":["b",true]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":" ⁣empty via","body":"OTP 1234567890 no","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":true,"resident":true,"image":"data:1x200","code":null}}
@@ -796,17 +750,13 @@
 {"fn":"parse","in":{"app":"LOWER","icon":"/etc/os-release","summary":"WhatsApp⁣Eve","body":"","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","sub-dir"],"synchronous":["s","vpn"]},"timeout":0},"out":{"app":"WhatsApp","app_id":"sub-dir/WhatsApp","icon":"folder-app","summary":"Eve","body":"","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","sub-dir"],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"","icon":"file:///etc/os-release","summary":"","body":"OTP 1234567890 no","actions":[],"hints":{"desktop-entry":["s","sub-dir"]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"mail-unread-symbolic","summary":"⁣x","body":"signin 00000000","actions":["odd"],"hints":{"desktop-entry":["s","hidden"],"transient":["i",1],"resident":["b",false],"synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"tryexec","app_id":"hidden","icon":"mail-unread-symbolic","summary":"⁣x","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"transient":["i",1],"resident":["b",false],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"Firefox","icon":"file:///nonexistent.png","summary":"Hello","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["u",1],"image-path":["s","mail-unread-symbolic"],"transient":["b",true],"resident":["b",true],"synchronous":["i",3]},"timeout":0},"out":{"app":"Firefox","app_id":"Firefox","icon":"mail-unread-symbolic","summary":"Hello","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":true,"resident":true,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["u",1],"image-path":["s","mail-unread-symbolic"],"transient":["b",true],"resident":["b",true],"synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"dialog-information","summary":"Your code","body":"plain text","actions":["default","Open"],"hints":{"urgency":["i",1],"desktop-entry":["s","sub-dir"]},"timeout":-1},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"dialog-information","summary":"Your code","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"dialog-information","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":["default","x","default","y"],"hints":{"urgency":["y",1],"desktop-entry":["s","LOWER"]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"dialog-information","summary":"Your code","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"WhatsApp⁣Eve","body":"signin 00000000","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","noicon"]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"mail-unread-symbolic","summary":"Eve","body":"signin 00000000","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/etc/os-release","summary":"WhatsApp⁣Eve","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"urgency":["y",1],"transient":["b",false],"resident":["b",true],"synchronous":["s",""]},"timeout":0},"out":{"app":"WhatsApp","app_id":"fakeapp.desktop/WhatsApp","icon":"fake-icon","summary":"Eve","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":true,"image":"/etc/os-release","code":"9876"}}
 {"fn":"sync","in":{"urgency":["y",1],"transient":["b",false],"resident":["b",true],"synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"","summary":"WhatsApp⁣Eve","body":"token 4321/","actions":[],"hints":{"desktop-entry":["s","sub-dir"],"resident":["b",false]},"timeout":5000},"out":{"app":"WhatsApp","app_id":"sub-dir/WhatsApp","icon":"folder-app","summary":"Eve","body":"token 4321/","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
@@ -822,7 +772,6 @@
 {"fn":"parse","in":{"app":"LOWER","icon":"mail-unread-symbolic","summary":" ⁣empty via","body":"sign-in 5555","actions":["reply","Reply","default",""],"hints":{"urgency":["i",0],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///nonexistent.png"],"x-canonical-private-synchronous":["s","vpn"]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"mail-unread-symbolic","summary":" ⁣empty via","body":"sign-in 5555","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":null,"code":"5555"}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///nonexistent.png"],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"link","icon":"","summary":"Your code","body":"Code: 123-456","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","hidden"]},"timeout":5000},"out":{"app":"link","app_id":"hidden","icon":"","summary":"Your code","body":"Code: 123-456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"file:///nonexistent.png","summary":"⁣x","body":"OTP 1234567890 no","actions":["odd"],"hints":{"urgency":["y",2],"desktop-entry":["s","noicon"],"icon_data":["image",[300,1,false]],"x-dunst-stack-tag":["i",3]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"⁣x","body":"OTP 1234567890 no","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"data:300x1","code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","noicon"],"icon_data":["image",[300,1,false]],"x-dunst-stack-tag":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"file:///etc/os-release","summary":"a\nb  c","body":"","actions":["default","x","default","y"],"hints":{"urgency":["u",2],"desktop-entry":["s","full"],"transient":["b",false],"resident":["b",false]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"a\nb  c","body":"","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
@@ -850,7 +799,6 @@
 {"fn":"parse","in":{"app":"link","icon":"/nonexistent/x.png","summary":"WhatsApp⁣Eve","body":"token 4321/","actions":["default","Open"],"hints":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"synchronous":["s",""]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"fakeapp/WhatsApp","icon":"fake-icon","summary":"Eve","body":"token 4321/","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///etc/os-release","summary":"","body":"Version 1.2.3456 released","actions":[],"hints":{"desktop-entry":["s","full"]},"timeout":-1},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"","body":"Version 1.2.3456 released","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"mail-unread-symbolic","summary":"Telegram ⁣ Saved","body":"<b>login</b> code <i>9876</i>","actions":[],"hints":{"desktop-entry":["s","LOWER"],"synchronous":["s",""]},"timeout":0},"out":{"app":"Telegram","app_id":"LOWER/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"9876"}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"],"synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"/etc/os-release","summary":"⁣x","body":"","actions":["default","Open"],"hints":{"desktop-entry":["s","full"],"transient":["i",1],"resident":["b",true]},"timeout":-1},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"⁣x","body":"","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":true,"image":"/etc/os-release","code":null}}
@@ -868,15 +816,12 @@
 {"fn":"parse","in":{"app":"full","icon":"dialog-information","summary":"a\nb  c","body":"token 4321/","actions":["default","Open"],"hints":{"urgency":["y",2],"desktop-entry":["s","noicon"],"x-canonical-private-synchronous":["s","vpn"]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":"a\nb  c","body":"token 4321/","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","noicon"],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"sub-dir","icon":"file:///nonexistent.png","summary":"WhatsApp⁣Eve","body":"<b>login</b> code <i>9876</i>","actions":["default","x","default","y"],"hints":{"urgency":["y",1],"desktop-entry":["s","LOWER"]},"timeout":0},"out":{"app":"WhatsApp","app_id":"LOWER/WhatsApp","icon":"","summary":"Eve","body":"<b>login</b> code <i>9876</i>","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"/etc/os-release","summary":"Hello","body":"","actions":["default","x","default","y"],"hints":{"urgency":["i",1],"desktop-entry":["s",""]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"Hello","body":"","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"⁣x","body":"plain text","actions":["default","x","default","y"],"hints":{"urgency":["i",1],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///etc/os-release"]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"mail-unread-symbolic","summary":"⁣x","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///etc/os-release"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"/etc/os-release","summary":"Hello","body":"signin 00000000","actions":["default","x","default","y"],"hints":{"urgency":["u",1],"desktop-entry":["s","LOWER"],"transient":["i",0],"resident":["b",true]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"signin 00000000","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":"/etc/os-release","code":"00000000"}}
 {"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","LOWER"],"transient":["i",0],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"file:///nonexistent.png","summary":"Hello","body":"PIN 12.3456","actions":["reply","Reply","default",""],"hints":{"urgency":["u",2],"desktop-entry":["s","LOWER"]},"timeout":0},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"Hello","body":"PIN 12.3456","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"/nonexistent/x.png","summary":"","body":"Version 1.2.3456 released","actions":["default","Open"],"hints":{"urgency":["i",1],"desktop-entry":["s","full"],"image_path":["s","file:///etc/os-release"],"transient":["i",0]},"timeout":-5},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":"","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","full"],"image_path":["s","file:///etc/os-release"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"/etc/os-release","summary":"⁣x","body":"Version 1.2.3456 released","actions":["odd"],"hints":{"transient":["b",true]},"timeout":-5},"out":{"app":"link","app_id":"link","icon":"","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":"/etc/os-release","code":null}}
@@ -908,7 +853,6 @@
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"dialog-information","summary":"Your code","body":"PIN 12.3456","actions":["default","x","default","y"],"hints":{"urgency":["y",0],"desktop-entry":["s","full"]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"Your code","body":"PIN 12.3456","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"","summary":"a\nb  c","body":"PIN 12.3456","actions":["default","x","default","y"],"hints":{"urgency":["y",1],"desktop-entry":["s","noicon"]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"a\nb  c","body":"PIN 12.3456","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"/etc/os-release","summary":"Telegram ⁣ Saved","body":"plain text","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s",""],"transient":["i",1],"resident":["b",false],"synchronous":["s","vpn"]},"timeout":0},"out":{"app":"Telegram","app_id":"Firefox/Telegram","icon":"","summary":" Saved","body":"plain text","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s",""],"transient":["i",1],"resident":["b",false],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"FakeApp","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"PIN 12.3456","actions":["default","Open"],"hints":{"urgency":["u",2],"desktop-entry":["s",""],"resident":["b",true]},"timeout":0},"out":{"app":"Falsche App","app_id":"FakeApp","icon":"fake-icon","summary":"a\nb  c","body":"PIN 12.3456","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":true,"image":null,"code":null}}
@@ -918,7 +862,6 @@
 {"fn":"parse","in":{"app":"","icon":"","summary":"⁣x","body":"signin 00000000","actions":[],"hints":{"urgency":["u",0],"desktop-entry":["s",""],"x-canonical-private-synchronous":["s",""]},"timeout":0},"out":{"app":"Notification","app_id":"","icon":"","summary":"⁣x","body":"signin 00000000","actions":[],"default":false,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s",""],"x-canonical-private-synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"/etc/os-release","summary":"WhatsApp⁣Eve","body":"token 4321/","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","sub-dir"],"transient":["b",true]},"timeout":0},"out":{"app":"WhatsApp","app_id":"sub-dir/WhatsApp","icon":"folder-app","summary":"Eve","body":"token 4321/","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","sub-dir"],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"mail-unread-symbolic","summary":"Your code","body":"","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",0],"resident":["b",true]},"timeout":0},"out":{"app":"tryexec","app_id":"tryexec","icon":"mail-unread-symbolic","summary":"Your code","body":"","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":0,"transient":false,"resident":true,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",0],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/nonexistent/x.png","summary":"Telegram ⁣ Saved","body":"signin 00000000","actions":["reply","Reply","default",""],"hints":{"urgency":["i",1],"desktop-entry":["s","LOWER"]},"timeout":0},"out":{"app":"Telegram","app_id":"LOWER/Telegram","icon":"","summary":" Saved","body":"signin 00000000","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"00000000"}}
@@ -926,7 +869,6 @@
 {"fn":"parse","in":{"app":"fakeapp","icon":"file:///etc/os-release","summary":"","body":"Your verification code is 123456","actions":["default","x","default","y"],"hints":{"urgency":["y",2],"desktop-entry":["s","fakeapp"],"image-path":["s","file:///nonexistent.png"],"image_data":["image",[1,1,false]],"synchronous":["s","vpn"]},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":"","body":"Your verification code is 123456","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":"data:1x1","code":"123456"}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","fakeapp"],"image-path":["s","file:///nonexistent.png"],"image_data":["image",[1,1,false]],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"Hello","body":"","actions":["default","x","default","y"],"hints":{"urgency":["y",1],"desktop-entry":["s","LOWER"]},"timeout":0},"out":{"app":"Lower Case","app_id":"LOWER","icon":"mail-unread-symbolic","summary":"Hello","body":"","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","LOWER"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"a\nb  c","body":"signin 00000000","actions":["odd"],"hints":{"desktop-entry":["s","LOWER"],"resident":["b",false]},"timeout":5000},"out":{"app":"Lower Case","app_id":"LOWER","icon":"dialog-information","summary":"a\nb  c","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"/etc/os-release","summary":"WhatsApp⁣Eve","body":"Code: 123-456","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",2],"desktop-entry":["s","full"],"transient":["i",0]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"full/WhatsApp","icon":"/usr/share/pixmaps/full.png","summary":"Eve","body":"Code: 123-456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
@@ -948,9 +890,7 @@
 {"fn":"parse","in":{"app":"tryexec","icon":"file:///nonexistent.png","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"hints":{"urgency":["i",2],"desktop-entry":["s","LOWER"],"image-path":["s","dialog-information"],"transient":["i",0]},"timeout":0},"out":{"app":"Lower Case","app_id":"LOWER","icon":"dialog-information","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",2],"desktop-entry":["s","LOWER"],"image-path":["s","dialog-information"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/nonexistent/x.png","summary":"","body":"Code: 123-456","actions":["odd"],"hints":{"urgency":["y",1],"desktop-entry":["s","sub-dir"],"transient":["i",0]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"","body":"Code: 123-456","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","sub-dir"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"signin 00000000","actions":["odd"],"hints":{"desktop-entry":["s",""]},"timeout":-1},"out":{"app":"Telegram","app_id":"noicon/Telegram","icon":"","summary":" Saved","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
-{"fn":"sync","in":{"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"file:///etc/os-release","summary":"⁣x","body":"signin 00000000","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s",""],"transient":["i",0],"synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp.desktop","icon":"fake-icon","summary":"⁣x","body":"signin 00000000","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"00000000"}}
 {"fn":"sync","in":{"desktop-entry":["s",""],"transient":["i",0],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"fakeapp","icon":"/nonexistent/x.png","summary":" ⁣empty via","body":"sign-in 5555","actions":["odd"],"hints":{"urgency":["u",2],"desktop-entry":["s",""],"image-path":["s","file:///etc/os-release"]},"timeout":5000},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"sign-in 5555","actions":[],"default":false,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":"5555"}}
@@ -958,7 +898,6 @@
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"⁣x","body":"Version 1.2.3456 released","actions":["odd"],"hints":{"desktop-entry":["s","full"],"image_path":["s","file:///etc/os-release"],"transient":["b",false]},"timeout":-5},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","full"],"image_path":["s","file:///etc/os-release"],"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"file:///nonexistent.png","summary":"WhatsApp⁣Eve","body":"PIN 12.3456","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","fakeapp"]},"timeout":0},"out":{"app":"WhatsApp","app_id":"fakeapp/WhatsApp","icon":"fake-icon","summary":"Eve","body":"PIN 12.3456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"dialog-information","summary":"Hello","body":"Your verification code is 123456","actions":["reply","Reply","default",""],"hints":{"urgency":["i",2],"desktop-entry":["s","LOWER"],"transient":["b",true],"x-canonical-private-synchronous":["s",""]},"timeout":-5},"out":{"app":"Lower Case","app_id":"LOWER","icon":"dialog-information","summary":"Hello","body":"Your verification code is 123456","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":0,"transient":true,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["i",2],"desktop-entry":["s","LOWER"],"transient":["b",true],"x-canonical-private-synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"mail-unread-symbolic","summary":"Your code","body":"signin 00000000","actions":["default","Open"],"hints":{"desktop-entry":["s","sub-dir"],"image-path":["s","mail-unread-symbolic"],"transient":["b",false]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"mail-unread-symbolic","summary":"Your code","body":"signin 00000000","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"00000000"}}
@@ -974,7 +913,6 @@
 {"fn":"parse","in":{"app":"noicon","icon":"/nonexistent/x.png","summary":"WhatsApp⁣Eve","body":"","actions":["odd"],"hints":{"desktop-entry":["s","nothing-here"],"image-path":["s","dialog-information"],"image-data":["image",[1,1,false]],"resident":["b",true],"x-dunst-stack-tag":["s","vpn"]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"nothing-here/WhatsApp","icon":"dialog-information","summary":"Eve","body":"","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":true,"image":"data:1x1","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","nothing-here"],"image-path":["s","dialog-information"],"image-data":["image",[1,1,false]],"resident":["b",true],"x-dunst-stack-tag":["s","vpn"]},"out":"x-dunst-stack-tag:vpn"}
 {"fn":"parse","in":{"app":"full","icon":"file:///etc/os-release","summary":" ⁣empty via","body":"token 4321/","actions":["default","Open"],"hints":{"urgency":["i",0],"desktop-entry":["s","sub-dir"]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":" ⁣empty via","body":"token 4321/","actions":[],"default":true,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"PIN 12.3456","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","hidden"],"image_path":["s","mail-unread-symbolic"],"transient":["b",false]},"timeout":5000},"out":{"app":"Telegram","app_id":"hidden/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"PIN 12.3456","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"image_path":["s","mail-unread-symbolic"],"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"","summary":"Your code","body":"Your verification code is 123456","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["i",0],"desktop-entry":["s","hidden"],"resident":["b",false]},"timeout":-5},"out":{"app":"No Icon","app_id":"hidden","icon":"","summary":"Your code","body":"Your verification code is 123456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":"123456"}}
@@ -984,15 +922,11 @@
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"dialog-information","summary":"Hello","body":"PIN 12.3456","actions":["default","Open"],"hints":{"urgency":["i",1],"desktop-entry":["s","fakeapp"],"image_data":["image",[1,1,false]],"transient":["b",true]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"dialog-information","summary":"Hello","body":"PIN 12.3456","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":"data:1x1","code":null}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","fakeapp"],"image_data":["image",[1,1,false]],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"file:///etc/os-release","summary":"⁣x","body":"signin 00000000","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["u",1],"desktop-entry":["s","fakeapp"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":"⁣x","body":"signin 00000000","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"00000000"}}
-{"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///nonexistent.png","summary":"Hello","body":"token 4321/","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s",""]},"timeout":5000},"out":{"app":"Falsche App","app_id":"FakeApp","icon":"fake-icon","summary":"Hello","body":"token 4321/","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"dialog-information","summary":"Your code","body":"Version 1.2.3456 released","actions":[],"hints":{"desktop-entry":["s","fakeapp"],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"dialog-information","summary":"Your code","body":"Version 1.2.3456 released","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","fakeapp"],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"sign-in 5555","actions":["odd"],"hints":{"desktop-entry":["s","noicon"]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"a\nb  c","body":"sign-in 5555","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"5555"}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"file:///nonexistent.png","summary":"","body":"","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","fakeapp"]},"timeout":-1},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":"","body":"","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"PIN 12.3456","actions":["odd"],"hints":{"urgency":["y",1],"desktop-entry":["s","full"],"image_path":["s","/etc/os-release"],"transient":["b",true],"x-dunst-stack-tag":["s",""]},"timeout":5000},"out":{"app":"Telegram","app_id":"full/Telegram","icon":"/usr/share/pixmaps/full.png","summary":" Saved","body":"PIN 12.3456","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":true,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","full"],"image_path":["s","/etc/os-release"],"transient":["b",true],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"mail-unread-symbolic","summary":"","body":"token 4321/","actions":["default","Open"],"hints":{"urgency":["u",1],"desktop-entry":["s","noicon"]},"timeout":0},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"","body":"token 4321/","actions":[],"default":true,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
@@ -1002,7 +936,6 @@
 {"fn":"parse","in":{"app":"","icon":"file:///etc/os-release","summary":"WhatsApp⁣Eve","body":"token 4321/","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["i",1],"desktop-entry":["s",""],"image_path":["s","file:///etc/os-release"],"image_data":["image",[1,1,false]]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"/WhatsApp","icon":"","summary":"Eve","body":"token 4321/","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"data:1x1","code":null}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s",""],"image_path":["s","file:///etc/os-release"],"image_data":["image",[1,1,false]]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"","summary":"⁣x","body":"Version 1.2.3456 released","actions":["default","Open"],"hints":{"urgency":["u",0],"desktop-entry":["s","sub-dir"]},"timeout":-1},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"⁣x","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"/nonexistent/x.png","summary":"Your code","body":"OTP 1234567890 no","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["i",1],"desktop-entry":["s","noicon"],"transient":["i",0],"resident":["b",false],"x-canonical-private-synchronous":["s","vpn"]},"timeout":0},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"Your code","body":"OTP 1234567890 no","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","noicon"],"transient":["i",0],"resident":["b",false],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"noicon","icon":"file:///nonexistent.png","summary":"Telegram ⁣ Saved","body":"<b>login</b> code <i>9876</i>","actions":["odd"],"hints":{"desktop-entry":["s","nothing-here"],"resident":["b",true],"synchronous":["i",3]},"timeout":0},"out":{"app":"Telegram","app_id":"nothing-here/Telegram","icon":"","summary":" Saved","body":"<b>login</b> code <i>9876</i>","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":true,"image":null,"code":"9876"}}
@@ -1026,7 +959,6 @@
 {"fn":"parse","in":{"app":"FakeApp","icon":"mail-unread-symbolic","summary":"WhatsApp⁣Eve","body":"<b>login</b> code <i>9876</i>","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","nothing-here"],"image-data":["image",[1,1,false]]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"nothing-here/WhatsApp","icon":"mail-unread-symbolic","summary":"Eve","body":"<b>login</b> code <i>9876</i>","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"data:1x1","code":"9876"}}
 {"fn":"sync","in":{"desktop-entry":["s","nothing-here"],"image-data":["image",[1,1,false]]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"/nonexistent/x.png","summary":"WhatsApp⁣Eve","body":"Your verification code is 123456","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","hidden"]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"hidden/WhatsApp","icon":"","summary":"Eve","body":"Your verification code is 123456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"","summary":"","body":"","actions":["odd"],"hints":{"desktop-entry":["s","hidden"],"transient":["i",1]},"timeout":0},"out":{"app":"link","app_id":"hidden","icon":"","summary":"","body":"","actions":[],"default":false,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"dialog-information","summary":"Hello","body":"token 4321/","actions":["odd"],"hints":{"desktop-entry":["s","full"],"image-path":["s","dialog-information"],"x-dunst-stack-tag":["s",""]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"Hello","body":"token 4321/","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
@@ -1034,11 +966,8 @@
 {"fn":"parse","in":{"app":"sub-dir","icon":"dialog-information","summary":" ⁣empty via","body":"sign-in 5555","actions":["default","Open"],"hints":{"image-path":["s","file:///etc/os-release"]},"timeout":-1},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"dialog-information","summary":" ⁣empty via","body":"sign-in 5555","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":"5555"}}
 {"fn":"sync","in":{"image-path":["s","file:///etc/os-release"]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"/nonexistent/x.png","summary":"Telegram ⁣ Saved","body":"plain text","actions":[],"hints":{"desktop-entry":["s","sub-dir"],"transient":["b",true]},"timeout":-1},"out":{"app":"Telegram","app_id":"sub-dir/Telegram","icon":"folder-app","summary":" Saved","body":"plain text","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","sub-dir"],"transient":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","full"]},"timeout":0},"out":{"app":"Full Name","app_id":"full","icon":"/usr/share/pixmaps/full.png","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s","full"]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"mail-unread-symbolic","summary":"","body":"plain text","actions":["default","Open"],"hints":{"urgency":["y",1],"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"mail-unread-symbolic","summary":"","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"file:///etc/os-release","summary":"","body":"OTP 1234567890 no","actions":["a","A","b","B","c","C","d","D"],"hints":{"image_path":["s","file:///nonexistent.png"],"x-dunst-stack-tag":["s",""]},"timeout":-1},"out":{"app":"notify-send","app_id":"notify-send","icon":"","summary":"","body":"OTP 1234567890 no","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"image_path":["s","file:///nonexistent.png"],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"file:///nonexistent.png","summary":"Your code","body":"Your verification code is 123456","actions":["default","x","default","y"],"hints":{"urgency":["u",1],"desktop-entry":["s","nothing-here"],"image_path":["s","dialog-information"]},"timeout":5000},"out":{"app":"Lower Case","app_id":"nothing-here","icon":"dialog-information","summary":"Your code","body":"Your verification code is 123456","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":"123456"}}
@@ -1056,7 +985,6 @@
 {"fn":"parse","in":{"app":"FakeApp","icon":"/etc/os-release","summary":"WhatsApp⁣Eve","body":"","actions":["default","Open"],"hints":{"desktop-entry":["s",""],"resident":["b",false]},"timeout":5000},"out":{"app":"WhatsApp","app_id":"FakeApp/WhatsApp","icon":"fake-icon","summary":"Eve","body":"","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s",""],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"/nonexistent/x.png","summary":"WhatsApp⁣Eve","body":"Your verification code is 123456","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","noicon"],"resident":["b",false]},"timeout":0},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"","summary":"Eve","body":"Your verification code is 123456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"","summary":"⁣x","body":"Version 1.2.3456 released","actions":["reply","Reply","default",""],"hints":{"urgency":["u",0],"image-path":["s","file:///nonexistent.png"],"x-canonical-private-synchronous":["s","vpn"]},"timeout":-1},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"⁣x","body":"Version 1.2.3456 released","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"image-path":["s","file:///nonexistent.png"],"x-canonical-private-synchronous":["s","vpn"]},"out":"x-canonical-private-synchronous:vpn"}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"⁣x","body":"signin 00000000","actions":["odd"],"hints":{"image_data":["image",[1,200,false]],"synchronous":["s","vpn"]},"timeout":0},"out":{"app":"notify-send","app_id":"notify-send","icon":"mail-unread-symbolic","summary":"⁣x","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"data:1x200","code":"00000000"}}
@@ -1068,7 +996,6 @@
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"mail-unread-symbolic","summary":"Hello","body":"","actions":["odd"],"hints":{"desktop-entry":["s","LOWER"],"image_path":["s","file:///etc/os-release"],"resident":["b",false]},"timeout":5000},"out":{"app":"Lower Case","app_id":"LOWER","icon":"mail-unread-symbolic","summary":"Hello","body":"","actions":[],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"],"image_path":["s","file:///etc/os-release"],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"file:///nonexistent.png","summary":"","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"urgency":["u",2],"desktop-entry":["s","hidden"]},"timeout":5000},"out":{"app":"link","app_id":"hidden","icon":"","summary":"","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["u",2],"desktop-entry":["s","hidden"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"/nonexistent/x.png","summary":"Your code","body":"","actions":["reply","Reply","default",""],"hints":{"urgency":["i",0],"desktop-entry":["s","fakeapp"]},"timeout":-1},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":"Your code","body":"","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["i",0],"desktop-entry":["s","fakeapp"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"file:///nonexistent.png","summary":"WhatsApp⁣Eve","body":"sign-in 5555","actions":["default","x","default","y"],"hints":{"urgency":["u",0],"desktop-entry":["s",""],"image-path":["s","/nonexistent/x.png"],"image-data":["image",[1,1,true]],"transient":["b",false],"x-dunst-stack-tag":["s",""]},"timeout":5000},"out":{"app":"WhatsApp","app_id":"/WhatsApp","icon":"","summary":"Eve","body":"sign-in 5555","actions":[],"default":true,"urgency":0,"timeout":5000,"transient":false,"resident":false,"image":"data:1x1","code":"5555"}}
@@ -1084,11 +1011,9 @@
 {"fn":"parse","in":{"app":"noicon","icon":"","summary":" ⁣empty via","body":"token 4321/","actions":["a","A","b","B","c","C","d","D"],"hints":{"image-path":["s","dialog-information"],"synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":" ⁣empty via","body":"token 4321/","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"image-path":["s","dialog-information"],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"LOWER","icon":"/etc/os-release","summary":"","body":"Your verification code is 123456","actions":["default","x","default","y"],"hints":{"urgency":["y",2],"desktop-entry":["s","noicon"],"synchronous":["s","vpn"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"","body":"Your verification code is 123456","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
-{"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","noicon"],"synchronous":["s","vpn"]},"out":"synchronous:vpn"}
 {"fn":"parse","in":{"app":"notify-send","icon":"/etc/os-release","summary":"Telegram ⁣ Saved","body":"plain text","actions":["odd"],"hints":{"urgency":["y",0],"desktop-entry":["s","hidden"],"image-path":["s","dialog-information"],"transient":["b",false]},"timeout":-5},"out":{"app":"Telegram","app_id":"hidden/Telegram","icon":"dialog-information","summary":" Saved","body":"plain text","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","hidden"],"image-path":["s","dialog-information"],"transient":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":" ⁣empty via","body":"Code: 123-456","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":" ⁣empty via","body":"Code: 123-456","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"123456"}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"LOWER","icon":"/etc/os-release","summary":"","body":"Your verification code is 123456","actions":["odd"],"hints":{"urgency":["y",0],"desktop-entry":["s","nothing-here"],"transient":["b",true],"x-dunst-stack-tag":["s","vpn"]},"timeout":0},"out":{"app":"Lower Case","app_id":"nothing-here","icon":"","summary":"","body":"Your verification code is 123456","actions":[],"default":false,"urgency":0,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":"123456"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","nothing-here"],"transient":["b",true],"x-dunst-stack-tag":["s","vpn"]},"out":"x-dunst-stack-tag:vpn"}
 {"fn":"parse","in":{"app":"notify-send","icon":"mail-unread-symbolic","summary":"⁣x","body":"Code: 123-456","actions":["a","A","b","B","c","C","d","D"],"hints":{"image_path":["s","/nonexistent/x.png"]},"timeout":0},"out":{"app":"notify-send","app_id":"notify-send","icon":"mail-unread-symbolic","summary":"⁣x","body":"Code: 123-456","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"123456"}}
@@ -1106,13 +1031,11 @@
 {"fn":"parse","in":{"app":"tryexec","icon":"/nonexistent/x.png","summary":"a\nb  c","body":"plain text","actions":["default","x","default","y"],"hints":{"urgency":["y",2],"desktop-entry":["s","noicon"],"transient":["i",1]},"timeout":0},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"a\nb  c","body":"plain text","actions":[],"default":true,"urgency":2,"timeout":0,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","noicon"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"Firefox","icon":"/nonexistent/x.png","summary":"⁣x","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"desktop-entry":["s","noicon"],"image_path":["s","dialog-information"]},"timeout":5000},"out":{"app":"No Icon","app_id":"noicon","icon":"dialog-information","summary":"⁣x","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"],"image_path":["s","dialog-information"]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"/nonexistent/x.png","summary":" ⁣empty via","body":"Version 1.2.3456 released","actions":["odd"],"hints":{"urgency":["i",2],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///etc/os-release"],"transient":["i",1]},"timeout":-5},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":" ⁣empty via","body":"Version 1.2.3456 released","actions":[],"default":false,"urgency":2,"timeout":0,"transient":true,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["i",2],"desktop-entry":["s","sub-dir"],"image-path":["s","file:///etc/os-release"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"/nonexistent/x.png","summary":"Hello","body":"signin 00000000","actions":[],"hints":{"desktop-entry":["s","hidden"],"x-dunst-stack-tag":["i",3]},"timeout":-1},"out":{"app":"Full Name","app_id":"hidden","icon":"/usr/share/pixmaps/full.png","summary":"Hello","body":"signin 00000000","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":"00000000"}}
 {"fn":"sync","in":{"desktop-entry":["s","hidden"],"x-dunst-stack-tag":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"","summary":"⁣x","body":"plain text","actions":["default","x","default","y"],"hints":{"urgency":["u",1],"desktop-entry":["s","sub-dir"]},"timeout":5000},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"⁣x","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["u",1],"desktop-entry":["s","sub-dir"]},"out":null}
 {"fn":"parse","in":{"app":"full","icon":"dialog-information","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":["reply","Reply","default",""],"hints":{"urgency":["y",0],"desktop-entry":["s","fakeapp"],"image-path":["s","file:///nonexistent.png"],"transient":["i",0]},"timeout":0},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"dialog-information","summary":" ⁣empty via","body":"<b>login</b> code <i>9876</i>","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":0,"transient":false,"resident":false,"image":null,"code":"9876"}}
 {"fn":"sync","in":{"urgency":["y",0],"desktop-entry":["s","fakeapp"],"image-path":["s","file:///nonexistent.png"],"transient":["i",0]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"file:///etc/os-release","summary":" ⁣empty via","body":"OTP 1234567890 no","actions":["a","A","b","B","c","C","d","D"],"hints":{"urgency":["y",0],"desktop-entry":["s",""],"transient":["i",0]},"timeout":-5},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":" ⁣empty via","body":"OTP 1234567890 no","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
@@ -1120,7 +1043,6 @@
 {"fn":"parse","in":{"app":"notify-send","icon":"dialog-information","summary":"","body":"Version 1.2.3456 released","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","full"],"synchronous":["i",3]},"timeout":5000},"out":{"app":"Full Name","app_id":"full","icon":"dialog-information","summary":"","body":"Version 1.2.3456 released","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","full"],"synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"","summary":"⁣x","body":"plain text","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","noicon"]},"timeout":-5},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"⁣x","body":"plain text","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"hidden","icon":"mail-unread-symbolic","summary":"Telegram ⁣ Saved","body":"token 4321/","actions":["reply","Reply","default",""],"hints":{"urgency":["u",0],"desktop-entry":["s","LOWER"],"image-data":["image",[1,1,true]],"synchronous":["i",3]},"timeout":-5},"out":{"app":"Telegram","app_id":"LOWER/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"token 4321/","actions":[["reply","Reply"]],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"data:1x1","code":null}}
 {"fn":"sync","in":{"urgency":["u",0],"desktop-entry":["s","LOWER"],"image-data":["image",[1,1,true]],"synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"tryexec","icon":"","summary":"a\nb  c","body":"token 4321/","actions":["default","x","default","y"],"hints":{"urgency":["y",1],"desktop-entry":["s","noicon"],"transient":["b",true],"resident":["b",false]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"a\nb  c","body":"token 4321/","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":null}}
@@ -1138,15 +1060,12 @@
 {"fn":"parse","in":{"app":"hidden","icon":"mail-unread-symbolic","summary":"Hello","body":"Version 1.2.3456 released","actions":["reply","Reply","default",""],"hints":{"urgency":["y",2],"transient":["i",0],"x-dunst-stack-tag":["s",""]},"timeout":5000},"out":{"app":"hidden","app_id":"hidden","icon":"mail-unread-symbolic","summary":"Hello","body":"Version 1.2.3456 released","actions":[["reply","Reply"]],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"transient":["i",0],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"noicon","icon":"mail-unread-symbolic","summary":"Telegram ⁣ Saved","body":"OTP 1234567890 no","actions":["default","Open"],"hints":{"urgency":["i",2],"desktop-entry":["s","nothing-here"]},"timeout":-1},"out":{"app":"Telegram","app_id":"nothing-here/Telegram","icon":"mail-unread-symbolic","summary":" Saved","body":"OTP 1234567890 no","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["i",2],"desktop-entry":["s","nothing-here"]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"/nonexistent/x.png","summary":"Hello","body":"","actions":["default","Open"],"hints":{"urgency":["y",2],"desktop-entry":["s","noicon"]},"timeout":-1},"out":{"app":"No Icon","app_id":"noicon","icon":"","summary":"Hello","body":"","actions":[],"default":true,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s","noicon"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"/nonexistent/x.png","summary":"Telegram ⁣ Saved","body":"token 4321/","actions":["default","x","default","y"],"hints":{"urgency":["i",2],"desktop-entry":["s","full"],"image_data":["image",[300,200,true]],"transient":["i",0],"x-dunst-stack-tag":["s",""]},"timeout":5000},"out":{"app":"Telegram","app_id":"full/Telegram","icon":"/usr/share/pixmaps/full.png","summary":" Saved","body":"token 4321/","actions":[],"default":true,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":"data:300x200","code":null}}
 {"fn":"sync","in":{"urgency":["i",2],"desktop-entry":["s","full"],"image_data":["image",[300,200,true]],"transient":["i",0],"x-dunst-stack-tag":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"notify-send","icon":"","summary":"Telegram ⁣ Saved","body":"<b>login</b> code <i>9876</i>","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","LOWER"],"transient":["i",1],"x-dunst-stack-tag":["s","vpn"]},"timeout":-1},"out":{"app":"Telegram","app_id":"LOWER/Telegram","icon":"","summary":" Saved","body":"<b>login</b> code <i>9876</i>","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":6000,"transient":true,"resident":false,"image":null,"code":"9876"}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"],"transient":["i",1],"x-dunst-stack-tag":["s","vpn"]},"out":"x-dunst-stack-tag:vpn"}
 {"fn":"parse","in":{"app":"fakeapp.desktop","icon":"file:///nonexistent.png","summary":"WhatsApp⁣Eve","body":"<b>login</b> code <i>9876</i>","actions":["a","A","b","B","c","C","d","D"],"hints":{"desktop-entry":["s","sub-dir"],"x-canonical-private-synchronous":["s",""]},"timeout":0},"out":{"app":"WhatsApp","app_id":"sub-dir/WhatsApp","icon":"folder-app","summary":"Eve","body":"<b>login</b> code <i>9876</i>","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":null,"code":"9876"}}
-{"fn":"sync","in":{"desktop-entry":["s","sub-dir"],"x-canonical-private-synchronous":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"","icon":"dialog-information","summary":"a\nb  c","body":"plain text","actions":["default","x","default","y"],"hints":{"transient":["b",false],"resident":["b",true]},"timeout":5000},"out":{"app":"Notification","app_id":"","icon":"dialog-information","summary":"a\nb  c","body":"plain text","actions":[],"default":true,"urgency":1,"timeout":5000,"transient":false,"resident":true,"image":null,"code":null}}
 {"fn":"sync","in":{"transient":["b",false],"resident":["b",true]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"file:///etc/os-release","summary":"WhatsApp⁣Eve","body":"Code: 123-456","actions":["default","Open"],"hints":{"urgency":["u",0],"desktop-entry":["s","hidden"],"resident":["b",true]},"timeout":-5},"out":{"app":"WhatsApp","app_id":"hidden/WhatsApp","icon":"","summary":"Eve","body":"Code: 123-456","actions":[],"default":true,"urgency":0,"timeout":4000,"transient":false,"resident":true,"image":"/etc/os-release","code":"123456"}}
@@ -1160,7 +1079,6 @@
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///etc/os-release","summary":"","body":"Version 1.2.3456 released","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","sub-dir"],"image-path":["s","file:///nonexistent.png"]},"timeout":-5},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"folder-app","summary":"","body":"Version 1.2.3456 released","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","sub-dir"],"image-path":["s","file:///nonexistent.png"]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"","summary":"Your code","body":"plain text","actions":["a","A","b","B","c","C","d","D"],"hints":{"image_path":["s","/etc/os-release"]},"timeout":0},"out":{"app":"link","app_id":"link","icon":"","summary":"Your code","body":"plain text","actions":[["a","A"],["b","B"],["c","C"],["d","D"]],"default":false,"urgency":1,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
-{"fn":"sync","in":{"image_path":["s","/etc/os-release"]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"","summary":"⁣x","body":"","actions":["default","x","default","y"],"hints":{"desktop-entry":["s","LOWER"],"transient":["b",true],"resident":["b",false]},"timeout":0},"out":{"app":"Lower Case","app_id":"LOWER","icon":"","summary":"⁣x","body":"","actions":[],"default":true,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":null,"code":null}}
 {"fn":"sync","in":{"desktop-entry":["s","LOWER"],"transient":["b",true],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"sub-dir","icon":"file:///etc/os-release","summary":"⁣x","body":"Your verification code is 123456","actions":[],"hints":{"urgency":["y",0],"desktop-entry":["s","hidden"],"image_path":["s","file:///etc/os-release"]},"timeout":-1},"out":{"app":"In A Folder","app_id":"hidden","icon":"folder-app","summary":"⁣x","body":"Your verification code is 123456","actions":[],"default":false,"urgency":0,"timeout":4000,"transient":false,"resident":false,"image":"/etc/os-release","code":"123456"}}
@@ -1192,11 +1110,9 @@
 {"fn":"parse","in":{"app":"full","icon":"file:///etc/os-release","summary":"Telegram ⁣ Saved","body":"PIN 12.3456","actions":[],"hints":{"urgency":["y",2],"desktop-entry":["s",""],"image_path":["s","/etc/os-release"],"x-canonical-private-synchronous":["i",3]},"timeout":-1},"out":{"app":"Telegram","app_id":"full/Telegram","icon":"/usr/share/pixmaps/full.png","summary":" Saved","body":"PIN 12.3456","actions":[],"default":false,"urgency":2,"timeout":0,"transient":false,"resident":false,"image":"/etc/os-release","code":null}}
 {"fn":"sync","in":{"urgency":["y",2],"desktop-entry":["s",""],"image_path":["s","/etc/os-release"],"x-canonical-private-synchronous":["i",3]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"file:///nonexistent.png","summary":"Your code","body":"","actions":[],"hints":{"urgency":["i",2],"desktop-entry":["s",""]},"timeout":5000},"out":{"app":"Falsche App","app_id":"FakeApp","icon":"fake-icon","summary":"Your code","body":"","actions":[],"default":false,"urgency":2,"timeout":5000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"urgency":["i",2],"desktop-entry":["s",""]},"out":null}
 {"fn":"parse","in":{"app":"link","icon":"dialog-information","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[],"hints":{"urgency":["i",1],"desktop-entry":["s","sub-dir"],"transient":["i",1]},"timeout":0},"out":{"app":"In A Folder","app_id":"sub-dir","icon":"dialog-information","summary":" ⁣empty via","body":"Your verification code is 123456","actions":[],"default":false,"urgency":1,"timeout":0,"transient":true,"resident":false,"image":null,"code":"123456"}}
 {"fn":"sync","in":{"urgency":["i",1],"desktop-entry":["s","sub-dir"],"transient":["i",1]},"out":null}
 {"fn":"parse","in":{"app":"fakeapp","icon":"mail-unread-symbolic","summary":"WhatsApp⁣Eve","body":"PIN 12.3456","actions":[],"hints":{"desktop-entry":["s","noicon"],"resident":["b",false]},"timeout":-1},"out":{"app":"WhatsApp","app_id":"noicon/WhatsApp","icon":"mail-unread-symbolic","summary":"Eve","body":"PIN 12.3456","actions":[],"default":false,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":null,"code":null}}
-{"fn":"sync","in":{"desktop-entry":["s","noicon"],"resident":["b",false]},"out":null}
 {"fn":"parse","in":{"app":"FakeApp","icon":"/nonexistent/x.png","summary":"","body":"token 4321/","actions":["default","x","default","y"],"hints":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"image-data":["image",[1,200,true]],"resident":["b",false]},"timeout":-1},"out":{"app":"Falsche App","app_id":"fakeapp","icon":"fake-icon","summary":"","body":"token 4321/","actions":[],"default":true,"urgency":1,"timeout":6000,"transient":false,"resident":false,"image":"data:1x200","code":null}}
 {"fn":"sync","in":{"urgency":["y",1],"desktop-entry":["s","fakeapp"],"image-data":["image",[1,200,true]],"resident":["b",false]},"out":null}
 {"fn":"code","in":["Your code","is 123456"],"out":"123456"}
@@ -1349,7 +1265,6 @@
 {"fn":"code","in":[" </b>::code",", :login"],"out":null}
 {"fn":"code","in":["sign in</b>login,,","-"],"out":null}
 {"fn":"code","in":["xverify",""],"out":null}
-{"fn":"code","in":["","verify"],"out":null}
 {"fn":"code","in":["ok/","sign in<b>login9 sign inotp:verify"],"out":null}
 {"fn":"code","in":["pin","١٢٣٤123-/."],"out":null}
 {"fn":"code","in":["Codeok","/-9١٢٣٤oksign in9"],"out":null}
@@ -1370,12 +1285,10 @@
 {"fn":"code","in":["pinloginx",":x١٢٣٤"],"out":null}
 {"fn":"code","in":[",sign in9loginx","/,ok"],"out":null}
 {"fn":"code","in":["","</b>-okCodepin4567:ok/"],"out":null}
-{"fn":"code","in":["",""],"out":null}
 {"fn":"code","in":["","pin<b></b>\npinCode"],"out":null}
 {"fn":"code","in":[" </b>otp","/otp١٢٣٤login.verify"],"out":"١٢٣٤"}
 {"fn":"code","in":["code:okx-",",\nlogin123.<b>"],"out":null}
 {"fn":"code","in":["okok/١٢٣٤","otp<b>945679x.\n\nverify"],"out":"945679"}
-{"fn":"code","in":["",""],"out":null}
 {"fn":"code","in":["Code<b>",":verify</b>,"],"out":null}
 {"fn":"code","in":["123pin","١٢٣٤login,:login"],"out":"١٢٣٤"}
 {"fn":"code","in":["okxverify./sign in","-otp١٢٣٤:,loginsign in\nverify"],"out":null}
@@ -1389,7 +1302,6 @@
 {"fn":"code","in":["",".9sign inx"],"out":null}
 {"fn":"code","in":["sign inpin١٢٣٤,-","xloginsign in"],"out":null}
 {"fn":"code","in":["","١٢٣٤pin/otp"],"out":"١٢٣٤"}
-{"fn":"code","in":["",""],"out":null}
 {"fn":"code","in":["4567١٢٣٤x123",".,:4567ok "],"out":null}
 {"fn":"code","in":["Codecodeok,",":otp </b>\nx 9</b><b>"],"out":null}
 {"fn":"code","in":[".Codeok<b>x","pin"],"out":null}
@@ -1435,7 +1347,6 @@
 {"fn":"code","in":["9ok/","Codelogin\nsign in.4567:"],"out":null}
 {"fn":"code","in":["codecode","\n ::<b><b></b>4567pin"],"out":null}
 {"fn":"code","in":["codelogin123<b>login</b>","4567/."],"out":null}
-{"fn":"code","in":["",""],"out":null}
 {"fn":"code","in":[",pin","x١٢٣٤-123pin"],"out":null}
 {"fn":"code","in":["","-<b><b>x</b>.pin"],"out":null}
 {"fn":"code","in":["pin","pin--,code:--verify"],"out":null}
@@ -1463,7 +1374,6 @@
 {"fn":"code","in":["\n</b>code\n","/\nlogin,"],"out":null}
 {"fn":"code","in":["\n١٢٣٤login.","/"],"out":null}
 {"fn":"code","in":["123okpinsign inpin","</b></b>9١٢٣٤login<b>/okpin\n"],"out":null}
-{"fn":"code","in":["","pin"],"out":null}
 {"fn":"code","in":["-Code4567 Code","pin.pin"],"out":"4567"}
 {"fn":"code","in":[" .code",",Codepin١٢٣٤123123login-ok"],"out":null}
 {"fn":"code","in":[",</b>ok١٢٣٤","code9١٢٣٤123x"],"out":null}
@@ -1536,7 +1446,6 @@
 {"fn":"code","in":["","\n١٢٣٤otp/pin"],"out":"١٢٣٤"}
 {"fn":"code","in":[":code:otp","Code١٢٣٤otpcodepincode45674567"],"out":"١٢٣٤"}
 {"fn":"code","in":["pinverify١٢٣٤Codeotp","otpverify4567login"],"out":null}
-{"fn":"code","in":["",""],"out":null}
 {"fn":"code","in":["9Codecode<b>","otpsign incodeotpotp"],"out":null}
 {"fn":"code","in":["",","],"out":null}
 {"fn":"code","in":["ok4567 pin","4567code9 otppinx</b>otp"],"out":"4567"}
@@ -1566,7 +1475,6 @@
 {"fn":"code","in":["/:/123,x","-/</b>oksign in"],"out":null}
 {"fn":"code","in":["otp<b>verify ","\nverifysign in"],"out":null}
 {"fn":"code","in":["code","x9pinsign in"],"out":null}
-{"fn":"code","in":["",","],"out":null}
 {"fn":"code","in":["sign in Code--code","verifyokcodesign in45674567pin١٢٣٤123"],"out":"45674567"}
 {"fn":"code","in":["",":<b>loginverify\n/"],"out":null}
 {"fn":"code","in":["123login</b>","/.١٢٣٤pin"],"out":null}
@@ -1598,7 +1506,6 @@
 {"fn":"code","in":["","9123:١٢٣٤login/-١٢٣٤"],"out":null}
 {"fn":"code","in":["\n١٢٣٤","otpsign inx123x</b>"],"out":null}
 {"fn":"code","in":["4567/ code","<b><b>123verifysign inCodeCode/pin"],"out":null}
-{"fn":"code","in":["123",""],"out":null}
 {"fn":"code","in":["verifyCodesign inverify:","123sign in123-otp-"],"out":null}
 {"fn":"code","in":["","/code</b>sign inCode,</b>-"],"out":null}
 {"fn":"code","in":["okotp",""],"out":null}
@@ -1679,17 +1586,14 @@
 {"fn":"markup","in":"<img src=y></u>xword ","out":"xword"}
 {"fn":"markup","in":"<u>\n<b>&amp;&<u>😀</span>","out":"\n&amp;amp;&amp;😀"}
 {"fn":"markup","in":"</span></span></u>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"</i>😀<b><img src=y><b><i>","out":"😀"}
 {"fn":"markup","in":"</u><i>&#169;<b></b>","out":"&amp;#169;"}
 {"fn":"markup","in":"&amp;</i><b></b><<br><i>","out":"&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"&&","out":"&amp;&amp;"}
 {"fn":"markup","in":"&amp;<i>&#169;<br><br>","out":"&amp;amp;&amp;#169;"}
 {"fn":"markup","in":" <","out":"&lt;"}
 {"fn":"markup","in":"&amp;<u>","out":"&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"\n&</b><i>&amp;x</i>","out":"&amp;&amp;amp;x"}
 {"fn":"markup","in":"<u><u> </span>word<","out":" word&lt;"}
 {"fn":"markup","in":"<b>","out":""}
@@ -1698,7 +1602,6 @@
 {"fn":"markup","in":"</u><","out":"&lt;"}
 {"fn":"markup","in":"<b>😀<span weight=\"bold\"><<u>","out":"😀"}
 {"fn":"markup","in":"</i><i></u><span weight=\"bold\">x","out":"x"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u><u><u>","out":""}
 {"fn":"markup","in":"< ","out":"&lt;"}
 {"fn":"markup","in":"<span weight=\"bold\">\n </u>&&&amp;>","out":"\n&amp;&amp;&amp;amp;&gt;"}
@@ -1710,17 +1613,12 @@
 {"fn":"markup","in":"x ","out":"x"}
 {"fn":"markup","in":"\n\n<u></u>x&#169;<img src=y>&amp;","out":"<u></u>x&#169;&amp;"}
 {"fn":"markup","in":"<i>word</b><u><img src=y></i>","out":"word"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"word </i></span>&amp;&>","out":"word &amp;amp;&amp;&gt;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</b><u>word&&&amp;</i>","out":"word&amp;&amp;&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</span><i>x</b>","out":"x"}
-{"fn":"markup","in":"<b>","out":""}
 {"fn":"markup","in":"<br></b></i><b></span></span>&#169;<","out":"&amp;#169;&lt;"}
 {"fn":"markup","in":"x😀&<img src=y></u>\n","out":"x😀&amp;"}
 {"fn":"markup","in":"\n<img src=y>> </i>","out":"&gt; "}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</i><b>\nx</b>&amp;</i><i>","out":"\nx&amp;amp;"}
 {"fn":"markup","in":"</span>","out":""}
 {"fn":"markup","in":"<span weight=\"bold\">😀</span><br>&#169;","out":"<span weight=\"bold\">😀</span>\n&#169;"}
@@ -1731,12 +1629,9 @@
 {"fn":"markup","in":"<br>😀","out":"😀"}
 {"fn":"markup","in":"<span weight=\"bold\">x😀x>😀😀</u>","out":"x😀x&gt;😀😀"}
 {"fn":"markup","in":"</b><b>&amp;","out":"&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</span><img src=y>\n😀😀<<br> ","out":"\n😀😀&lt;"}
 {"fn":"markup","in":" <span weight=\"bold\">word\n","out":"word"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<b>&#169;<span weight=\"bold\">&","out":"&amp;#169;&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"word&amp;</u>word<span weight=\"bold\">😀x","out":"word&amp;amp;word😀x"}
 {"fn":"markup","in":"<b><<span weight=\"bold\"><<&amp;<br>","out":"&lt;&lt;&amp;amp;"}
 {"fn":"markup","in":"<b></span>","out":""}
@@ -1748,54 +1643,40 @@
 {"fn":"markup","in":"word","out":"word"}
 {"fn":"markup","in":"\n","out":""}
 {"fn":"markup","in":"&#169; ","out":"&#169;"}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<br>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</u><span weight=\"bold\">><b><i>","out":"&gt;"}
-{"fn":"markup","in":"</span>","out":""}
 {"fn":"markup","in":"x&#169;<b>","out":"x&amp;#169;"}
 {"fn":"markup","in":"&#169;</u></i><i>\n</u></b>","out":"&amp;#169;\n"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"x","out":"x"}
 {"fn":"markup","in":"word&amp;&amp;","out":"word&amp;&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"\nword</u><&amp;<u><","out":"word&lt;"}
-{"fn":"markup","in":"word","out":"word"}
 {"fn":"markup","in":"x<","out":"x&lt;"}
 {"fn":"markup","in":"&\n <","out":"&amp;\n&lt;"}
 {"fn":"markup","in":"</u><span weight=\"bold\">xword</i>","out":"xword"}
 {"fn":"markup","in":"<img src=y>&>&&amp;&amp; <b>","out":"&amp;&gt;&amp;&amp;amp;&amp;amp; "}
 {"fn":"markup","in":"<u>><span weight=\"bold\">&amp;😀<br><b><u>","out":"&gt;&amp;amp;😀\n"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"\n<b>","out":""}
 {"fn":"markup","in":"<img src=y>","out":""}
 {"fn":"markup","in":"<b></b> <i><img src=y>\n","out":" "}
 {"fn":"markup","in":"\nword<span weight=\"bold\"><i><i><img src=y>&","out":"word&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"&amp;<i></span><b></u></i>","out":"&amp;amp;"}
 {"fn":"markup","in":"&<span weight=\"bold\"><img src=y>","out":"&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\"><br>\n","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"><b>","out":""}
 {"fn":"markup","in":"word>&<span weight=\"bold\"><b><br></span>","out":"word&gt;&amp;\n"}
 {"fn":"markup","in":"<","out":"&lt;"}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"><i>","out":""}
 {"fn":"markup","in":"></span>&😀","out":"&gt;&amp;😀"}
 {"fn":"markup","in":"<\n><i><span weight=\"bold\">\n</i>","out":"\n"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</b>&","out":"&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\">&#169;<i>word</span>&#169;","out":"&amp;#169;word&amp;#169;"}
 {"fn":"markup","in":"</span><u><b><b><br>&#169;","out":"\n&amp;#169;"}
 {"fn":"markup","in":"</i><img src=y> <span weight=\"bold\">","out":" "}
 {"fn":"markup","in":"</b>x","out":"x"}
 {"fn":"markup","in":">😀<b><br><br>","out":"&gt;😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"😀<img src=y></i>","out":"😀"}
 {"fn":"markup","in":"<img src=y>😀&#169;😀<span weight=\"bold\"><b>&","out":"😀&amp;#169;😀&amp;"}
 {"fn":"markup","in":"<img src=y>x<u>x</u>😀","out":"x<u>x</u>😀"}
 {"fn":"markup","in":"<i>😀&#169;","out":"😀&amp;#169;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</i>","out":""}
 {"fn":"markup","in":" </u></u><img src=y>word<br><","out":"word\n&lt;"}
 {"fn":"markup","in":"</span> </span>x<img src=y>x<img src=y>","out":" xx"}
@@ -1807,14 +1688,12 @@
 {"fn":"markup","in":"</span><i><span weight=\"bold\"><i>","out":""}
 {"fn":"markup","in":"</b><","out":"&lt;"}
 {"fn":"markup","in":"</i><br>> &amp;</u><span weight=\"bold\">word","out":"\n&gt; &amp;amp;word"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"&</i>","out":"&amp;"}
 {"fn":"markup","in":"word</b> &word</span>","out":"word &amp;word"}
 {"fn":"markup","in":"><<b>","out":"&gt;"}
 {"fn":"markup","in":"word😀&#169;","out":"word😀&#169;"}
 {"fn":"markup","in":"<</u>😀&#169;</b>>","out":"😀&amp;#169;&gt;"}
 {"fn":"markup","in":"</span>word&#169;<img src=y><i><img src=y>","out":"word&amp;#169;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<img src=y><span weight=\"bold\"><span weight=\"bold\">x<img src=y>\n","out":"x"}
 {"fn":"markup","in":"&<b>😀&amp;&amp; </i><img src=y>","out":"&amp;😀&amp;amp;&amp;amp; "}
 {"fn":"markup","in":"><img src=y>&amp;</u></u></span><img src=y>>","out":"&gt;&amp;amp;&gt;"}
@@ -1830,14 +1709,12 @@
 {"fn":"markup","in":"<span weight=\"bold\"><b>></u>&amp;</i>>word","out":"&gt;&amp;amp;&gt;word"}
 {"fn":"markup","in":"<img src=y>x</b><b>word<span weight=\"bold\">&amp;😀","out":"xword&amp;amp;😀"}
 {"fn":"markup","in":"</span><img src=y></i><u>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" </span><</b></b>","out":""}
 {"fn":"markup","in":"😀&amp;<i>\n<u></u>&#169;","out":"😀&amp;amp;\n&amp;#169;"}
 {"fn":"markup","in":"<&amp;<b><span weight=\"bold\">>&","out":"&gt;&amp;"}
 {"fn":"markup","in":"<i><b>word😀","out":"word😀"}
 {"fn":"markup","in":"<>","out":"&lt;&gt;"}
 {"fn":"markup","in":"x&#169;","out":"x&#169;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u><b>\n<br>x<br>","out":"\nx"}
 {"fn":"markup","in":"&amp;","out":"&amp;"}
 {"fn":"markup","in":">\n<</u>x&#169;word","out":"&gt;\nx&amp;#169;word"}
@@ -1848,10 +1725,8 @@
 {"fn":"markup","in":"<u><> >><br>","out":"&lt;&gt; &gt;&gt;"}
 {"fn":"markup","in":" 😀&#169;","out":"😀&#169;"}
 {"fn":"markup","in":"<u><&&#169;&amp; &#169;","out":"&lt;&amp;&amp;#169;&amp;amp; &amp;#169;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</u>&amp;\n😀&#169;x ","out":"&amp;amp;\n😀&amp;#169;x"}
 {"fn":"markup","in":"word😀<i><span weight=\"bold\"><img src=y>x","out":"word😀x"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"x<img src=y><u>","out":"x"}
 {"fn":"markup","in":"x</b></u><br>word","out":"x\nword"}
 {"fn":"markup","in":"😀&&amp;","out":"😀&amp;&amp;amp;"}
@@ -1859,10 +1734,8 @@
 {"fn":"markup","in":"&amp;<br><u></span><b>><u>&amp;","out":"&amp;amp;\n&gt;&amp;amp;"}
 {"fn":"markup","in":"&&#169;<😀&#169;&amp;<span weight=\"bold\">","out":"&amp;&amp;#169;"}
 {"fn":"markup","in":"<br><br> </i><span weight=\"bold\">&😀<u>","out":"&amp;😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</b></span><span weight=\"bold\">>word😀<span weight=\"bold\"><u>","out":"&gt;word😀"}
 {"fn":"markup","in":"<span weight=\"bold\">>&amp;</i>","out":"&gt;&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"& 😀</i>x<b>x\n","out":"&amp; 😀xx"}
 {"fn":"markup","in":"<<br>😀word<br>","out":"&lt;\n😀word"}
 {"fn":"markup","in":"&amp;<span weight=\"bold\"></i>","out":"&amp;amp;"}
@@ -1877,7 +1750,6 @@
 {"fn":"markup","in":"&</b><i>>word<b><u><br>","out":"&amp;&gt;word"}
 {"fn":"markup","in":"<b><","out":"&lt;"}
 {"fn":"markup","in":"<b></i></span>😀</i>&","out":"😀&amp;"}
-{"fn":"markup","in":"<b>","out":""}
 {"fn":"markup","in":"&#169;<<br>&<b><i><b>","out":"&amp;#169;"}
 {"fn":"markup","in":" <<img src=y>","out":"&lt;"}
 {"fn":"markup","in":"</span><</span>\n","out":""}
@@ -1887,7 +1759,6 @@
 {"fn":"markup","in":"<span weight=\"bold\">><img src=y><span weight=\"bold\">","out":"&gt;"}
 {"fn":"markup","in":"&word> &amp;</u>","out":"&amp;word&gt; &amp;amp;"}
 {"fn":"markup","in":"&#169;>","out":"&#169;>"}
-{"fn":"markup","in":"<b>","out":""}
 {"fn":"markup","in":"<br>x&&<br>","out":"x&amp;&amp;"}
 {"fn":"markup","in":"</b>\nword word<","out":"\nword word&lt;"}
 {"fn":"markup","in":"x\n<b></span>&<br>&#169;","out":"x\n&amp;\n&amp;#169;"}
@@ -1902,17 +1773,14 @@
 {"fn":"markup","in":"  <br>&","out":"&amp;"}
 {"fn":"markup","in":"&&#169;</u>","out":"&amp;&amp;#169;"}
 {"fn":"markup","in":"<u><u>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u>&amp;word","out":"&amp;amp;word"}
 {"fn":"markup","in":"<i>word<img src=y><span weight=\"bold\"></span>&amp;word&#169;","out":"word&amp;amp;word&amp;#169;"}
 {"fn":"markup","in":"\nx\n&#169;&amp;","out":"x\n&#169;&amp;"}
 {"fn":"markup","in":"wordword<img src=y><b>","out":"wordword"}
 {"fn":"markup","in":"word<img src=y><u>></span>😀&<img src=y>","out":"word&gt;😀&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\">","out":""}
-{"fn":"markup","in":"&amp;","out":"&amp;"}
 {"fn":"markup","in":"&#169;\n word</u>","out":"&amp;#169;\nword"}
 {"fn":"markup","in":"<br>&amp;&<</span></i> ","out":"&amp;amp;&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</u><span weight=\"bold\">&</i>😀<&&#169;","out":"&amp;😀&lt;&amp;&amp;#169;"}
 {"fn":"markup","in":"<i>><i> &","out":"&gt; &amp;"}
 {"fn":"markup","in":"<span weight=\"bold\">&<img src=y>","out":"&amp;"}
@@ -1920,13 +1788,9 @@
 {"fn":"markup","in":"</u><b><img src=y><word&#169;>","out":""}
 {"fn":"markup","in":">xword","out":">xword"}
 {"fn":"markup","in":"<u>&amp;<br>&amp;😀</i><u>","out":"&amp;amp;\n&amp;amp;😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" <u>word</span>x😀","out":"wordx😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</span>>","out":"&gt;"}
 {"fn":"markup","in":"&</b>>","out":"&amp;&gt;"}
-{"fn":"markup","in":"</i>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"😀</b><span weight=\"bold\"><i><img src=y>","out":"😀"}
 {"fn":"markup","in":"</span>&#169;","out":"&amp;#169;"}
 {"fn":"markup","in":"&amp;</b><img src=y><<u><span weight=\"bold\">","out":"&amp;amp;"}
@@ -1940,28 +1804,21 @@
 {"fn":"markup","in":"\n</b>&amp;","out":"&amp;amp;"}
 {"fn":"markup","in":"<b><u>&😀<span weight=\"bold\"><br>&amp;</i>","out":"&amp;😀\n&amp;amp;"}
 {"fn":"markup","in":"</u><u>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<br></i></i>\n&","out":"\n&amp;"}
 {"fn":"markup","in":"</i><br></b>>wordword ","out":"\n&gt;wordword"}
 {"fn":"markup","in":"<span weight=\"bold\"><br>😀<br>&&amp;\n&","out":"\n😀\n&amp;&amp;amp;\n&amp;"}
 {"fn":"markup","in":"&<u>","out":"&amp;"}
 {"fn":"markup","in":"></span>😀<img src=y><b>","out":"&gt;😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" <br>word<img src=y>x&#169;x<u>","out":"wordx&amp;#169;x"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<&</span><i>&wordx</i>","out":"&amp;wordx"}
 {"fn":"markup","in":"&</span></i>😀 </u>","out":"&amp;😀 "}
-{"fn":"markup","in":"</i>","out":""}
 {"fn":"markup","in":"&\n<span weight=\"bold\"><img src=y>","out":"&amp;\n"}
 {"fn":"markup","in":"</i>x\nword&#169;word</i>","out":"x\nword&amp;#169;word"}
 {"fn":"markup","in":"&<u>😀 😀","out":"&amp;😀 😀"}
-{"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"<b></b><br>","out":"<b></b>"}
 {"fn":"markup","in":"<i><b>><u></b></span><b>😀","out":"&gt;😀"}
 {"fn":"markup","in":"<&amp;","out":"&lt;&amp;amp;"}
-{"fn":"markup","in":"<br>","out":""}
 {"fn":"markup","in":" <i>wordword","out":"wordword"}
-{"fn":"markup","in":"&amp;","out":"&amp;"}
 {"fn":"markup","in":"😀&#169;<u>x","out":"😀&amp;#169;x"}
 {"fn":"markup","in":">&amp;&#169;</b> </span>","out":"&gt;&amp;amp;&amp;#169; "}
 {"fn":"markup","in":"😀<u>","out":"😀"}
@@ -1971,19 +1828,16 @@
 {"fn":"markup","in":"😀<img src=y></u><br></i>><span weight=\"bold\">","out":"😀\n&gt;"}
 {"fn":"markup","in":"</u><span weight=\"bold\">&x<u><i></b>","out":"&amp;x"}
 {"fn":"markup","in":"word</u>word","out":"wordword"}
-{"fn":"markup","in":"&</i>","out":"&amp;"}
 {"fn":"markup","in":"</span>word😀x<u>x>>","out":"word😀xx&gt;&gt;"}
 {"fn":"markup","in":"<img src=y>x</i><span weight=\"bold\">","out":"x"}
 {"fn":"markup","in":"</b>xword></b>x","out":"xword&gt;x"}
 {"fn":"markup","in":" 😀&#169;&amp;</u>","out":"😀&amp;#169;&amp;amp;"}
 {"fn":"markup","in":"<br><b></i></u></i>&","out":"&amp;"}
-{"fn":"markup","in":"<span weight=\"bold\">","out":""}
 {"fn":"markup","in":"&<<<br><b> ","out":"&amp;"}
 {"fn":"markup","in":" ","out":""}
 {"fn":"markup","in":"<i>\n<i><b>&#169;<img src=y><i>","out":"\n&amp;#169;"}
 {"fn":"markup","in":"</span><b>word<span weight=\"bold\"><img src=y>word\n","out":"wordword"}
 {"fn":"markup","in":"<u><b>&amp;","out":"&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"word<br>&<i>& <span weight=\"bold\">","out":"word\n&amp;&amp; "}
 {"fn":"markup","in":"><u><<br>😀","out":"&gt;&lt;\n😀"}
 {"fn":"markup","in":"😀<wordword","out":"😀&lt;wordword"}
@@ -1999,39 +1853,29 @@
 {"fn":"markup","in":"\nx\n","out":"x"}
 {"fn":"markup","in":"</span></span>&<br> <i>","out":"&amp;\n"}
 {"fn":"markup","in":"&<img src=y>","out":"&amp;"}
-{"fn":"markup","in":"<>","out":"&lt;&gt;"}
 {"fn":"markup","in":"<i></i><span weight=\"bold\">","out":""}
 {"fn":"markup","in":"<span weight=\"bold\">word</u></i><b>x","out":"wordx"}
 {"fn":"markup","in":"xword😀</b><img src=y></i>x<u>","out":"xword😀x"}
 {"fn":"markup","in":"<</u>x\n</b><i><br>😀","out":"x\n\n😀"}
-{"fn":"markup","in":"</u>","out":""}
 {"fn":"markup","in":"<word&#169;\n😀 &","out":"&lt;word&amp;#169;\n😀 &amp;"}
-{"fn":"markup","in":"</i>","out":""}
 {"fn":"markup","in":"&amp;><span weight=\"bold\"><span weight=\"bold\">x&#169;","out":"&amp;amp;&gt;x&amp;#169;"}
 {"fn":"markup","in":"<span weight=\"bold\"><u>>","out":"&gt;"}
 {"fn":"markup","in":"<span weight=\"bold\"><","out":"&lt;"}
 {"fn":"markup","in":"x<i>\n😀</b><span weight=\"bold\"><img src=y></span>","out":"x\n😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":">word","out":">word"}
 {"fn":"markup","in":"<span weight=\"bold\"></i><i>","out":""}
-{"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"</span></b>x</span>","out":"x"}
 {"fn":"markup","in":"<i><img src=y>","out":""}
 {"fn":"markup","in":"<img src=y></span><i> \n>","out":"\n&gt;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":">x😀","out":">x😀"}
 {"fn":"markup","in":"&amp;<br>😀<span weight=\"bold\">","out":"&amp;amp;\n😀"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u>\n","out":""}
 {"fn":"markup","in":"<br>&<b></u>x","out":"&amp;x"}
 {"fn":"markup","in":"word</span><<span weight=\"bold\">","out":"word"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"&word<span weight=\"bold\"> ","out":"&amp;word"}
 {"fn":"markup","in":"<b><u>","out":""}
 {"fn":"markup","in":"</b><br>&amp;word</i></span>","out":"\n&amp;amp;word"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"x<img src=y>&<br><b>&#169;&amp;<u>","out":"x&amp;\n&amp;#169;&amp;amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<img src=y><br><i><br>word<b><&","out":"\nword&lt;&amp;"}
 {"fn":"markup","in":"<br></u></u><br></u>\n","out":"\n"}
 {"fn":"markup","in":"word<u></i><img src=y>>\n😀x","out":"word&gt;\n😀x"}
@@ -2039,27 +1883,21 @@
 {"fn":"markup","in":"<span weight=\"bold\">word<img src=y></i></b><img src=y>","out":"word"}
 {"fn":"markup","in":"<img src=y> >","out":">"}
 {"fn":"markup","in":"<b>\n<i>\n😀<img src=y>","out":"\n\n😀"}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"word></b>word>&amp;<i>\n","out":"word&gt;word&gt;&amp;amp;"}
 {"fn":"markup","in":"<>&\n","out":"&lt;&gt;&amp;"}
 {"fn":"markup","in":"</span><u><b><b> ","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"word<img src=y>\n<u></u>x<img src=y>","out":"word\n<u></u>x"}
 {"fn":"markup","in":"&#169;<span weight=\"bold\"></b>","out":"&amp;#169;"}
 {"fn":"markup","in":"😀</u><u>&amp;<img src=y>&","out":"😀&amp;amp;&amp;"}
 {"fn":"markup","in":"<😀<br><b></b></u>","out":""}
 {"fn":"markup","in":"<br><b><span weight=\"bold\"></i> ","out":""}
 {"fn":"markup","in":"<b><br>>&#169;</i><span weight=\"bold\">","out":"\n&gt;&amp;#169;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<i><br> &</b>","out":"\n&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u>&amp;<i>><i></i>","out":"&amp;amp;&gt;"}
 {"fn":"markup","in":"</u>&#169;</span> <","out":"&amp;#169; &lt;"}
 {"fn":"markup","in":"x&amp;</span>&#169;<","out":"x&amp;amp;&amp;#169;&lt;"}
 {"fn":"markup","in":"</u><u></span>","out":""}
 {"fn":"markup","in":"</b><br><<i>","out":"\n"}
-{"fn":"markup","in":"<","out":"&lt;"}
 {"fn":"markup","in":"<<b></span></u>\n<i>","out":"\n"}
 {"fn":"markup","in":"</span></i>><<u>","out":"&gt;"}
 {"fn":"markup","in":"<u></span><br></u><b>","out":"\n"}
@@ -2068,33 +1906,21 @@
 {"fn":"markup","in":"<img src=y>word&&<b>word😀\n","out":"word&amp;&amp;word😀"}
 {"fn":"markup","in":"\n\n\n</span><i>😀<br><img src=y>","out":"😀"}
 {"fn":"markup","in":"</u><b></b>xword <span weight=\"bold\">","out":"xword "}
-{"fn":"markup","in":" ","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<br>&&#169;","out":"&amp;&amp;#169;"}
 {"fn":"markup","in":"  <</i></i>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":">","out":">"}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"</i><br><br>","out":""}
 {"fn":"markup","in":"&#169;<i>😀word","out":"&amp;#169;😀word"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<br></i></b><b>word&#169;&amp;word","out":"word&amp;#169;&amp;amp;word"}
 {"fn":"markup","in":"&&<img src=y>","out":"&amp;&amp;"}
-{"fn":"markup","in":"\n</b>","out":""}
 {"fn":"markup","in":"<img src=y><img src=y><b><img src=y></u>😀<i>","out":"😀"}
-{"fn":"markup","in":"&amp;","out":"&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\">x<img src=y></span>","out":"<span weight=\"bold\">x</span>"}
 {"fn":"markup","in":"<u>&amp;😀😀</b></i>&","out":"&amp;amp;😀😀&amp;"}
 {"fn":"markup","in":"<></u><u>","out":"&lt;&gt;"}
-{"fn":"markup","in":" ","out":""}
 {"fn":"markup","in":"<img src=y>&😀</u>word<word","out":"&amp;😀word&lt;word"}
 {"fn":"markup","in":"</u>></u>&amp;&</i>","out":"&gt;&amp;amp;&amp;"}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"x&#169;","out":"x&#169;"}
 {"fn":"markup","in":"<u><b><img src=y> ","out":""}
 {"fn":"markup","in":"<&#169;word<span weight=\"bold\">","out":""}
 {"fn":"markup","in":"</span></span>&#169;","out":"&amp;#169;"}
-{"fn":"markup","in":"<","out":"&lt;"}
 {"fn":"markup","in":"<span weight=\"bold\"><u>","out":""}
 {"fn":"markup","in":"\n <span weight=\"bold\"><img src=y></span></i>x😀","out":"x😀"}
 {"fn":"markup","in":"&amp;😀</b>","out":"&amp;amp;😀"}
@@ -2105,30 +1931,24 @@
 {"fn":"markup","in":"& ","out":"&amp;"}
 {"fn":"markup","in":"😀","out":"😀"}
 {"fn":"markup","in":"&#169;<span weight=\"bold\">\n&\n</span><br><br>","out":"&amp;#169;\n&amp;\n"}
-{"fn":"markup","in":"</u>","out":""}
 {"fn":"markup","in":"&#169;\n<b>&amp;","out":"&amp;#169;\n&amp;amp;"}
 {"fn":"markup","in":"&#169;<b><b></span>","out":"&amp;#169;"}
 {"fn":"markup","in":"&#169;</i><<span weight=\"bold\"></b><br>","out":"&amp;#169;"}
 {"fn":"markup","in":"</span>\n&amp;</u><b>\n","out":"\n&amp;amp;"}
 {"fn":"markup","in":"word&😀<br><u><span weight=\"bold\"></i><","out":"word&amp;😀\n&lt;"}
-{"fn":"markup","in":"&amp;","out":"&amp;"}
 {"fn":"markup","in":"</u><i>x<","out":"x&lt;"}
 {"fn":"markup","in":"😀😀","out":"😀😀"}
-{"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"><>&amp;<b>word</i> ","out":"&lt;&gt;&amp;amp;word"}
 {"fn":"markup","in":"<span weight=\"bold\">&<img src=y>&amp;</span>&amp;<b>\n","out":"&amp;&amp;amp;&amp;amp;"}
 {"fn":"markup","in":"&&#169;&amp;<br>&</u>","out":"&amp;&amp;#169;&amp;amp;\n&amp;"}
 {"fn":"markup","in":"><<b>&amp;<&<img src=y>x","out":"&gt;&amp;amp;&lt;&amp;x"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" <img src=y>","out":""}
 {"fn":"markup","in":"<i>word&","out":"word&amp;"}
 {"fn":"markup","in":" \n</u><i>","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"> <i>> ","out":" &gt;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<br><i>\n</u><i>","out":"\n"}
 {"fn":"markup","in":"</span>&amp;</u>","out":"&amp;amp;"}
 {"fn":"markup","in":">&#169;<b>x&","out":"&gt;&amp;#169;x&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</span>\n😀</b>&amp;&&amp;","out":"\n😀&amp;amp;&amp;&amp;amp;"}
 {"fn":"markup","in":"<i><b>< ","out":"&lt;"}
 {"fn":"markup","in":">\n </i>","out":"&gt;\n"}
@@ -2138,34 +1958,23 @@
 {"fn":"markup","in":"><span weight=\"bold\"></span>&amp;x<img src=y>","out":"><span weight=\"bold\"></span>&amp;x"}
 {"fn":"markup","in":"><<img src=y><b><span weight=\"bold\"><img src=y>","out":"&gt;"}
 {"fn":"markup","in":"</span>😀</i>😀&</i>","out":"😀😀&amp;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"x \n<img src=y>x<b> &#169;","out":"x\nx &amp;#169;"}
 {"fn":"markup","in":"<b>\n</i>😀>&","out":"\n😀&gt;&amp;"}
 {"fn":"markup","in":"<i></b><b></b>&&#169;","out":"&amp;&amp;#169;"}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</b></span>&amp;word","out":"&amp;amp;word"}
 {"fn":"markup","in":"</u><b></i><br>😀","out":"\n😀"}
-{"fn":"markup","in":"x ","out":"x"}
 {"fn":"markup","in":"x<i>&#169;","out":"x&amp;#169;"}
 {"fn":"markup","in":"<u><u><</b>>\n","out":"&gt;"}
 {"fn":"markup","in":"&<br><b><u></u></i>","out":"&amp;\n"}
 {"fn":"markup","in":"</i><br><i> word\n","out":"\n word"}
-{"fn":"markup","in":"word","out":"word"}
 {"fn":"markup","in":"&amp;&#169;<i>wordx","out":"&amp;amp;&amp;#169;wordx"}
 {"fn":"markup","in":"😀x&<></span>x","out":"😀x&amp;&lt;&gt;x"}
 {"fn":"markup","in":"<img src=y><u><u></i>x</u><span weight=\"bold\"></span>","out":"x"}
 {"fn":"markup","in":"<img src=y><b>","out":""}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<span weight=\"bold\">","out":""}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":" </i>&amp;<br>","out":"&amp;amp;"}
-{"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"😀","out":"😀"}
 {"fn":"markup","in":"</i>&amp;<i></b><img src=y></i>","out":"&amp;amp;"}
 {"fn":"markup","in":"><&word</span>","out":"&gt;"}
 {"fn":"markup","in":"</i></i>","out":""}
-{"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</span>word<br><b>","out":"word\n"}
 {"fn":"markup","in":"&amp;&amp;<b></span></i> ","out":"&amp;amp;&amp;amp;"}
 {"fn":"markup","in":"&#169;</span><img src=y>","out":"&amp;#169;"}

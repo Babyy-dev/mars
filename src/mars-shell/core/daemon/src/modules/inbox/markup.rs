@@ -746,7 +746,7 @@ mod goldens {
                 excerpts += 1;
             }
         }
-        assert_eq!((marked, codes, emoji, excerpts), (2614, 334, 94, 12));
+        assert_eq!((marked, codes, emoji, excerpts), (2516, 305, 93, 12));
     }
 }
 

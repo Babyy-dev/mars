@@ -139,7 +139,7 @@ fn the_notify_python_goldens_hold() {
         count += 1;
     }
     fs::remove_dir_all(&dir).unwrap();
-    assert!(count > 2000, "{count}");
+    assert!(count > 1900, "{count}");
     assert!(
         wrong.is_empty(),
         "{} of {count} differ:\n{}",

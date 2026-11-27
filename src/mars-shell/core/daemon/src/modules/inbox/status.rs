@@ -415,6 +415,6 @@ mod goldens {
             assert_eq!(Value::Array(got), without_tooltips(&c["people"]), "{line}");
             n += 1;
         }
-        assert_eq!(n, 400);
+        assert_eq!(n, 28);
     }
 }

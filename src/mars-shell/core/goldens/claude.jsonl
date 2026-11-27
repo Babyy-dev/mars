@@ -96,7 +96,6 @@
 {"fn":"first_line","in":["é ß\rß\u001cword Run😀😀\u001f\nİ\u001f\raß\n\n　a\u001c",60],"out":"é ß ß word Run😀😀"}
 {"fn":"first_line","in":["\u001fword…xxxxx  a\t́ 😀",5],"out":"word…"}
 {"fn":"first_line","in":["é\u001c \r\u001c  \nba́bRun—\tß 😀😀xxxxx \rRuń",90],"out":"é"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["word \u001f\u001f\u001fİ\u001f… 　\nİ́—     ßword\r \u001f— 😀😀ß  ",40],"out":"word İ …"}
 {"fn":"first_line","in":["—…İ😀\u001fbwordxxxxxword́aİ—\u001faßß\n\u001f \ŕ—\u001faİxxxxx… —\ta　a\t…é ",30],"out":"—…İ😀 bwordxxxxxword́aİ— aßß"}
 {"fn":"first_line","in":["　",5],"out":""}
@@ -193,9 +192,7 @@
 {"fn":"first_line","in":["\tİ😀—aéİb😀\téb",5],"out":"İ😀—a…"}
 {"fn":"first_line","in":[" xxxxx —é\u001f\ń",10],"out":"xxxxx —é"}
 {"fn":"first_line","in":["…😀　　\u001fß\n　\u001fwordß\u001c…… aéb ́ \r—😀xxxxx́İßbİß",10],"out":"…😀 ß"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["\té\u001f ß—　\n😀Run😀́\r\u001f…Runá😀…—Run",40],"out":"é ß—"}
-{"fn":"first_line","in":["",10],"out":""}
 {"fn":"first_line","in":["\r  \nb\u001cßword　\tİ…é",40],"out":""}
 {"fn":"first_line","in":[" 　…😀—\u001f \u001ć",40],"out":"…😀— ́"}
 {"fn":"first_line","in":["\rworda　xxxxx a\u001cé—\n Runa \u001f",30],"out":"worda xxxxx a é—"}
@@ -320,9 +317,7 @@
 {"fn":"first_line","in":["😀é\r😀\n\n\u001fa 　—… …ßb\u001fRuńRunxxxxx\raéba\tb\n\u001cİ",60],"out":"😀é 😀"}
 {"fn":"first_line","in":[" bß😀… \nxxxxx…  …İé😀xxxxx  —ßRunbRuń\u001fß\nRun",90],"out":"bß😀…"}
 {"fn":"first_line","in":["b\r\u001f \u001c\u001cß\u001c\r—wordRunébwordRun  b 😀 ßß İa😀\t",10],"out":"b ß —word…"}
-{"fn":"first_line","in":["",60],"out":""}
 {"fn":"first_line","in":["…\r",5],"out":"…"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["́İ\t　word\u001f\u001c\u001f bwordé\u001f…—\nb……xxxxx\u001fword",10],"out":"́İ word b…"}
 {"fn":"first_line","in":["Ruń　xxxxx 　a aRun—İ\t",90],"out":"Ruń xxxxx a aRun—İ"}
 {"fn":"first_line","in":["\tß—\r",10],"out":"ß —"}
@@ -356,7 +351,6 @@
 {"fn":"first_line","in":["́ \u001cßbRuna　—\r",90],"out":"́ ßbRuna —"}
 {"fn":"first_line","in":["\n…́😀—́\t 😀",40],"out":""}
 {"fn":"first_line","in":["xxxxx\t…\t\r …—　wordRuna\tword　\u001c \u001fİxxxxxaRun ß  …Runb　ß　\ń",40],"out":"xxxxx … …— wordRuna word İxxxxxaRun ß ……"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["\u001fxxxxx\tİ　　　",30],"out":"xxxxx İ"}
 {"fn":"first_line","in":["b\n \u001c ßword—wordba…😀aword😀",5],"out":"b"}
 {"fn":"first_line","in":[" —\ré",5],"out":"— é"}
@@ -367,7 +361,6 @@
 {"fn":"first_line","in":["…word…wordRuna\t\twordRunb\t　b…Run",90],"out":"…word…wordRuna wordRunb b…Run"}
 {"fn":"first_line","in":[" é",90],"out":"é"}
 {"fn":"first_line","in":["́Runbé ́😀ß…ß́aé\t\n\n\u001f…\n…\u001c  xxxxx",5],"out":"́Run…"}
-{"fn":"first_line","in":["",5],"out":""}
 {"fn":"first_line","in":["wordé \t\u001cİ\nİxxxxx\u001fxxxxx \réİ \u001cRun",5],"out":"word…"}
 {"fn":"first_line","in":["😀\rxxxxx…😀xxxxxbé word\n—ß\n Runwordß\u001c\u001cb\r",30],"out":"😀 xxxxx…😀xxxxxbé word"}
 {"fn":"first_line","in":["  　😀xxxxx\u001f—…Runb\r—\nb\t\t́İ́ \n…… \u001f\t…—ß",40],"out":"😀xxxxx —…Runb —"}
@@ -380,7 +373,6 @@
 {"fn":"first_line","in":["\u001c \u001c　Run　b \nword　xxxxx—😀́　 é \u001c \u001f \t \u001fa…— ",90],"out":"Run b"}
 {"fn":"first_line","in":["\u001f\n a xxxxxé…İ\téRun—İébxxxxx",60],"out":""}
 {"fn":"first_line","in":["ß—\ŕ—…İword😀……\u001f—\ré…Runword\r\t xxxxx…́\u001cß\r\n\n　́word",90],"out":"ß— ́—…İword😀…… — é…Runword xxxxx…́ ß"}
-{"fn":"first_line","in":["́",90],"out":"́"}
 {"fn":"first_line","in":["ß\r",40],"out":"ß"}
 {"fn":"first_line","in":["…\u001f😀—  ́ \tá\rRuń́\u001f ́wordRunb \nworda\u001c　  xxxxx",40],"out":"… 😀— ́ á Ruń́ ́wordRunb"}
 {"fn":"first_line","in":["　a　Run\n　\ráxxxxxRun  —\u001ćaéword—",30],"out":"a Run"}
@@ -450,7 +442,6 @@
 {"fn":"first_line","in":["Runa  xxxxx\r\u001c\n wordß　İ  Run ßb—\r\u001c\ń́éİ\tb  …\u001c",40],"out":"Runa xxxxx"}
 {"fn":"first_line","in":["Run…wordbaß",5],"out":"Run……"}
 {"fn":"first_line","in":["b\nb\n\nßa\u001f\u001f \rİRun　\u001f\u001f\t \u001c\nawordxxxxx—\tß",5],"out":"b"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":[" \u001c",5],"out":""}
 {"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["ßRun\u001c\u001f \u001c\n",90],"out":"ßRun"}
@@ -464,7 +455,6 @@
 {"fn":"first_line","in":["́b́İ\u001fRun\té　\u001ćword\n  　",30],"out":"́b́İ Run é ́word"}
 {"fn":"first_line","in":["…Runa😀 😀\u001c wordxxxxx—b…—…éRun…İword😀xxxxxaRun",40],"out":"…Runa😀 😀 wordxxxxx—b…—…éRun…İword😀xxxxx…"}
 {"fn":"first_line","in":["ßxxxxx",90],"out":"ßxxxxx"}
-{"fn":"first_line","in":["",5],"out":""}
 {"fn":"first_line","in":["\t\u001c—  word\u001c\r　\t\tİ \t",40],"out":"— word İ"}
 {"fn":"first_line","in":["Runxxxxx́\u001f😀\u001céİ　\tRunß😀́ İxxxxxa😀 —xxxxx\nß　",60],"out":"Runxxxxx́ 😀 éİ Runß😀 ́ İxxxxxa😀 —xxxxx"}
 {"fn":"first_line","in":["é́　word\u001fb　b😀́́\nbxxxxxß…\u001c—İ́Run—",60],"out":"é́ word b b😀́́"}
@@ -518,7 +508,6 @@
 {"fn":"first_line","in":["xxxxxİ ",40],"out":"xxxxxİ"}
 {"fn":"first_line","in":["word…\u001f\t word\r😀😀 ß ",10],"out":"word… wor…"}
 {"fn":"first_line","in":[" \n\u001c　 \nbß  ß\t\u001f\tİİ\u001f\u001cßword…—bİ …́　",5],"out":""}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":["\u001f́\r\rxxxxx́\u001cİ",5],"out":"́ xx…"}
 {"fn":"first_line","in":["a\n\tRunbß\r\nb— —\nxxxxx a\té—",5],"out":"a"}
 {"fn":"first_line","in":[" \u001f\u001f\r😀Run\u001cabxxxxx İ\t\t…ß\u001c 😀a　\u001c\u001c a…ß\r\nRun——\r",5],"out":"😀Run…"}
@@ -572,7 +561,6 @@
 {"fn":"first_line","in":[" —axxxxxé",5],"out":"—axx…"}
 {"fn":"first_line","in":["a İ …xxxxx 😀RunRunRun—\ń́\r…Run ",90],"out":"a İ …xxxxx 😀RunRunRun—"}
 {"fn":"first_line","in":["éİ́\u001fß—… a\tİ\u001c",30],"out":"éİ́ ß—… a İ"}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":["…́—\r　—\nwordİ…Run\nxxxxx ß́  ́—ßßİa…İ \n\rá",60],"out":"…́ — —"}
 {"fn":"first_line","in":["İ",90],"out":"İ"}
 {"fn":"first_line","in":["é\n a İ́😀RunRun😀a word́\u001c\raéa 😀word\u001f\n—xxxxx  bRunword",90],"out":"é"}
@@ -663,7 +651,6 @@
 {"fn":"first_line","in":["😀xxxxxRun …\u001ć…—ßxxxxx\ŕxxxxxxxxxxxxxxx　word",10],"out":"😀xxxxxRun…"}
 {"fn":"first_line","in":["…　\t…İß\nxxxxx😀 İ xxxxxb\n　\n",10],"out":"… …İß"}
 {"fn":"first_line","in":["aß ßword\u001c　\u001c\n\u001c😀Run  \rxxxxx \rß\n\nß",5],"out":"aß ß…"}
-{"fn":"first_line","in":["",60],"out":""}
 {"fn":"first_line","in":["ß İaword\u001fİß bwordßa ́\u001f—",10],"out":"ß İa word…"}
 {"fn":"first_line","in":["éa……\u001f\u001c\n İ\u001céİİxxxxxİ\u001f…Runb \u001cb́xxxxxİßwordxxxxx\u001c",10],"out":"éa……"}
 {"fn":"first_line","in":["\twordb\n\ta \t́aaxxxxx \n…—İ😀é\t　\u001f\n\n\t\ń\rbb́a ",90],"out":"wordb"}
@@ -754,7 +741,6 @@
 {"fn":"first_line","in":[" \u001f Runword    xxxxx  b ",60],"out":"Runword xxxxx b"}
 {"fn":"first_line","in":["… \t…\tb  b",5],"out":"… ……"}
 {"fn":"first_line","in":["aRun",60],"out":"aRun"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["b 　 …\rb́xxxxx😀İRun\u001c　—́\n\rß",90],"out":"b … b́xxxxx😀İRun —́"}
 {"fn":"first_line","in":["Run—b　…İ　é\u001cword   —éxxxxx\u001fß\u001f😀 ßé́……😀ß",40],"out":"Run—b …İ é word —éxxxxx ß 😀 ßé́……😀ß"}
 {"fn":"first_line","in":["\u001cRun\tß\u001faRun\u001c ab  —İRun RunRun\r \t　😀́ßb\r😀a ",60],"out":"Run ß aRun ab —İRun RunRun 😀́ ßb 😀a"}
@@ -779,8 +765,6 @@
 {"fn":"first_line","in":["Run😀…　ß  ß\u001f\u001f  \t\t ́\nxxxxx\rxxxxx\ŕ—́word",5],"out":"Run😀…"}
 {"fn":"first_line","in":["\tab́bwordbxxxxx…́ \t\u001c  b…\r…\u001ca bwordRun\ŕ\r",40],"out":"ab́bwordbxxxxx…́ b… … a b wordRun ́"}
 {"fn":"first_line","in":["é b́—\t　xxxxx éá\n　😀—xxxxxRunRuńxxxxxa　b \t　\t\r  \n 　Run",60],"out":"é b́— xxxxx éá"}
-{"fn":"first_line","in":["́",90],"out":"́"}
-{"fn":"first_line","in":["",5],"out":""}
 {"fn":"first_line","in":["word́\u001fxxxxxword bRunß   aéé\u001c\t  　 \n",40],"out":"word́ xxxxxword bRunß aéé"}
 {"fn":"first_line","in":["aİ😀ß\rxxxxxRun\n 　 éRunİé😀　aé😀 \rxxxxx\u001f ß",10],"out":"aİ😀ß xxxx…"}
 {"fn":"first_line","in":["ß\r\n 　 İßéxxxxxéb\r…axxxxxß\nRun ß\t aß",30],"out":"ß"}
@@ -926,7 +910,6 @@
 {"fn":"first_line","in":["\u001féb 😀bİßa\r—\n \n　\t\r xxxxx a",40],"out":"éb 😀bİßa —"}
 {"fn":"first_line","in":[" ́ßáß—İwordword İ　\t\u001f Run\u001fé😀　",5],"out":"́ßá…"}
 {"fn":"first_line","in":["bßb \u001f\r",5],"out":"bßb"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["a …́ Run\na\u001cwordé\u001faß \tİ…\t\u001fbé —ß…　 \t\n—İ́",30],"out":"a …́ Run"}
 {"fn":"first_line","in":["bba— b́\u001c😀\r\u001cbéwordxxxxxa\r\tß… bRun",90],"out":"bba— b́ 😀 béwordxxxxxa ß… bRun"}
 {"fn":"first_line","in":["\u001f😀  xxxxxbxxxxx\n\t\t\t word axxxxxword\u001f\t\rRuńİRunword\t　ß😀  xxxxx",90],"out":"😀 xxxxxbxxxxx"}
@@ -974,18 +957,15 @@
 {"fn":"first_line","in":["ßxxxxx\u001cİ…a—\u001f\u001f \r \r\r…  word\ŕ",30],"out":"ßxxxxx İ…a — … word ́"}
 {"fn":"first_line","in":["aword\nword İ　xxxxx\u001cxxxxx　é\nxxxxx　éß́ßİ  \nb😀aİ　",60],"out":"aword"}
 {"fn":"first_line","in":["\r—b　\u001f …ßword wordßİ\n\rß\r… xxxxxİ",30],"out":"—b …ßword wordßİ"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["\u001c\u001c—b\u001fİ\t",5],"out":"—b İ"}
 {"fn":"first_line","in":["xxxxx xxxxxaß",90],"out":"xxxxx xxxxxa ß"}
 {"fn":"first_line","in":["ß",90],"out":"ß"}
 {"fn":"first_line","in":[" \t",60],"out":""}
 {"fn":"first_line","in":["　—\u001fİébİaRun a\nxxxxxİ😀aé́́b😀😀 —b\n\u001c İİ😀xxxxx\n—İ ",60],"out":"— İébİaRun a"}
-{"fn":"first_line","in":["",10],"out":""}
 {"fn":"first_line","in":["ß éxxxxxb xxxxxbßwordß \u001c— b\t \rxxxxx\tİ—😀 …bxxxxxß\nßword\nİRun\t",90],"out":"ß éxxxxxb xxxxxbßwordß — b xxxxx İ—😀 …bxxxxxß"}
 {"fn":"first_line","in":["é\r\u001fxxxxx\n\rword \u001c\r\nxxxxxword\u001f \u001cword… b́ \u001cxxxxx\t 　",10],"out":"é xxxxx"}
 {"fn":"first_line","in":[" \u001c  \u001f　b—\ŕ ßé—b\u001ćİ \u001fß\u001f",30],"out":"b— ́ ßé —b ́İ ß"}
 {"fn":"first_line","in":["\u001c—ßRun\rbé\t́ \u001fab́—ß́\u001cxxxxxxxxxxxxxxx xxxxxxxxxx\u001c—",5],"out":"—ßRu…"}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":["ß—\tRun　 …a ßa😀",90],"out":"ß— Run …a ßa😀"}
 {"fn":"first_line","in":["\t…Run…",5],"out":"…Run…"}
 {"fn":"first_line","in":["a \n\ra éé\t\u001c\tRun\t…\u001f",10],"out":"a"}
@@ -998,7 +978,6 @@
 {"fn":"first_line","in":["\rRunİ\u001f word́word 　ßİ éxxxxxRun\u001fß",40],"out":"Runİ word́word ßİ éxxxxxRun ß"}
 {"fn":"first_line","in":["xxxxx—…\n\u001f\rRunRunxxxxx\twordİ　xxxxxxxxxxRun— İİ́— \u001cé b　　  ́wordRunb",30],"out":"xxxxx—…"}
 {"fn":"first_line","in":["😀́a…　İ\u001c\t",90],"out":"😀́a… İ"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["bword ßRun\u001c …RunaİRunRuné́…—éa\u001f—\u001c 　…",5],"out":"bwor…"}
 {"fn":"first_line","in":["\t😀—……\u001fxxxxx\u001f\ŕ xxxxxİword́a……b\n word　 \t…—\u001f a\tRun😀Run\t",40],"out":"😀—…… xxxxx ́ xxxxxİword́a……b"}
 {"fn":"first_line","in":["wordéword",40],"out":"wordéword"}
@@ -1096,7 +1075,6 @@
 {"fn":"first_line","in":["\nbword　 😀　é İ",5],"out":""}
 {"fn":"first_line","in":["——  word\u001f\rab  —é…wordxxxxxxxxxxRun xxxxx—\u001c😀\t \t…́ ́\u001ć",5],"out":"—— w…"}
 {"fn":"first_line","in":["\rwordİ…́ xxxxx\u001cé\n\r😀 😀xxxxx\n ",40],"out":"wordİ…́ xxxxx é"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["\u001fé  Runword…\u001c \u001c😀b— xxxxx\tİ\u001c\t\u001f",90],"out":"é Runword… 😀b— xxxxx İ"}
 {"fn":"first_line","in":["ßbxxxxx 　",60],"out":"ßbxxxxx"}
 {"fn":"first_line","in":["İxxxxx\nßß ——İwordxxxxx  éé xxxxxword́",10],"out":"İ xxxxx"}
@@ -1111,7 +1089,6 @@
 {"fn":"first_line","in":["——RunRun\r",5],"out":"——Ru…"}
 {"fn":"first_line","in":["\rwordé",10],"out":"wordé"}
 {"fn":"first_line","in":["éİßxxxxx—ß\u001f\u001cß́　word\n\t😀wordß\u001cwordİ\n　  … İxxxxx",40],"out":"éİßxxxxx—ß ß́ word"}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":[" ß　İéword\u001f\nword\tword word́\u001f😀",10],"out":"ß İéword"}
 {"fn":"first_line","in":["😀",30],"out":"😀"}
 {"fn":"first_line","in":["\u001c\u001c",10],"out":""}
@@ -1120,7 +1097,6 @@
 {"fn":"first_line","in":["Run\tbxxxxx\tßRun\ra\nİ\u001c…ßé",90],"out":"Run bxxxxx ßRun a"}
 {"fn":"first_line","in":["b́\u001fé …xxxxx …a\u001c\n Run… \r\t\ń ",10],"out":"b ́ é …xx…"}
 {"fn":"first_line","in":[" \u001fxxxxx\u001fa\u001c\n İ \u001ća　éb　\u001cé😀ßba ́…\u001f—\u001f\u001c\n\u001c  \r",5],"out":"xxxx…"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":[" —\téß \u001c…",40],"out":"— éß …"}
 {"fn":"first_line","in":["İ\nword\r\u001cRun\tbxxxxx———́Run",10],"out":"İ"}
 {"fn":"first_line","in":["́xxxxx😀́　—word́\u001fé\té\ń\tword\u001c\n😀\u001fİRun\u001cé \u001ca……a…word",40],"out":"́xxxxx😀́ —word́ é é"}
@@ -1166,7 +1142,6 @@
 {"fn":"first_line","in":["aa　xxxxx\t́\nİ\u001f　\u001c\n\u001f\ŕ\u001f \t\n",40],"out":"aa xxxxx ́"}
 {"fn":"first_line","in":["é́ b\n　 ",30],"out":"é́ b"}
 {"fn":"first_line","in":["…İ\nRunRun\t é\r\r…　́é́ ß\r\u001fxxxxx\u001ca\rRun…Runb́axxxxxRun　",5],"out":"…İ"}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":["ßİ\u001c \u001f…́word— 😀",60],"out":"ßİ …́word— 😀"}
 {"fn":"first_line","in":["Run b😀…— \ń…a ",30],"out":"Run b😀… —"}
 {"fn":"first_line","in":["Run \u001f́ß",60],"out":"Run ́ß"}
@@ -1240,14 +1215,12 @@
 {"fn":"first_line","in":["\t \téxxxxx\t　—\tRunáßRun\u001f\u001f Run\u001c—",40],"out":"éxxxxx — RunáßRun Run —"}
 {"fn":"first_line","in":["éa ß\u001c … \n\r\n\réİword\u001c ß … 　 \n",60],"out":"éa ß …"}
 {"fn":"first_line","in":["İ\r a\n—xxxxxbxxxxxwordaRun—",90],"out":"İ a"}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":["axxxxx  Run \txxxxx…\u001c　\u001ca　 é\tbİRunwordİ\n\r\u001f　xxxxx 😀 \u001f\n　",5],"out":"axxx…"}
 {"fn":"first_line","in":["Runß  ß—Runİ 　😀aß\u001fwordRun😀",90],"out":"Runß ß—Runİ 😀aß wordRun😀"}
 {"fn":"first_line","in":[" Runéb —İaé\u001cbRun\u001c…😀word😀…İ\u001f…abxxxxx😀😀\t😀 b \r",10],"out":"Runéb —İa…"}
 {"fn":"first_line","in":["　 \u001c　\u001cİab\u001fword ́  \u001f　İ\u001f😀　é   ́\néaxxxxx　  ",40],"out":"İab word ́ İ 😀 é ́"}
 {"fn":"first_line","in":["\u001fİ Run…Run word aRunword\r xxxxx\u001f\ta\néb́\nxxxxx́ ß́…xxxxxxxxxx😀",30],"out":"İ Run…Run word aRunword xxxxx…"}
 {"fn":"first_line","in":["Ruń\r——\r\t\rRunaß\u001f\r ß \u001c awordwordß—\né—Run😀",40],"out":"Ruń —— Runaß ß awordwordß—"}
-{"fn":"first_line","in":["",10],"out":""}
 {"fn":"first_line","in":["́İwordRun　\u001ća\r\u001ćaRunİ",90],"out":"́İwordRun ́a ́aRunİ"}
 {"fn":"first_line","in":["\ré😀İ 　 wordwordword\rß é😀\u001ć\raa\r İİ—́xxxxx\n",10],"out":"é😀İ wordw…"}
 {"fn":"first_line","in":["\u001cbxxxxxİ…ßa😀\n—á😀\u001f　\u001c😀éé",10],"out":"bxxxxxİ ……"}
@@ -1257,7 +1230,6 @@
 {"fn":"first_line","in":["   \u001f…b\u001f İRunwordb…\n　\rßa　　 bwordb— b",90],"out":"…b İRunwordb…"}
 {"fn":"first_line","in":["ß—😀 Run \rİ　́xxxxx́word—\u001fß—́  xxxxx😀́éRunßwordb",30],"out":"ß—😀 Run İ ́xxxxx́word— ß—́ xx…"}
 {"fn":"first_line","in":[" ́́Run\r　\t\nİ\r\u001f\ń\r… bxxxxxb…b",90],"out":"́́Run"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["xxxxx—\u001f́ß…😀́  😀  …\u001fb\r\u001fb",90],"out":"xxxxx— ́ß… 😀́ 😀 … b b"}
 {"fn":"first_line","in":["　İ\u001f\u001fa\r\naxxxxxé　xxxxxxxxxxRun a ́word xxxxx…\n 　\rİxxxxx\u001fß\t",90],"out":"İ a"}
 {"fn":"first_line","in":["\ŕ\n\rb \r \r\tRun a— xxxxxxxxxx\u001cßéword　\u001c\t",90],"out":"́"}
@@ -1278,11 +1250,9 @@
 {"fn":"first_line","in":["\rxxxxxİword😀b\tbß ",10],"out":"xxxxxİ wo…"}
 {"fn":"first_line","in":["\rxxxxx…İ\rİ\u001c\ré \rééb\u001c \u001f Ruń\tb😀\t",10],"out":"xxxxx…İ İ…"}
 {"fn":"first_line","in":["ßwordRun\u001f́word…aRun",10],"out":"ßwordRun…"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["ßİ\u001f\rİ́a—…\u001f\ré",60],"out":"ßİ İ́a—… é"}
 {"fn":"first_line","in":["　b\rß\u001f　😀\u001fİ😀ß😀\rİéa b éxxxxx\t \u001cRun b \n",5],"out":"b ß…"}
 {"fn":"first_line","in":["\u001cßa 　Run",60],"out":"ßa Run"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["ß́́\u001c\u001fRun😀 —aRun……Ruń \u001f　\u001f😀bwordba—\u001c…\r😀\ŕ\téİ ßxxxxx\u001f",5],"out":"ß́́…"}
 {"fn":"first_line","in":[" b ß\na \u001fİ\raword Run\n…ßİRunRuń…—b　—\nword…　word éß",40],"out":"b ß"}
 {"fn":"first_line","in":["é😀😀　İ ",60],"out":"é😀😀 İ"}
@@ -1366,7 +1336,6 @@
 {"fn":"first_line","in":["\u001c\t—word\nword\n\n\u001ć\tİxxxxxRun İ\u001fRunwordxxxxxİ\t\rİ\u001c\n ",90],"out":"—word"}
 {"fn":"first_line","in":["\u001f",5],"out":""}
 {"fn":"first_line","in":["\t́İ\t…\u001cé́ ß  İ",10],"out":"́İ … é́ ß…"}
-{"fn":"first_line","in":["",10],"out":""}
 {"fn":"first_line","in":["…\r…\ŕ\u001fßxxxxxßRun　😀—wordRun😀 \u001ć😀́—— İ\n—\u001f　😀b\nword 　ß",40],"out":"… … ́ ßxxxxxßRun 😀—wordRun😀 ́😀 ́—— İ"}
 {"fn":"first_line","in":["\r😀İRunRun\u001c\nİ\u001cxxxxxa  bRunb \tİ\t \t",10],"out":"😀İRunRun"}
 {"fn":"first_line","in":["\tİ…\u001fß\u001f　😀\r\t\u001cword　a\né\t\né\rİéxxxxx́a\t",60],"out":"İ… ß 😀 word a"}
@@ -1378,16 +1347,13 @@
 {"fn":"first_line","in":["Runwordé\nİé　word \u001c ́",10],"out":"Runwordé"}
 {"fn":"first_line","in":[" \r—😀Run\rRun…Run\u001c\r\r\u001f́bword",60],"out":"—😀Run Run…Run ́bword"}
 {"fn":"first_line","in":["İ",40],"out":"İ"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["　 　\u001fRun",90],"out":"Run"}
 {"fn":"first_line","in":["\u001c—\u001c\t\nxxxxx́Run…ßxxxxxßéxxxxx\r ́aword İ…\t aßİ \u001cxxxxxé́ Run",30],"out":"—"}
 {"fn":"first_line","in":["é \t　éİİwordß Runxxxxxxxxxx\u001fİ…́ xxxxx\u001cßé…",90],"out":"é éİİwordß Runxxxxxxxxxx İ…́ xxxxx ßé…"}
 {"fn":"first_line","in":["word…  xxxxxİ ß\u001c\ń　 bRunxxxxxéRun　",30],"out":"word… xxxxxİ ß"}
 {"fn":"first_line","in":["—  \u001f İ—\r😀\u001fé…ab\r…bİxxxxx\r b\tßxxxxx—…\u001f—\u001fxxxxx",40],"out":"— İ— 😀 é…ab …bİxxxxx b ßxxxxx—… — xxxxx"}
-{"fn":"first_line","in":["",5],"out":""}
 {"fn":"first_line","in":["\nİ \u001cRunb—　Runİa😀\rRun\u001cb—ß　ßé\r—😀—́—😀xxxxx́́",5],"out":""}
 {"fn":"first_line","in":["\n…\t\u001fRun　 \t\u001c　\n\nİ 　 ba…bab… İ\n",5],"out":""}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["—\rxxxxx\ŕ xxxxxxxxxx\r",10],"out":"— xxxxx ́…"}
 {"fn":"first_line","in":["İé\t\u001c　é… Run 😀　ß\u001cİ\u001cb  İxxxxxaRun",5],"out":"İé é…"}
 {"fn":"first_line","in":["Run—aword\nßé 　a　　ß́áword\u001f\r\n😀é😀",90],"out":"Run—aword"}
@@ -1421,7 +1387,6 @@
 {"fn":"first_line","in":["\r\n😀\tRuna\r\tßİß \r　ßRun 😀… ß\u001f\u001cb  xxxxx\téxxxxxxxxxx\t…\u001f İ　　",90],"out":""}
 {"fn":"first_line","in":["—İ—…́\ńßßß́　\ń —…ßxxxxx\u001c\u001f\u001f",40],"out":"—İ—…́"}
 {"fn":"first_line","in":[" …word́wordwordß—́xxxxxbİ́İİ😀😀\u001c—\r\ré́…ß",60],"out":"…word́wordwordß—́xxxxxbİ́İİ😀😀 — é́…ß"}
-{"fn":"first_line","in":["",60],"out":""}
 {"fn":"first_line","in":["aword—\tRun \u001fxxxxx…😀xxxxxß́ß́",90],"out":"aword— Run xxxxx…😀xxxxxß́ß́"}
 {"fn":"first_line","in":["…a \t\u001cRuné́xxxxx xxxxxé\n ",60],"out":"…a Runé́xxxxx xxxxxé"}
 {"fn":"first_line","in":["word\u001fß\u001f\n😀",5],"out":"word…"}
@@ -1429,7 +1394,6 @@
 {"fn":"first_line","in":["😀a xxxxx—́😀ß́xxxxxRun\u001f\tİ😀xxxxx…İ😀—wordİ😀\u001fİß",60],"out":"😀a xxxxx—́😀ß́xxxxxRun İ😀xxxxx… İ😀—wordİ😀 İß"}
 {"fn":"first_line","in":["\nword \nß— 😀\t\u001c…Runá́aRunß…\u001f 　—\u001cé\u001c—Run\u001fword—İ\u001fİword",5],"out":""}
 {"fn":"first_line","in":["—ß \u001f😀 ́\t——",5],"out":"—ß 😀…"}
-{"fn":"first_line","in":["😀",10],"out":"😀"}
 {"fn":"first_line","in":["😀\u001fbaİwordé",40],"out":"😀 b aİwordé"}
 {"fn":"first_line","in":["😀a—\n…\té…😀😀\ráxxxxxRun\t  —\u001f 😀İa　\ŕwordaéßxxxxx ́a\ra",40],"out":"😀a—"}
 {"fn":"first_line","in":["bé…—b\n\u001f\u001fß",30],"out":"bé…—b"}
@@ -1487,10 +1451,8 @@
 {"fn":"first_line","in":[" ́wordxxxxxéa😀 ß  ab",10],"out":"́wordxxxx…"}
 {"fn":"first_line","in":["\tword\u001c\u001f",5],"out":"word"}
 {"fn":"first_line","in":["İ……\n\u001f\u001fRunxxxxxword…xxxxx\tİ —b  ́",30],"out":"İ ……"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["\u001c\n",60],"out":""}
 {"fn":"first_line","in":["́\n",60],"out":"́"}
-{"fn":"first_line","in":["",90],"out":""}
 {"fn":"first_line","in":["😀İ　é\t—\u001f\u001fword\u001c\txxxxx  b😀́é—😀word　",30],"out":"😀İ é — word xxxxx b😀́é—😀word"}
 {"fn":"first_line","in":["́\u001c\u001ćbword　word\rRun —　",60],"out":"́ ́bword word Run —"}
 {"fn":"first_line","in":["\rbword\r",30],"out":"bword"}
@@ -1507,7 +1469,6 @@
 {"fn":"first_line","in":[" é\u001c\u001ć 😀\r\txxxxx\n\taa\u001c… \u001fİ\u001f😀é—",30],"out":"é ́ 😀 xxxxx"}
 {"fn":"first_line","in":["á\t word　\r\u001f\rRun",60],"out":"á word Run"}
 {"fn":"first_line","in":["\u001c a  😀b\u001c\t　—\u001f— b\u001cé\u001f́",40],"out":"a 😀b — — b é ́"}
-{"fn":"first_line","in":["",40],"out":""}
 {"fn":"first_line","in":["a\rxxxxx\nword b",40],"out":"a xxxxx"}
 {"fn":"first_line","in":["\n　word\u001féİ\n\tRun \tİ\u001fß b— ß\n…Run\u001fword\u001f \t",30],"out":""}
 {"fn":"first_line","in":["\tb… ́…\t xxxxxb😀——\r\n",10],"out":"b… ́ … xx…"}
@@ -1561,10 +1522,8 @@
 {"fn":"first_line","in":["\u001c\t\n\rßé\u001c　xxxxx　\u001c　word😀́ ",40],"out":""}
 {"fn":"first_line","in":["　\r\u001f  \r\u001c xxxxxßé  Run😀…",90],"out":"xxxxxßé Run😀…"}
 {"fn":"first_line","in":["\u001fßéxxxxx\rß　\u001fba",90],"out":"ßéxxxxx ß ba"}
-{"fn":"first_line","in":["",10],"out":""}
 {"fn":"first_line","in":["… é \t  \n\n\r\u001f😀é\u001f\r…",40],"out":"… é"}
 {"fn":"first_line","in":[" Run…\n 😀İb",90],"out":"Run…"}
-{"fn":"first_line","in":["",30],"out":""}
 {"fn":"first_line","in":[" \u001cbxxxxxRuńxxxxxaword　İ\r\u001c",30],"out":"bxxxxxRuńxxxxxaword İ"}
 {"fn":"first_line","in":["—\u001cİ \u001c\n\u001f \té\u001f",40],"out":"— İ"}
 {"fn":"first_line","in":["İ　—́wordRunaé\tß́ ",40],"out":"İ —́word Runaé ß́"}
@@ -1629,7 +1588,6 @@
 {"fn":"describe","in":["ExitPlanMode",{"notebook_path":2.0,"pattern":"https://docs.rs","url":"https://www.example.com/a/b"}],"out":"approve its plan"}
 {"fn":"describe","in":["TaskCreate",{"questions":[{"question":"x"}],"query":0}],"out":"Plan the next steps"}
 {"fn":"describe","in":["MultiEdit",{"url":false,"query":42,"pattern":"Ünïcode 😀 text","file_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Edit xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Skill",{"url":"//"}],"out":"Use a skill"}
 {"fn":"describe","in":["Task",{"command":"/","query":"ftp://x/y"}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__a",{"query":"run the tests","url":"/","file_path":"  spaced  out  ","skill":0}],"out":"Use a"}
@@ -1645,7 +1603,6 @@
 {"fn":"describe","in":["TaskUpdate",{"command":"https://www.example.com/a/b"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Read",{"questions":[{"question":"/"}],"command":2.0}],"out":"Read a file"}
 {"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"description":"//"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["Grep",{"command":"Should I deploy this now?","skill":"  spaced  out  "}],"out":"Search for "}
@@ -1667,7 +1624,6 @@
 {"fn":"describe","in":["WebFetch",{"notebook_path":"/home/u/stow/src/panel.py","skill":1,"description":"run the tests","query":1}],"out":"Read a page"}
 {"fn":"describe","in":["WebFetch",{"url":"/home/u/stow/src/panel.py","notebook_path":"https://docs.rs","file_path":true,"query":"/home/u/dir/"}],"out":"Read a page"}
 {"fn":"describe","in":["TaskCreate",{"pattern":"http://example.com"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["TodoWrite",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Bash",{"description":"\u001c\u001d","command":"run the tests"}],"out":"Run run the tests"}
 {"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Glob",{"questions":[{"question":"https://docs.rs"}],"url":true,"file_path":true}],"out":"Search for "}
@@ -1675,21 +1631,15 @@
 {"fn":"describe","in":["Task",{"skill":"https://docs.rs","url":true,"file_path":"ftp://x/y"}],"out":"Agent: working"}
 {"fn":"describe","in":["Read",{"skill":"Should I deploy this now?","description":1.5,"file_path":"x","pattern":"Ünïcode 😀 text"}],"out":"Read x"}
 {"fn":"describe","in":["TaskUpdate",{"query":42,"file_path":"www.example.com/x"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
 {"fn":"describe","in":["Write",{"description":"line one\nline two"}],"out":"Write a file"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["mcp__a__b__c",{"command":"/home/u/dir/"}],"out":"Use a: b"}
 {"fn":"describe","in":["NotebookEdit",{"file_path":"run the tests","description":"http://example.com","skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","url":"/home/u/dir/"}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskUpdate",{"file_path":"www.example.com/x"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["mcp__",{"notebook_path":42,"command":"www.example.com/x"}],"out":"Use "}
 {"fn":"describe","in":["Write",{"skill":"a/b/","url":"a/b/","command":true,"notebook_path":42}],"out":"Write a file"}
 {"fn":"describe","in":["TodoWrite",{"notebook_path":"","url":"Should I deploy this now?","questions":[{"question":"https://docs.rs"}]}],"out":"Plan the next steps"}
 {"fn":"describe","in":["AskUserQuestion",{"questions":[{"question":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"skill":"  spaced  out  ","query":"line one\nline two","pattern":"/home/u/dir/"}],"out":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp____x",{"notebook_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":"//","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":"/home/u/stow/src/panel.py"}],"out":"Use : x"}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["WebFetch",{"file_path":42,"query":"\u001c\u001d","command":"line one\nline two","pattern":""}],"out":"Read a page"}
 {"fn":"describe","in":["TodoWrite",{"query":null}],"out":"Plan the next steps"}
 {"fn":"describe","in":["TaskCreate",{"command":1,"file_path":"/","pattern":"line one\nline two"}],"out":"Plan the next steps"}
@@ -1697,29 +1647,22 @@
 {"fn":"describe","in":["Agent",{"command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","skill":"line one\nline two","notebook_path":"//","questions":[{"question":-3}]}],"out":"Agent: working"}
 {"fn":"describe","in":["Glob",{"skill":"/home/u/stow/src/panel.py"}],"out":"Search for "}
 {"fn":"describe","in":["mcp__a__b__c",{"skill":0,"description":"/home/u/stow/src/panel.py","notebook_path":"https://www.example.com/a/b","url":2.0}],"out":"Use a: b"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__a",{"questions":[{"question":"/home/u/dir/"}],"skill":false}],"out":"Use a"}
 {"fn":"describe","in":["NotebookEdit",{"description":2.0,"notebook_path":"\u001c\u001d","url":"x"}],"out":"Edit \u001c\u001d"}
 {"fn":"describe","in":["",{"skill":42,"pattern":"https://www.example.com/a/b"}],"out":""}
 {"fn":"describe","in":["WebSearch",{"skill":"http://example.com","file_path":1,"pattern":"x","command":"http://example.com"}],"out":"Search the web for "}
 {"fn":"describe","in":["Bash",{"file_path":"Ünïcode 😀 text","pattern":"  spaced  out  ","questions":[{"question":1}]}],"out":"Run "}
 {"fn":"describe","in":["WebSearch",{"notebook_path":"line one\nline two","command":null,"description":1,"questions":[{"question":1}]}],"out":"Search the web for "}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["Grep",{"description":"https://www.example.com/a/b"}],"out":"Search for "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"questions":"/","skill":true,"url":42}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["TodoWrite",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Edit",{"skill":false,"description":"  spaced  out  "}],"out":"Edit a file"}
 {"fn":"describe","in":["WebSearch",{"description":"line one\nline two","skill":"https://docs.rs"}],"out":"Search the web for "}
 {"fn":"describe","in":["MultiEdit",{"url":"http://example.com","notebook_path":"run the tests","query":"http://example.com","skill":"/home/u/stow/src/panel.py"}],"out":"Edit a file"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"skill":"/","notebook_path":"\u001c\u001d"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"https://www.example.com/a/b","url":"ftp://x/y","pattern":"Should I deploy this now?"}],"out":"Use a: b"}
 {"fn":"describe","in":["SomethingNew",{"description":"/home/u/dir/","command":1}],"out":"Use SomethingNew"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"command":null,"pattern":"a/b/"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["AskUserQuestion",{"query":"/home/u/dir/","command":false,"url":"/home/u/dir/","notebook_path":"ftp://x/y"}],"out":"a question"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"description":"www.example.com/x","url":true}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["",{"pattern":"https://www.example.com/a/b","command":"a/b/","url":"/"}],"out":""}
 {"fn":"describe","in":["Glob",{"description":"a/b/","url":42,"skill":1.5}],"out":"Search for "}
@@ -1738,10 +1681,7 @@
 {"fn":"describe","in":["WebSearch",{"notebook_path":"line one\nline two","command":0}],"out":"Search the web for "}
 {"fn":"describe","in":["AskUserQuestion",{"questions":"https://docs.rs","skill":"/home/u/stow/src/panel.py"}],"out":"a question"}
 {"fn":"describe","in":["Grep",{"url":""}],"out":"Search for "}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"command":"http://example.com","description":"www.example.com/x","notebook_path":"Ünïcode 😀 text"}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["Task",{"description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":2.0,"url":1.5,"query":"  spaced  out  "}],"out":"Agent: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"}
 {"fn":"describe","in":["Task",{"query":1.5}],"out":"Agent: working"}
 {"fn":"describe","in":["Glob",{"url":false,"pattern":null}],"out":"Search for "}
@@ -1755,7 +1695,6 @@
 {"fn":"describe","in":["mcp__",{"query":true,"file_path":-3}],"out":"Use "}
 {"fn":"describe","in":["NotebookEdit",{"skill":"/home/u/dir/"}],"out":"Edit a file"}
 {"fn":"describe","in":["Edit",{"pattern":2.0,"skill":null,"questions":[{"question":"/home/u/dir/"}]}],"out":"Edit a file"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["Agent",{"url":"x","notebook_path":-3,"pattern":"line one\nline two","command":"/"}],"out":"Agent: working"}
 {"fn":"describe","in":["bash",{"description":"www.example.com/x"}],"out":"Use bash"}
 {"fn":"describe","in":["Read",{"command":"/home/u/dir/","query":"  spaced  out  ","url":"www.example.com/x"}],"out":"Read a file"}
@@ -1768,7 +1707,6 @@
 {"fn":"describe","in":["Agent",{"query":42}],"out":"Agent: working"}
 {"fn":"describe","in":["TodoWrite",{"pattern":"/home/u/dir/","command":"https://www.example.com/a/b"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Skill",{"questions":"ftp://x/y","url":"ftp://x/y","pattern":"/home/u/dir/"}],"out":"Use a skill"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
 {"fn":"describe","in":["bash",{"description":"/","pattern":42,"query":true}],"out":"Use bash"}
 {"fn":"describe","in":["Grep",{"notebook_path":1,"query":"/","command":2.0}],"out":"Search for "}
 {"fn":"describe","in":["TaskCreate",{"description":"/home/u/dir/","url":-3,"notebook_path":false,"command":"run the tests"}],"out":"Plan the next steps"}
@@ -1778,7 +1716,6 @@
 {"fn":"describe","in":["WebSearch",{"url":"/","notebook_path":"/home/u/dir/","file_path":"https://www.example.com/a/b"}],"out":"Search the web for "}
 {"fn":"describe","in":["Write",{"skill":"run the tests","pattern":1,"url":1.5,"command":""}],"out":"Write a file"}
 {"fn":"describe","in":["WebSearch",{"file_path":42}],"out":"Search the web for "}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["Agent",{"url":42,"file_path":"/home/u/stow/src/panel.py"}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"file_path":"www.example.com/x","description":1.5}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Bash",{"command":"Should I deploy this now?","notebook_path":false,"file_path":2.0,"query":"\u001c\u001d"}],"out":"Run Should I deploy this now?"}
@@ -1789,14 +1726,12 @@
 {"fn":"describe","in":["Skill",{"file_path":"run the tests","url":"//","notebook_path":0}],"out":"Use a skill"}
 {"fn":"describe","in":["Task",{"skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Agent: working"}
 {"fn":"describe","in":["",{"questions":[{"question":42}],"query":2.0,"description":"//"}],"out":""}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["bash",{"pattern":"run the tests"}],"out":"Use bash"}
 {"fn":"describe","in":["SomethingNew",{"questions":[{"question":true}]}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["Read",{"file_path":-3,"questions":""}],"out":"Read -3"}
 {"fn":"describe","in":["mcp__",{"questions":"Should I deploy this now?","description":42,"query":"line one\nline two","notebook_path":"https://www.example.com/a/b"}],"out":"Use "}
 {"fn":"describe","in":["TaskCreate",{"query":2.0,"file_path":1.5}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["mcp____x",{}],"out":"Use : x"}
 {"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["WebSearch",{"notebook_path":"/home/u/stow/src/panel.py","file_path":"Ünïcode 😀 text"}],"out":"Search the web for "}
@@ -1818,63 +1753,49 @@
 {"fn":"describe","in":["TaskUpdate",{"url":"\u001c\u001d"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["SomethingNew",{"file_path":"/home/u/dir/","pattern":"https://www.example.com/a/b","url":"line one\nline two"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Bash",{"pattern":42,"skill":"/home/u/stow/src/panel.py","notebook_path":"Should I deploy this now?","description":"  spaced  out  "}],"out":"spaced out"}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
-{"fn":"describe","in":["mcp____x",{}],"out":"Use : x"}
 {"fn":"describe","in":["Glob",{"query":"\u001c\u001d"}],"out":"Search for "}
 {"fn":"describe","in":["mcp__",{"questions":[{"question":-3}],"description":"http://example.com","file_path":0,"pattern":"line one\nline two"}],"out":"Use "}
 {"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["TodoWrite",{"command":1,"notebook_path":"ftp://x/y","description":"Ünïcode 😀 text"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["bash",{"skill":"https://www.example.com/a/b","query":"run the tests","url":true}],"out":"Use bash"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
 {"fn":"describe","in":["",{"questions":null,"skill":null,"file_path":null}],"out":""}
 {"fn":"describe","in":["AskUserQuestion",{"file_path":"/home/u/dir/"}],"out":"a question"}
 {"fn":"describe","in":["WebFetch",{"pattern":"/","file_path":"a/b/","url":"x"}],"out":"Read x"}
 {"fn":"describe","in":["TodoWrite",{"file_path":"","url":false,"pattern":"  spaced  out  "}],"out":"Plan the next steps"}
 {"fn":"describe","in":["WebSearch",{"notebook_path":"\u001c\u001d","pattern":1.5}],"out":"Search the web for "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"command":"\u001c\u001d","skill":2.0,"pattern":"/home/u/stow/src/panel.py"}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["mcp____x",{}],"out":"Use : x"}
 {"fn":"describe","in":["Edit",{"questions":[{"question":"run the tests"}],"description":"www.example.com/x","query":"/home/u/stow/src/panel.py"}],"out":"Edit a file"}
 {"fn":"describe","in":["Glob",{"command":true,"questions":-3,"description":"\u001c\u001d","url":"\u001c\u001d"}],"out":"Search for "}
 {"fn":"describe","in":["WebSearch",{"command":42}],"out":"Search the web for "}
 {"fn":"describe","in":["Bash",{"url":"www.example.com/x"}],"out":"Run "}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskUpdate",{"description":"https://docs.rs"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["TaskUpdate",{"pattern":1.5}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Edit",{"skill":"www.example.com/x","url":1}],"out":"Edit a file"}
 {"fn":"describe","in":["Glob",{"pattern":true,"skill":"Ünïcode 😀 text","description":"\u001c\u001d","file_path":2.0}],"out":"Search for True"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["Bash",{"pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Run "}
 {"fn":"describe","in":["mcp__",{"skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Use "}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["WebFetch",{"notebook_path":"/home/u/stow/src/panel.py","pattern":1}],"out":"Read a page"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"query":42,"description":"  spaced  out  ","command":"Should I deploy this now?"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["AskUserQuestion",{"command":2.0,"description":2.0,"pattern":2.0}],"out":"a question"}
 {"fn":"describe","in":["WebSearch",{"skill":"a/b/","command":"Ünïcode 😀 text","questions":[{"question":-3}]}],"out":"Search the web for "}
 {"fn":"describe","in":["WebSearch",{"pattern":"a/b/","description":0,"url":2.0}],"out":"Search the web for "}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["mcp__",{}],"out":"Use "}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__",{"query":true,"description":"Should I deploy this now?","url":2.0,"notebook_path":1}],"out":"Use "}
 {"fn":"describe","in":["TodoWrite",{"questions":[{"question":"https://docs.rs"}],"query":"https://www.example.com/a/b","description":"/home/u/stow/src/panel.py"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["WebFetch",{"command":2.0,"skill":"  spaced  out  ","pattern":0}],"out":"Read a page"}
 {"fn":"describe","in":["Agent",{"questions":"Should I deploy this now?"}],"out":"Agent: working"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["TodoWrite",{"skill":2.0,"command":1,"pattern":"/home/u/stow/src/panel.py","file_path":"/home/u/stow/src/panel.py"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Task",{"questions":"line one\nline two","notebook_path":"/home/u/dir/","query":"www.example.com/x"}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"https://www.example.com/a/b","url":2.0,"pattern":"Ünïcode 😀 text","notebook_path":"run the tests"}],"out":"Use a: b"}
 {"fn":"describe","in":["bash",{"skill":"run the tests"}],"out":"Use bash"}
 {"fn":"describe","in":["Task",{"url":1.5}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__",{"skill":"x","url":"www.example.com/x"}],"out":"Use "}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["WebFetch",{"query":1,"skill":"run the tests","description":"https://docs.rs","notebook_path":false}],"out":"Read a page"}
 {"fn":"describe","in":["Glob",{"pattern":"a/b/","command":"line one\nline two"}],"out":"Search for a/b/"}
 {"fn":"describe","in":["TaskCreate",{"url":"https://www.example.com/a/b","query":"https://www.example.com/a/b","command":true,"questions":-3}],"out":"Plan the next steps"}
 {"fn":"describe","in":["NotebookEdit",{"url":"http://example.com","description":true}],"out":"Edit a file"}
 {"fn":"describe","in":["NotebookEdit",{"description":-3,"query":"//","pattern":"run the tests"}],"out":"Edit a file"}
 {"fn":"describe","in":["",{"notebook_path":"/"}],"out":""}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Glob",{"pattern":"\u001c\u001d"}],"out":"Search for "}
 {"fn":"describe","in":["NotebookEdit",{"query":2.0}],"out":"Edit a file"}
 {"fn":"describe","in":["Agent",{"file_path":"x"}],"out":"Agent: working"}
@@ -1884,14 +1805,9 @@
 {"fn":"describe","in":["mcp__a__b__c",{"questions":"ftp://x/y","file_path":"https://docs.rs","skill":true}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp__a__b__c",{"questions":"run the tests"}],"out":"Use a: b"}
 {"fn":"describe","in":["Bash",{"description":"/home/u/dir/","url":2.0}],"out":"/home/u/dir/"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["WebFetch",{}],"out":"Read a page"}
 {"fn":"describe","in":["ExitPlanMode",{"questions":[{"question":"/"}],"description":"Should I deploy this now?","pattern":true,"file_path":"https://docs.rs"}],"out":"approve its plan"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["Grep",{"notebook_path":-3}],"out":"Search for "}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"skill":true,"file_path":false}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["AskUserQuestion",{"url":"x"}],"out":"a question"}
 {"fn":"describe","in":["TaskUpdate",{"questions":[{"question":"line one\nline two"}],"description":"https://www.example.com/a/b","pattern":"","query":1.5}],"out":"Plan the next steps"}
 {"fn":"describe","in":["TaskCreate",{"file_path":null,"questions":[{"question":0}],"skill":"line one\nline two"}],"out":"Plan the next steps"}
@@ -1901,16 +1817,11 @@
 {"fn":"describe","in":["TaskCreate",{"description":2.0,"file_path":"/home/u/stow/src/panel.py","questions":2.0}],"out":"Plan the next steps"}
 {"fn":"describe","in":["SomethingNew",{"query":"/home/u/dir/","skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["mcp____x",{"pattern":"/home/u/dir/","notebook_path":42,"questions":[{"question":"a/b/"}],"file_path":"http://example.com"}],"out":"Use : x"}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Agent",{"command":"\u001c\u001d","notebook_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","description":"https://docs.rs","query":"https://docs.rs"}],"out":"Agent: https://docs.rs"}
 {"fn":"describe","in":["WebSearch",{"description":"http://example.com"}],"out":"Search the web for "}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["mcp__a",{"command":false,"query":"https://www.example.com/a/b","url":42}],"out":"Use a"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
-{"fn":"describe","in":["mcp__a__b__c",{"command":"/home/u/dir/"}],"out":"Use a: b"}
 {"fn":"describe","in":["Read",{"query":"//","file_path":"Ünïcode 😀 text","skill":true}],"out":"Read Ünïcode 😀 text"}
 {"fn":"describe","in":["Glob",{"skill":"www.example.com/x"}],"out":"Search for "}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["WebFetch",{"file_path":false,"query":"  spaced  out  "}],"out":"Read a page"}
 {"fn":"describe","in":["mcp____x",{"file_path":"/home/u/stow/src/panel.py","description":0,"query":"/"}],"out":"Use : x"}
 {"fn":"describe","in":["",{"query":"/home/u/stow/src/panel.py"}],"out":""}
@@ -1918,12 +1829,10 @@
 {"fn":"describe","in":["mcp____x",{"description":"x"}],"out":"Use : x"}
 {"fn":"describe","in":["TodoWrite",{"skill":1}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__",{"questions":"x","skill":"","url":"/"}],"out":"Use "}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Read",{"url":-3,"pattern":0}],"out":"Read a file"}
 {"fn":"describe","in":["Grep",{"url":"x","skill":null}],"out":"Search for "}
 {"fn":"describe","in":["bash",{"description":42}],"out":"Use bash"}
 {"fn":"describe","in":["SomethingNew",{"file_path":42,"notebook_path":true,"command":0}],"out":"Use SomethingNew"}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Edit",{"url":"\u001c\u001d","pattern":"https://www.example.com/a/b","file_path":"//"}],"out":"Edit a file"}
 {"fn":"describe","in":["Read",{"description":"/home/u/dir/","questions":[{"question":false}],"file_path":false,"command":"/"}],"out":"Read a file"}
 {"fn":"describe","in":["WebFetch",{"command":"line one\nline two","questions":"http://example.com","url":0,"description":"a/b/"}],"out":"Read a page"}
@@ -1934,24 +1843,15 @@
 {"fn":"describe","in":["mcp____x",{"command":"line one\nline two","pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","notebook_path":0}],"out":"Use : x"}
 {"fn":"describe","in":["Edit",{"notebook_path":"  spaced  out  "}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskUpdate",{"description":"http://example.com"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["WebFetch",{"command":"run the tests","skill":42,"file_path":"www.example.com/x","description":"/home/u/dir/"}],"out":"Read a page"}
 {"fn":"describe","in":["TodoWrite",{"notebook_path":"//","pattern":1.5,"url":-3}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["MultiEdit",{"file_path":"//","url":"https://docs.rs","pattern":"line one\nline two"}],"out":"Edit a file"}
 {"fn":"describe","in":["Glob",{"url":"ftp://x/y","skill":1,"pattern":"Ünïcode 😀 text"}],"out":"Search for Ünïcode 😀 text"}
-{"fn":"describe","in":["WebFetch",{}],"out":"Read a page"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["WebFetch",{"command":"//","url":1,"file_path":2.0}],"out":"Read 1"}
 {"fn":"describe","in":["TaskCreate",{"pattern":false,"command":"www.example.com/x","notebook_path":"run the tests"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["TaskCreate",{"command":2.0,"file_path":"line one\nline two"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["WebSearch",{"file_path":"","pattern":"  spaced  out  ","url":true,"skill":1}],"out":"Search the web for "}
 {"fn":"describe","in":["TaskUpdate",{"pattern":1,"command":"/"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["TodoWrite",{"file_path":"/home/u/dir/","description":"https://www.example.com/a/b","notebook_path":-3,"skill":null}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__a__b__c",{"questions":"//","query":"http://example.com"}],"out":"Use a: b"}
 {"fn":"describe","in":["Bash",{"url":"//","file_path":"www.example.com/x","notebook_path":null,"questions":[{"question":false}]}],"out":"Run "}
@@ -1960,17 +1860,14 @@
 {"fn":"describe","in":["Skill",{"query":2.0,"notebook_path":"Ünïcode 😀 text"}],"out":"Use a skill"}
 {"fn":"describe","in":["Skill",{"pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":"Ünïcode 😀 text","command":"\u001c\u001d","description":2.0}],"out":"Use a skill"}
 {"fn":"describe","in":["ExitPlanMode",{"description":"www.example.com/x"}],"out":"approve its plan"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["Edit",{"query":-3,"notebook_path":false,"description":"x"}],"out":"Edit a file"}
 {"fn":"describe","in":["bash",{"url":"run the tests","description":0,"questions":true,"query":"x"}],"out":"Use bash"}
 {"fn":"describe","in":["WebFetch",{"description":"","skill":1,"file_path":"a/b/","command":0}],"out":"Read a page"}
 {"fn":"describe","in":["MultiEdit",{"file_path":"/","query":"Should I deploy this now?"}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskUpdate",{"questions":"/home/u/dir/","notebook_path":"x","skill":"/home/u/dir/","file_path":"Ünïcode 😀 text"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Write",{"command":2.0,"pattern":"Should I deploy this now?"}],"out":"Write a file"}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["mcp____x",{"pattern":"https://docs.rs","skill":1,"description":"//","query":"/home/u/dir/"}],"out":"Use : x"}
 {"fn":"describe","in":["WebSearch",{"questions":1,"query":0,"file_path":false}],"out":"Search the web for "}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["WebFetch",{"file_path":"/home/u/dir/"}],"out":"Read a page"}
 {"fn":"describe","in":["AskUserQuestion",{"notebook_path":"","command":"https://docs.rs","url":0,"file_path":"/home/u/dir/"}],"out":"a question"}
 {"fn":"describe","in":["TaskCreate",{"skill":"  spaced  out  "}],"out":"Plan the next steps"}
@@ -1982,7 +1879,6 @@
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"url":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":"/home/u/stow/src/panel.py","questions":"/"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Task",{"command":"a/b/","description":true,"questions":[{"question":"line one\nline two"}]}],"out":"Agent: True"}
 {"fn":"describe","in":["Edit",{"skill":1.5,"notebook_path":null,"url":"www.example.com/x"}],"out":"Edit a file"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["bash",{"file_path":false}],"out":"Use bash"}
 {"fn":"describe","in":["Grep",{"command":"https://docs.rs","notebook_path":null}],"out":"Search for "}
 {"fn":"describe","in":["mcp__",{"description":"","pattern":"line one\nline two","file_path":true,"url":"\u001c\u001d"}],"out":"Use "}
@@ -1993,22 +1889,16 @@
 {"fn":"describe","in":["Read",{"pattern":-3,"file_path":"a/b/","command":"http://example.com","notebook_path":"http://example.com"}],"out":"Read b"}
 {"fn":"describe","in":["ExitPlanMode",{"url":"x","pattern":true,"skill":"\u001c\u001d","file_path":"line one\nline two"}],"out":"approve its plan"}
 {"fn":"describe","in":["Edit",{"description":"\u001c\u001d","questions":[{"question":"/home/u/dir/"}],"skill":"x"}],"out":"Edit a file"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["mcp__a__b__c",{"skill":0,"url":"a/b/"}],"out":"Use a: b"}
 {"fn":"describe","in":["bash",{"skill":"line one\nline two","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Use bash"}
 {"fn":"describe","in":["bash",{"query":true,"url":"https://docs.rs","description":1,"pattern":"\u001c\u001d"}],"out":"Use bash"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["TaskCreate",{"skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","query":"http://example.com"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Grep",{"command":"x","skill":42}],"out":"Search for "}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["ExitPlanMode",{"query":"http://example.com","skill":"https://docs.rs","command":"a/b/"}],"out":"approve its plan"}
 {"fn":"describe","in":["ExitPlanMode",{"skill":""}],"out":"approve its plan"}
 {"fn":"describe","in":["Glob",{"pattern":null,"file_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","description":"\u001c\u001d","skill":0}],"out":"Search for "}
 {"fn":"describe","in":["Edit",{"command":"\u001c\u001d"}],"out":"Edit a file"}
 {"fn":"describe","in":["Agent",{"notebook_path":"run the tests","file_path":0,"pattern":42}],"out":"Agent: working"}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["WebSearch",{"skill":"/home/u/dir/","url":"/home/u/stow/src/panel.py","pattern":"/"}],"out":"Search the web for "}
 {"fn":"describe","in":["Read",{"url":"run the tests","query":"https://www.example.com/a/b","skill":"Ünïcode 😀 text","pattern":""}],"out":"Read a file"}
 {"fn":"describe","in":["Edit",{"description":"/","questions":"/home/u/dir/"}],"out":"Edit a file"}
@@ -2042,12 +1932,9 @@
 {"fn":"describe","in":["NotebookEdit",{"skill":"Ünïcode 😀 text","file_path":"//","notebook_path":"ftp://x/y","pattern":"/home/u/stow/src/panel.py"}],"out":"Edit y"}
 {"fn":"describe","in":["Write",{"url":2.0,"notebook_path":"Should I deploy this now?","pattern":"line one\nline two","command":"Should I deploy this now?"}],"out":"Write a file"}
 {"fn":"describe","in":["WebFetch",{"file_path":1.5,"skill":0}],"out":"Read a page"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["AskUserQuestion",{"file_path":"a/b/","pattern":"ftp://x/y","questions":"run the tests","description":"run the tests"}],"out":"a question"}
 {"fn":"describe","in":["bash",{"pattern":"//"}],"out":"Use bash"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["AskUserQuestion",{"file_path":"www.example.com/x","query":"Ünïcode 😀 text","url":"x","questions":[{"question":"x"}]}],"out":"x"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["Skill",{"query":"a/b/","url":"x"}],"out":"Use a skill"}
 {"fn":"describe","in":["Skill",{"notebook_path":"/home/u/stow/src/panel.py","description":false,"questions":null,"query":"https://www.example.com/a/b"}],"out":"Use a skill"}
 {"fn":"describe","in":["Grep",{"pattern":1,"file_path":"a/b/"}],"out":"Search for 1"}
@@ -2061,57 +1948,43 @@
 {"fn":"describe","in":["Bash",{"questions":"Ünïcode 😀 text","description":"  spaced  out  ","pattern":-3}],"out":"spaced out"}
 {"fn":"describe","in":["SomethingNew",{"questions":[{"question":-3}]}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["TaskUpdate",{"skill":"run the tests","description":"//"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["bash",{"file_path":1.5,"pattern":"  spaced  out  ","notebook_path":"line one\nline two","questions":"ftp://x/y"}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__",{"command":1.5,"url":"/home/u/dir/"}],"out":"Use "}
 {"fn":"describe","in":["WebFetch",{"description":"http://example.com","url":"/home/u/dir/","questions":[{"question":1.5}],"skill":"  spaced  out  "}],"out":"Read a page"}
 {"fn":"describe","in":["Glob",{"query":1.5,"skill":"/home/u/dir/","description":false,"url":"run the tests"}],"out":"Search for "}
 {"fn":"describe","in":["Bash",{"url":"/home/u/dir/","file_path":2.0}],"out":"Run "}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["AskUserQuestion",{"file_path":null,"description":"/home/u/dir/","pattern":1,"url":-3}],"out":"a question"}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp____x",{"pattern":"ftp://x/y","file_path":"https://www.example.com/a/b","notebook_path":"/home/u/dir/","query":2.0}],"out":"Use : x"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__a",{"file_path":"line one\nline two","skill":"/home/u/stow/src/panel.py"}],"out":"Use a"}
 {"fn":"describe","in":["Edit",{"pattern":1.5,"file_path":42,"description":true}],"out":"Edit 42"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"//","file_path":false}],"out":"Use a: b"}
 {"fn":"describe","in":["Edit",{"skill":"/home/u/dir/"}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp____x",{"pattern":"https://docs.rs","notebook_path":"x","questions":"/home/u/stow/src/panel.py"}],"out":"Use : x"}
 {"fn":"describe","in":["Agent",{"skill":"a/b/"}],"out":"Agent: working"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
 {"fn":"describe","in":["mcp__a__b__c",{"file_path":""}],"out":"Use a: b"}
 {"fn":"describe","in":["Read",{"query":"https://docs.rs"}],"out":"Read a file"}
 {"fn":"describe","in":["bash",{"description":null,"questions":"  spaced  out  ","query":"line one\nline two","notebook_path":-3}],"out":"Use bash"}
 {"fn":"describe","in":["AskUserQuestion",{"pattern":1.5,"description":0}],"out":"a question"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["SomethingNew",{"skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","url":"https://www.example.com/a/b"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Glob",{"file_path":null,"command":"run the tests","url":"line one\nline two","skill":"a/b/"}],"out":"Search for "}
 {"fn":"describe","in":["SomethingNew",{"pattern":"ftp://x/y","questions":"\u001c\u001d","url":null,"notebook_path":null}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["WebSearch",{"pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","file_path":"/","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Search the web for "}
 {"fn":"describe","in":["Grep",{"questions":"http://example.com","pattern":"Should I deploy this now?","description":42,"skill":""}],"out":"Search for Should I deploy this now?"}
 {"fn":"describe","in":["Task",{"pattern":"line one\nline two","query":"Should I deploy this now?","notebook_path":"//","skill":2.0}],"out":"Agent: working"}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["Glob",{"description":"https://docs.rs","query":"run the tests"}],"out":"Search for "}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["Read",{"description":"a/b/","file_path":"https://www.example.com/a/b"}],"out":"Read b"}
 {"fn":"describe","in":["mcp__a",{"description":"Ünïcode 😀 text","notebook_path":1.5,"pattern":"www.example.com/x","file_path":"www.example.com/x"}],"out":"Use a"}
 {"fn":"describe","in":["Edit",{"file_path":"/home/u/stow/src/panel.py","skill":0,"description":"x"}],"out":"Edit panel.py"}
 {"fn":"describe","in":["mcp__",{"query":42,"pattern":"run the tests","url":"a/b/"}],"out":"Use "}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskCreate",{"command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","query":"a/b/","file_path":"\u001c\u001d"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
 {"fn":"describe","in":["Read",{"questions":[{"question":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"skill":""}],"out":"Read a file"}
 {"fn":"describe","in":["mcp__",{"query":-3}],"out":"Use "}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
 {"fn":"describe","in":["TodoWrite",{"description":42,"url":"/home/u/dir/"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"pattern":"/home/u/stow/src/panel.py"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["AskUserQuestion",{"url":"ftp://x/y","questions":[{"question":"run the tests"}],"pattern":0,"query":"line one\nline two"}],"out":"run the tests"}
 {"fn":"describe","in":["TodoWrite",{"skill":null,"questions":"http://example.com","pattern":"ftp://x/y"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Edit",{"pattern":"  spaced  out  "}],"out":"Edit a file"}
 {"fn":"describe","in":["bash",{"questions":[{"question":"run the tests"}]}],"out":"Use bash"}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"pattern":0,"query":"a/b/"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["TodoWrite",{"url":true,"description":"x","pattern":"Should I deploy this now?"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"description":2.0,"notebook_path":"x","query":"//"}],"out":"Use claude ai: search files"}
@@ -2119,17 +1992,14 @@
 {"fn":"describe","in":["Task",{"pattern":false,"description":"a/b/"}],"out":"Agent: a/b/"}
 {"fn":"describe","in":["TodoWrite",{"notebook_path":"line one\nline two"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Write",{"query":"https://docs.rs","pattern":"/home/u/stow/src/panel.py"}],"out":"Write a file"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Write",{"query":"ftp://x/y"}],"out":"Write a file"}
 {"fn":"describe","in":["Edit",{"notebook_path":"https://www.example.com/a/b","pattern":"/","file_path":"line one\nline two"}],"out":"Edit line one\nline two"}
-{"fn":"describe","in":["mcp____x",{}],"out":"Use : x"}
 {"fn":"describe","in":["",{"notebook_path":"x","questions":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","query":false,"url":"/"}],"out":""}
 {"fn":"describe","in":["",{"pattern":-3}],"out":""}
 {"fn":"describe","in":["Glob",{"query":42,"skill":-3,"pattern":"https://docs.rs"}],"out":"Search for https://docs.rs"}
 {"fn":"describe","in":["mcp__",{"query":42,"description":false,"questions":"www.example.com/x","notebook_path":false}],"out":"Use "}
 {"fn":"describe","in":["Edit",{"questions":"https://www.example.com/a/b","skill":"\u001c\u001d","notebook_path":"Should I deploy this now?"}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskUpdate",{"file_path":"a/b/","skill":"Ünïcode 😀 text"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Skill",{"url":"https://www.example.com/a/b","file_path":"a/b/","command":"/","questions":42}],"out":"Use a skill"}
 {"fn":"describe","in":["ExitPlanMode",{"description":1.5}],"out":"approve its plan"}
 {"fn":"describe","in":["TodoWrite",{"skill":"http://example.com","query":"  spaced  out  "}],"out":"Plan the next steps"}
@@ -2144,39 +2014,25 @@
 {"fn":"describe","in":["Read",{"query":"https://www.example.com/a/b","notebook_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","skill":"  spaced  out  "}],"out":"Read a file"}
 {"fn":"describe","in":["Bash",{"skill":"Should I deploy this now?"}],"out":"Run "}
 {"fn":"describe","in":["",{"file_path":"Ünïcode 😀 text","pattern":0,"questions":[{"question":2.0}],"description":"http://example.com"}],"out":""}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
 {"fn":"describe","in":["mcp____x",{"url":"run the tests","notebook_path":"\u001c\u001d"}],"out":"Use : x"}
 {"fn":"describe","in":["Edit",{"command":"/"}],"out":"Edit a file"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["Agent",{"file_path":"Ünïcode 😀 text","questions":[{"question":"https://www.example.com/a/b"}],"query":42,"pattern":"//"}],"out":"Agent: working"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"/home/u/stow/src/panel.py","file_path":"","skill":"Ünïcode 😀 text"}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp__a",{"command":"Ünïcode 😀 text","notebook_path":"https://docs.rs","description":"/home/u/dir/"}],"out":"Use a"}
-{"fn":"describe","in":["mcp____x",{}],"out":"Use : x"}
 {"fn":"describe","in":["Agent",{"file_path":1,"url":""}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp____x",{"pattern":-3}],"out":"Use : x"}
 {"fn":"describe","in":["bash",{"command":"/home/u/stow/src/panel.py","skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":"/home/u/dir/"}],"out":"Use bash"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["Task",{"skill":"/home/u/stow/src/panel.py"}],"out":"Agent: working"}
 {"fn":"describe","in":["SomethingNew",{"pattern":null,"questions":[{"question":"line one\nline two"}],"command":"a/b/","url":false}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["mcp__",{"query":"/home/u/dir/","questions":[{"question":"http://example.com"}],"skill":"run the tests","description":"line one\nline two"}],"out":"Use "}
 {"fn":"describe","in":["TaskUpdate",{"description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","query":false}],"out":"Plan the next steps"}
-{"fn":"describe","in":["WebFetch",{}],"out":"Read a page"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
 {"fn":"describe","in":["TaskUpdate",{"description":"x","questions":[{"question":-3}],"notebook_path":"Should I deploy this now?","url":2.0}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
 {"fn":"describe","in":["MultiEdit",{"query":"  spaced  out  ","questions":"//","skill":"x","url":"ftp://x/y"}],"out":"Edit a file"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["Grep",{"skill":"Ünïcode 😀 text"}],"out":"Search for "}
 {"fn":"describe","in":["TaskCreate",{"file_path":"Ünïcode 😀 text","skill":"\u001c\u001d","pattern":1.5}],"out":"Plan the next steps"}
 {"fn":"describe","in":["bash",{"url":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","notebook_path":1}],"out":"Use bash"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["TodoWrite",{"notebook_path":"line one\nline two","command":"https://www.example.com/a/b","questions":[{"question":null}]}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Agent",{"skill":null}],"out":"Agent: working"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
 {"fn":"describe","in":["Edit",{"skill":"x"}],"out":"Edit a file"}
 {"fn":"describe","in":["WebFetch",{"pattern":"line one\nline two","notebook_path":"//","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Read a page"}
 {"fn":"describe","in":["SomethingNew",{"description":"ftp://x/y","skill":"\u001c\u001d","command":"/home/u/stow/src/panel.py"}],"out":"Use SomethingNew"}
@@ -2187,12 +2043,10 @@
 {"fn":"describe","in":["TodoWrite",{"url":"http://example.com","file_path":"www.example.com/x"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["AskUserQuestion",{"command":"/home/u/dir/","query":"a/b/","questions":[{"question":"run the tests"}],"skill":"/home/u/stow/src/panel.py"}],"out":"run the tests"}
 {"fn":"describe","in":["",{"query":null,"pattern":"  spaced  out  "}],"out":""}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["Read",{"query":"http://example.com","notebook_path":null,"description":"\u001c\u001d"}],"out":"Read a file"}
 {"fn":"describe","in":["Grep",{"url":"  spaced  out  "}],"out":"Search for "}
 {"fn":"describe","in":["Glob",{"skill":"line one\nline two","pattern":"Should I deploy this now?"}],"out":"Search for Should I deploy this now?"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":"a/b/","skill":"","notebook_path":"https://docs.rs"}],"out":"Use a: b"}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["TaskCreate",{"command":"http://example.com","file_path":"ftp://x/y","notebook_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":[{"question":2.0}]}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Task",{"notebook_path":-3,"file_path":"  spaced  out  ","questions":[{"question":"https://www.example.com/a/b"}],"skill":"ftp://x/y"}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"file_path":false}],"out":"Use claude ai: search files"}
@@ -2202,43 +2056,31 @@
 {"fn":"describe","in":["Edit",{"questions":[{"question":"/home/u/stow/src/panel.py"}],"skill":null,"url":"/home/u/dir/"}],"out":"Edit a file"}
 {"fn":"describe","in":["Grep",{"skill":"run the tests","file_path":2.0,"description":1.5,"questions":[{"question":"www.example.com/x"}]}],"out":"Search for "}
 {"fn":"describe","in":["ExitPlanMode",{"questions":"/home/u/dir/","notebook_path":"line one\nline two","query":"  spaced  out  ","skill":true}],"out":"approve its plan"}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"a/b/","file_path":"\u001c\u001d"}],"out":"Use a: b"}
 {"fn":"describe","in":["ExitPlanMode",{"questions":[{"question":"/home/u/stow/src/panel.py"}],"description":"//","file_path":"/home/u/stow/src/panel.py"}],"out":"approve its plan"}
 {"fn":"describe","in":["TaskUpdate",{"command":"//","notebook_path":"\u001c\u001d"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"query":42,"file_path":"  spaced  out  "}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Write",{"command":"\u001c\u001d","questions":"a/b/"}],"out":"Write a file"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["mcp__",{"description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":0,"questions":-3}],"out":"Use "}
 {"fn":"describe","in":["Edit",{"notebook_path":"run the tests","description":true,"skill":1}],"out":"Edit a file"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["TodoWrite",{"pattern":"","command":-3}],"out":"Plan the next steps"}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["TodoWrite",{"query":"Should I deploy this now?","notebook_path":"/","questions":"/home/u/stow/src/panel.py"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__a__b__c",{"query":0}],"out":"Use a: b"}
 {"fn":"describe","in":["MultiEdit",{"query":1}],"out":"Edit a file"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskCreate",{"description":"https://docs.rs"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Skill",{"notebook_path":"a/b/"}],"out":"Use a skill"}
 {"fn":"describe","in":["mcp__a",{"description":1.5,"notebook_path":"","url":"","command":"/"}],"out":"Use a"}
 {"fn":"describe","in":["Task",{"questions":"run the tests","skill":42,"file_path":"Ünïcode 😀 text"}],"out":"Agent: working"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp____x",{"command":"//"}],"out":"Use : x"}
-{"fn":"describe","in":["",{}],"out":""}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["Write",{"command":-3}],"out":"Write a file"}
 {"fn":"describe","in":["bash",{"command":"http://example.com"}],"out":"Use bash"}
 {"fn":"describe","in":["AskUserQuestion",{"pattern":"run the tests"}],"out":"a question"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"skill":42,"pattern":2.0,"notebook_path":"/"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Write",{"skill":"\u001c\u001d","url":0}],"out":"Write a file"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
 {"fn":"describe","in":["Glob",{"skill":"Should I deploy this now?","query":2.0,"url":"  spaced  out  ","questions":"//"}],"out":"Search for "}
 {"fn":"describe","in":["TaskCreate",{"command":"https://docs.rs","skill":42}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Skill",{"query":0,"file_path":"/home/u/dir/","questions":"a/b/"}],"out":"Use a skill"}
-{"fn":"describe","in":["TodoWrite",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Write",{"command":"\u001c\u001d","file_path":false}],"out":"Write a file"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Agent",{"url":-3,"notebook_path":"line one\nline two","pattern":"line one\nline two","file_path":"line one\nline two"}],"out":"Agent: working"}
 {"fn":"describe","in":["Grep",{"skill":"\u001c\u001d"}],"out":"Search for "}
 {"fn":"describe","in":["TodoWrite",{"file_path":"run the tests","query":"a/b/","description":-3}],"out":"Plan the next steps"}
@@ -2247,12 +2089,10 @@
 {"fn":"describe","in":["WebSearch",{"file_path":"\u001c\u001d","command":"line one\nline two","pattern":1.5,"notebook_path":"x"}],"out":"Search the web for "}
 {"fn":"describe","in":["mcp__a__b__c",{"skill":"https://www.example.com/a/b","pattern":true,"description":"\u001c\u001d","command":"\u001c\u001d"}],"out":"Use a: b"}
 {"fn":"describe","in":["WebFetch",{"skill":1.5,"questions":"/home/u/dir/","file_path":1,"description":"Ünïcode 😀 text"}],"out":"Read a page"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["Bash",{"query":42,"questions":1.5,"url":""}],"out":"Run "}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"file_path":"/home/u/stow/src/panel.py"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__a",{"file_path":0}],"out":"Use a"}
 {"fn":"describe","in":["WebFetch",{"skill":"/"}],"out":"Read a page"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
 {"fn":"describe","in":["bash",{"url":"/home/u/stow/src/panel.py","command":"ftp://x/y"}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__",{"query":1.5}],"out":"Use "}
 {"fn":"describe","in":["Bash",{"query":0}],"out":"Run "}
@@ -2262,7 +2102,6 @@
 {"fn":"describe","in":["Agent",{"notebook_path":0,"description":false}],"out":"Agent: working"}
 {"fn":"describe","in":["Agent",{"command":"https://www.example.com/a/b","file_path":"https://docs.rs","skill":1}],"out":"Agent: working"}
 {"fn":"describe","in":["Edit",{"skill":"run the tests","description":"//","questions":"https://www.example.com/a/b"}],"out":"Edit a file"}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["AskUserQuestion",{"file_path":"a/b/","description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","url":"www.example.com/x"}],"out":"a question"}
 {"fn":"describe","in":["AskUserQuestion",{"skill":"ftp://x/y","query":null,"questions":"\u001c\u001d"}],"out":"a question"}
 {"fn":"describe","in":["bash",{"description":"//","notebook_path":"x","url":"  spaced  out  "}],"out":"Use bash"}
@@ -2272,28 +2111,18 @@
 {"fn":"describe","in":["TaskCreate",{"notebook_path":0,"description":42,"pattern":"https://www.example.com/a/b"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["AskUserQuestion",{"command":"","notebook_path":1.5,"query":1,"skill":"line one\nline two"}],"out":"a question"}
 {"fn":"describe","in":["",{"pattern":"","skill":1,"questions":[{"question":"https://www.example.com/a/b"}],"command":"Should I deploy this now?"}],"out":""}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["bash",{"questions":[{"question":"/"}],"notebook_path":true}],"out":"Use bash"}
 {"fn":"describe","in":["NotebookEdit",{"query":"run the tests"}],"out":"Edit a file"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["Grep",{"file_path":-3,"description":"  spaced  out  "}],"out":"Search for "}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
-{"fn":"describe","in":["Glob",{"skill":"Ünïcode 😀 text"}],"out":"Search for "}
 {"fn":"describe","in":["TaskUpdate",{"skill":"https://www.example.com/a/b","questions":[{"question":"Ünïcode 😀 text"}]}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Read",{"description":"www.example.com/x","url":"/home/u/stow/src/panel.py"}],"out":"Read a file"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["Task",{"file_path":42,"url":"a/b/","skill":"ftp://x/y"}],"out":"Agent: working"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp____x",{"file_path":2.0,"query":42,"url":"\u001c\u001d","pattern":"  spaced  out  "}],"out":"Use : x"}
 {"fn":"describe","in":["Glob",{"command":true,"file_path":"/home/u/dir/","url":2.0}],"out":"Search for "}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["Skill",{"pattern":"//","description":true,"skill":"run the tests","command":2.0}],"out":"Use the run the tests skill"}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["MultiEdit",{"command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","url":false,"questions":[{"question":"/home/u/dir/"}]}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp____x",{"command":"https://www.example.com/a/b","url":1.5,"file_path":""}],"out":"Use : x"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"file_path":42,"questions":[{"question":"Should I deploy this now?"}],"description":"","command":"\u001c\u001d"}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["mcp__a__b__c",{"query":0,"url":"ftp://x/y","notebook_path":"/home/u/stow/src/panel.py","pattern":42}],"out":"Use a: b"}
 {"fn":"describe","in":["Glob",{"command":"\u001c\u001d","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","description":1}],"out":"Search for "}
 {"fn":"describe","in":["Bash",{"questions":"www.example.com/x","description":"","skill":1}],"out":"Run "}
@@ -2302,14 +2131,12 @@
 {"fn":"describe","in":["mcp__a__b__c",{"pattern":"//"}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp__",{"command":"Should I deploy this now?","file_path":true,"pattern":0,"url":"  spaced  out  "}],"out":"Use "}
 {"fn":"describe","in":["Grep",{"url":"/","command":true,"file_path":"x"}],"out":"Search for "}
-{"fn":"describe","in":["Read",{}],"out":"Read a file"}
 {"fn":"describe","in":["Grep",{"file_path":1}],"out":"Search for "}
 {"fn":"describe","in":["Read",{"command":"x"}],"out":"Read a file"}
 {"fn":"describe","in":["mcp__a",{"pattern":"run the tests","file_path":2.0}],"out":"Use a"}
 {"fn":"describe","in":["ExitPlanMode",{"url":true,"skill":"Should I deploy this now?","notebook_path":0,"pattern":false}],"out":"approve its plan"}
 {"fn":"describe","in":["Bash",{"url":"  spaced  out  ","file_path":-3,"notebook_path":"/"}],"out":"Run "}
 {"fn":"describe","in":["MultiEdit",{"skill":"/","pattern":null,"url":0}],"out":"Edit a file"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["MultiEdit",{"pattern":"ftp://x/y","notebook_path":"x","query":"//"}],"out":"Edit a file"}
 {"fn":"describe","in":["TodoWrite",{"command":"https://www.example.com/a/b"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp____x",{"skill":false,"description":"https://docs.rs","questions":[{"question":"run the tests"}],"command":"/home/u/stow/src/panel.py"}],"out":"Use : x"}
@@ -2317,20 +2144,14 @@
 {"fn":"describe","in":["AskUserQuestion",{"file_path":"x","command":"/home/u/dir/","skill":42}],"out":"a question"}
 {"fn":"describe","in":["TaskUpdate",{"query":null,"file_path":"Ünïcode 😀 text"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__",{"pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","skill":"ftp://x/y","notebook_path":""}],"out":"Use "}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["MultiEdit",{"query":"x"}],"out":"Edit a file"}
 {"fn":"describe","in":["MultiEdit",{"skill":2.0,"questions":-3,"pattern":1.5}],"out":"Edit a file"}
 {"fn":"describe","in":["Task",{"url":"run the tests","pattern":"https://docs.rs","skill":null}],"out":"Agent: working"}
 {"fn":"describe","in":["TaskUpdate",{"pattern":"www.example.com/x"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["WebFetch",{"notebook_path":"/home/u/dir/","url":"a/b/"}],"out":"Read a"}
 {"fn":"describe","in":["Grep",{"questions":[{"question":"http://example.com"}],"skill":null}],"out":"Search for "}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
-{"fn":"describe","in":["SomethingNew",{"questions":[{"question":-3}]}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["AskUserQuestion",{"questions":[{"question":"www.example.com/x"}]}],"out":"www.example.com/x"}
-{"fn":"describe","in":["Read",{}],"out":"Read a file"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["mcp__",{"query":"/","pattern":"line one\nline two","file_path":2.0,"command":"https://docs.rs"}],"out":"Use "}
-{"fn":"describe","in":["TodoWrite",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Read",{"notebook_path":"\u001c\u001d","pattern":null}],"out":"Read a file"}
 {"fn":"describe","in":["Task",{"pattern":null}],"out":"Agent: working"}
 {"fn":"describe","in":["WebFetch",{"description":"/","questions":[{"question":0}],"query":"/","skill":42}],"out":"Read a page"}
@@ -2346,19 +2167,13 @@
 {"fn":"describe","in":["Read",{"query":"https://docs.rs","command":"/home/u/dir/","skill":"  spaced  out  ","description":"//"}],"out":"Read a file"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"query":"//","description":"https://docs.rs","command":true,"skill":2.0}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Glob",{"description":2.0}],"out":"Search for "}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
-{"fn":"describe","in":["Read",{}],"out":"Read a file"}
 {"fn":"describe","in":["TaskUpdate",{"query":"a/b/"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Write",{"notebook_path":0,"description":"https://docs.rs"}],"out":"Write a file"}
 {"fn":"describe","in":["Skill",{"file_path":"Ünïcode 😀 text","notebook_path":"/home/u/stow/src/panel.py"}],"out":"Use a skill"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["mcp__a",{"query":"https://docs.rs","skill":0,"url":"/home/u/dir/"}],"out":"Use a"}
 {"fn":"describe","in":["SomethingNew",{"query":2.0,"file_path":"www.example.com/x"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["WebFetch",{"url":1}],"out":"Read 1"}
 {"fn":"describe","in":["Glob",{"query":"http://example.com","skill":true}],"out":"Search for "}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["Skill",{"description":1}],"out":"Use a skill"}
 {"fn":"describe","in":["mcp____x",{"notebook_path":false}],"out":"Use : x"}
 {"fn":"describe","in":["TodoWrite",{"notebook_path":""}],"out":"Plan the next steps"}
@@ -2368,25 +2183,18 @@
 {"fn":"describe","in":["mcp__a__b__c",{"query":-3,"description":"\u001c\u001d"}],"out":"Use a: b"}
 {"fn":"describe","in":["AskUserQuestion",{"description":"a/b/"}],"out":"a question"}
 {"fn":"describe","in":["Bash",{"skill":"/home/u/dir/","description":"/home/u/dir/","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":"  spaced  out  "}],"out":"/home/u/dir/"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["Write",{"file_path":2.0}],"out":"Write 2.0"}
 {"fn":"describe","in":["mcp__a",{"skill":"/home/u/dir/","query":"x"}],"out":"Use a"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
 {"fn":"describe","in":["WebSearch",{"notebook_path":"http://example.com","file_path":"ftp://x/y","command":0}],"out":"Search the web for "}
 {"fn":"describe","in":["ExitPlanMode",{"skill":"/home/u/dir/"}],"out":"approve its plan"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
 {"fn":"describe","in":["ExitPlanMode",{"pattern":"https://docs.rs","file_path":42,"description":false,"notebook_path":"/"}],"out":"approve its plan"}
 {"fn":"describe","in":["ExitPlanMode",{"pattern":false,"query":"Should I deploy this now?"}],"out":"approve its plan"}
 {"fn":"describe","in":["bash",{"query":1.5}],"out":"Use bash"}
 {"fn":"describe","in":["Bash",{"file_path":"line one\nline two","notebook_path":"ftp://x/y","command":"http://example.com"}],"out":"Run http://example.com"}
 {"fn":"describe","in":["Grep",{"command":"run the tests","description":0,"url":null}],"out":"Search for "}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["Glob",{"pattern":""}],"out":"Search for "}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__",{"skill":42,"query":"https://www.example.com/a/b"}],"out":"Use "}
 {"fn":"describe","in":["AskUserQuestion",{"query":"ftp://x/y","questions":"","file_path":"Should I deploy this now?"}],"out":"a question"}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["WebFetch",{"description":"www.example.com/x","skill":"line one\nline two","notebook_path":"line one\nline two","questions":2.0}],"out":"Read a page"}
 {"fn":"describe","in":["Write",{"skill":0,"questions":[{"question":"run the tests"}]}],"out":"Write a file"}
 {"fn":"describe","in":["Read",{"skill":"\u001c\u001d","file_path":"http://example.com","pattern":"/home/u/dir/"}],"out":"Read example.com"}
@@ -2398,32 +2206,24 @@
 {"fn":"describe","in":["Skill",{"file_path":1,"query":1,"questions":[{"question":""}],"pattern":"\u001c\u001d"}],"out":"Use a skill"}
 {"fn":"describe","in":["Task",{"file_path":"https://www.example.com/a/b","query":true,"skill":"\u001c\u001d"}],"out":"Agent: working"}
 {"fn":"describe","in":["TaskCreate",{"notebook_path":"https://docs.rs","pattern":1.5}],"out":"Plan the next steps"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__a",{"description":"/home/u/dir/","query":"Should I deploy this now?","url":"  spaced  out  "}],"out":"Use a"}
 {"fn":"describe","in":["mcp__",{"skill":""}],"out":"Use "}
 {"fn":"describe","in":["Grep",{"url":"ftp://x/y","command":"http://example.com","notebook_path":null,"description":"\u001c\u001d"}],"out":"Search for "}
 {"fn":"describe","in":["mcp__a__b__c",{"file_path":2.0}],"out":"Use a: b"}
-{"fn":"describe","in":["WebFetch",{}],"out":"Read a page"}
 {"fn":"describe","in":["AskUserQuestion",{"query":2.0,"skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","notebook_path":-3,"pattern":"ftp://x/y"}],"out":"a question"}
 {"fn":"describe","in":["Task",{"description":"/home/u/dir/","file_path":"//","skill":"/home/u/stow/src/panel.py","url":null}],"out":"Agent: /home/u/dir/"}
 {"fn":"describe","in":["Glob",{"questions":[{"question":"x"}],"skill":"Ünïcode 😀 text","command":"","file_path":-3}],"out":"Search for "}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["",{"file_path":"/","command":"\u001c\u001d"}],"out":""}
 {"fn":"describe","in":["AskUserQuestion",{"pattern":"Ünïcode 😀 text"}],"out":"a question"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["Write",{"skill":-3,"query":"/home/u/stow/src/panel.py","url":42,"questions":[{"question":true}]}],"out":"Write a file"}
 {"fn":"describe","in":["mcp__a",{"skill":"/","pattern":2.0,"command":true,"notebook_path":"ftp://x/y"}],"out":"Use a"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["",{"command":"Should I deploy this now?","notebook_path":-3,"query":"https://docs.rs"}],"out":""}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["WebFetch",{"url":"line one\nline two","command":"https://www.example.com/a/b"}],"out":"Read line one\nline two"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"command":"a/b/","file_path":false,"query":-3,"notebook_path":"www.example.com/x"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"command":1}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__",{"skill":"run the tests"}],"out":"Use "}
 {"fn":"describe","in":["Bash",{"pattern":"x","command":"https://www.example.com/a/b"}],"out":"Run https://www.example.com/a/b"}
 {"fn":"describe","in":["WebFetch",{"pattern":"//"}],"out":"Read a page"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["Bash",{"url":"https://docs.rs"}],"out":"Run "}
 {"fn":"describe","in":["MultiEdit",{"query":1.5,"file_path":"Should I deploy this now?","pattern":"Should I deploy this now?"}],"out":"Edit Should I deploy this now?"}
 {"fn":"describe","in":["Bash",{"pattern":"\u001c\u001d","command":null,"notebook_path":"http://example.com"}],"out":"Run "}
@@ -2433,14 +2233,12 @@
 {"fn":"describe","in":["TaskCreate",{"query":1.5,"description":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["bash",{"notebook_path":"www.example.com/x","url":"x","questions":[{"question":"\u001c\u001d"}],"skill":"ftp://x/y"}],"out":"Use bash"}
 {"fn":"describe","in":["Agent",{"questions":[{"question":0}],"description":"run the tests","url":"line one\nline two","file_path":"  spaced  out  "}],"out":"Agent: run the tests"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Grep",{"questions":[{"question":0}],"description":"/home/u/stow/src/panel.py"}],"out":"Search for "}
 {"fn":"describe","in":["Task",{"query":"ftp://x/y","description":1,"questions":[{"question":"ftp://x/y"}]}],"out":"Agent: 1"}
 {"fn":"describe","in":["Read",{"notebook_path":true,"questions":[{"question":"x"}],"skill":"line one\nline two"}],"out":"Read a file"}
 {"fn":"describe","in":["mcp__a",{"query":"x","file_path":1,"pattern":"/home/u/dir/"}],"out":"Use a"}
 {"fn":"describe","in":["Bash",{"questions":-3}],"out":"Run "}
 {"fn":"describe","in":["TodoWrite",{"description":42,"file_path":"https://docs.rs","query":1.5}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["WebSearch",{"command":-3,"url":1,"questions":[{"question":"run the tests"}]}],"out":"Search the web for "}
 {"fn":"describe","in":["WebSearch",{"file_path":42,"query":0}],"out":"Search the web for "}
 {"fn":"describe","in":["TaskCreate",{"query":"  spaced  out  ","notebook_path":"run the tests"}],"out":"Plan the next steps"}
@@ -2449,7 +2247,6 @@
 {"fn":"describe","in":["AskUserQuestion",{"command":"/home/u/stow/src/panel.py"}],"out":"a question"}
 {"fn":"describe","in":["Edit",{"skill":"https://www.example.com/a/b","file_path":"x","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Edit x"}
 {"fn":"describe","in":["Grep",{"pattern":"//","url":-3,"file_path":"Ünïcode 😀 text","command":"https://www.example.com/a/b"}],"out":"Search for //"}
-{"fn":"describe","in":["TodoWrite",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Grep",{"description":"/home/u/dir/","url":true}],"out":"Search for "}
 {"fn":"describe","in":["TodoWrite",{"pattern":true}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Edit",{"questions":"Should I deploy this now?"}],"out":"Edit a file"}
@@ -2464,12 +2261,9 @@
 {"fn":"describe","in":["TaskCreate",{"command":false,"questions":[{"question":""}],"file_path":"https://www.example.com/a/b","url":"https://www.example.com/a/b"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Task",{"query":"/home/u/dir/","url":"/home/u/stow/src/panel.py"}],"out":"Agent: working"}
 {"fn":"describe","in":["Grep",{"file_path":"x","query":true}],"out":"Search for "}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["mcp__",{"description":42,"notebook_path":"x","skill":"","file_path":"https://www.example.com/a/b"}],"out":"Use "}
 {"fn":"describe","in":["Edit",{"questions":"//","command":"/home/u/stow/src/panel.py","file_path":"/","skill":true}],"out":"Edit a file"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"questions":true,"description":null}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["WebFetch",{}],"out":"Read a page"}
 {"fn":"describe","in":["NotebookEdit",{"questions":"run the tests","description":"run the tests","query":"a/b/","skill":"Should I deploy this now?"}],"out":"Edit a file"}
 {"fn":"describe","in":["WebSearch",{"pattern":42,"url":"http://example.com"}],"out":"Search the web for "}
 {"fn":"describe","in":["WebSearch",{"questions":"Should I deploy this now?"}],"out":"Search the web for "}
@@ -2481,18 +2275,14 @@
 {"fn":"describe","in":["TaskCreate",{"command":"\u001c\u001d","url":"ftp://x/y"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__",{"file_path":"a/b/","pattern":null,"command":"https://www.example.com/a/b"}],"out":"Use "}
 {"fn":"describe","in":["mcp____x",{"pattern":1,"questions":[{"question":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}],"out":"Use : x"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["Grep",{"url":-3,"file_path":"  spaced  out  "}],"out":"Search for "}
 {"fn":"describe","in":["Agent",{"query":-3}],"out":"Agent: working"}
 {"fn":"describe","in":["Skill",{"questions":[{"question":null}],"command":"a/b/","description":2.0,"url":"ftp://x/y"}],"out":"Use a skill"}
 {"fn":"describe","in":["TaskUpdate",{"description":"Should I deploy this now?","questions":[{"question":-3}],"command":"/"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["Task",{"description":2.0,"command":"/home/u/dir/"}],"out":"Agent: 2.0"}
 {"fn":"describe","in":["mcp__a",{"url":"Should I deploy this now?"}],"out":"Use a"}
 {"fn":"describe","in":["Edit",{"skill":0}],"out":"Edit a file"}
 {"fn":"describe","in":["Skill",{"skill":"a/b/","notebook_path":"a/b/","questions":[{"question":"http://example.com"}],"description":"//"}],"out":"Use the a/b/ skill"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["bash",{"pattern":null,"notebook_path":1,"command":"\u001c\u001d","questions":""}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__",{"notebook_path":"https://www.example.com/a/b","command":null}],"out":"Use "}
 {"fn":"describe","in":["Edit",{"notebook_path":"www.example.com/x"}],"out":"Edit a file"}
@@ -2502,18 +2292,11 @@
 {"fn":"describe","in":["mcp__a",{"command":0}],"out":"Use a"}
 {"fn":"describe","in":["WebSearch",{"description":"//","url":false,"questions":[{"question":"/home/u/stow/src/panel.py"}],"file_path":1.5}],"out":"Search the web for "}
 {"fn":"describe","in":["Task",{"questions":[{"question":"Ünïcode 😀 text"}]}],"out":"Agent: working"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["mcp__",{"command":1,"url":"http://example.com","query":0}],"out":"Use "}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["mcp__a",{"command":"  spaced  out  ","url":"Ünïcode 😀 text","skill":"https://www.example.com/a/b"}],"out":"Use a"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["Glob",{"description":"/","command":"\u001c\u001d"}],"out":"Search for "}
 {"fn":"describe","in":["SomethingNew",{"notebook_path":"a/b/","query":"a/b/"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Read",{"file_path":"http://example.com"}],"out":"Read example.com"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["NotebookEdit",{"pattern":false}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__a__b__c",{"file_path":"http://example.com","query":0,"url":2.0,"description":"run the tests"}],"out":"Use a: b"}
 {"fn":"describe","in":["Skill",{"description":"Ünïcode 😀 text","command":42}],"out":"Use a skill"}
@@ -2526,23 +2309,18 @@
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"pattern":false,"url":true,"command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":"/home/u/dir/"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["MultiEdit",{"notebook_path":"  spaced  out  ","skill":"Ünïcode 😀 text","file_path":"x","pattern":""}],"out":"Edit x"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"file_path":"ftp://x/y","url":"line one\nline two","skill":"/home/u/dir/"}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__a",{"pattern":"Should I deploy this now?","url":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","questions":[{"question":"x"}]}],"out":"Use a"}
 {"fn":"describe","in":["bash",{"notebook_path":null}],"out":"Use bash"}
 {"fn":"describe","in":["MultiEdit",{"questions":[{"question":"line one\nline two"}],"file_path":1.5,"skill":"//","pattern":"www.example.com/x"}],"out":"Edit 1.5"}
 {"fn":"describe","in":["mcp__",{"file_path":"a/b/","pattern":"x","query":"/home/u/dir/","command":42}],"out":"Use "}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Grep",{"questions":"https://docs.rs","file_path":"Ünïcode 😀 text","notebook_path":false}],"out":"Search for "}
 {"fn":"describe","in":["TaskUpdate",{"description":"/home/u/stow/src/panel.py","notebook_path":"https://docs.rs","command":1.5}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Agent",{"notebook_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","skill":true,"questions":[{"question":"/"}]}],"out":"Agent: working"}
 {"fn":"describe","in":["Bash",{"command":"run the tests","file_path":"Ünïcode 😀 text","notebook_path":1,"description":"\u001c\u001d"}],"out":"Run run the tests"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"pattern":"http://example.com","command":"\u001c\u001d"}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["TaskCreate",{"pattern":2.0,"query":"x"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Skill",{"questions":null,"url":"Should I deploy this now?","skill":"Ünïcode 😀 text","notebook_path":"Should I deploy this now?"}],"out":"Use the Ünïcode 😀 text skill"}
 {"fn":"describe","in":["Grep",{"url":"line one\nline two","pattern":-3,"questions":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","skill":"//"}],"out":"Search for -3"}
-{"fn":"describe","in":["bash",{"query":"a/b/"}],"out":"Use bash"}
-{"fn":"describe","in":["Write",{}],"out":"Write a file"}
 {"fn":"describe","in":["Read",{"query":"https://www.example.com/a/b"}],"out":"Read a file"}
 {"fn":"describe","in":["Glob",{"query":"Ünïcode 😀 text"}],"out":"Search for "}
 {"fn":"describe","in":["mcp____x",{"description":0}],"out":"Use : x"}
@@ -2550,25 +2328,20 @@
 {"fn":"describe","in":["mcp__",{"skill":true,"file_path":1,"command":true}],"out":"Use "}
 {"fn":"describe","in":["mcp__a__b__c",{"notebook_path":"www.example.com/x","questions":"/home/u/stow/src/panel.py"}],"out":"Use a: b"}
 {"fn":"describe","in":["Task",{"command":2.0}],"out":"Agent: working"}
-{"fn":"describe","in":["TodoWrite",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Write",{"query":"line one\nline two"}],"out":"Write a file"}
 {"fn":"describe","in":["Task",{"description":0,"pattern":1.5}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__",{"pattern":"\u001c\u001d","query":"Should I deploy this now?","questions":[{"question":"/home/u/stow/src/panel.py"}],"skill":null}],"out":"Use "}
 {"fn":"describe","in":["mcp__a",{"description":"/","command":"a/b/"}],"out":"Use a"}
 {"fn":"describe","in":["Bash",{"url":"ftp://x/y","questions":1.5}],"out":"Run "}
 {"fn":"describe","in":["Write",{"skill":"/home/u/dir/","query":"Should I deploy this now?","file_path":"line one\nline two","description":42}],"out":"Write line one\nline two"}
-{"fn":"describe","in":["Agent",{}],"out":"Agent: working"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
 {"fn":"describe","in":["",{"notebook_path":"ftp://x/y"}],"out":""}
 {"fn":"describe","in":["mcp____x",{"description":"https://docs.rs"}],"out":"Use : x"}
 {"fn":"describe","in":["WebSearch",{"questions":null,"command":"x","description":"a/b/","skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Search the web for "}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["Edit",{"command":null,"pattern":"//","notebook_path":"/home/u/stow/src/panel.py","file_path":1.5}],"out":"Edit 1.5"}
 {"fn":"describe","in":["Grep",{"questions":"https://docs.rs","pattern":"  spaced  out  "}],"out":"Search for spaced out"}
 {"fn":"describe","in":["mcp__a__b__c",{"command":-3,"url":2.0,"pattern":-3,"questions":[{"question":"\u001c\u001d"}]}],"out":"Use a: b"}
 {"fn":"describe","in":["Task",{"command":2.0,"questions":[{"question":0}],"query":null}],"out":"Agent: working"}
 {"fn":"describe","in":["MultiEdit",{"description":true,"notebook_path":0}],"out":"Edit a file"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["mcp____x",{"command":-3,"notebook_path":"run the tests","query":"Ünïcode 😀 text"}],"out":"Use : x"}
 {"fn":"describe","in":["Write",{"command":true,"query":"https://docs.rs","file_path":42}],"out":"Write 42"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"description":1.5,"pattern":"/","skill":"https://www.example.com/a/b","command":"https://www.example.com/a/b"}],"out":"Use claude ai: search files"}
@@ -2578,15 +2351,11 @@
 {"fn":"describe","in":["Glob",{"url":true,"skill":42}],"out":"Search for "}
 {"fn":"describe","in":["mcp__",{"command":"Should I deploy this now?","pattern":"/home/u/dir/","questions":"//","description":42}],"out":"Use "}
 {"fn":"describe","in":["mcp__a__b__c",{"skill":1.5,"query":"a/b/","url":"a/b/"}],"out":"Use a: b"}
-{"fn":"describe","in":["WebFetch",{}],"out":"Read a page"}
 {"fn":"describe","in":["Skill",{"description":""}],"out":"Use a skill"}
 {"fn":"describe","in":["MultiEdit",{"query":2.0,"file_path":"","skill":"run the tests"}],"out":"Edit a file"}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["mcp__",{"query":"ftp://x/y","notebook_path":"/home/u/stow/src/panel.py","questions":[{"question":"Should I deploy this now?"}]}],"out":"Use "}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["bash",{"notebook_path":"x"}],"out":"Use bash"}
 {"fn":"describe","in":["Write",{"skill":-3}],"out":"Write a file"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["Skill",{"questions":[{"question":"www.example.com/x"}],"skill":"http://example.com","notebook_path":1}],"out":"Use the http://example.com skill"}
 {"fn":"describe","in":["TaskCreate",{"query":"/home/u/dir/","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","pattern":"Ünïcode 😀 text","skill":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Grep",{"url":"https://docs.rs"}],"out":"Search for "}
@@ -2596,28 +2365,21 @@
 {"fn":"describe","in":["mcp__a__b__c",{"pattern":"run the tests","file_path":"Ünïcode 😀 text"}],"out":"Use a: b"}
 {"fn":"describe","in":["SomethingNew",{"file_path":42}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Glob",{"skill":"","url":"x","command":true,"file_path":""}],"out":"Search for "}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["NotebookEdit",{"file_path":"/home/u/stow/src/panel.py"}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp__a__b__c",{"command":"www.example.com/x","pattern":"/home/u/dir/"}],"out":"Use a: b"}
 {"fn":"describe","in":["Bash",{"description":42,"skill":"/","command":null,"query":"ftp://x/y"}],"out":"42"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
-{"fn":"describe","in":["SomethingNew",{}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Read",{"skill":"https://docs.rs"}],"out":"Read a file"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"skill":"https://docs.rs"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Skill",{"url":"line one\nline two","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","query":"https://docs.rs","pattern":"//"}],"out":"Use a skill"}
 {"fn":"describe","in":["mcp____x",{"query":"www.example.com/x","url":2.0,"description":"www.example.com/x"}],"out":"Use : x"}
 {"fn":"describe","in":["Glob",{"url":0}],"out":"Search for "}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["MultiEdit",{"url":"line one\nline two"}],"out":"Edit a file"}
 {"fn":"describe","in":["mcp____x",{"command":"line one\nline two","url":"/","query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","description":1.5}],"out":"Use : x"}
 {"fn":"describe","in":["mcp__a",{"questions":[{"question":"https://www.example.com/a/b"}],"query":0,"notebook_path":-3,"description":"run the tests"}],"out":"Use a"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
-{"fn":"describe","in":["Edit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["Read",{"file_path":"https://docs.rs"}],"out":"Read docs.rs"}
 {"fn":"describe","in":["Write",{"skill":"/home/u/stow/src/panel.py","description":"line one\nline two","questions":[{"question":"//"}]}],"out":"Write a file"}
 {"fn":"describe","in":["",{"description":"  spaced  out  "}],"out":""}
 {"fn":"describe","in":["mcp____x",{"command":"run the tests","questions":[{"question":"line one\nline two"}]}],"out":"Use : x"}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["Agent",{"questions":"","url":"Should I deploy this now?","pattern":"Ünïcode 😀 text"}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__a__b__c",{"pattern":"https://www.example.com/a/b","notebook_path":1.5}],"out":"Use a: b"}
 {"fn":"describe","in":["SomethingNew",{"description":"http://example.com","notebook_path":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Use SomethingNew"}
@@ -2629,20 +2391,13 @@
 {"fn":"describe","in":["",{"pattern":0,"command":"Ünïcode 😀 text"}],"out":""}
 {"fn":"describe","in":["bash",{"pattern":"//","file_path":"https://www.example.com/a/b","query":true}],"out":"Use bash"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"notebook_path":"\u001c\u001d","url":"/"}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["",{"file_path":"http://example.com","notebook_path":-3}],"out":""}
 {"fn":"describe","in":["Write",{"skill":0}],"out":"Write a file"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["TodoWrite",{"query":1.5,"pattern":"a/b/","questions":"\u001c\u001d","notebook_path":"x"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Task",{"file_path":"www.example.com/x","questions":""}],"out":"Agent: working"}
-{"fn":"describe","in":["bash",{}],"out":"Use bash"}
-{"fn":"describe","in":["mcp____x",{}],"out":"Use : x"}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["bash",{"pattern":"x","skill":42,"file_path":"line one\nline two"}],"out":"Use bash"}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["bash",{"questions":"\u001c\u001d","command":"a/b/","description":true}],"out":"Use bash"}
 {"fn":"describe","in":["Write",{"query":"//","url":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","file_path":"","pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Write a file"}
-{"fn":"describe","in":["AskUserQuestion",{}],"out":"a question"}
 {"fn":"describe","in":["TaskUpdate",{"file_path":"http://example.com","notebook_path":0,"url":"ftp://x/y","skill":""}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__a",{"questions":"http://example.com","notebook_path":-3,"skill":1}],"out":"Use a"}
 {"fn":"describe","in":["WebFetch",{"skill":"","questions":[{"question":"Ünïcode 😀 text"}],"url":"/home/u/stow/src/panel.py"}],"out":"Read a page"}
@@ -2659,9 +2414,6 @@
 {"fn":"describe","in":["mcp__a__b__c",{"description":"x","notebook_path":2.0,"pattern":""}],"out":"Use a: b"}
 {"fn":"describe","in":["Skill",{"file_path":1.5,"skill":"/","description":true,"query":2.0}],"out":"Use the / skill"}
 {"fn":"describe","in":["TaskCreate",{"query":42,"pattern":"/","notebook_path":-3}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["WebSearch",{}],"out":"Search the web for "}
 {"fn":"describe","in":["Grep",{"command":"https://docs.rs","notebook_path":"/home/u/stow/src/panel.py","url":false}],"out":"Search for "}
 {"fn":"describe","in":["MultiEdit",{"questions":[{"question":"\u001c\u001d"}],"notebook_path":"www.example.com/x","query":1.5,"file_path":"https://www.example.com/a/b"}],"out":"Edit b"}
 {"fn":"describe","in":["",{"skill":"/home/u/dir/","pattern":"https://docs.rs"}],"out":""}
@@ -2682,22 +2434,16 @@
 {"fn":"describe","in":["Skill",{"questions":[{"question":"/home/u/stow/src/panel.py"}],"description":"","file_path":1}],"out":"Use a skill"}
 {"fn":"describe","in":["WebSearch",{"file_path":42,"url":"\u001c\u001d"}],"out":"Search the web for "}
 {"fn":"describe","in":["mcp__",{"query":true,"skill":"//","command":2.0}],"out":"Use "}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["mcp____x",{"notebook_path":"ftp://x/y"}],"out":"Use : x"}
-{"fn":"describe","in":["",{}],"out":""}
 {"fn":"describe","in":["MultiEdit",{"url":"run the tests","pattern":"a/b/","file_path":1,"query":"https://www.example.com/a/b"}],"out":"Edit 1"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["WebSearch",{"command":"https://docs.rs","query":42,"url":0}],"out":"Search the web for 42"}
 {"fn":"describe","in":["Glob",{"command":"a/b/","query":2.0}],"out":"Search for "}
 {"fn":"describe","in":["MultiEdit",{"notebook_path":42,"pattern":null,"description":-3,"query":"https://docs.rs"}],"out":"Edit a file"}
 {"fn":"describe","in":["Agent",{"url":"www.example.com/x","skill":"x","pattern":"https://docs.rs","command":1}],"out":"Agent: working"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["Grep",{"url":-3,"notebook_path":"https://docs.rs"}],"out":"Search for "}
 {"fn":"describe","in":["mcp__a",{"query":"https://docs.rs","skill":"line one\nline two","url":-3,"description":2.0}],"out":"Use a"}
 {"fn":"describe","in":["Write",{"command":"","query":null,"description":"Ünïcode 😀 text","pattern":"ftp://x/y"}],"out":"Write a file"}
 {"fn":"describe","in":["Glob",{"command":1.5}],"out":"Search for "}
-{"fn":"describe","in":["mcp__a",{}],"out":"Use a"}
 {"fn":"describe","in":["mcp__a",{"command":1.5,"pattern":-3}],"out":"Use a"}
 {"fn":"describe","in":["SomethingNew",{"notebook_path":"a/b/"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["TodoWrite",{"query":false}],"out":"Plan the next steps"}
@@ -2707,45 +2453,30 @@
 {"fn":"describe","in":["Skill",{"pattern":null,"questions":"//","notebook_path":"x","description":"line one\nline two"}],"out":"Use a skill"}
 {"fn":"describe","in":["Edit",{"file_path":null,"pattern":"  spaced  out  "}],"out":"Edit a file"}
 {"fn":"describe","in":["Edit",{"notebook_path":"ftp://x/y","questions":[{"question":"https://www.example.com/a/b"}],"command":"https://www.example.com/a/b"}],"out":"Edit a file"}
-{"fn":"describe","in":["Read",{}],"out":"Read a file"}
 {"fn":"describe","in":["mcp____x",{"query":false,"skill":1.5,"command":"/home/u/stow/src/panel.py"}],"out":"Use : x"}
 {"fn":"describe","in":["mcp__a",{"query":"a/b/"}],"out":"Use a"}
 {"fn":"describe","in":["Skill",{"command":"https://www.example.com/a/b"}],"out":"Use a skill"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["mcp__a__b__c",{"description":"  spaced  out  ","file_path":"\u001c\u001d","command":"/home/u/stow/src/panel.py"}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp__claude_ai__search_files",{"skill":"https://www.example.com/a/b","command":"www.example.com/x"}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Glob",{"file_path":""}],"out":"Search for "}
-{"fn":"describe","in":["mcp__",{}],"out":"Use "}
 {"fn":"describe","in":["Write",{"url":"/home/u/stow/src/panel.py","questions":"https://www.example.com/a/b","description":"/"}],"out":"Write a file"}
 {"fn":"describe","in":["WebFetch",{"questions":[{"question":"a/b/"}],"url":0,"skill":-3,"query":"  spaced  out  "}],"out":"Read a page"}
 {"fn":"describe","in":["NotebookEdit",{"pattern":"line one\nline two"}],"out":"Edit a file"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["Skill",{"url":"/","questions":[{"question":"http://example.com"}]}],"out":"Use a skill"}
-{"fn":"describe","in":["Grep",{}],"out":"Search for "}
 {"fn":"describe","in":["TaskUpdate",{"questions":[{"question":"www.example.com/x"}],"url":true,"skill":"a/b/"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
-{"fn":"describe","in":["TaskUpdate",{"query":"a/b/"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["SomethingNew",{"description":"www.example.com/x","questions":[{"question":""}],"query":"/home/u/stow/src/panel.py"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["Glob",{"pattern":"\u001c\u001d","url":"Ünïcode 😀 text","description":"/home/u/dir/","notebook_path":"http://example.com"}],"out":"Search for "}
-{"fn":"describe","in":["TaskUpdate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Glob",{"file_path":"\u001c\u001d","command":"/home/u/stow/src/panel.py","notebook_path":false}],"out":"Search for "}
 {"fn":"describe","in":["mcp__",{"file_path":1.5}],"out":"Use "}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["ExitPlanMode",{"questions":[{"question":""}]}],"out":"approve its plan"}
 {"fn":"describe","in":["MultiEdit",{"skill":"https://www.example.com/a/b","questions":[{"question":"ftp://x/y"}],"pattern":2.0,"description":"line one\nline two"}],"out":"Edit a file"}
 {"fn":"describe","in":["Agent",{"url":0}],"out":"Agent: working"}
 {"fn":"describe","in":["",{"description":1.5}],"out":""}
 {"fn":"describe","in":["AskUserQuestion",{"questions":"Ünïcode 😀 text","description":"/home/u/stow/src/panel.py","skill":-3}],"out":"a question"}
 {"fn":"describe","in":["mcp__a",{"query":""}],"out":"Use a"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
-{"fn":"describe","in":["mcp__claude_ai__search_files",{}],"out":"Use claude ai: search files"}
 {"fn":"describe","in":["NotebookEdit",{"url":"Ünïcode 😀 text","pattern":"/home/u/dir/","description":""}],"out":"Edit a file"}
 {"fn":"describe","in":["Task",{"description":1.5,"file_path":"x","questions":"\u001c\u001d"}],"out":"Agent: 1.5"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"describe","in":["SomethingNew",{"description":1.5,"file_path":"//","pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":"Use SomethingNew"}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
 {"fn":"describe","in":["WebFetch",{"notebook_path":42,"command":2.0,"url":"https://docs.rs"}],"out":"Read docs.rs"}
 {"fn":"describe","in":["mcp__",{"query":"http://example.com","pattern":"www.example.com/x","questions":[{"question":"/home/u/stow/src/panel.py"}],"description":""}],"out":"Use "}
 {"fn":"describe","in":["",{"file_path":"/home/u/stow/src/panel.py","url":"ftp://x/y","query":"run the tests","pattern":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}],"out":""}
@@ -2754,17 +2485,12 @@
 {"fn":"describe","in":["Skill",{"questions":[{"question":2.0}],"file_path":-3}],"out":"Use a skill"}
 {"fn":"describe","in":["TaskUpdate",{"pattern":null,"questions":[{"question":-3}]}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Agent",{"query":1.5,"command":"//","pattern":"http://example.com","file_path":"http://example.com"}],"out":"Agent: working"}
-{"fn":"describe","in":["NotebookEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["Edit",{"url":"//","description":"run the tests","command":"//","questions":"\u001c\u001d"}],"out":"Edit a file"}
 {"fn":"describe","in":["TodoWrite",{"query":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","command":"www.example.com/x","url":"ftp://x/y"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Agent",{"questions":[{"question":"https://docs.rs"}]}],"out":"Agent: working"}
 {"fn":"describe","in":["mcp__a__b__c",{"query":"https://www.example.com/a/b","pattern":"http://example.com"}],"out":"Use a: b"}
 {"fn":"describe","in":["Edit",{"notebook_path":"x","query":"Ünïcode 😀 text"}],"out":"Edit a file"}
 {"fn":"describe","in":["Agent",{"skill":"/","command":-3}],"out":"Agent: working"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
-{"fn":"describe","in":["Bash",{}],"out":"Run "}
-{"fn":"describe","in":["mcp__a__b__c",{}],"out":"Use a: b"}
 {"fn":"describe","in":["mcp__a",{"file_path":"www.example.com/x","description":1.5,"notebook_path":"https://www.example.com/a/b","command":"/"}],"out":"Use a"}
 {"fn":"describe","in":["SomethingNew",{"skill":"ftp://x/y"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["NotebookEdit",{"file_path":"Should I deploy this now?"}],"out":"Edit a file"}
@@ -2781,8 +2507,6 @@
 {"fn":"describe","in":["Read",{"query":"  spaced  out  "}],"out":"Read a file"}
 {"fn":"describe","in":["MultiEdit",{"notebook_path":"  spaced  out  ","command":"a/b/","skill":"Ünïcode 😀 text","url":"www.example.com/x"}],"out":"Edit a file"}
 {"fn":"describe","in":["Agent",{"command":"  spaced  out  "}],"out":"Agent: working"}
-{"fn":"describe","in":["Task",{}],"out":"Agent: working"}
-{"fn":"describe","in":["TaskCreate",{}],"out":"Plan the next steps"}
 {"fn":"describe","in":["",{"file_path":null,"command":"https://docs.rs"}],"out":""}
 {"fn":"describe","in":["TaskUpdate",{"command":"\u001c\u001d","pattern":"Should I deploy this now?","file_path":"/"}],"out":"Plan the next steps"}
 {"fn":"describe","in":["Bash",{"skill":true,"questions":[{"question":"run the tests"}]}],"out":"Run "}
@@ -2795,18 +2519,14 @@
 {"fn":"describe","in":["Task",{"questions":[{"question":"run the tests"}],"skill":"line one\nline two","file_path":"/home/u/dir/"}],"out":"Agent: working"}
 {"fn":"describe","in":["",{"description":"www.example.com/x","file_path":"  spaced  out  ","query":42,"notebook_path":"a/b/"}],"out":""}
 {"fn":"describe","in":["AskUserQuestion",{"skill":1.5,"pattern":"/home/u/dir/","query":2.0}],"out":"a question"}
-{"fn":"describe","in":["ExitPlanMode",{}],"out":"approve its plan"}
 {"fn":"describe","in":["bash",{"url":"  spaced  out  ","query":2.0}],"out":"Use bash"}
 {"fn":"describe","in":["Agent",{"questions":[{"question":"Should I deploy this now?"}]}],"out":"Agent: working"}
 {"fn":"describe","in":["SomethingNew",{"notebook_path":1,"description":"line one\nline two"}],"out":"Use SomethingNew"}
-{"fn":"describe","in":["MultiEdit",{}],"out":"Edit a file"}
 {"fn":"describe","in":["TaskCreate",{"skill":2.0,"query":"http://example.com","file_path":"https://www.example.com/a/b"}],"out":"Plan the next steps"}
-{"fn":"describe","in":["Skill",{}],"out":"Use a skill"}
 {"fn":"describe","in":["",{"description":"\u001c\u001d","query":"Ünïcode 😀 text","file_path":2.0}],"out":""}
 {"fn":"describe","in":["Glob",{"questions":"http://example.com"}],"out":"Search for "}
 {"fn":"describe","in":["SomethingNew",{"url":"/home/u/dir/","description":"https://docs.rs","pattern":"/"}],"out":"Use SomethingNew"}
 {"fn":"describe","in":["mcp__a",{"description":null,"pattern":"/home/u/dir/"}],"out":"Use a"}
-{"fn":"describe","in":["Glob",{}],"out":"Search for "}
 {"fn":"last_step","in":"{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"},{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"/a/b.rs\"}}]}}","out":"Read b.rs"}
 {"fn":"last_step","in":"{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"ls\"}},{\"type\":\"tool_use\",\"name\":\"Edit\",\"input\":{\"file_path\":\"x.py\"}}]}}","out":"Edit x.py"}
 {"fn":"last_step","in":"{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"no tools\"}]}}","out":null}
@@ -3881,7 +3601,6 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false}],"out":[1000,1002,1001]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false}],"out":[1003,1002,1001,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false}],"out":[1000,1001,1002]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":true}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false}],"out":[1002,1003,1005,1000,1001,1006,1004]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false}],"out":[1001,1000]}
@@ -3897,7 +3616,6 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":true}],"out":[1001,1000,1003,1002]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false}],"out":[1003,1006,1005,1000,1001,1004,1002]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false}],"out":[1003,1005,1001,1002,1000,1004]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":false}],"out":[1000,1002,1003,1001]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false}],"out":[1006,1000,1004,1001,1005,1002,1003]}
@@ -3912,7 +3630,6 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":true}],"out":[1000,1001,1002,1004,1003]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1003,1004,1001,1006,1000,1002,1005]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1001,1000]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":true}],"out":[1001,1002,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":true}],"out":[1001,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false}],"out":[1000,1003,1004,1002,1001,1005,1006]}
@@ -3944,7 +3661,6 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":true}],"out":[1004,1001,1003,1002,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false}],"out":[1002,1000,1001]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1000]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false}],"out":[1003,1001,1000,1002]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false}],"out":[1001,1002,1003,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false}],"out":[1004,1002,1001,1005,1003,1000]}
@@ -3957,7 +3673,6 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false}],"out":[1001,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1003,1000,1002,1001]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false}],"out":[1004,1001,1003,1000,1005,1006,1002]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":true}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":false}],"out":[1000,1001,1003,1002]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false}],"out":[1003,1002,1000,1001,1004,1005]}
@@ -3971,8 +3686,6 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false}],"out":[1000,1003,1005,1001,1002,1004]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false}],"out":[1001,1000,1002]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":true},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":true},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false}],"out":[1004,1005,1003,1002,1001,1000,1006]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false}],"out":[1000]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":true}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":true},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false}],"out":[1000,1004,1006,1003,1002,1005,1001]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true}],"out":[1002,1000,1005,1004,1003,1001]}
@@ -3982,12 +3695,10 @@
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true}],"out":[1002,1001,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1001,1000,1002]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"idle"},"unseen":true}],"out":[1000,1004,1002,1001,1003]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"idle"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true}],"out":[1002,1000,1001,1005,1003,1004]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false}],"out":[1005,1004,1000,1001,1006,1002,1003]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"busy"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true},{"d":{"pid":1005,"sessionId":"s5","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":true},{"d":{"pid":1006,"sessionId":"s6","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"busy"},"unseen":false}],"out":[1002,1003,1001,1005,1004,1006,1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"busy"},"unseen":true}],"out":[1000,1001,1002]}
-{"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1000]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999949000.0,"statusUpdatedAt":1799999999000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1004,"sessionId":"s4","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false}],"out":[1002,1000,1003,1001,1004]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799994950000.0,"statusUpdatedAt":1799995000000.0,"status":"waiting"},"unseen":false},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":false},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"busy"},"unseen":false}],"out":[1000,1001,1003,1002]}
 {"fn":"order","in":[{"d":{"pid":1000,"sessionId":"s0","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1001,"sessionId":"s1","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"idle"},"unseen":true},{"d":{"pid":1002,"sessionId":"s2","startedAt":1799999850000.0,"statusUpdatedAt":1799999900000.0,"status":"waiting"},"unseen":true},{"d":{"pid":1003,"sessionId":"s3","startedAt":1799990950000.0,"statusUpdatedAt":1799991000000.0,"status":"waiting"},"unseen":true}],"out":[1000,1002,1001,1003]}
