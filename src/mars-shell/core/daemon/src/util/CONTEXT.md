@@ -98,6 +98,16 @@ explorer windows' all use it, so launch reads every one back from the user manag
 the way it reads other launchers' (no list of scopes made here).
 `desktop_id_of_unit` reads the convention back (systemd.special's `app-[LAUNCHER-]ID-RANDOM.scope`,
 `\xNN` unescaped); it needs the ID escaped, which uwsm, flatpak and this file do.
+`unit_name.rs` reads any app unit name back loosely (Activity's rows, its memory-kill notice,
+`requester.rs`): the launcher, random and `-work-` parts go, and `shorter_guesses` drops one
+dashed part at a time until `AppIndex::app_for` knows it.
+
+## Who is asking (requester.rs)
+
+`Requester::of(pid)` names a process for a prompt: `/proc/PID/comm`, its command line, and the
+app of the innermost `app-*.scope`/`app-*.service` in its cgroup path (slices skipped). A process
+outside any app unit (a system service, a script started from a login shell) has no app; the
+sheet then shows the process name. polkit and keyring rows carry it as `requester`.
 
 ## Apps started on the bus (activatable_app.rs)
 

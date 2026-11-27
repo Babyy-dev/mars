@@ -9,12 +9,14 @@ use super::agent::{AgentError, Begin, Verdict};
 use super::helper::{Conversation, HelperPlace, HelperSaid};
 use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
+use crate::util::requester::Requester;
 
 const PROMPT_KIND: &str = "auth";
 const NO_UI_FOR: Duration = Duration::from_secs(10);
 const UI_GONE_MID_TALK_FOR: Duration = Duration::from_secs(30);
 const NO_MESSAGE: &str = "A program needs your permission to continue.";
 const WRONG_PASSWORD: &str = "Incorrect password, try again";
+const SUBJECT_PID: &str = "polkit.subject-pid";
 
 struct Request {
     prompt: String,
@@ -117,8 +119,18 @@ impl Requests {
         } else {
             &begin.message
         };
+        let requester = match begin
+            .details
+            .get(SUBJECT_PID)
+            .and_then(|pid| pid.parse().ok())
+        {
+            Some(pid) => Requester::of(pid).await,
+            None => None,
+        };
         let fields = json!({
             "message": message, "program": program, "user": user,
+            "action": begin.action_id,
+            "requester": requester.as_ref().map(Requester::to_json),
             "as_other": (uid != mine).then_some(&user),
             "phase": "waiting", "ask": null, "info": null, "error": null,
         });

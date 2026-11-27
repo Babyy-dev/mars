@@ -35,6 +35,7 @@ pub(super) mod objmgr;
 pub(super) mod py;
 pub(super) mod qr;
 pub(super) mod recently_used;
+pub(super) mod requester;
 pub(super) mod shell_words;
 pub(super) mod steam;
 pub(super) mod sysfs;

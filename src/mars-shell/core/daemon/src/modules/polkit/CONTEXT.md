@@ -56,3 +56,7 @@ The authentication agent (INTERFACE 3.5, 2.9). The sheet is `ui/qml/polkit`.
 - `message` falls back to "A program needs your permission to continue.";
   `program` is `command_line`, else `program`, else the action id; `as_other` is the user's
   name when it isn't mine.
+- `requester` is the process in polkitd's `polkit.subject-pid` detail (polkit 128 adds it, with
+  `polkit.caller-pid`, to every request): for pkexec, pkexec itself in the terminal's scope; for a
+  D-Bus mechanism (udisks, systemd), the client that called it. `action` is the action id, shown
+  under the sheet's Details.
