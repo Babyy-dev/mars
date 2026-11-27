@@ -671,10 +671,6 @@ if [ "$running" = "$installed" ]; then
     mars/.config/systemd/user/mars-core.service.d mars/.config/systemd/user/mars-ui.service.d; then
     systemctl --user try-restart mars-core.service mars-ui.service
   fi
-  # The workspace overview moved into mars-shell: stop the Python one (src/mars-overview) still
-  # waiting from before, or both would open on a four-finger swipe
-  read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-overview.pid" &&
-    grep -qa mars_overview "/proc/$pid/cmdline" 2>/dev/null && kill "$pid"
   # hyprsunset was the night light before mars-nightlight, and the first one to hold the
   # screen's colour keeps it
   pkill -x hyprsunset

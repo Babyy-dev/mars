@@ -12,9 +12,8 @@ hypr/input.lua) does, and no mars process ever did.
 - Its own libinput context (the path backend) on a thread of its own: the same library Hyprland
   reads the touchpad with (aquamarine passes libinput's accelerated deltas), given Hyprland's
   pointer speed (`input:sensitivity` as the accel speed), so the distances are Hyprland's.
-- The device is read, not grabbed: Hyprland still gets everything. That needs the `input` group
-  (mars-overview's four-finger swipes need it too); without it nothing follows, and the pill
-  moves only when the swipe ends.
+- The device is read, not grabbed: Hyprland still gets everything. That needs the `input` group;
+  without it nothing follows, and the pill moves only when the swipe ends.
 - libinput is loaded with `dlopen` (`libinput.so.10`): no build
   dependency, and a core without the library logs and goes on. The loader and the context are
   shared with `clicks` (`crate::util::libinput`); the gesture functions and the event numbers
@@ -64,8 +63,8 @@ goes nowhere ends with `to: null`.
 
 ## Three and four fingers up and down (`vertical.rs`, `gesture.rise`)
 
-As mars-overview's touch.py does, on the same libinput reader: libinput's four-finger swipe stands for
-its centroid, read unaccelerated (touch.py read the mm from evdev itself). libinput normalises a
+On the same libinput reader: libinput's four-finger swipe stands for its centroid, read
+unaccelerated. libinput normalises a
 touchpad's motion to a 1000 dpi device and then, in its touchpad "constant" filter (the one
 behind every `*_unaccelerated` delta), scales it by `0.9 * TP_MAGIC_SLOWDOWN` (0.2968), whatever
 the pointer speed: a unit is 0.0254 / 0.26712 = 0.0951 mm (libinput 1.32 carries 0.26712 as one

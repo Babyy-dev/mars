@@ -2730,7 +2730,7 @@ When unsure: core. Moving code from core to the ui later is cheaper than keeping
 | root helpers (`vpn-helper`, `vpn-killswitch`, `hotspot`, `galaxybook`, `sleep-hook`, `wifi-power-save`, udev rules) | keep as they are | They are the privilege boundary, already small, already reviewed, run as root with `python3 -I`. Porting them adds risk and no benefit to the shell. Core talks to them through systemctl via polkit rules, pkexec, files in `/run` and `/var/lib` |
 | `mars-inbox@SERVICE` (Rust) | keep separate; core bridges | They carry unofficial client libraries, network sessions, `MemoryMax=256M`, exit codes 3/4 and one process per account; a panic there must not touch notifications or the polkit agent. Folding them in loses that. "Same protocol" would mean rewriting a working interface now; it can come later (each daemon could connect to core as a provider). The bridge keeps the ui on one protocol |
 | `mars-dictate` (Python ML) | stays; core is its shell-side peer | By decision. Its datagrams to `mars-shell.sock` reach core unchanged; core answers its `hear` protocol for lyric auto-sync |
-| mars-overview, mars-caret, mars-clamshell | stay outside | Not part of core; mars-caret is C and core uses its socket and plugin; mars-clamshell could become part of `display` later, but it works and has no UI |
+| mars-caret, mars-clamshell | stay outside | Not part of core; mars-caret is C and core uses its socket and plugin; mars-clamshell could become part of `display` later, but it works and has no UI |
 
 ---------------------------------------------------------------------------------------------------
 

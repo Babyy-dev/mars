@@ -56,9 +56,9 @@ aur: proton-ge-custom-bin
 otf-geist-mono-nerd ttf-nerd-fonts-symbols ttf-nerd-fonts-symbols-mono
 noto-fonts adwaita-fonts noto-fonts-cjk
 aur: otf-geist
-# screenshots (hyprpicker freezes the screen while you pick), recording, overview fallback
+# screenshots (hyprpicker freezes the screen while you pick), recording
 grim slurp hyprpicker wf-recorder
-# GTK apps (mars-media, mars-overview, mars-emoji, mars-power, ...)
+# GTK apps (mars-media, mars-emoji, mars-power, ...)
 python-gobject gtk4 gtk4-layer-shell gtk-layer-shell python-cairo python-pillow
 # now playing: MPRIS + visualizer, and pactl for what an app plays beyond its MPRIS player
 playerctl cava pipewire-pulse
@@ -79,7 +79,7 @@ bluez
 wireguard-tools nftables systemd-resolvconf
 # Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
 keyd
-# building src/* (mars-press, mars-caret, mars-overview capture)
+# building src/* (mars-press, mars-caret)
 base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # Rust builds (uwsm/env turns them on): sccache shares compiled crates between build
 # folders, mold links faster than the default linker (mars-ui too)
