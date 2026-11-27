@@ -146,8 +146,17 @@ void Shell::setFocusedOutput(const QString &output)
     Q_EMIT focusedOutputChanged();
 }
 
+void Shell::screenResized()
+{
+    for (LayerSurface *surface : std::as_const(m_surfaces))
+        surface->screenResized();
+}
+
 void Shell::screensChanged()
 {
+    for (const QScreen *screen : QGuiApplication::screens())
+        connect(screen, &QScreen::geometryChanged, this, &Shell::screenResized,
+                Qt::UniqueConnection);
     for (LayerSurface *surface : std::as_const(m_surfaces))
         surface->screensChanged();
     QStringList dressed, bare;

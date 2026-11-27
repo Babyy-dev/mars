@@ -248,6 +248,15 @@ void LayerSurface::screensChanged()
     Q_EMIT outputChanged();
 }
 
+void LayerSurface::screenResized()
+{
+    if (!m_window) {
+        contentItem()->setSize(QSizeF(width(), height()));
+        Q_EMIT sizeChanged();
+    }
+    Q_EMIT outputChanged();
+}
+
 void LayerSurface::sync()
 {
     if (!m_complete)

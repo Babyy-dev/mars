@@ -103,6 +103,7 @@ public:
     void componentComplete() override;
 
     void screensChanged();
+    void screenResized();
 
 Q_SIGNALS:
     void configChanged();

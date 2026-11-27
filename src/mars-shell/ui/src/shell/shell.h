@@ -109,6 +109,7 @@ Q_SIGNALS:
 private:
     explicit Shell(QObject *parent = nullptr);
     void screensChanged();
+    void screenResized();
     bool dresses(const QScreen *screen) const;
     void forgetKeptFiles(KeptSelection *kept);
 
