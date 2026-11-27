@@ -10,7 +10,7 @@ use super::last_folder::{LastFolder, Look};
 use super::request::{self, Front, Request};
 use super::windows_prefix;
 use crate::modules::fileops::mounts::FILE_SYSTEM_LIMIT;
-use crate::util::dead_mount::{self, DeadMount};
+use crate::util::dead_mount::DeadMount;
 use crate::util::xdg;
 
 fn mounts() -> Vec<String> {
@@ -166,7 +166,7 @@ async fn a_last_folder_on_a_dead_mount_opens_home_and_parks_one_thread_for_that_
     assert!(matches!(look, Look::Checking { .. }));
     assert_eq!(look.folder().await, local);
 
-    assert_eq!(dead_mount::threads_stuck_in_the_kernel(), 1);
+    assert_eq!(mount.stuck_threads(), 1);
     drop(mount);
     std::fs::remove_dir(&folder).ok();
 }
@@ -323,7 +323,7 @@ async fn a_picture_on_a_mount_that_may_stall_is_never_looked_at() {
 
     assert_eq!(sent.image, "");
     assert!(started.elapsed() < Duration::from_millis(500));
-    assert_eq!(dead_mount::threads_stuck_in_the_kernel(), 0);
+    assert_eq!(dead.stuck_threads(), 0);
     drop(dead);
     let _gone = std::fs::remove_dir(&folder);
 }

@@ -17,6 +17,8 @@ pub(super) mod expiring;
 pub(super) mod file_chooser;
 pub(super) mod file_uri;
 pub(super) mod fingerprint;
+#[cfg(test)]
+pub(super) mod fuse_holder;
 pub(super) mod heap;
 pub(super) mod helper;
 pub(super) mod helper_child;

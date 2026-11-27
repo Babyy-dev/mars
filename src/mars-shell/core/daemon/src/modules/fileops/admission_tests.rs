@@ -6,7 +6,7 @@ use super::commands;
 use super::job::{JobKind, Request};
 use super::mounts::FILE_SYSTEM_LIMIT;
 use super::tests::Scratch;
-use crate::util::dead_mount::{DeadMount, threads_stuck_in_the_kernel};
+use crate::util::dead_mount::DeadMount;
 
 fn empty_one(trash: PathBuf) -> Request {
     Request {
@@ -47,7 +47,7 @@ async fn a_dead_mount_holds_one_check_however_often_its_trash_is_asked_for() {
 
     assert!(asked_again.elapsed() < Duration::from_secs(1));
     assert_eq!(again.err().map(|refused| refused.code), Some("unavailable"));
-    assert_eq!(threads_stuck_in_the_kernel(), 1);
+    assert_eq!(mount.stuck_threads(), 1);
     assert_eq!(mount.stuck_after_leaving(), 0);
     let (verdict, _, _) = hung.check.await.unwrap();
     assert!(verdict.is_err());
@@ -70,7 +70,7 @@ fn a_new_folder_on_a_mount_that_hasnt_answered_is_refused_without_a_thread() {
     stuck.hung(&admission::stallable_tops_of(&places));
 
     assert!(stuck.waits_on(&places));
-    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    assert_eq!(mount.stuck_threads(), 0);
     assert_eq!(mount.stuck_after_leaving(), 0);
 }
 

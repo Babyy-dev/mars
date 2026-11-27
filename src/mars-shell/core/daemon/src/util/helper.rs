@@ -502,7 +502,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::util::dead_mount::{DeadMount, threads_stuck_in_the_kernel};
+    use crate::util::dead_mount::DeadMount;
 
     const SHORT_IDLE: Duration = Duration::from_millis(200);
 
@@ -585,7 +585,7 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(1));
         assert!(gone_within(pid, Duration::from_secs(2)).await);
         assert_eq!(pool.len(), 0);
-        assert_eq!(threads_stuck_in_the_kernel(), 0);
+        assert_eq!(mount.stuck_threads(), 0);
         drop(mount);
         std::fs::remove_dir(&folder).ok();
     }

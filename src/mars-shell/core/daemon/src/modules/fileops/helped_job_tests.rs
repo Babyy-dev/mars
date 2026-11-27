@@ -21,7 +21,7 @@ use super::tests::Scratch;
 use super::trashed::TrashedItem;
 use super::undo::{UndoPlan, Undoable};
 use super::work::{End, Note};
-use crate::util::dead_mount::{DeadMount, threads_stuck_in_the_kernel};
+use crate::util::dead_mount::DeadMount;
 use crate::util::fingerprint::Fingerprint;
 use crate::util::fingerprint::ItemId;
 use crate::util::jobs::StopOnDrop;
@@ -133,7 +133,11 @@ async fn a_name_that_is_not_utf8_keeps_its_undo_across_the_helper() {
     assert_eq!(fs::read_to_string(&source).unwrap(), "bytes");
 }
 
-async fn cancel_kills_the_helper_of(request: &Request, undoing: Option<&UndoPlan>) {
+async fn cancel_kills_the_helper_of(
+    mount: &DeadMount,
+    request: &Request,
+    undoing: Option<&UndoPlan>,
+) {
     assert!(helped::wants_helper(request, undoing));
     let owner = StopOnDrop::default();
     let progress = Arc::new(Progress::default());
@@ -159,7 +163,7 @@ async fn cancel_kills_the_helper_of(request: &Request, undoing: Option<&UndoPlan
     assert!(notes.iter().any(|note| matches!(note, Note::Problem(_))));
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!Path::new(&format!("/proc/{pid}")).exists());
-    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    assert_eq!(mount.stuck_threads(), 0);
 }
 
 fn trash_request(kind: JobKind, trash: &Path) -> Request {
@@ -202,7 +206,7 @@ async fn a_job_stuck_on_a_dead_mount_is_killed_on_cancel_and_leaves_no_thread() 
     };
     let source = scratch.0.join("a.txt");
     fs::write(&source, "hello").unwrap();
-    cancel_kills_the_helper_of(&copy_request(&source, &mount.path), None).await;
+    cancel_kills_the_helper_of(&mount, &copy_request(&source, &mount.path), None).await;
 }
 
 #[tokio::test]
@@ -223,7 +227,7 @@ async fn an_undo_stuck_on_a_dead_mount_is_killed_on_cancel_and_leaves_no_thread(
         }],
     };
     let request = undo_request(&plan);
-    cancel_kills_the_helper_of(&request, Some(&plan)).await;
+    cancel_kills_the_helper_of(&mount, &request, Some(&plan)).await;
 }
 
 #[tokio::test]
@@ -232,7 +236,7 @@ async fn a_permission_change_stuck_on_a_dead_mount_is_killed_on_cancel_and_leave
     let Some(mount) = dead_mount(&scratch) else {
         return;
     };
-    cancel_kills_the_helper_of(&permissions_request(&mount.path), None).await;
+    cancel_kills_the_helper_of(&mount, &permissions_request(&mount.path), None).await;
 }
 
 #[tokio::test]
@@ -244,7 +248,7 @@ async fn restore_and_purge_of_a_trash_left_on_a_dead_mount_are_killed_on_cancel_
     };
     let trash = mount.path.join("Trash");
     for kind in [JobKind::Restore, JobKind::Purge] {
-        cancel_kills_the_helper_of(&trash_request(kind, &trash), None).await;
+        cancel_kills_the_helper_of(&mount, &trash_request(kind, &trash), None).await;
     }
     let mut empty = trash_request(JobKind::Empty, &trash);
     empty.trashed.clear();
@@ -267,7 +271,7 @@ async fn restore_and_purge_of_a_trash_left_on_a_dead_mount_are_killed_on_cancel_
     );
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!Path::new(&format!("/proc/{pid}")).exists());
-    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    assert_eq!(mount.stuck_threads(), 0);
     empty.sources.clear();
     assert!(helped::wants_helper(&empty, None));
 }
@@ -375,7 +379,7 @@ async fn a_cut_off_job_on_a_dead_mount_leaves_its_parts_to_a_helper_and_start_do
         .unwrap();
     assert_eq!(cut.len(), 1);
     assert_eq!(cut[0].parts_on_mounts, vec![mount.path.clone()]);
-    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    assert_eq!(mount.stuck_threads(), 0);
 }
 
 #[tokio::test]
@@ -406,7 +410,7 @@ fn a_link_into_a_dead_mount_is_stallable_and_finding_out_never_touches_the_mount
         answered.recv_timeout(Duration::from_secs(5)),
         Ok(Some(mount.path.clone()))
     );
-    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    assert_eq!(mount.stuck_threads(), 0);
 }
 
 #[tokio::test]

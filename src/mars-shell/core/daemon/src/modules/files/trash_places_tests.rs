@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::trash::{MountTable, NO_TRASH_HERE, TrashPlace, mounts, trashed, usable_place};
-use crate::util::dead_mount::{DeadMount, threads_stuck_in_the_kernel};
+use crate::util::dead_mount::DeadMount;
 
 const TABLE: &str = "\
 22 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw
@@ -284,7 +284,7 @@ fn a_link_into_a_dead_mount_is_placed_without_touching_the_mount() {
     let (real, code) = answered.recv_timeout(Duration::from_secs(5)).unwrap();
     assert_eq!(real, mount.path.join("folder/a.txt"));
     assert_eq!(code, Err(NO_TRASH_HERE));
-    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    assert_eq!(mount.stuck_threads(), 0);
     drop(mount);
     fs::remove_dir_all(&root).unwrap();
 }
