@@ -51,5 +51,5 @@ Other machines get a change only once it is committed and pushed.
 Each project under `src/` keeps its words in its own `GLOSSARY.md`, listed in the root
 `GLOSSARY-MAP.md`; hard-to-reverse decisions go in `docs/adr/` (or `src/<project>/docs/adr/`).
 Read the ones for the area before working in it, use their terms, and add a term the moment a
-session settles it. `/grill-with-docs` interviews and writes them as it goes. Rules:
-`docs/agents/domain.md`.
+session settles it. Rules: the `domain-modeling` skill in `.agents/skills/`
+(`./dev-skill-setup.sh` links the repo's skills for your agent).

@@ -85,6 +85,9 @@ hypr/.config/hypr/monitors.lua
 
 # Claude Code: skills, settings and permissions stay on each machine
 .claude/
+skills-lock.json
+# Pi reads skills from .pi/skills: dev-skill-setup.sh links them there
+.pi/
 *.plan.md
 
 # Playwright MCP console logs and page snapshots
