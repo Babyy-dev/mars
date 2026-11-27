@@ -180,7 +180,8 @@ foreach(protocol
 endforeach()
 
 target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video src/arrangement)
-target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS MARS_UI_BUILD="${MARS_UI_BUILD}")
+target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS)
+set_source_files_properties(src/core/client.cpp PROPERTIES COMPILE_DEFINITIONS MARS_UI_BUILD="${MARS_UI_BUILD}")
 target_link_libraries(mars-ui PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient Qt6::WaylandClientPrivate
     LayerShellQt::Interface PkgConfig::WAYLAND PkgConfig::CAPTURE PkgConfig::VIDEO)
