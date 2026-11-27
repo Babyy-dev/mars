@@ -117,4 +117,6 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
 - Prove visuals with a screenshot and the user's eye, not with exhaustive pixel or timing
   sweeps.
   Measure performance when there is a reason to suspect it, a few runs, then move on.
+- Code that lists, loads, scans or previews many items follows the `fast-paths` skill
+  (`.agents/skills/fast-paths`) from its first version: stream, cancel, debounce, bound caches.
 - Never commit unless the user asks.
