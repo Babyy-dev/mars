@@ -1,0 +1,3 @@
+[submodule "src/mars-camera/kernel"]
+	path = src/mars-camera/kernel
+	url = ../mars-camera-dkms.git

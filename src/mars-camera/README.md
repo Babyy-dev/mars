@@ -75,21 +75,13 @@ where it can and libcamera where it can't.
   The HAL keeps what its 3A learned about the room (`*.aiqd`) in
   `~/.local/state/mars-camera` instead of `/run/camera`, which nothing creates.
   setup.sh runs it detached on IPU7 machines.
-- `kernel/`: one DKMS package, `mars-camera`, built by root/apply.sh for kernels matching
-  its `BUILD_EXCLUSIVE_KERNEL` (7.3 now).
-  - `psys/`: Intel's psys driver from
-    [ipu7-drivers](https://github.com/intel/ipu7-drivers) 484d713, built against the 7.3
-    staging driver's own headers (copied here; the headers package doesn't ship them).
-    Intel's tree has its own copy of those structs, laid out differently, and loading
-    that build corrupts memory. `patches/psys-staging-ipu7.patch` drops the two hooks
-    the staging driver doesn't have: a lock it keeps itself, and debugfs at the root.
-  - `bridge/`: the kernel's ipu-bridge (v7.3.4), plus
-    `patches/bridge-940xha-rotation.patch`: the 940XHA reports its sensor upright, so the
-    driver is told it's rotated 180°, as the kernel already does for the 960QHA. A
-    candidate for upstream; once there, this half goes.
-  On a kernel outside the pattern the package doesn't build, the stock modules load, and the
-  camera runs on libcamera until the headers here are checked against that kernel and the
-  pattern widened.
+- `kernel/`: the drivers (psys, ipu-bridge, ov02e10), a repo of their own
+  ([mars-camera-dkms](https://github.com/marsian83/mars-camera-dkms), GPL-2.0) checked out
+  here as a submodule by setup.sh on IPU7 machines. One DKMS package, `mars-camera`, built by
+  root/apply.sh for kernels matching its `BUILD_EXCLUSIVE_KERNEL` (7.3 now). On a kernel
+  outside the pattern the package doesn't build, the stock modules load, and the camera runs
+  on libcamera. Its README explains each driver and patch. Change it in its own repo, then
+  move the submodule here to the new commit.
 
 Also: `root/etc/modules-load.d/mars-camera.conf` and `root/etc/modprobe.d/mars-camera.conf`
 (the vision chip that powers the sensor, the loopback device's options),

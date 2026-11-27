@@ -120,16 +120,17 @@ shopt -s nullglob
 # ~/.local/share/mars/zen/startup.sys.mjs: theme, shared settings, mods, extensions. Both files are ours
 # alone, so a Zen update leaves them in place.
 zen=/opt/zen-browser-bin
-# The camera's drivers (src/mars-camera/kernel), on machines with an IPU7: one DKMS package
+# The camera's drivers (src/mars-camera/kernel, the mars-camera-dkms repo as a submodule that
+# setup.sh checks out on machines with an IPU7): one DKMS package
 # that rebuilds itself for each kernel it allows (BUILD_EXCLUSIVE_KERNEL in its dkms.conf),
 # copied to /usr/src again whenever its source changes here
 camera_src=src/mars-camera/kernel
-camera_version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' $camera_src/dkms.conf)
-camera_kernels=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"/\1/p' $camera_src/dkms.conf)
+camera_version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' $camera_src/dkms.conf 2>/dev/null)
+camera_kernels=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"/\1/p' $camera_src/dkms.conf 2>/dev/null)
 camera_dkms=/usr/src/mars-camera-$camera_version
 camera_kernel_pending() {
-  [ -d /sys/module/intel_ipu7 ] && [[ $(uname -r) =~ $camera_kernels ]] || return 1
-  ! diff -rq $camera_src $camera_dkms >/dev/null 2>&1 ||
+  [ -d /sys/module/intel_ipu7 ] && [ -n "$camera_version" ] && [[ $(uname -r) =~ $camera_kernels ]] || return 1
+  ! diff -rq -x .git $camera_src $camera_dkms >/dev/null 2>&1 ||
     ! dkms status -m mars-camera -v "$camera_version" -k "$(uname -r)" 2>/dev/null | grep -q installed
 }
 # What the Galaxy Book fixes project installed for the camera, which this replaces: its
@@ -352,6 +353,7 @@ if camera_kernel_pending; then
   dkms remove "mars-camera/$camera_version" --all >/dev/null 2>&1 || true
   rm -rf $camera_dkms
   cp -r $camera_src $camera_dkms
+  rm -f $camera_dkms/.git
   if dkms install "mars-camera/$camera_version" -k "$(uname -r)"; then
     modprobe intel-ipu7-psys || pkg_failed=1
   else

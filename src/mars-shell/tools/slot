@@ -36,7 +36,8 @@ def git_files(cwd):
         check=True,
         capture_output=True,
     ).stdout
-    return [name.decode() for name in out.split(b"\0") if name]
+    names = [name.decode() for name in out.split(b"\0") if name]
+    return [name for name in names if os.path.islink(cwd / name) or not os.path.isdir(cwd / name)]
 
 
 def slot_dir(number):

@@ -148,6 +148,10 @@ if [ ${#aur_todo[@]} -gt 0 ]; then
   done
 fi
 
+# The camera's drivers are a repo of their own (src/mars-camera/kernel), needed only with an IPU7
+[ -d /sys/module/intel_ipu7 ] && ! git submodule update -q --init src/mars-camera/kernel &&
+  problem "the camera's drivers didn't download" "git submodule update --init src/mars-camera/kernel"
+
 # ── System half ──
 # root/apply.sh: missing packages.txt packages, root/etc files. Asks for a password only
 # when something is pending: a polkit dialog when run from the keybind, sudo in a terminal.
