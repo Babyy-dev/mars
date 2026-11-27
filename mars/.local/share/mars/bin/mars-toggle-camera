@@ -11,13 +11,13 @@ switch=$dir/switched-off
 mkdir -p "$dir"
 if [[ -e $switch ]]; then
   rm -f "$switch"
-  icon=camera-photo-symbolic msg="Camera on"
+  state=on
 else
   : >"$switch"
-  icon=camera-disabled-symbolic msg="Camera off"
+  state=off
 fi
 
-mars-osd show "$icon" "$msg" &
+mars-osd switch camera-photo-symbolic "$state" "Camera $state" &
 
 systemctl --user kill --kill-whom=main --signal=USR1 mars-camera.service 2>/dev/null
 wait

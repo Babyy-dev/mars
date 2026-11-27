@@ -1,8 +1,9 @@
 # qml/osd
 
-- Core sends `osd.show` events (kinds: volume, brightness, mic, player, show, level, message). An
-  "off" icon name is drawn as its "on" icon with a slash (`slashed`); the padlock is two icons
-  drawn as one with a shackle that snaps.
+- Core sends `osd.show` events (kinds: level, message). A message with `off` is a switch: its
+  icon gets a slash drawn in or pulled back, with a pop (on) or a wobble (off). The icon itself
+  is never told apart by name; any theme icon can be a switch. `padlock` is drawn here, and its
+  `off` opens the shackle instead of slashing.
 - The pill's contents sit in its content box, inside the 1 px edge, so every x inside the
   pill counts from there (`levelAt`).
 - A slash pulling back is stopped when it reaches nothing; its undershoot's rebound would draw a

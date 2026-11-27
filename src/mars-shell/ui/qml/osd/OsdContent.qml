@@ -5,7 +5,6 @@ Item {
     id: content
 
     required property var status
-    required property var slashTargets
     required property real fadeValue
     required property real barValue
     required property real muteValue
@@ -23,8 +22,8 @@ Item {
     OsdIcon {
         x: Tokens.osdIconX
         y: (content.height - height) / 2
-        base: content.status ? content.status.base : ""
-        slashable: content.slashTargets.indexOf(base) >= 0
+        base: content.status ? content.status.icon : ""
+        slashable: content.status !== null && content.status.off !== undefined
         level: content.barValue
         muted: content.muteValue
         slash: content.slashValue

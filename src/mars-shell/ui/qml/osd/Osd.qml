@@ -34,17 +34,14 @@ LayerSurface {
         const appearing = !isOpen
         const old = st
         const s = Object.assign({ top: 1 }, data)
-        const b = icons.baseOf(s)
-        s.base = b[0]
-        s.slashed = b[1]
         st = s
-        const same = old !== null && !appearing && old.kind === s.kind && old.base === s.base
-        if (icons.slashTargets.indexOf(s.base) >= 0 || s.base === "padlock") {
-            const target = s.slashed ? 1 : 0
+        const same = old !== null && !appearing && old.kind === s.kind && old.icon === s.icon
+        if (s.off !== undefined) {
+            const target = s.off ? 1 : 0
             if (!same)
                 slash.jump(1 - target)
             if (slash.target !== target)
-                react(s.slashed !== (s.base === "padlock"))
+                react(s.off !== (s.icon === "padlock"))
             slash.target = target
         }
         if (s.kind === "level") {
@@ -223,12 +220,11 @@ LayerSurface {
     Connections {
         target: slash
         function onValueChanged() {
-            if (slash.target === 0 && slash.value <= 0 && osd.st && osd.st.base !== "padlock")
+            if (slash.target === 0 && slash.value <= 0 && osd.st && osd.st.icon !== "padlock")
                 slash.jump(0)
         }
     }
 
-    OsdIcons { id: icons }
     Timer { id: hideTimer; onTriggered: osd.maybeHide() }
 
     Topic {
@@ -262,7 +258,6 @@ LayerSurface {
                     width: pill.width - 2
                     height: pill.height - 2
                     status: osd.st
-                    slashTargets: icons.slashTargets
                     fadeValue: fade.value
                     barValue: bar.value
                     muteValue: mute.value

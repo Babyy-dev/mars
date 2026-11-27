@@ -17,7 +17,15 @@ const PLAYER_TRACK_SETTLE: Duration = Duration::from_millis(300);
 const MOST_LEVEL_STEPS_DRAWN: i64 = 12;
 const VOLUME_SOUND: &str = "audio-volume-change";
 
-pub(super) const ACTIONS: [&str; 6] = ["volume", "mic", "brightness", "player", "show", "level"];
+pub(super) const ACTIONS: [&str; 7] = [
+    "volume",
+    "mic",
+    "brightness",
+    "player",
+    "show",
+    "switch",
+    "level",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Device {
@@ -90,11 +98,12 @@ fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
 fn mic(world: &mut dyn World) {
     world.set_muted(Device::Source, MuteChange::Toggle);
     let (_, muted) = world.level(Device::Source);
-    if muted {
-        world.show(message("microphone-disabled-symbolic", "Microphone off"));
+    let text = if muted {
+        "Microphone off"
     } else {
-        world.show(message("audio-input-microphone-symbolic", "Microphone on"));
-    }
+        "Microphone on"
+    };
+    world.show(switch("audio-input-microphone-symbolic", !muted, text));
 }
 
 fn brightness(arg: &str, world: &mut dyn World) -> Option<()> {
@@ -133,6 +142,10 @@ fn brightness(arg: &str, world: &mut dyn World) -> Option<()> {
 
 fn message(icon: &str, text: &str) -> Value {
     json!({"kind": "message", "icon": icon, "text": text})
+}
+
+fn switch(icon: &str, on: bool, text: &str) -> Value {
+    json!({"kind": "message", "icon": icon, "text": text, "off": !on})
 }
 
 fn player_title(world: &mut dyn World) -> String {
@@ -191,7 +204,7 @@ fn level(icon: &str, n: &str, top: &str) -> Option<Value> {
 
 #[must_use]
 pub(super) fn changes_only_the_screen(name: &str) -> bool {
-    matches!(name, "show" | "level")
+    matches!(name, "show" | "switch" | "level")
 }
 
 pub(super) fn act(args: &[String], world: &mut dyn World) {
@@ -209,6 +222,10 @@ pub(super) fn act(args: &[String], world: &mut dyn World) {
         }
         ["show", icon, text @ ..] => {
             world.show(message(icon, &text.join(" ")));
+            Some(())
+        }
+        ["switch", icon, state @ ("on" | "off"), text @ ..] => {
+            world.show(switch(icon, *state == "on", &text.join(" ")));
             Some(())
         }
         ["level", icon, n, top] => level(icon, n, top).map(|popup| world.show(popup)),

@@ -23,8 +23,8 @@ SOCKET = "/run/acpid.socket"
 ACTIONS = {
     "0000007c": ["mars-shell", "toggle", "settings"],
     "0000006f": ["mars-toggle-camera"],
-    "0000007f": ["mars-osd", "show", "changes-allow-symbolic", "Fn lock off"],
-    "00000080": ["mars-osd", "show", "changes-prevent-symbolic", "Fn lock on"],
+    "0000007f": ["mars-osd", "switch", "padlock", "off", "Fn lock off"],
+    "00000080": ["mars-osd", "switch", "padlock", "on", "Fn lock on"],
 }
 
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

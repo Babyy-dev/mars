@@ -56,7 +56,15 @@ async fn answer(ctx: &Ctx, cmd: &Cmd) -> Result<Value, CmdError> {
             from_front_door(ctx, strings(&args["words"])).await;
             return Ok(Value::Null);
         }
-        "osd.show" => vec!["show".into(), text("icon"), text("text")],
+        "osd.show" => match args["off"].as_bool() {
+            Some(off) => vec![
+                "switch".into(),
+                text("icon"),
+                if off { "off" } else { "on" }.into(),
+                text("text"),
+            ],
+            None => vec!["show".into(), text("icon"), text("text")],
+        },
         "osd.level" => vec![
             "level".into(),
             text("icon"),

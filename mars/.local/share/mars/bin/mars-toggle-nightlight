@@ -4,8 +4,4 @@
 # night or back; on during the day is a 4500K warmth.
 
 state=$(mars-nightlight toggle) || exit 1
-if [[ $state == on ]]; then
-  mars-osd show night-light-symbolic "Night light on"
-else
-  mars-osd show night-light-disabled-symbolic "Night light off"
-fi
+mars-osd switch night-light-symbolic "$state" "Night light $state"

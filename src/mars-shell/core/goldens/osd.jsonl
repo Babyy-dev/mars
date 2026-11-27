@@ -610,10 +610,10 @@
 {"case":"volume","args":["volume","--5"],"vol":0.3094378480205765,"muted":true,"shows":[],"calls":[],"after":[0.3094378480205765,true]}
 {"case":"volume","args":["volume","--5"],"vol":0.6188391018876997,"muted":false,"shows":[],"calls":[],"after":[0.6188391018876997,false]}
 {"case":"volume","args":["volume","--5"],"vol":0.6188391018876997,"muted":true,"shows":[],"calls":[],"after":[0.6188391018876997,true]}
-{"case":"mic","args":["mic"],"vol":0.4,"muted":false,"shows":[{"kind":"message","icon":"microphone-disabled-symbolic","text":"Microphone off"}],"calls":[["set_muted","source",null]],"after":[0.4,true]}
-{"case":"mic","args":["mic","mute"],"vol":0.4,"muted":false,"shows":[{"kind":"message","icon":"microphone-disabled-symbolic","text":"Microphone off"}],"calls":[["set_muted","source",null]],"after":[0.4,true]}
-{"case":"mic","args":["mic"],"vol":0.4,"muted":true,"shows":[{"kind":"message","icon":"audio-input-microphone-symbolic","text":"Microphone on"}],"calls":[["set_muted","source",null]],"after":[0.4,false]}
-{"case":"mic","args":["mic","mute"],"vol":0.4,"muted":true,"shows":[{"kind":"message","icon":"audio-input-microphone-symbolic","text":"Microphone on"}],"calls":[["set_muted","source",null]],"after":[0.4,false]}
+{"case":"mic","args":["mic"],"vol":0.4,"muted":false,"shows":[{"kind":"message","icon":"audio-input-microphone-symbolic","text":"Microphone off","off":true}],"calls":[["set_muted","source",null]],"after":[0.4,true]}
+{"case":"mic","args":["mic","mute"],"vol":0.4,"muted":false,"shows":[{"kind":"message","icon":"audio-input-microphone-symbolic","text":"Microphone off","off":true}],"calls":[["set_muted","source",null]],"after":[0.4,true]}
+{"case":"mic","args":["mic"],"vol":0.4,"muted":true,"shows":[{"kind":"message","icon":"audio-input-microphone-symbolic","text":"Microphone on","off":false}],"calls":[["set_muted","source",null]],"after":[0.4,false]}
+{"case":"mic","args":["mic","mute"],"vol":0.4,"muted":true,"shows":[{"kind":"message","icon":"audio-input-microphone-symbolic","text":"Microphone on","off":false}],"calls":[["set_muted","source",null]],"after":[0.4,false]}
 {"case":"brightness","args":["brightness","up"],"device":"acpi_video0","now":12,"top":400,"after_run":0,"shows":[{"kind":"level","icon":"sun","value":0.0,"before":0.03,"muted":false,"push":0,"number":true,"control":"brightness"}],"calls":[["brightnessctl","-q","-d","acpi_video0","--min-value=4","set","+5%"]]}
 {"case":"brightness","args":["brightness","down"],"device":"amdgpu_bl1","now":12,"top":400,"after_run":0,"shows":[{"kind":"level","icon":"sun","value":0.0,"before":0.03,"muted":false,"push":0,"number":true,"control":"brightness"}],"calls":[["brightnessctl","-q","-d","amdgpu_bl1","--min-value=4","set","5%-"]]}
 {"case":"brightness","args":["brightness","+1"],"device":"amdgpu_bl1","now":12,"top":400,"after_run":1,"shows":[{"kind":"level","icon":"sun","value":0.0025,"before":0.03,"muted":false,"push":0,"number":true,"control":"brightness"}],"calls":[["brightnessctl","-q","-d","amdgpu_bl1","--min-value=4","set","+1%"]]}
@@ -1030,6 +1030,9 @@
 {"case":"show","args":["show","x",""],"shows":[{"kind":"message","icon":"x","text":""}]}
 {"case":"show","args":["show","camera-disabled-symbolic","Camera off"],"shows":[{"kind":"message","icon":"camera-disabled-symbolic","text":"Camera off"}]}
 {"case":"show","args":["show"],"shows":[]}
+{"case":"switch","args":["switch","night-light-symbolic","off","Night","light","off"],"shows":[{"kind":"message","icon":"night-light-symbolic","text":"Night light off","off":true}]}
+{"case":"switch","args":["switch","padlock","on","Fn","lock","on"],"shows":[{"kind":"message","icon":"padlock","text":"Fn lock on","off":false}]}
+{"case":"switch","args":["switch","x","maybe","y"],"shows":[]}
 {"case":"level","args":["level","keyboard-brightness-symbolic","2","3"],"shows":[{"kind":"level","icon":"keyboard-brightness-symbolic","value":0.6666666666666666,"before":null,"muted":false,"push":0,"number":false,"steps":3}]}
 {"case":"level","args":["level","k","0","0"],"shows":[{"kind":"level","icon":"k","value":0.0,"before":null,"muted":false,"push":0,"number":false,"steps":1}]}
 {"case":"level","args":["level","k","5","12"],"shows":[{"kind":"level","icon":"k","value":0.4166666666666667,"before":null,"muted":false,"push":0,"number":false,"steps":12}]}

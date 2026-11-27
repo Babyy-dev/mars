@@ -3,7 +3,8 @@
 `osd` (INTERFACE 3.11) is the pop-ups: `osd.show` events on the `osd` channel, each one of
 these dicts (`control` is "volume" or "brightness"):
 
-- `{"kind": "message", "icon", "text"}`
+- `{"kind": "message", "icon", "text", "off"?}`: with `off` it is a switch (mic, camera,
+  touchpad, night light, Fn lock), and the ui slashes the icon; the icon is always the "on" one.
 - `{"kind": "level", "icon", "value", "before", "muted", "push", "number", "control"?, "steps"?}`
 
 ## Commands
@@ -12,7 +13,7 @@ these dicts (`control` is "volume" or "brightness"):
   `goldens/osd.jsonl` (stand-ins for the mixer, the backlight and playerctl: the same calls in
   the same order, and the same pop-ups).
 - The front door's `send osd ...` (mars-osd and the key bindings) and the commands `osd.volume
-  {step}`, `osd.mic`, `osd.brightness {step}`, `osd.player {cmd}`, `osd.show {icon, text}`,
+  {step}`, `osd.mic`, `osd.brightness {step}`, `osd.player {cmd}`, `osd.show {icon, text, off?}` (`send osd switch ICON on|off TEXT`),
   `osd.level {icon, n, max}`, all done one at a time in arrival order.
   The acting ones are never merged when sent without an id: each wheel step and key press counts.
 

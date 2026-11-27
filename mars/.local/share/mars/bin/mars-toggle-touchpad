@@ -26,11 +26,11 @@ fi
 if [[ -e $FLAG ]]; then
   rm -f "$FLAG"
   set_enabled true
-  icon=input-touchpad-symbolic msg="Touchpad on"
+  state=on
 else
   touch "$FLAG"
   set_enabled false
-  icon=touchpad-disabled-symbolic msg="Touchpad off"
+  state=off
 fi
 
-mars-osd show "$icon" "$msg"
+mars-osd switch input-touchpad-symbolic "$state" "Touchpad $state"
