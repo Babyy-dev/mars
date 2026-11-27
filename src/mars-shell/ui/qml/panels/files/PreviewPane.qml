@@ -14,6 +14,18 @@ Item {
     readonly property int nameLines: 3
     readonly property real valueShare: 0.7
     readonly property bool allFiles: chosenRows.every(row => row.kind !== "folder")
+    readonly property real contentWidth: Math.min(width - 2 * Tokens.cardPad, Tokens.pickerPreviewMost)
+    readonly property real pictureRatio: details?.width && details?.height ? details.width / details.height : 1
+    readonly property int pictureSize: pictureRatio >= 1 ? Math.min(contentWidth, Tokens.pickerPreviewPictureMost * pictureRatio)
+                                                         : Math.min(Tokens.pickerPreviewPictureMost, contentWidth / pictureRatio)
+    readonly property string summary: {
+        if (!details)
+            return ""
+        const amount = details.items !== null && details.items !== undefined
+            ? `${details.items}${details.items_more ? "+" : ""} items`
+            : Format.bytes(details.size)
+        return `${details.kind_text} · ${amount}`
+    }
     readonly property string unpickableReason: {
         if (!file || file.matches !== false || browser.opensAsFolder(file) && browser.mode !== "folder")
             return ""
@@ -28,11 +40,7 @@ Item {
     function facts(): list<var> {
         if (!details)
             return []
-        const out = [["Kind", details.kind_text], ["Modified", Format.modified(details.modified)]]
-        if (details.items !== null && details.items !== undefined)
-            out.push(["Items", `${details.items}${details.items_more ? "+" : ""}`])
-        else
-            out.push(["Size", Format.bytes(details.size)])
+        const out = [["Modified", Format.modified(details.modified)]]
         if (looked.dimensions !== "")
             out.push(["Dimensions", looked.dimensions])
         if (pane.file.where)
@@ -90,24 +98,36 @@ Item {
 
     Column {
         visible: pane.file !== null
-        x: Tokens.cardPad
+        x: (pane.width - width) / 2
         y: Tokens.cardPad
-        width: pane.width - 2 * Tokens.cardPad
+        width: pane.contentWidth
         spacing: Tokens.inner
 
         FileShow {
             width: parent.width
             looked: pane.looked
             file: pane.file
-            size: Tokens.pickerPreviewPicture
+            size: pane.pictureSize
+            pictureRatio: pane.pictureRatio
             live: pane.visible && (pane.Window.window?.visible ?? false)
         }
-        WrappedName {
+        Column {
             width: parent.width
-            role: "strong"
-            horizontalAlignment: Text.AlignHCenter
-            lines: pane.nameLines
-            name: pane.file?.name ?? ""
+            WrappedName {
+                width: parent.width
+                role: "strong"
+                horizontalAlignment: Text.AlignHCenter
+                lines: pane.nameLines
+                name: pane.file?.name ?? ""
+            }
+            Txt {
+                width: parent.width
+                visible: pane.summary !== ""
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideMiddle
+                role: "sub"
+                text: pane.summary
+            }
         }
         Txt {
             width: parent.width
@@ -116,6 +136,13 @@ Item {
             wrapMode: Text.Wrap
             role: "sub"
             text: pane.unpickableReason
+        }
+        Txt {
+            width: parent.width
+            topPadding: Tokens.inner
+            visible: pane.details !== null
+            role: "header"
+            text: "Information"
         }
         Repeater {
             model: pane.facts()

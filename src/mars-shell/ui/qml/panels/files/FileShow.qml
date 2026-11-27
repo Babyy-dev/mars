@@ -7,6 +7,7 @@ Item {
     required property FileLook looked
     required property var file
     required property int size
+    property real pictureRatio: 1
     property bool quick: false
     property bool live: true
     readonly property bool here: file !== null && looked.path !== "" && looked.path === (file?.path ?? "")
@@ -14,7 +15,7 @@ Item {
     readonly property string played: here && live && looked.plays ? looked.source : ""
 
     implicitWidth: size
-    implicitHeight: played !== "" ? media.implicitHeight : peek !== "" ? text.implicitHeight : size
+    implicitHeight: played !== "" ? media.implicitHeight : peek !== "" ? text.implicitHeight : picture.height
 
     onPlayedChanged: {
         media.source = ""
@@ -23,7 +24,10 @@ Item {
     }
 
     FilePicture {
+        id: picture
         anchors.horizontalCenter: parent.horizontalCenter
+        width: show.size * Math.min(1, show.pictureRatio)
+        height: show.size / Math.max(1, show.pictureRatio)
         visible: show.played === "" && show.peek === ""
         size: show.size
         large: true

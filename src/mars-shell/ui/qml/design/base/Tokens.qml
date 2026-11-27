@@ -172,6 +172,8 @@ QtObject {
     readonly property int pickerJustNowPicture: 44
     readonly property int pickerJustNowMost: 6
     readonly property int pickerPreviewPicture: 150
+    readonly property int pickerPreviewPictureMost: 320
+    readonly property int pickerPreviewMost: 520
     readonly property int pickerQuickLook: 360
     readonly property int previewPlay: 44
     readonly property int pickerFanned: 96

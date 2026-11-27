@@ -19,6 +19,12 @@ FolderView {
     function itemAt(index: int): Item { return columnAt(lanes.count - 1)?.itemAt(index) ?? null }
     function columnAt(at: int): FolderColumn { return lanes.itemAt(at) as FolderColumn }
     function widthOf(path: string): real { return ownWidths[path] ?? browser.columnWidth }
+    readonly property real lanesWidth: {
+        let sum = 0
+        for (let at = 0; at < lanePaths.count; ++at)
+            sum += widthOf(lanePaths.get(at).path)
+        return sum
+    }
 
     function resize(path: string, wanted: real, all: bool): void {
         const width = fit.clamped(wanted)
@@ -194,7 +200,7 @@ FolderView {
                 }
             }
             PreviewPane {
-                width: Tokens.pickerColumnsPreview
+                width: Math.max(Tokens.pickerColumnsPreview, strip.width - columns.lanesWidth)
                 height: lanesRow.height
                 visible: columns.previewing
                 browser: columns.browser

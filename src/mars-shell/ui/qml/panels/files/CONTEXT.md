@@ -92,7 +92,10 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 - Lightbox's layer takes keys `OnDemand`, so a click in another window (another output too)
   moves focus and `FocusAway` closes Quick Look; `Exclusive` held the keyboard and it stayed.
 - The columns view always shows the preview as its last column (`inColumns` keeps
-  `FileLook.wanted`); the explorer's Preview pane toggle is for list and grid only.
+  `FileLook.wanted`); the explorer's Preview pane toggle is for list and grid only. That last
+  column takes all the width the folder columns leave (never below `pickerColumnsPreview`), so
+  it never floats in empty space; its picture is top-aligned and shaped from `details`
+  width/height, as wide as the content column up to `pickerPreviewPictureMost` tall.
 - Place glyphs are words from core (`Tokens.placeGlyph`); timestamps are ms (`Format.modified`,
   `Format.dayGroup`, `Format.since`).
 - The Just now strip shows the `fresh` rows of `files.recent/FILTER` above an open-mode list
