@@ -17,7 +17,6 @@ use std::time::Duration;
 use mars_core_proto::Kind;
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
-use tokio::time::Instant;
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
@@ -66,7 +65,6 @@ impl Module for Wallpaper {
             let mut changes = Changes::default();
             let mut answers = JoinSet::new();
             let mut thumbs = Thumbs::default();
-            thumbs.sweep().await;
             loop {
                 tokio::select! {
                     Some(_) = changes.running.join_next(), if !changes.running.is_empty() => {
@@ -79,7 +77,6 @@ impl Module for Wallpaper {
                             Err(error) => log::warn!("a thumbnail's task: {error}"),
                         }
                     }
-                    () = sleep_until_or_never(thumbs.next_sweep) => thumbs.sweep().await,
                     events = watched.inotify.events() => {
                         if watched.see_change(&events?) {
                             let busy = if changes.running.is_empty() { Busy::Idle } else { Busy::Working };
@@ -237,13 +234,6 @@ async fn followed(ctx: &Ctx, cmd: Cmd, busy: Busy) {
     }
     state::publish(ctx, busy).await;
     cmd.reply.send(answer.map(|()| json!({})));
-}
-
-async fn sleep_until_or_never(at: Option<Instant>) {
-    match at {
-        Some(at) => tokio::time::sleep_until(at).await,
-        None => std::future::pending().await,
-    }
 }
 
 async fn strength_changed(ctx: &Ctx, cmd: Cmd, busy: Busy) {

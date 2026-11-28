@@ -58,6 +58,5 @@ meanwhile. Applying (mars-theme and the follow-recolour) belongs to the theme mo
 picture with the same curl limits as a set and `mars-recolour --cover` shrinks it here, so the
 resizer only makes thumbnails fast and nothing depends on it. Either way the thumb lands in
 `$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>.jpg`. Asking again touches the file's
-mtime; a sweep deletes thumbs not asked for in 7 days, then the least recently asked for until
-the folder holds 10 MB (about 800). It runs at start, a minute after new thumbs, and when the
-oldest one expires. At most eight downloads run at once.
+mtime, which mars-cleanup's job `wallpaper-thumbnails` reads to bound the folder (7 days, 10 MB,
+about 800 thumbs). At most eight downloads run at once.

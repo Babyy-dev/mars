@@ -24,3 +24,9 @@ max_files = 200
 name = "link-pictures"
 folder = "mars/link-send"
 max_age_days = 1
+
+[[job]]
+name = "wallpaper-thumbnails"
+folder = "mars/wallpapers/thumbs"
+max_age_days = 7
+max_megabytes = 10

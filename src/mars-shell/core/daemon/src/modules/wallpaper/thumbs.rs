@@ -1,12 +1,9 @@
 use std::collections::{HashMap, VecDeque};
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use tokio::task::JoinSet;
-use tokio::time::Instant;
 
 use super::download;
 use super::recolouring;
@@ -19,9 +16,6 @@ use crate::util::xdg;
 const THUMB_WIDTH: u32 = 480;
 const THUMB_HEIGHT: u32 = 300;
 const THUMB_QUALITY: u8 = 82;
-const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
-const KEPT_UP_TO_BYTES: u64 = 10 * 1024 * 1024;
-const TRIMMED_AFTER: Duration = Duration::from_mins(1);
 const DOWNLOADS_AT_ONCE: usize = 8;
 const THUMB_EXTENSION: &str = "jpg";
 const WEB: &str = "https://";
@@ -35,7 +29,6 @@ pub(super) struct Thumbs {
     asked: HashMap<String, Vec<Reply>>,
     queue: VecDeque<String>,
     pub running: JoinSet<Made>,
-    pub next_sweep: Option<Instant>,
 }
 
 fn thumbs_dir() -> PathBuf {
@@ -64,7 +57,6 @@ impl Thumbs {
         };
         let kept = thumbs_dir().join(format!("{}.{THUMB_EXTENSION}", thumb_name(url)));
         if recently_used::touched(&kept) {
-            self.sweep_by(Instant::now() + KEPT_FOR);
             return cmd.reply.ok(path_answer(&kept));
         }
         if let Some(waiting) = self.asked.get_mut(url) {
@@ -89,64 +81,10 @@ impl Thumbs {
     }
 
     pub(super) fn finished(&mut self, (url, made): Made) {
-        if made.is_ok() {
-            self.sweep_by(Instant::now() + TRIMMED_AFTER);
-        }
         for reply in self.asked.remove(&url).unwrap_or_default() {
             reply.send(made.as_deref().map(path_answer).map_err(Clone::clone));
         }
         self.start_more();
-    }
-
-    fn sweep_by(&mut self, at: Instant) {
-        self.next_sweep = Some(self.next_sweep.map_or(at, |planned| planned.min(at)));
-    }
-
-    pub(super) async fn sweep(&mut self) {
-        let left = tokio::task::spawn_blocking(|| {
-            let folder = thumbs_dir();
-            let left = recently_used::oldest_kept_after_sweep(&folder, KEPT_FOR);
-            trim_to_cap(&folder);
-            left
-        })
-        .await;
-        self.next_sweep = match left {
-            Ok(Some(age)) => Some(Instant::now() + KEPT_FOR.saturating_sub(age)),
-            Ok(None) => None,
-            Err(error) => {
-                log::warn!("sweeping the thumbnails: {error}");
-                None
-            }
-        };
-    }
-}
-
-fn trim_to_cap(folder: &Path) {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    let mut thumbs: Vec<(SystemTime, u64, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == THUMB_EXTENSION)
-        })
-        .filter_map(|path| {
-            let meta = fs::metadata(&path).ok()?;
-            Some((meta.modified().ok()?, meta.len(), path))
-        })
-        .collect();
-    let mut total: u64 = thumbs.iter().map(|(_, bytes, _)| bytes).sum();
-    thumbs.sort_unstable_by_key(|(modified, _, _)| *modified);
-    for (_, bytes, path) in thumbs {
-        if total <= KEPT_UP_TO_BYTES {
-            return;
-        }
-        match fs::remove_file(&path) {
-            Ok(()) => total -= bytes,
-            Err(error) => log::debug!("{}: {error}", path.display()),
-        }
     }
 }
 

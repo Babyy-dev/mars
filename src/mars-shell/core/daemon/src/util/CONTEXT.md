@@ -184,8 +184,8 @@ power waits for one carrying a needle; sounds reads every message of a burst. An
 ## Downloads and caches (download.rs, recently_used.rs)
 
 curl to a file, https only, with a size cap: the callers say what a failure means to the user.
-A cache file's mtime is its last use; the sweep deletes the ones past their time and says when
-the oldest kept one expires, so a cache is swept only while it has files.
+A cache file's mtime is its last use (`recently_used::touched`); mars-cleanup reads it to prune
+the cache folders on its daily run.
 
 ## Ages (age.rs)
 - Core publishes timestamps and the ui words them with `Format.ago` (ui/qml/design/base/Format.qml).

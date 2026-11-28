@@ -1091,51 +1091,6 @@ fn without_the_resizer_thumbnails_are_shrunk_from_the_whole_picture() {
     assert_eq!(names.len(), 6, "only the thumbnails stay: {names:?}");
 }
 
-fn aged(file: &Path, by: std::time::Duration) {
-    fs::File::options()
-        .write(true)
-        .open(file)
-        .unwrap()
-        .set_modified(std::time::SystemTime::now() - by)
-        .unwrap();
-}
-
-#[test]
-fn thumbnails_not_asked_for_in_a_week_go_at_start() {
-    let home = Home::new("stale");
-    let mut core = home.core("wallpaper");
-    let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
-    core.stop();
-    fs::create_dir_all(&thumbs).unwrap();
-    let old = thumbs.join("old.jpg");
-    let fresh = thumbs.join("fresh.jpg");
-    fs::write(&old, "x").unwrap();
-    fs::write(&fresh, "x").unwrap();
-    aged(&old, std::time::Duration::from_hours(8 * 24));
-    aged(&fresh, std::time::Duration::from_hours(6 * 24));
-    core.restart();
-    eventually(SHORT_WAIT, || !old.exists());
-    assert!(fresh.exists());
-}
-
-#[test]
-fn past_ten_megabytes_the_least_recently_asked_for_thumbnails_go() {
-    let home = Home::new("full");
-    let mut core = home.core("wallpaper");
-    let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
-    core.stop();
-    fs::create_dir_all(&thumbs).unwrap();
-    let six_megabytes = vec![0_u8; 6 * 1024 * 1024];
-    let older = thumbs.join("older.jpg");
-    let newer = thumbs.join("newer.jpg");
-    fs::write(&older, &six_megabytes).unwrap();
-    fs::write(&newer, &six_megabytes).unwrap();
-    aged(&older, std::time::Duration::from_hours(2));
-    core.restart();
-    eventually(SHORT_WAIT, || !older.exists());
-    assert!(newer.exists());
-}
-
 fn subscribed(core: &Core) -> Client {
     let mut events = core.client(Role::Ctl);
     events.sub(&["settings.events"]).unwrap().unwrap();
