@@ -141,7 +141,7 @@ def claim(args):
     try:
         ensure_worktree(source, tree)
         if rev:
-            sync_rev(tree, rev)
+            sync_rev(tree, git(source, "rev-parse", "--verify", f"{rev}^{{commit}}"))
         else:
             sync_working_tree(source, tree, label)
     except subprocess.CalledProcessError as error:
