@@ -1111,10 +1111,13 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   without `under` it is no path: `folder` null). `..` and `.` fold lexically (`..` never above
   `/`), so `folder` and `target` never hold them.
 - `files.details {path}` → `{kind_text, mime, kind, textual: bool, size, modified, items:
-  int|null, items_more: bool, width?, height?, animated?}`. `kind_text` is the `<comment>` of
+  int|null, items_more: bool, width?, height?, animated?, photo?}`. `kind_text` is the `<comment>` of
   `/usr/share/mime/TYPE/SUB.xml` (no `xml:lang`). `items` counts a folder's entries up to
   10,000. `width`/`height` from a PNG or JPEG header; `animated` (images only) when a GIF,
-  WebP or PNG header says it has frames. For a `textual` row and a file of no known type, the
+  WebP or PNG header says it has frames. `photo` (images
+  with EXIF: JPEG, HEIF, PNG, WebP, TIFF and TIFF-based RAW) holds what is there of `{taken:
+  "YYYY-MM-DDTHH:MM:SS" (the camera's clock, no zone), camera, lens, aperture (f-number),
+  shutter (seconds), iso, focal (mm), orientation (EXIF 1-8)}`; missing when none is. For a `textual` row and a file of no known type, the
   first 32 KiB are read: text (UTF-8, no NUL) keeps `textual` (an unknown type becomes
   `text/plain`); anything else is typed by its contents through shared-mime-info's `magic`
   (`mime`, `kind`, `kind_text` follow it, so a video named `.log` is `kind` video).

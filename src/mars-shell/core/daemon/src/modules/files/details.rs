@@ -9,6 +9,7 @@ use zune_jpeg::zune_core::options::DecoderOptions;
 
 use super::listing::{Contents, Entry, Readers};
 use super::mime::{self, Kind, MimeDb};
+use super::photo;
 use super::sniff;
 use super::thumbs::ThumbnailCache;
 
@@ -57,6 +58,9 @@ pub(super) fn details(path: &Path, mime: &MimeDb) -> io::Result<Value> {
             details["height"] = json!(height);
         }
         details["animated"] = json!(is_animated(&head, &entry.mime));
+        if let Some(photo) = file_contents(path).ok().and_then(photo::facts) {
+            details["photo"] = photo;
+        }
     }
     Ok(details)
 }

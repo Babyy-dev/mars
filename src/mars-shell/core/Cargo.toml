@@ -31,6 +31,7 @@ cbc = { version = "0.2.1", default-features = false, features = ["alloc", "block
 hkdf = { version = "0.13.0", default-features = false }
 md-5 = "0.11.0"
 png = "0.18.1"
+kamadak-exif = { version = "0.6.2", default-features = false }
 zune-jpeg = { version = "0.4.21", default-features = false, features = ["std", "x86"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 toml_edit = { version = "0.25.19", default-features = false, features = ["parse", "display"] }

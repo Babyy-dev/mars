@@ -154,6 +154,14 @@ AppWindow {
             PropertiesFact { title: "Contains"; value: properties.several || properties.folder ? properties.contents() : "" }
             PropertiesFact { title: "On disk"; value: properties.size.on_disk !== undefined ? Format.bytes(properties.size.on_disk) : "" }
             PropertiesFact { title: "Dimensions"; value: properties.facts.width ? `${properties.facts.width} × ${properties.facts.height}` : "" }
+            Repeater {
+                model: Format.photoFacts(properties.facts.photo ?? null)
+                PropertiesFact {
+                    required property var modelData
+                    title: modelData[0]
+                    value: modelData[1]
+                }
+            }
             PropertiesFact { title: "Points to"; value: properties.item?.link_target ?? "" }
             PropertiesFact { title: "Modified"; value: properties.when(properties.item?.modified) }
             PropertiesFact { title: "Created"; value: properties.when(properties.item?.created) }

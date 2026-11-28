@@ -31,6 +31,7 @@ hkdf.workspace = true
 md-5.workspace = true
 png.workspace = true
 zune-jpeg.workspace = true
+kamadak-exif.workspace = true
 toml_edit.workspace = true
 rusqlite.workspace = true
 

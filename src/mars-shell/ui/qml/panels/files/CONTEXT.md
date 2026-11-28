@@ -84,6 +84,8 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   keeps in the image cache with `shared`) and swaps to its own sharper one when ready; while a
   picture is still loading no glyph shows, so nothing flashes. Animated GIF/WebP/PNG
   (`details.animated`) play through `AnimatedImage` while on screen (`OnScreen.shown`).
+- A photo's EXIF (`details.photo`) adds Taken, Camera, Lens and Exposure to the pane's
+  Information and to Properties, both from `Format.photoFacts`, so the two never differ.
 - Video and audio: `MediaLook` imports QtMultimedia and is made only by `FileShow`'s
   `Loader.setSource` (a url, not a type, so the module and FFmpeg load at the first media
   preview, never before). It is unloaded when the file changes, the pane hides, the window

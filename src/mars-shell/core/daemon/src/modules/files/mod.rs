@@ -18,6 +18,7 @@ pub(crate) mod order;
 mod pages;
 #[cfg(test)]
 mod pages_tests;
+mod photo;
 mod picks;
 #[cfg(test)]
 mod picks_tests;

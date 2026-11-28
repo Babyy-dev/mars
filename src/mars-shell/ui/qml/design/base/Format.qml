@@ -163,6 +163,22 @@ QtObject {
         void Clock.day
         return Math.round((new Date().setHours(0, 0, 0, 0) - new Date(when).setHours(0, 0, 0, 0)) / dayMs)
     }
+    function exposure(photo: var): string {
+        const tenths = value => Number(value.toFixed(1))
+        const shutter = photo.shutter >= 1 ? `${tenths(photo.shutter)} s` : `1/${Math.round(1 / photo.shutter)} s`
+        return [photo.aperture ? `f/${tenths(photo.aperture)}` : "",
+                photo.shutter ? shutter : "",
+                photo.iso ? `ISO ${photo.iso}` : "",
+                photo.focal ? `${tenths(photo.focal)} mm` : ""].filter(part => part !== "").join(" · ")
+    }
+    function photoFacts(photo: var): list<var> {
+        if (!photo)
+            return []
+        return [["Taken", photo.taken ? modified(new Date(photo.taken).getTime()) : ""],
+                ["Camera", photo.camera ?? ""],
+                ["Lens", photo.lens ?? ""],
+                ["Exposure", exposure(photo)]].filter(fact => fact[1] !== "")
+    }
     function modified(ms: real): string {
         const when = new Date(ms)
         const back = daysBack(when)

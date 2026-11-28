@@ -224,6 +224,10 @@ listing the devices still use blocking jobs under their limits.
   aren't text, or a name of no known type (`sniff.rs` reads each folder's `magic` file then
   and drops it; nothing is kept). Found in the wild: a 110 MB Matroska video named `.log`.
   `magic` only knows `application/x-matroska`, which `Kind` counts as video.
+- `files.details` reads EXIF (`photo.rs`, kamadak-exif) only for the one file asked about,
+  never for listings: the reader stops at the EXIF block, which sits at the start of a JPEG.
+  `taken` is the camera's own clock with no zone, shown as is: converting it would move a
+  photo taken abroad to the hour it was here.
 - Row `textual` is by name (`MimeDb::is_textual`: a `text/*` lineage, not image, video, audio,
   PDF or folder). `Kind` stays one word per row; CSV is `spreadsheet` and still `textual`.
 - Unit tests that load MIME must use `/usr/share/mime` only (`system_types()`), not the

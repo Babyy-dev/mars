@@ -43,6 +43,7 @@ Item {
         const out = [["Modified", Format.modified(details.modified)]]
         if (looked.dimensions !== "")
             out.push(["Dimensions", looked.dimensions])
+        out.push(...Format.photoFacts(looked.photo))
         if (pane.file.where)
             out.push(["Where", pane.file.where])
         return out

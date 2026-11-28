@@ -15,6 +15,7 @@ QtObject {
     property bool peeking: false
     readonly property string kind: details?.kind ?? file?.kind ?? ""
     readonly property bool plays: source !== "" && (kind === "video" || kind === "audio")
+    readonly property var photo: details?.photo ?? null
     readonly property string dimensions: details?.width ? `${details.width} × ${details.height}` : ""
 
     function pictured(row: var): var {
