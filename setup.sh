@@ -276,11 +276,11 @@ export -f feature_off
 # it's built. A failed build is tried again next run.
 shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell/core/Cargo.lock
   src/mars-shell/core/proto src/mars-shell/core/daemon/src src/mars-shell/core/ctl
-  src/mars-shell/core/recolour
+  src/mars-shell/core/recolour src/mars-shell/core/cleanup
   src/mars-shell/ui/CMakeLists.txt src/mars-shell/ui/feels.json src/mars-shell/ui/src
   src/mars-shell/ui/qml src/mars-shell/ui/shaders)
 if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || [ ! -x ~/.local/bin/mars-core ] ||
-  [ ! -x ~/.local/bin/mars-recolour ]; then
+  [ ! -x ~/.local/bin/mars-recolour ] || [ ! -x ~/.local/bin/mars-cleanup ]; then
   build "mars-shell failed to build" sh -c 'make -s -C src/mars-shell install || { rm -f "$0"; exit 1; }' \
     "$stamps/mars-shell-src"
 fi
@@ -408,6 +408,7 @@ systemctl --user daemon-reload
 # fix, start them again even if they gave up earlier.
 systemctl --user reset-failed mars-core.service mars-ui.service 2>/dev/null
 systemctl --user enable mars-core.service mars-ui.service
+systemctl --user enable --now mars-cleanup.timer
 # (mars-dictate.service waits for its install.sh to finish: it starts it then)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-fn-keys.service
 # The session's helpers are user units (they used to be lines in hypr/autostart.lua): started

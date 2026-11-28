@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "daemon", "ctl", "bench", "recolour"]
+members = ["proto", "daemon", "ctl", "bench", "recolour", "cleanup"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,26 @@
+[[job]]
+name = "thumbnails"
+folder = "thumbnails"
+max_megabytes = 300
+
+[[job]]
+name = "pdf-pages"
+folder = "mars/files/pages"
+max_age_days = 30
+max_megabytes = 256
+
+[[job]]
+name = "sound-previews"
+folder = "mars/sounds/preview"
+max_age_days = 1
+max_megabytes = 10
+
+[[job]]
+name = "clipboard-thumbnails"
+folder = "mars/clipthumbs"
+max_files = 200
+
+[[job]]
+name = "link-pictures"
+folder = "mars/link-send"
+max_age_days = 1
