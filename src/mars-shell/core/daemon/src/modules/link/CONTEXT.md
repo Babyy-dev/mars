@@ -149,8 +149,8 @@ and the service's owner, and passes on the signals and verbs that are its.
   `link.clear_transfers`. `used` (last send or transfer per device) is memory only.
 - `link.send`: a picture URL is fetched only over https (`util::download`), into
   `$XDG_CACHE_HOME/mars/link-send/<random>/`; whether the drop was a picture comes from the
-  `drag` topic's `image`, which the hypr module keeps after the drag ends. Those files are not
-  cleaned up yet. No urls and no text opens the portal file chooser (no command timeout).
+  `drag` topic's `image`, which the hypr module keeps after the drag ends. mars-cleanup's job
+  `link-pictures` bounds that folder. No urls and no text opens the portal file chooser (no command timeout).
 
 ## Tests
 

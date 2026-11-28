@@ -103,19 +103,12 @@ async fn read_history(steps: mpsc::UnboundedSender<Step>, drawn: HashSet<String>
         })
         .unwrap_or_default();
     send_if_open(&steps, Step::Loaded(loaded));
-    let mut made_any = false;
     for item in visual {
         let Some(found) = thumbnail::cached_or_made(&item).await else {
             continue;
         };
-        made_any |= found.made_now;
-        let path = found.path.to_string_lossy().into_owned();
+        let path = found.to_string_lossy().into_owned();
         send_if_open(&steps, Step::Thumbnail { id: item.id, path });
-    }
-    if made_any {
-        tokio::task::spawn_blocking(thumbnail::prune_cache)
-            .await
-            .ok();
     }
     send_if_open(&steps, Step::ReadDone);
 }

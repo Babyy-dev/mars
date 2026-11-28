@@ -157,9 +157,8 @@ panics is logged; a lost whole read lands as `failed` (`listed_or_lost`), never 
 forever; a lost name read keeps the listing and reads the whole folder again (`NamesLost`).
 `files.page` renders are tracked per client (`pages::Renders`): a newer ask from the same
 client kills the earlier `pdftoppm`. A page picture's mtime is when it was made (valid while
->= the PDF's mtime); a reuse bumps only its atime. The hourly prune ages (30 days) and orders
-(256 MiB, newest kept) by the later of atime and mtime, and never removes a picture used in
-the last minute (checked again right before each unlink).
+>= the PDF's mtime); a reuse bumps only its atime, which mars-cleanup's job `pdf-pages`
+(the later of atime and mtime) counts as use, and it bounds the folder.
 Local recents read at most 5,000 entries per folder and keep only the newest 240 while
 reading. The scan keeps only the path and `Facts` (one `stat`); the MIME guess and thumbnail
 lookup run for the 60 kept.
@@ -197,6 +196,7 @@ listing the devices still use blocking jobs under their limits.
 
 ## Thumbnails
 
+- mars-cleanup's job `thumbnails` bounds `~/.cache/thumbnails`.
 - `thumb` is read from the shared cache other programs fill (`~/.cache/thumbnails`), never
   made here. The file manager most installs carry writes only `x-large` (512 px), so
   `large` and `normal` alone found none and every picture was decoded from the full file in

@@ -9,7 +9,6 @@ use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use tokio::process::Command;
 use tokio::task::{AbortHandle, JoinSet};
-use tokio::time::Instant;
 
 use super::mime::{Kind, MimeDb};
 use super::{Done, failed};
@@ -20,12 +19,6 @@ use crate::util::{file_uri, http, random_hex, xdg};
 const RENDERER: &str = "pdftoppm";
 const LONGEST_SIDE_PX: &str = "1024";
 const RENDER_LIMIT: Duration = Duration::from_secs(10);
-const KEPT_FOR: Duration = Duration::from_hours(24 * 30);
-pub(super) const MOST_KEPT_BYTES: u64 = 256 * 1024 * 1024;
-const PART_SUFFIX: &str = ".part.png";
-const PART_ABANDONED_AFTER: Duration = Duration::from_hours(1);
-const PRUNE_EVERY: Duration = Duration::from_hours(1);
-const IN_USE_FOR: Duration = Duration::from_mins(1);
 
 struct Rendering {
     asked: u64,
@@ -43,7 +36,6 @@ pub(super) struct PageAsk {
 pub(super) struct Renders {
     asked: u64,
     running: HashMap<ClientId, Rendering>,
-    pruned_at: Option<Instant>,
 }
 
 impl Renders {
@@ -51,12 +43,11 @@ impl Renders {
         let PageAsk { client, pdf, reply } = ask;
         self.asked += 1;
         let asked = self.asked;
-        let prune = self.prune_due();
         let job = jobs.spawn(async move {
             Done::Paged {
                 client,
                 asked,
-                result: first_page(pdf, mime, prune).await,
+                result: first_page(pdf, mime).await,
             }
         });
         let started = Rendering { asked, reply, job };
@@ -83,17 +74,6 @@ impl Renders {
             rendering.reply.send(result);
         }
     }
-
-    fn prune_due(&mut self) -> bool {
-        let now = Instant::now();
-        let due = self
-            .pruned_at
-            .is_none_or(|pruned| now.duration_since(pruned) >= PRUNE_EVERY);
-        if due {
-            self.pruned_at = Some(now);
-        }
-        due
-    }
 }
 
 fn pages_dir() -> PathBuf {
@@ -105,7 +85,7 @@ enum Picture {
     ToMake { pdf: PathBuf, picture: PathBuf },
 }
 
-async fn first_page(pdf: PathBuf, mime: Arc<MimeDb>, prune: bool) -> Result<Value, CmdError> {
+async fn first_page(pdf: PathBuf, mime: Arc<MimeDb>) -> Result<Value, CmdError> {
     let picture = match off_thread(move || looked_up(pdf, &mime)).await? {
         Picture::Made(picture) => picture,
         Picture::ToMake { pdf, picture } => {
@@ -113,9 +93,6 @@ async fn first_page(pdf: PathBuf, mime: Arc<MimeDb>, prune: bool) -> Result<Valu
             picture
         }
     };
-    if prune {
-        tokio::task::spawn_blocking(|| forget_pages(&pages_dir(), SystemTime::now()));
-    }
     Ok(json!({"picture": picture}))
 }
 
@@ -191,84 +168,24 @@ async fn render(pdf: &Path, picture: &Path) -> Result<(), CmdError> {
         .status();
     let status = tokio::time::timeout(RENDER_LIMIT, rendering)
         .await
-        .map_err(|_| failed(&format!("{RENDERER} took longer than {RENDER_LIMIT:?}")))?
-        .map_err(|error| failed(&error))?;
+        .map_err(|_| failed(&format!("{RENDERER} took longer than {RENDER_LIMIT:?}")))
+        .and_then(|status| status.map_err(|error| failed(&error)));
     let rendered = part.with_extension("part.png");
     let picture = picture.to_path_buf();
     off_thread(move || {
-        if status.success() {
-            return fs::rename(&rendered, &picture).map_err(|error| failed(&error));
-        }
-        if let Err(error) = fs::remove_file(&rendered) {
+        let placed = match status {
+            Ok(status) if status.success() => {
+                fs::rename(&rendered, &picture).map_err(|error| failed(&error))
+            }
+            Ok(status) => Err(failed(&format!("{RENDERER}: {status}"))),
+            Err(error) => Err(error),
+        };
+        if placed.is_err()
+            && let Err(error) = fs::remove_file(&rendered)
+        {
             log::debug!("{}: {error}", rendered.display());
         }
-        Err(failed(&format!("{RENDERER}: {status}")))
+        placed
     })
     .await
-}
-
-struct Kept {
-    path: PathBuf,
-    used: SystemTime,
-    bytes: u64,
-}
-
-pub(super) fn forget_pages(folder: &Path, now: SystemTime) {
-    let Ok(pages) = fs::read_dir(folder) else {
-        return;
-    };
-    let mut kept = Vec::new();
-    for page in pages.flatten() {
-        let Ok(meta) = page.metadata() else {
-            continue;
-        };
-        let page = Kept {
-            path: page.path(),
-            used: last_used(&meta).unwrap_or(now),
-            bytes: meta.len(),
-        };
-        if outlived(&page, now) {
-            forget_unless_in_use(&page.path);
-        } else {
-            kept.push(page);
-        }
-    }
-    kept.sort_by_key(|page| std::cmp::Reverse(page.used));
-    let mut total = 0_u64;
-    for page in kept.iter().filter(|page| !is_part(&page.path)) {
-        total = total.saturating_add(page.bytes);
-        if total > MOST_KEPT_BYTES {
-            forget_unless_in_use(&page.path);
-        }
-    }
-}
-
-fn outlived(page: &Kept, now: SystemTime) -> bool {
-    let limit = if is_part(&page.path) {
-        PART_ABANDONED_AFTER
-    } else {
-        KEPT_FOR
-    };
-    now.duration_since(page.used).unwrap_or_default() > limit
-}
-
-fn last_used(meta: &fs::Metadata) -> Option<SystemTime> {
-    meta.accessed().ok().max(meta.modified().ok())
-}
-
-fn is_part(path: &Path) -> bool {
-    path.to_string_lossy().ends_with(PART_SUFFIX)
-}
-
-fn forget_unless_in_use(page: &Path) {
-    let in_use = fs::metadata(page)
-        .ok()
-        .and_then(|meta| last_used(&meta))
-        .is_some_and(|used| used.elapsed().unwrap_or_default() < IN_USE_FOR);
-    if in_use {
-        return;
-    }
-    if let Err(error) = fs::remove_file(page) {
-        log::info!("{}: {error}", page.display());
-    }
 }

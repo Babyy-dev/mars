@@ -15,15 +15,9 @@ use crate::util::xdg;
 
 const THUMBNAIL_WIDTH: u32 = 320;
 const THUMBNAIL_HEIGHT: u32 = 140;
-const THUMBNAILS_KEPT: usize = 200;
 const VIDEO_FRAME_AT_SECONDS: &str = "0.5";
 const GDK_PIXBUF_SVG_DPI: &str = "90";
 const PNG_SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
-
-pub(super) struct Thumbnail {
-    pub path: PathBuf,
-    pub made_now: bool,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Size {
@@ -172,7 +166,7 @@ async fn is_file(path: &Path) -> bool {
         .is_ok_and(|metadata| metadata.is_file())
 }
 
-pub(super) async fn cached_or_made(item: &Item) -> Option<Thumbnail> {
+pub(super) async fn cached_or_made(item: &Item) -> Option<PathBuf> {
     let dir = cache_dir();
     let path = dir.join(item.cache_name());
     if is_file(&path).await {
@@ -180,39 +174,12 @@ pub(super) async fn cached_or_made(item: &Item) -> Option<Thumbnail> {
         tokio::task::spawn_blocking(move || mark_recently_shown(&shown))
             .await
             .ok();
-        return Some(Thumbnail {
-            path,
-            made_now: false,
-        });
+        return Some(path);
     }
     let png = png_of(item).await?;
     tokio::fs::create_dir_all(&dir).await.ok()?;
     let partial = dir.join(format!("{}.{}.tmp", item.cache_name(), process::id()));
     tokio::fs::write(&partial, png).await.ok()?;
     tokio::fs::rename(&partial, &path).await.ok()?;
-    Some(Thumbnail {
-        path,
-        made_now: true,
-    })
-}
-
-fn remove_if_present(path: &Path) {
-    fs::remove_file(path).ok();
-}
-
-pub(super) fn prune_cache() {
-    let Ok(entries) = fs::read_dir(cache_dir()) else {
-        return;
-    };
-    let mut thumbnails: Vec<(SystemTime, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "png"))
-        .filter_map(|path| Some((fs::metadata(&path).ok()?.modified().ok()?, path)))
-        .collect();
-    thumbnails.sort();
-    let surplus = thumbnails.len().saturating_sub(THUMBNAILS_KEPT);
-    for (_, path) in thumbnails.into_iter().take(surplus) {
-        remove_if_present(&path);
-    }
+    Some(path)
 }

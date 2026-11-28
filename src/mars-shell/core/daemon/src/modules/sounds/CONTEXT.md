@@ -84,8 +84,8 @@ variants of other events are ignored, so the format can grow without breaking a 
   wrong header is the only failure left to catch.
 - Only a core that may act writes the folder. A dev core reads the user's folder (XDG_DATA_HOME
   isn't moved for dev) and plays what is placed there; previews go to its own scratch cache.
-- Previews: `$XDG_CACHE_HOME/mars/sounds/preview/<key>.<ext>`, deleted 10 min after the last
-  use (the sweep is wallpaper's thumbnails', `util::recently_used`).
+- Previews: `$XDG_CACHE_HOME/mars/sounds/preview/<key>.<ext>`, a hit is touched, and
+  mars-cleanup's job `sound-previews` bounds the folder.
 
 ## GitHub
 

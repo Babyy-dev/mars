@@ -1124,9 +1124,8 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
 - `files.page {path}` → `{picture}`: a PNG of a PDF's first page, longest side 1024 px, made by
   `pdftoppm` (10 s limit) into `$XDG_CACHE_HOME/mars/files/pages/MD5(uri).png` and reused while
   newer than the PDF. A newer `files.page` from the same client ends an earlier one still
-  being made (`canceled`, its `pdftoppm` killed). At most once an hour, when a page is asked,
-  pages made over 30 days ago go and the folder keeps only its newest 256 MiB. `bad_request`
-  for anything but a PDF.
+  being made (`canceled`, its `pdftoppm` killed). mars-cleanup's job `pdf-pages` bounds the
+  folder. `bad_request` for anything but a PDF.
 - `files.rename {path, name}` *acts* → `{path}`. `renameat2(RENAME_NOREPLACE)`; `exists`
   when the name is taken by another entry. The entry's own name answers `{path}` (`failed`
   if it is gone); a case-only change on a case-insensitive file system (vfat, exfat,
@@ -2274,7 +2273,7 @@ placeholder. Nothing runs while the list is empty.
 ### 3.21 `clipboard`
 - Owns: `cliphist -preview-width 400 list|decode|delete`, `wl-copy [--type MIME]` (spawned detached,
   not killed with core), `wtype -M ctrl -k v -m ctrl`, thumbnails `~/.cache/mars/clipthumbs/`
-  (200, key = id + preview hash; `ffmpeg` for video; image decode off the loop). **As built:**
+  (bounded by mars-cleanup's job `clipboard-thumbnails`, key = id + preview hash; `ffmpeg` for video; image decode off the loop). **As built:**
   every picture through `ffmpeg` (no `image` crate), a copied SVG file through `rsvg-convert` at
   90 dpi (GdkPixbuf's SVG loader is librsvg too).
 - List `clipboard.items` (only while subscribed; read fresh each time, dropped after)

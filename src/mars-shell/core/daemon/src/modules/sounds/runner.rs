@@ -127,7 +127,6 @@ impl Runner {
         });
         let uevents = usb::opened();
         let mut session = self.ctx.hub.follow(&[SESSION_TOPIC]);
-        self.previews.sweep().await;
         loop {
             tokio::select! {
                 cmd = self.ctx.cmd() => self.command(cmd).await,
@@ -149,7 +148,6 @@ impl Runner {
                     }
                 }
                 Some(_) = self.player.playing.join_next(), if !self.player.playing.is_empty() => {}
-                () = util::sleep_until(self.previews.next_sweep) => self.previews.sweep().await,
                 events = inotify.events() => {
                     let events = events?;
                     if catalog_watch.is_some_and(|watch| events.iter().any(|event| event.wd == watch)) {

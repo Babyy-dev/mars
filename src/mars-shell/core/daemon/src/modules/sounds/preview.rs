@@ -3,12 +3,10 @@ use std::convert::Infallible;
 use std::fmt::Write;
 use std::io::Error as IoError;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde_json::json;
 use sha1::{Digest, Sha1};
 use tokio::task::JoinSet;
-use tokio::time::Instant;
 
 use super::catalog::{Remote, Source};
 use super::events::Group;
@@ -19,7 +17,6 @@ use crate::util::http;
 use crate::util::recently_used;
 use crate::util::xdg;
 
-const KEPT_FOR: Duration = Duration::from_mins(10);
 const BURST_EXTENSION: &str = "wav";
 
 pub(super) struct Fetched {
@@ -33,7 +30,6 @@ pub(super) struct Fetched {
 pub(super) struct Previews {
     pub running: JoinSet<Fetched>,
     latest: u64,
-    pub next_sweep: Option<Instant>,
 }
 
 pub(super) struct Single {
@@ -115,7 +111,6 @@ impl Previews {
     {
         self.superseded();
         if recently_used::touched(&cached) {
-            self.sweep_by(Instant::now() + KEPT_FOR);
             return Some((cached, reply));
         }
         let serial = self.latest;
@@ -140,7 +135,6 @@ impl Previews {
         } = fetched;
         match file {
             Ok(file) => {
-                self.sweep_by(Instant::now() + KEPT_FOR);
                 reply.ok(json!({}));
                 (serial == self.latest).then_some((file, group))
             }
@@ -149,25 +143,6 @@ impl Previews {
                 None
             }
         }
-    }
-
-    fn sweep_by(&mut self, at: Instant) {
-        self.next_sweep = Some(self.next_sweep.map_or(at, |planned| planned.min(at)));
-    }
-
-    pub(super) async fn sweep(&mut self) {
-        let left = tokio::task::spawn_blocking(|| {
-            recently_used::oldest_kept_after_sweep(&preview_dir(), KEPT_FOR)
-        })
-        .await;
-        self.next_sweep = match left {
-            Ok(Some(age)) => Some(Instant::now() + KEPT_FOR.saturating_sub(age)),
-            Ok(None) => None,
-            Err(error) => {
-                log::warn!("sweeping the sound previews: {error}");
-                None
-            }
-        };
     }
 }
 
