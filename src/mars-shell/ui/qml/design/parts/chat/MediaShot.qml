@@ -14,6 +14,7 @@ Item {
     property string more
     property bool clickable: true
     property bool moving: false
+    property bool animatedFile: false
     signal clicked()
 
     readonly property real reach: 6
@@ -31,7 +32,6 @@ Item {
     readonly property real badgeAlpha: 0.5
     readonly property real moreText: 26
     readonly property bool shown: full.status === Image.Ready
-    readonly property bool animatedFile: /\.gif$/i.test(source)
 
     Rectangle {
         anchors.fill: parent

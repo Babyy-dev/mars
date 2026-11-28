@@ -8,10 +8,12 @@ Item {
     required property var file
     required property int size
     property real pictureRatio: 1
+    property list<var> nearby: []
     property bool quick: false
     property bool live: true
     readonly property bool here: file !== null && looked.path !== "" && looked.path === (file?.path ?? "")
     readonly property string peek: here ? looked.peek : ""
+    readonly property alias shownPicture: picture
     readonly property string played: here && live && looked.plays ? looked.source : ""
 
     implicitWidth: size
@@ -23,16 +25,25 @@ Item {
             media.setSource(Qt.resolvedUrl("MediaLook.qml"), { path: played, file: show.file, size: show.size, autoplay: show.quick })
     }
 
-    FilePicture {
+    MouseArea {
+        id: keepsOpenOnClick
+        anchors.fill: picture
+        enabled: show.quick
+        visible: picture.visible
+        acceptedButtons: Qt.AllButtons
+    }
+    ZoomablePicture {
         id: picture
         anchors.horizontalCenter: parent.horizontalCenter
         width: show.size * Math.min(1, show.pictureRatio)
         height: show.size / Math.max(1, show.pictureRatio)
+        enabled: show.quick
+        ownsWheel: true
         visible: show.played === "" && show.peek === ""
         size: show.size
-        large: true
-        heldSize: show.quick ? Tokens.pickerPreviewPicture : 0
-        shared: !show.quick
+        depth: picture.zoom > 1 ? Tokens.viewerDeepest : 1
+        nearby: show.live && !show.looked.packed ? show.nearby : []
+        marksMissing: true
         file: show.looked.pictured(show.file) ?? ({})
     }
     Txt {

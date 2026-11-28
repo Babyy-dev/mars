@@ -256,6 +256,8 @@ differs from the drawn card.
   sheet waits that long.
 - Lightbox: the fixed point mapping the hero's rect b onto the source's rect s is
   o = (s - r b) / (1 - r), r = s.width / b.width, so Presence can grow it out of a point.
+  A key other than Escape, Return, Enter and Space is handed to `keyPressed` (and still swallowed).
+  Closing unmaps it with its frost, so they fade together (the card's leave outlasted the frost).
   `bright` asks core's display.boost; core restores the backlight unless it changed meanwhile.
   Growing out of a source only works from a layer surface: an app window can't learn where it
   sits on the output, so there `hero` stays unset and it grows from the centre. `showing`
@@ -275,17 +277,8 @@ differs from the drawn card.
   BlurArea, and Hyprland blurs only those (AppSurface `blurAreasOnly`). Such a window never
   changes its own size after mapping: its card grows inside the fixed box (the file picker),
   because Hyprland's resize stretches the old buffer and a min/max change re-centres it.
-- `FilePicture`: a file's thumbnail, else the image itself when core says `image`, decoded
-  off-thread at the cell's pixel size; else the kind's glyph; a folder row with `special` draws `Tokens.folderGlyph(special)`.
-  A `large` one (Quick Look, preview, Properties) decodes the image itself even when a
-  thumbnail exists: the shared cache's sizes stop at 512 px and Quick Look is wider. Rows and
-  cells keep the thumbnail: decoding full images for an 18 px lead is slow and heavy.
-  Cached when row-sized (scrolling back skips the decode) or `shared` (one picture another
-  asks for at its size); `?modified=` on the source makes a changed file a new key. `heldSize`
-  shows that cached decode until its own is ready. No glyph while a picture is loading, only
-  when there is none or it failed. A `large` one with `animated` plays an `AnimatedImage`
-  (made only then) while it is on screen (`OnScreen.shown`).
-  `PlayControls`: play/pause, a `SeekBar` and the time left, for any player (seconds).
+- Pictures (`FilePicture`, `ZoomablePicture`): `pictures/CONTEXT.md`.
+- `PlayControls`: play/pause, a `SeekBar` and the time left, for any player (seconds).
   `ResizeGrip` starts the compositor's interactive resize on press. `ColumnGrip` sits at the
   foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),
   a double-click asks for a fit; the owner clamps through `ColumnFit`. `ScrollGrid` is the

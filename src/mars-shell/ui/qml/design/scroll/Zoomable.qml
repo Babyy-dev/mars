@@ -8,6 +8,7 @@ Item {
     property real zoom: 1
     property point pan: Qt.point(0, 0)
     property real gutter: 0
+    property bool ownsWheel: false
     readonly property rect shownRect: Qt.rect(width / 2 + pan.x - fitted.width * zoom / 2,
                                               height / 2 + pan.y - fitted.height * zoom / 2,
                                               fitted.width * zoom, fitted.height * zoom)
@@ -40,6 +41,28 @@ Item {
         const spare = (own * zoom - room) / 2
         return spare <= 0 ? 0 : Math.max(-spare, Math.min(spare, along))
     }
+    function zoomedByKey(event: KeyEvent): bool {
+        if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)
+            zoomBy(1)
+        else if (event.key === Qt.Key_Minus)
+            zoomBy(-1)
+        else if (event.key === Qt.Key_0)
+            fit()
+        else
+            return false
+        return true
+    }
+    function wheeled(pixels: point, angle: point, zooms: bool, at: point): bool {
+        if (zooms) {
+            const steps = pixels.y !== 0 ? pixels.y / touchpadPxPerStep : angle.y / wheelNotch
+            zoomAt(zoom * Math.pow(Tokens.viewerZoomStep, steps), at.x, at.y)
+            return true
+        }
+        if (zoom <= 1)
+            return false
+        moveTo(pan.x + pixels.x, pan.y + pixels.y)
+        return true
+    }
     function scrolled(pixels: point, angle: point, phased: bool, at: point): void {
         if (!phased)
             zoomAt(zoom * Math.pow(Tokens.viewerZoomStep, angle.y / wheelNotch), at.x, at.y)
@@ -66,6 +89,14 @@ Item {
             },
             Translate { x: zoomable.pan.x; y: zoomable.pan.y }
         ]
+    }
+    WheelHandler {
+        id: wheelInput
+        target: null
+        enabled: zoomable.ownsWheel
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => event.accepted = zoomable.wheeled(event.pixelDelta, event.angleDelta,
+                                                            event.modifiers & Qt.ControlModifier, wheelInput.point.position)
     }
     PinchHandler {
         target: null

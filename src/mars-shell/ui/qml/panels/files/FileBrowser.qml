@@ -94,6 +94,7 @@ FocusScope {
     property string chosenView: ""
     property string query: ""
     property alias cursor: choice.cursor
+    property list<string> quickLookSet: []
     property bool tapping: false
     property string renaming: ""
     property string notice: ""
@@ -175,6 +176,10 @@ FocusScope {
 
     function rowAt(index: int): var { return index >= 0 && index < fileCount ? rows.get(index) : null }
     function rowId(path: string): string { return choice.idOf(path) }
+    function beside(row: var): list<var> {
+        const at = row?.path ? rows?.indexOf(rowId(row.path)) ?? -1 : -1
+        return at < 0 ? [] : [rowAt(at - 1), rowAt(at + 1)].filter(near => near !== null)
+    }
     function isChosen(path: string): bool { return chosen.length > 0 && choice.has(path) }
     function byTap(change: var): void {
         const before = tapping
@@ -324,13 +329,48 @@ FocusScope {
     }
     function quickLook(): void {
         const file = chosenFiles.find(row => row.kind !== "folder")
-        if (file)
-            quickLookItem.show(file, content.itemAt(rows.indexOf(rowId(file.path))))
+        if (!file)
+            return
+        quickLookSet = chosenFiles.length > 1 ? chosenFiles.map(row => row.path) : []
+        quickLookItem.show(file, content.itemAt(rows.indexOf(rowId(file.path))))
+    }
+    function quickLookKey(event: KeyEvent): void {
+        if (quickLookItem.zoomedByKey(event) || event.modifiers !== Qt.NoModifier)
+            return
+        const sideways = { [Qt.Key_Left]: -1, [Qt.Key_Right]: 1 }[event.key] ?? 0
+        if (sideways !== 0 && quickLookSet.length > 1) {
+            quickLookCycle(sideways)
+            return
+        }
+        if (sideways !== 0) {
+            step(sideways, Qt.NoModifier)
+            return
+        }
+        if (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+            return
+        quickLookSet = []
+        content.moves(event)
+    }
+    function quickLookCycle(by: int): void {
+        const count = quickLookSet.length
+        const at = quickLookSet.indexOf(quickLookItem.file.path)
+        const row = chosenFiles.find(candidate => candidate.path === quickLookSet[(at + by + count) % count])
+        if (row)
+            quickLookItem.swap(row)
+    }
+    function quickLookFollowsChoice(): void {
+        const row = chosenFiles[0]
+        if (quickLookItem.isOpen && quickLookSet.length === 0 && row && row.path !== quickLookItem.file.path)
+            quickLookItem.swap(row)
     }
     function pin(path: string): void { run("files.pin", { path: path }, null) }
     function unpin(path: string): void { run("files.unpin", { path: path }, null) }
 
-    onChosenFilesChanged: if (revealing !== "") revealListed()
+    onChosenFilesChanged: {
+        quickLookFollowsChoice()
+        if (revealing !== "")
+            revealListed()
+    }
 
     InlineEdit {
         id: renameEdit
@@ -412,5 +452,10 @@ FocusScope {
 
     PathJump { id: pathJump; browser: fileBrowser; anchors.fill: parent }
     FileMenu { id: fileMenuItem; browser: fileBrowser }
-    QuickLook { id: quickLookItem; looked: fileBrowser.looked }
+    QuickLook {
+        id: quickLookItem
+        looked: fileBrowser.looked
+        nearby: fileBrowser.beside(quickLookItem.file)
+        onKeyPressed: event => fileBrowser.quickLookKey(event)
+    }
 }

@@ -97,7 +97,9 @@ on a vertical stroke (1.25 per 20 px) or pans once zoomed (from the first event 
 The Pager owns the only wheel there, on an item above the pages; it takes every event (see
 "Wheels"). A mouse wheel has no scroll phase: tilted sideways it turns, rolled it zooms at the
 pointer. Zoom keeps the point under the pointer (or pinch centre) still; a zoomed picture never
-shows past its edges (`fitted` is its size at zoom 1). Side pages are disabled.
+shows past its edges (`fitted` is its size at zoom 1). Side pages are disabled. With no Pager
+above it (Quick Look), `Zoomable.ownsWheel` reads the wheel itself, zooming only with Ctrl (a
+plain scroll pans a zoomed picture and otherwise passes on).
 
 
 ## Fades and marks

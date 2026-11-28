@@ -108,6 +108,7 @@ Item {
             width: parent.width
             looked: pane.looked
             file: pane.file
+            nearby: pane.browser.beside(pane.file)
             size: pane.pictureSize
             pictureRatio: pane.pictureRatio
             live: pane.visible && (pane.Window.window?.visible ?? false)

@@ -13,6 +13,10 @@ FocusScope {
     readonly property real paneWidth: browser.previewShown && !columns && paneFits ? Tokens.pickerPreview : 0
 
     function reveal(index: int): void { (shown.item as FolderView)?.reveal(index) }
+    function moves(event: KeyEvent): bool {
+        const view = shown.item as FolderView
+        return (view?.key(event) ?? false) || body.keys.handle(event, view?.across ?? 1)
+    }
     function itemAt(index: int): Item { return (shown.item as FolderView)?.itemAt(index) ?? body }
 
     activeFocusOnTab: true
@@ -28,8 +32,7 @@ FocusScope {
             event.accepted = true
             return
         }
-        const view = shown.item as FolderView
-        event.accepted = (view?.key(event) ?? false) || body.keys.handle(event, view?.across ?? 1)
+        event.accepted = body.moves(event)
     }
 
     MouseArea {

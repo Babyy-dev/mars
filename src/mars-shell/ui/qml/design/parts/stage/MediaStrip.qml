@@ -4,7 +4,7 @@ import QtQuick
 ListView {
     id: strip
 
-    property var items: []
+    property list<string> stills: []
     property int at: -1
     property real towardNext: 0
     property bool placed: false
@@ -25,12 +25,12 @@ ListView {
         contentX = originX - leftMargin + middle.value * pitch
     }
 
-    visible: items.length > 1
+    visible: stills.length > 1
     orientation: ListView.Horizontal
     interactive: false
     height: Tokens.viewerStripThumb + 2 * Tokens.pad
     spacing: Tokens.viewerStripGap
-    model: items
+    model: stills
     leftMargin: (width - Tokens.viewerStripThumb) / 2
     rightMargin: leftMargin
 
@@ -63,7 +63,7 @@ ListView {
 
     delegate: Item {
         id: cell
-        required property var modelData
+        required property string modelData
         required property int index
         width: Tokens.viewerStripThumb
         height: strip.height
@@ -81,8 +81,7 @@ ListView {
                 id: thumbImage
                 anchors.fill: parent
                 radius: Tokens.small
-                readonly property MessageMedia media: MessageMedia { message: cell.modelData }
-                source: media.still !== "" ? "file://" + media.still : ""
+                source: Shell.fileUrl(cell.modelData)
             }
             FocusRing {
                 visible: cell.index === strip.at

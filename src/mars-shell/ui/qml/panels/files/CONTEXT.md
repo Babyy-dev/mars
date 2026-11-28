@@ -79,10 +79,21 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   one file, a fan of several ("N items" with no total size once a folder is among them), or a
   hint, and why a dimmed row can't be picked. It hides while it would leave the list under
   `pickerListLeast`. Long names wrap in `WrappedName` (design), cut in the middle.
-- `FileShow` is what both show for one file: the picture, the peek, or `MediaLook`. Quick
-  Look's picture starts from the pane's decode (`heldSize` at the pane's size, which the pane
-  keeps in the image cache with `shared`) and swaps to its own sharper one when ready; while a
-  picture is still loading no glyph shows, so nothing flashes. Animated GIF/WebP/PNG
+- Quick Look keys: Lightbox hands every key but its close keys to `keyPressed`; the browser
+  takes plain arrows only, after + / − / 0 (zoom). ← and → step to the previous and next item in
+  the folder's order (`step`), in every view: the views' own ← and → leave or open folders.
+  ↑ and ↓ go through `BrowserBody.moves` (the view's own `key`, then `FileKeys.handle`), so they
+  move the choice as with Quick Look closed. `quickLookFollowsChoice` swaps the shown file in
+  place (`QuickLook.swap`; no new entrance). With 2+ chosen when it opened (`quickLookSet`), ←
+  and → cycle those paths, wrapping, and the choice stays; ↑ or ↓ drops the set. A
+  folder can be shown once reached by arrows; Space on a folder still doesn't open it.
+- `FileShow` is what both show for one file: the picture, the peek, or `MediaLook`. Both pass
+  the one row before and the one after (`FileBrowser.beside`) as `nearby`, decoded ahead
+  (`design/pictures/CONTEXT.md`); not while hidden or inside an archive (rows there are
+  unpacked on demand). While a picture is still loading no glyph shows. In Quick Look the picture zooms
+  (pinch, Ctrl with the wheel or two fingers, double-click, keys) and decodes at
+  `viewerDeepest` only once zoomed; a click on it doesn't close Quick Look (`keepsOpenOnClick`),
+  so a double-click or a pan can't. Animated GIF/WebP/PNG
   (`details.animated`) play through `AnimatedImage` while on screen (`OnScreen.shown`).
 - A photo's EXIF (`details.photo`) adds Taken, Camera, Lens and Exposure to the pane's
   Information and to Properties, both from `Format.photoFacts`, so the two never differ.

@@ -25,7 +25,7 @@ The numbers sit in each file.
 The numbers sit in each file.
 `MessageBubble` takes `roomy` for a mail's full-width card, with `hovered` tinting a folded one.
 `MediaShot` is a picture's place (`PicturePlace` sizes it, `AlbumGrid` lays out an album).
-- `MediaStage` sits over a copy of what it covers (`behind`) blurred at an eighth
+- `BlurredCover` (surfaces) sits over a copy of what it covers (`behind`) blurred at an eighth
   of its size and darkened (SHRINK 8, DIM 0.72), which hides the original (the window is
   see-through: it would show sharp). The picture is inset by `gutter`, so the arrows sit beside it;
   a click anywhere but the picture, caption, a button or a strip cell closes it, not after a drag.

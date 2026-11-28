@@ -16,7 +16,7 @@ An empty `chatId` shows nothing and follows no topic.
   viewer (the peek hands it to the window).
 - `viewerHost: Item` (null): what the photo viewer covers, the window's content (it covers the whole window).
   Null: the ChatView itself. The viewer is laid over it as its sibling
-  (so it can be drawn blurred behind the viewer: `MediaStage.behind`) and
+  (so it can be drawn blurred behind the viewer: `BlurredCover.behind`) and
   hidden under it once the viewer is in (the window is see-through).
 - `appBar`, `appFooter: Component` (null): what an app puts over the messages (a forum's topics)
   and in the composer's place (a channel you can't write in: its Mute). A forum topic's messages alone are core's to give (a topic of the thread topic).
@@ -75,7 +75,11 @@ An empty `chatId` shows nothing and follows no topic.
   bubble while the conversation moves (`moving`: attended, no viewer over it) and at least half
   of it is in sight held on its first frame otherwise; and in the viewer
   while shown. The neighbours either side in the viewer start no decoder. A real `.gif` file
-  plays through `AnimatedImage` the same way.
+  (`MessageMedia.animatedFile`, the one test the bubble and the viewer share) plays through
+  `AnimatedImage` the same way.
+- `ViewerPicture` maps a message onto the shared `ZoomablePicture` (its still as the file, a `.gif`
+  file as animated) and adds the looping clip. The strip is the shared `MediaStrip`, given each
+  message's still (`MessageMedia.stillOf`).
 - The viewer's neighbours are `ViewerPicture`s with the same source size as the shown one, so the
   image cache hands the shown one its picture at once when a swipe switches mid-move.
 - The viewer's strip keeps the shown picture always in its middle, the strip one

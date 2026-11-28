@@ -23,7 +23,7 @@ FocusScope {
     y: covered.y
     width: covered.width
     height: covered.height
-    visible: shown || stage.moving
+    visible: shown || cover.moving
 
     function pictures(rows: var): var {
         const found = []
@@ -38,7 +38,7 @@ FocusScope {
         currentId = messageId
         shownPicture.fit()
         shown = true
-        stage.enter()
+        cover.enter()
         forceActiveFocus()
         fetchCurrent()
     }
@@ -47,7 +47,7 @@ FocusScope {
             return
         shown = false
         player.stop()
-        stage.leave()
+        cover.leave()
         chatView.focusField()
     }
     function step(by: int): void {
@@ -82,72 +82,72 @@ FocusScope {
             step(items.length - 1 - at)
         else if (event.key === Qt.Key_Space && film)
             player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play()
-        else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)
-            shownPicture.zoomBy(1)
-        else if (event.key === Qt.Key_Minus)
-            shownPicture.zoomBy(-1)
-        else if (event.key === Qt.Key_0)
-            shownPicture.fit()
         else if (event.key === Qt.Key_C && control)
             chatView.copyMedia(current)
+        else
+            shownPicture.zoomedByKey(event)
         event.accepted = true
     }
 
-    MediaStage {
-        id: stage
-        objectName: "inbox.viewer"
+    BlurredCover {
+        id: cover
         anchors.fill: parent
         behind: viewer.covered
-        title: viewer.current.me ? "You" : viewer.current.name ?? ""
-        sub: [viewer.current.moment ?? "", viewer.items.length > 1 ? `${viewer.at + 1} of ${viewer.items.length}` : ""]
-             .filter(part => part !== "").join(" · ")
-        caption: viewer.current.caption ?? ""
-        said: viewer.file === "" && viewer.shown ? "Fetching…" : ""
-        at: viewer.at
-        count: viewer.items.length
-        fingersTurn: viewer.shown && shownPicture.zoom <= 1
-        media: shownPicture.shownRect
-        strip: viewerStrip
-        actions: [{ glyph: Tokens.glyphInbox, tip: "Show in chat", then: () => viewer.showInChat() },
-                  { glyph: Tokens.glyphCopy, tip: "Copy (Ctrl+C)", then: () => viewer.chatView.copyMedia(viewer.current) },
-                  { glyph: Tokens.glyphOutward, tip: "Open in an app",
-                    then: () => Launch.call("spawn.open", { uri: "file://" + viewer.file }, Core.logged("inbox: open outside")) },
-                  { glyph: Tokens.glyphClose, tip: "Close (Escape)", then: () => viewer.close() }]
-        onStepped: by => viewer.step(by)
-        onScrolled: (pixels, angle, phased, at) => shownPicture.scrolled(pixels, angle, phased, at)
-        onDismissed: viewer.close()
-        before: ViewerPicture {
+        MediaStage {
+            id: stage
+            objectName: "inbox.viewer"
             anchors.fill: parent
-            gutter: stage.gutter
-            message: viewer.items[viewer.at - 1] ?? {}
-        }
-        after: ViewerPicture {
-            anchors.fill: parent
-            gutter: stage.gutter
-            message: viewer.items[viewer.at + 1] ?? {}
-        }
-        ViewerPicture {
-            id: shownPicture
-            anchors.fill: parent
-            gutter: stage.gutter
-            message: viewer.current
-            live: viewer.shown
-            playing: player.playbackState === MediaPlayer.PlayingState
-            VideoOutput {
-                id: output
-                anchors.fill: parent
-                visible: viewer.film && viewer.file !== ""
-            }
-        }
-        ViewerStrip {
-            id: viewerStrip
-            objectName: "inbox.viewer.strip"
-            parent: stage.stripPlace
-            width: stage.width
-            items: viewer.items
+            title: viewer.current.me ? "You" : viewer.current.name ?? ""
+            sub: [viewer.current.moment ?? "", viewer.items.length > 1 ? `${viewer.at + 1} of ${viewer.items.length}` : ""]
+                 .filter(part => part !== "").join(" · ")
+            caption: viewer.current.caption ?? ""
+            said: viewer.file === "" && viewer.shown ? "Fetching…" : ""
             at: viewer.at
-            towardNext: stage.towardNext
-            onPicked: index => viewer.step(index - viewer.at)
+            count: viewer.items.length
+            fingersTurn: viewer.shown && shownPicture.zoom <= 1
+            media: shownPicture.shownRect
+            strip: viewerStrip
+            actions: [{ glyph: Tokens.glyphInbox, tip: "Show in chat", then: () => viewer.showInChat() },
+                      { glyph: Tokens.glyphCopy, tip: "Copy (Ctrl+C)", then: () => viewer.chatView.copyMedia(viewer.current) },
+                      { glyph: Tokens.glyphOutward, tip: "Open in an app",
+                        then: () => Launch.call("spawn.open", { uri: "file://" + viewer.file }, Core.logged("inbox: open outside")) },
+                      { glyph: Tokens.glyphClose, tip: "Close (Escape)", then: () => viewer.close() }]
+            onStepped: by => viewer.step(by)
+            onScrolled: (pixels, angle, phased, at) => shownPicture.scrolled(pixels, angle, phased, at)
+            onDismissed: viewer.close()
+            before: ViewerPicture {
+                anchors.fill: parent
+                gutter: stage.gutter
+                message: viewer.items[viewer.at - 1] ?? {}
+            }
+            after: ViewerPicture {
+                anchors.fill: parent
+                gutter: stage.gutter
+                message: viewer.items[viewer.at + 1] ?? {}
+            }
+            ViewerPicture {
+                id: shownPicture
+                anchors.fill: parent
+                gutter: stage.gutter
+                message: viewer.current
+                live: viewer.shown
+                playing: player.playbackState === MediaPlayer.PlayingState
+                VideoOutput {
+                    id: output
+                    anchors.fill: parent
+                    visible: viewer.film && viewer.file !== ""
+                }
+            }
+            MediaStrip {
+                id: viewerStrip
+                objectName: "inbox.viewer.strip"
+                parent: stage.stripPlace
+                width: stage.width
+                stills: viewer.items.map(message => viewer.media.stillOf(message))
+                at: viewer.at
+                towardNext: stage.towardNext
+                onPicked: index => viewer.step(index - viewer.at)
+            }
         }
     }
     MediaPlayer {

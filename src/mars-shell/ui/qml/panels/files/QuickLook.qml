@@ -6,6 +6,7 @@ Lightbox {
 
     required property FileLook looked
     property var file: ({})
+    property list<var> nearby: []
     readonly property bool lookedHere: showing && looked.path === (file.path ?? "")
     readonly property var details: lookedHere ? looked.details : null
     readonly property string facts: [details?.kind_text ?? Format.fileKind(file.kind ?? ""),
@@ -19,12 +20,21 @@ Lightbox {
         file = chosen
         open(source)
     }
+    function swap(chosen: var): void {
+        if (isOpen)
+            file = chosen
+    }
+    function zoomedByKey(event: KeyEvent): bool {
+        return fileShow.shownPicture.zoomedByKey(event)
+    }
 
     FileShow {
+        id: fileShow
         anchors.horizontalCenter: parent.horizontalCenter
         width: Tokens.pickerQuickLook
         looked: look.looked
         file: look.file
+        nearby: look.nearby
         size: Tokens.pickerQuickLook
         quick: true
         live: look.showing

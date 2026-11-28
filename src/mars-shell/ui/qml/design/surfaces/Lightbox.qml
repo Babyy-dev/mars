@@ -11,6 +11,8 @@ Item {
     default property alias content: column.data
     readonly property int gap: 20
 
+    signal keyPressed(var event)
+
     function open(source: Item): void {
         const r = source.mapToItem(null, 0, 0, source.width, source.height)
         _source = Qt.rect(r.x, r.y, r.width, r.height)
@@ -34,7 +36,8 @@ Item {
         if (bright)
             Core.send("display.boost", { on: false })
         frost.hide()
-        spot.leave(() => { if (!box.isOpen) boxLayer.shown = false })
+        boxLayer.shown = false
+        spot.leave(null)
     }
 
     property rect _source
@@ -80,7 +83,9 @@ Item {
                 if ([Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].indexOf(event.key) >= 0) {
                     box.close()
                     event.accepted = true
+                    return
                 }
+                box.keyPressed(event)
             }
             MouseArea {
                 anchors.fill: parent

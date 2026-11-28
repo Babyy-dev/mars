@@ -15,6 +15,7 @@ MediaShot {
     readonly property bool moves: gif || !!message.animated || animatedFile
 
     source: media.file
+    animatedFile: media.animatedFile
     thumb: media.thumb
     loopFile: gif ? message.media ?? "" : ""
     sticker: media.sticker
