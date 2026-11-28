@@ -50,9 +50,10 @@ runtime files are: no disk behind it.
   per URL per track: curl (no TLS crate in the offline
   registry, as the stickers), 8 s to connect, 30 s in all, 8 MiB at most (a cut-off image is
   not kept), into `<sha1 of URL>.part`, then renamed. A 404 on a YouTube
-  `maxresdefault.jpg` tries `mqdefault.jpg` (older videos). The newest 40 files of the cache
-  folder are kept. A test core downloads only URLs starting with `MARS_CORE_COVER_URLS`
-  (none when unset); dev and live cores fetch any, into their own cache.
+  `maxresdefault.jpg` tries `mqdefault.jpg` (older videos). Covers sit in `covers/`, kept to the
+  newest 40 by mars-cleanup's `now-playing-covers` job. A test core downloads only URLs
+  starting with `MARS_CORE_COVER_URLS` (none when unset); dev and live cores fetch any, into
+  their own cache.
 - `accent {dark, light}` is the cover's accent for both themes, on a blocking task, kept for
   the last 3 covers (a web cover by its file, a `file://` one by file and mtime: browsers reuse
   a name for the next track's art). A grey cover has none (null). Pillow's bicubic resize
@@ -112,8 +113,10 @@ tmpfs, so they cost no disk wait. A cover found on publish is one stat and one t
 lyrics and their saved shift are read on the lyrics' blocking task.
 
 Caches: `$XDG_CACHE_HOME/mars-media` (the scratch dir in dev and test): `lyrics/`,
-`nonmusic/`, `autosync/` and the covers (named by the SHA-1 of their URL; a cover found is
-touched so the pruning keeps it).
+`nonmusic/`, `autosync/` and `covers/` (named by the SHA-1 of their URL; a cover found is
+touched, as mars-cleanup drops the least recently used). `lyrics/` and `nonmusic/` stay with
+the shelf below, not mars-cleanup: its rule keeps the most played songs, which an
+oldest-first sweep can't.
 
 `lyrics/` and `nonmusic/` are kept by plays (shelf.rs, `plays.json`): each lookup counts a
 play of its files, at most once per track length. Two tiers that never share a file: the

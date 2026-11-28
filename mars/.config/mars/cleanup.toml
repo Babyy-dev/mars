@@ -30,3 +30,8 @@ name = "wallpaper-thumbnails"
 folder = "mars/wallpapers/thumbs"
 max_age_days = 7
 max_megabytes = 10
+
+[[job]]
+name = "now-playing-covers"
+folder = "mars-media/covers"
+max_files = 40

@@ -205,7 +205,7 @@ impl Watcher {
         players.start(found, mono());
         let (answers_tx, answers_rx) = mpsc::unbounded_channel();
         let cache = cache_dir();
-        let covers = Covers::new(cache.clone(), ctx.opts.profile);
+        let covers = Covers::new(&cache, ctx.opts.profile);
         let prefs = Prefs::load(&ctx.hub, prefs_file()).await;
         let streams = Streams::new(ctx.hub.clone());
         Ok(Watcher {

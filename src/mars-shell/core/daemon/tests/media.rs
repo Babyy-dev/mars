@@ -597,7 +597,10 @@ fn web_covers_download_while_shown_and_colour_the_accent() {
 
     let _ui = panel_shown(&core, &["media"]);
     eventually(LONG_WAIT, || now(&core)["accent"] == accent);
-    let file = core.dir.join("cache/mars-media").join(sha1_hex(&art));
+    let file = core
+        .dir
+        .join("cache/mars-media/covers")
+        .join(sha1_hex(&art));
     assert_eq!(now(&core)["art"], json!(file.to_str().unwrap()));
     assert_eq!(fs::read(&file).unwrap(), image);
     assert_eq!(

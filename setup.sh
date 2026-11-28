@@ -227,6 +227,9 @@ build "mars-camera failed to build" make -s -C src/mars-camera install
 # hyprlock's leftovers (its canvas build, its colours): mars-ui draws the lock
 rm -rf ~/.local/share/mars/plugins/hyprlock "${XDG_CACHE_HOME:-$HOME/.cache}/mars-lockcanvas" \
     ~/.config/mars/theme/hypr.conf
+# Now Playing covers left beside plays.json before they moved to mars-media/covers
+find "${XDG_CACHE_HOME:-$HOME/.cache}/mars-media" -maxdepth 1 -type f -regextype posix-extended \
+    -regex '.*/[0-9a-f]{40}(\.part)?' -delete 2>/dev/null
 # Dictation: its venv and ~5 GB of models the first time (minutes), then one GPU compile;
 # a second when nothing changed. Detached; it reports its own failures and says when it's
 # ready, then starts mars-dictate.service.

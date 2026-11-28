@@ -24,6 +24,7 @@ use crate::options::Profile;
 use crate::util::http::hex;
 
 const ACCENTS_KEPT: usize = 3;
+const COVERS_FOLDER: &str = "covers";
 const TEST_COVER_URLS: &str = "MARS_CORE_COVER_URLS";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -89,7 +90,7 @@ fn touch(file: &Path) {
         .open(file)
         .and_then(|f| f.set_modified(SystemTime::now()));
     if let Err(e) = touched {
-        log::debug!("media: keeping {} from the pruning: {e}", file.display());
+        log::debug!("media: marking {} as used: {e}", file.display());
     }
 }
 
@@ -97,14 +98,14 @@ fn is_web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
-fn cached_file(url: &str, cache: &Path) -> PathBuf {
+fn cached_file(url: &str, folder: &Path) -> PathBuf {
     let mut hasher = Sha1::new();
     hasher.update(url.as_bytes());
-    cache.join(hex(&hasher.finalize()))
+    folder.join(hex(&hasher.finalize()))
 }
 
 #[must_use]
-fn local_file(url: &str, cache: &Path) -> Option<ArtKey> {
+fn local_file(url: &str, folder: &Path) -> Option<ArtKey> {
     if url.starts_with("file://") {
         let file = PathBuf::from(crate::util::file_uri::percent_decode_lossy(
             &text::urlparse(url).path,
@@ -114,7 +115,7 @@ fn local_file(url: &str, cache: &Path) -> Option<ArtKey> {
     if !is_web(url) {
         return None;
     }
-    let file = cached_file(url, cache);
+    let file = cached_file(url, folder);
     if !file.exists() {
         return None;
     }
@@ -141,7 +142,7 @@ pub(super) struct ShownCover {
 }
 
 pub(super) struct Covers {
-    cache: PathBuf,
+    folder: PathBuf,
     fetchable: Fetchable,
     track: String,
     tried: HashSet<String>,
@@ -152,9 +153,9 @@ pub(super) struct Covers {
 
 impl Covers {
     #[must_use]
-    pub(super) fn new(cache: PathBuf, profile: Profile) -> Covers {
+    pub(super) fn new(cache: &Path, profile: Profile) -> Covers {
         Covers {
-            cache,
+            folder: cache.join(COVERS_FOLDER),
             fetchable: Fetchable::of(profile),
             track: String::new(),
             tried: HashSet::new(),
@@ -169,7 +170,7 @@ impl Covers {
             track.clone_into(&mut self.track);
             self.tried.clear();
         }
-        let Some(key) = local_file(url, &self.cache) else {
+        let Some(key) = local_file(url, &self.folder) else {
             if wanted == Wanted::Download {
                 self.download(url);
             }
@@ -189,7 +190,7 @@ impl Covers {
         if !is_web(url) || !self.fetchable.allows(url) || !self.tried.insert(url.to_string()) {
             return;
         }
-        let (url, file) = (url.to_string(), cached_file(url, &self.cache));
+        let (url, file) = (url.to_string(), cached_file(url, &self.folder));
         self.jobs.spawn(async move {
             download::download(url, file).await;
             Done::Fetched
