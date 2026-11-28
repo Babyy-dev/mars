@@ -535,6 +535,15 @@ fi
 # folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
 [ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
   xdg-mime default mars-files.desktop inode/directory
+# archives it can browse as folders open there too, unless another app was picked for one
+for archive in $(sed -n 's/^MimeType=inode\/directory;//p' mars/.local/share/applications/mars-files.desktop | tr ';' ' '); do
+  [ -n "$(xdg-mime query default "$archive")" ] || xdg-mime default mars-files.desktop "$archive"
+done
+# video and audio play in mpv where no player was picked yet (one check: mp4 stands for them all)
+if [ -z "$(xdg-mime query default video/mp4)" ] && [ -f /usr/share/applications/mpv.desktop ]; then
+  xdg-mime default mpv.desktop $(sed -n 's/^MimeType=//p' /usr/share/applications/mpv.desktop |
+    tr ';' '\n' | grep -E '^(video|audio)/')
+fi
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
 systemctl --user -q is-active mars-core.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
