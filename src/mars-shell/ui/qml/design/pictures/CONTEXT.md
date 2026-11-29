@@ -22,7 +22,7 @@
   previous file never shows under the new one's name. Only the front slot decodes at `depth`
   (that many times the size, for zooming in).
 - `ZoomablePicture` is `Zoomable` around a `large` `FilePicture`: the one picture every viewer
-  draws (Inbox's photo viewer, Files' Quick Look, and the pane with zoom off). It fits again
+  draws (Inbox's photo viewer, the Store's screenshot viewer, Files' Quick Look, and the pane with zoom off). It fits again
   when the path changes. `ownsWheel` reads the wheel itself where no `Pager` is above it
   (Quick Look): Ctrl with the wheel or two fingers zooms, two fingers alone pan once zoomed and
   otherwise pass on, so a plain scroll never zooms. `zoomedByKey` is the shared + / − / 0.

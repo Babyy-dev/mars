@@ -47,6 +47,7 @@ set_source_files_properties(
     qml/design/base/Format.qml
     qml/design/base/ListKeys.qml
     qml/design/base/EmojiAsk.qml
+    qml/design/base/StorePlanning.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS

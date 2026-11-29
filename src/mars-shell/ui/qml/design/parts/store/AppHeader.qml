@@ -1,0 +1,158 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: header
+
+    required property string appId
+    required property var app
+    property url startIcon
+    property string startGlyph
+    property string startName
+    property real innerX: Tokens.storeAppX
+    property real innerWidth: width - 2 * Tokens.storeAppX
+    property int roomAbove: Tokens.storeAppTop
+    signal installAsked(string id)
+    signal removeAsked(string id)
+    readonly property list<Item> parts: [picture, title, summary, button]
+
+    readonly property int iconSize: 112
+    readonly property int roomBelow: 28
+    readonly property real bandEndArt: 0.3
+
+    readonly property BrandArt brand: BrandArt { colour: header.app.colour ?? "" }
+    readonly property color ink: brand.exists ? brand.ink : Theme.fg
+    readonly property bool installed: (app.installed ?? null) !== null && !button.busy
+    readonly property string maintainer: app.aur?.maintainer ?? ""
+    readonly property var row: ({ id: appId, state: app.state ?? "", desktop: app.desktop ?? null })
+
+    implicitHeight: roomAbove + Math.max(picture.height, words.implicitHeight, actions.implicitHeight)
+                    + (below.implicitHeight > 0 ? Tokens.gap + below.implicitHeight : 0) + roomBelow
+
+    function askRemove(): void {
+        confirm.ask(`Remove ${header.app.name ?? ""} from this computer?`, "Remove",
+                    () => header.removeAsked(header.appId), () => remove.forceActiveFocus())
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: header.brand.exists
+        gradient: Gradient {
+            GradientStop { position: 0; color: header.brand.art }
+            GradientStop { position: 1; color: Theme.mix(header.brand.art, Theme.bg, header.bandEndArt) }
+        }
+    }
+
+    AppIcon {
+        id: picture
+        x: header.innerX
+        y: header.roomAbove
+        size: header.iconSize
+        source: (header.app.icon ?? "") !== "" ? header.app.icon : header.startIcon
+        glyph: (header.app.glyph ?? "") !== "" ? header.app.glyph : header.startGlyph
+        ink: header.ink
+    }
+
+    Column {
+        id: words
+        x: picture.x + picture.width + Tokens.storeAppHeadGap
+        y: header.roomAbove
+        width: Math.max(0, actions.x - Tokens.storeAppHeadGap - x)
+        spacing: Tokens.controlGap
+
+        Txt {
+            id: title
+            width: parent.width
+            role: "display"
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            color: header.ink
+            text: header.app.name ?? header.startName
+        }
+        Txt {
+            id: summary
+            width: parent.width
+            visible: text !== ""
+            role: "sub"
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+            color: Theme.alpha(header.ink, Tokens.secondaryAlpha)
+            text: header.app.summary ?? ""
+        }
+        Txt {
+            width: parent.width
+            visible: header.maintainer !== ""
+            role: "caption"
+            elide: Text.ElideRight
+            color: Theme.alpha(header.ink, Tokens.secondaryAlpha)
+            text: header.app.aur?.out_of_date ? `Packaged by ${header.maintainer} · marked out of date`
+                                              : `Packaged by ${header.maintainer}`
+        }
+    }
+
+    Column {
+        id: actions
+        x: header.innerX + header.innerWidth - width
+        y: header.roomAbove
+        spacing: Tokens.controlGap
+
+        Row {
+            anchors.right: parent.right
+            spacing: Tokens.gap
+
+            Txt {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: header.installed && header.app.part_of_mars === true
+                role: "sub"
+                color: Theme.alpha(header.ink, Tokens.secondaryAlpha)
+                text: "Part of Mars"
+            }
+            Button {
+                id: remove
+                anchors.verticalCenter: parent.verticalCenter
+                visible: header.installed && header.app.removable === true && header.app.part_of_mars !== true && !confirm.asking
+                filled: true
+                text: "Remove"
+                onClicked: header.askRemove()
+            }
+            AppButton {
+                id: button
+                visible: (header.app.button ?? null) !== null
+                primary: true
+                row: header.row
+                blocked: header.app.button?.disabled ?? ""
+                onInstallAsked: id => header.installAsked(id)
+            }
+        }
+        Txt {
+            anchors.right: parent.right
+            visible: text !== ""
+            role: "sub"
+            color: Theme.alpha(header.ink, Tokens.secondaryAlpha)
+            text: button.stageLine !== "" ? button.stageLine : button.failure !== "" ? "" : header.app.button?.subtitle ?? ""
+        }
+    }
+
+    Column {
+        id: below
+        x: header.innerX
+        y: header.roomAbove + Math.max(picture.height, words.implicitHeight, actions.implicitHeight) + Tokens.gap
+        width: header.innerWidth
+        spacing: Tokens.controlGap
+
+        Txt {
+            width: parent.width
+            visible: button.failure !== ""
+            role: "danger"
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignRight
+            text: button.failure
+        }
+        InlineConfirm {
+            id: confirm
+            width: parent.width
+        }
+    }
+}

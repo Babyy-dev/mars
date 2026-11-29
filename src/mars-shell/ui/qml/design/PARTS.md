@@ -175,3 +175,45 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   place and is not part of the button.
 - `blocked` is the reason it can't act (offline): a cover takes every press and hover and shows
   it as the tooltip, as `Tile.blocked` does.
+
+## Store cards and rows (parts/store)
+
+- One family: `AppLockup` (icon, name over two lines, summary elided, optional `kicker`; `ink`
+  for words over art) is inside every `AppRow` (hover tint, sinks, the row-size `AppButton`) and
+  every `AppCard` (`wide` for App of the Day, else a half card: brand colour, the screenshot
+  fading in over its BlurHash once decoded, a gradient from the art under the words). `ListCard`
+  is a title over `AppRow`s. Rows and cards emit `aimed(source, parts, corner, id)` on press (the page is made
+  then, for `Expand.prepare`; `parts` is icon, name, summary, button, the order `AppHeader.parts`
+  keeps), `picked(...)` on release or Enter (card corner for cards, inner
+  for rows) and `installAsked(id)`; Open and Cancel they do themselves. `BrandArt` is the one
+  brand colour to art and ink rule (cards, the app header).
+- The app page's parts: `AppHeader` (band in the brand colour when there is one, the large
+  `AppIcon` at a fixed place so Expand can measure it before the data arrives, the header-size
+  `AppButton` with the page's `button.subtitle` under it, Remove through `InlineConfirm` or
+  "Part of Mars", a failed job's message under it), `ShotStrip` (two shots wide, scrolls
+  sideways, asks `store.shot` only once `load` turns on, each picture fades in over its BlurHash,
+  the brand colour where it has none, `picked(index)` on a click), `ZoomableShot` (the viewer's
+  `ZoomablePicture` of one shot: its BlurHash at the shot's `w`/`h` fitted size until the file is
+  decoded, then fading out over it on `FADE`), `AppAbout` (four lines, "More" opens the rest in place
+  with `Grow`),
+  `ReleaseNotes`, `VersionRows` (the package Install picks says so; others carry an `AppButton`
+  for `pkg:NAME`) and `InfoRows` (label over value in the side column, side by side when
+  stacked under the page). `AppRow.selected` is the
+  result a side pane shows (fg at `selected`, as pressed); `held` draws the same while its menu
+  is open. `menuAsked(x, y)` comes from a right click or the Menu key (at its lower left); a
+  row's `line` replaces the summary (a version line on Installed).
+- `AppButton` is the one place a row's `state` meets `store.job`: Install, Open (only with a
+  `desktop`), busy while the job lists the app and hasn't ended, `stageLine` for the caller's
+  summary line, blocked while `store.online` is false. Unavailable rows show no button.
+  `failure` is the failed job's `error.msg` for an app it lists (never for a cancel): rows show
+  it as their summary, the app header in red under the button. The message already says
+  whether the system is unchanged, so nothing adds that a second time.
+- `ScriptFiles`: an AUR package's build files read-only (`ReadText` in the code font), in a
+  capped scroll box, with the pinned commit under them.
+- `AppIcon`: the icon file, else a neutral tile with the row's glyph (the apps glyph when none)
+  at the same size; nothing while a file loads.
+- Words over art take the theme's ink that stands out on the brand colour (`bgAlt` when the
+  card has none). Screenshots come through `store.shot`. `ShotPicture` is the one shot picture
+  (cards and the strip): the shot's BlurHash, decoded at once at 32 px on the long side and
+  stretched, until the shot is decoded and fades in over it on `FADE`; no hash, the colour under
+  it shows.

@@ -683,6 +683,24 @@ QtObject {
     readonly property int settingsHeroBelow: 14
     readonly property int settingsPaneX: 28
     readonly property int settingsPaneBottom: 28
+    readonly property int storeWidth: 1280
+    readonly property int storeHeight: 840
+    readonly property int storeSide: 224
+    readonly property int storePageX: 28
+    readonly property int storePageTop: 24
+    readonly property int storePageBottom: 80
+    readonly property int storeTitleBelow: 18
+    readonly property int storeSectionGap: 30
+    readonly property int storeHeadingBelow: 10
+    readonly property int storeEmptyPad: 40
+    readonly property int storeAppX: 36
+    readonly property int storeAppTop: 64
+    readonly property int storePaneTop: 28
+    readonly property int storeAppHeadGap: 24
+    readonly property int storeAppBodyTop: 34
+    readonly property int storeAppBottom: 90
+    readonly property int storePartGap: 26
+    readonly property int storeBackX: 14
     readonly property int pendingShownAfterMs: 300
     readonly property int flowCycleMs: 6000
     readonly property int schemeCardWidth: 128
@@ -853,6 +871,21 @@ QtObject {
     readonly property int progressButtonRing: 22
     readonly property real progressButtonPop: 0.6
     readonly property real progressButtonSpin: 0.28
+    readonly property int storePageWidth: 960
+    readonly property int storeGap: 16
+    readonly property int storeRowPad: 8
+    readonly property int storeLockupGap: 12
+    readonly property int storeShotGap: 12
+    readonly property int storeFactX: 14
+    readonly property int storeVersionX: 12
+    readonly property int storeRowLeast: 320
+    readonly property real storeResultsShare: 0.42
+    readonly property int storeResultsLeast: 300
+    readonly property int storePaneLeast: 420
+    readonly property int storeSideColumn: 280
+    readonly property int storeTwoColumnsFrom: 820
+    readonly property int storeScriptWidth: 720
+    readonly property int storeSheetScroll: 320
     readonly property int jobDetailsWidth: 340
     readonly property string glyphTablet: "\u{F04F6}"
     readonly property string glyphTabletOutline: "\u{F04F7}"
@@ -889,6 +922,9 @@ QtObject {
     readonly property string glyphEmail: "\u{F01EE}"
     readonly property string glyphGoogle: "\u{F02AD}"
     readonly property string glyphCalendar: "\u{F00F1}"
+    readonly property string glyphToday: "\u{F00F6}"
+    readonly property string glyphInstalled: "\u{F0120}"
+    readonly property string glyphOffline: "\u{F05AA}"
     readonly property string glyphMoon: "\u{F0594}"
     readonly property string glyphCoffee: "\u{F0176}"
     readonly property string glyphRecent: "\u{F0109}"
