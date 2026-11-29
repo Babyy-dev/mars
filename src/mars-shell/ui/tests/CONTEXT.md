@@ -30,6 +30,13 @@ Checks and measurements.
   least and most:
   `c++ -O2 -std=c++20 -Isrc tests/columncheck.cpp src/design/columnmath.cpp -o CC && ./CC`.
 
+## Corners (must stay exact)
+
+- `cornercheck.py`: the blur region's corner rows (src/design/cornermath.cpp) against the
+  shaders' corner (`round.frag` rendered offscreen, each row's uncovered width), both built with
+  CMakeLists.txt's `corner_shape` and theme/corners.toml's `power`: `python3 -I tests/cornercheck.py`. Rows may differ by 1 px:
+  the region is whole pixels, and the flattest row's area and its centre differ by more than half.
+
 ## Measurements (rerun when the host, PanelSlot or a panel's model changes)
 
 - `panelmem.py`: smaps_rollup PSS and private (clean + dirty) at 1 s (bar only, before the warm
