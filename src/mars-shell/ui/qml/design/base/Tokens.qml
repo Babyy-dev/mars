@@ -876,6 +876,7 @@ QtObject {
     readonly property int storeRowPad: 8
     readonly property int storeLockupGap: 12
     readonly property int storeShotGap: 12
+    readonly property int storeShotDecodeHeight: 336
     readonly property int storeFactX: 14
     readonly property int storeVersionX: 12
     readonly property int storeRowLeast: 320

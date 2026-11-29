@@ -6,11 +6,21 @@ Item {
 
     property string path
     property string blurhash
+    property real radius: Tokens.inner
+    property bool decoding: false
     readonly property bool arrived: arrival.value >= 1
+    readonly property bool landing: arrival.running
+
+    function follow(status: int): void {
+        const waited = decoding
+        decoding = status === Image.Loading
+        if (status !== Image.Ready || !waited)
+            arrival.jump(status === Image.Ready ? 1 : 0)
+    }
 
     RoundImage {
         anchors.fill: parent
-        radius: Tokens.inner
+        radius: shotPicture.radius
         asynchronous: false
         visible: arrival.value < 1
         source: shotPicture.blurhash !== "" ? "image://blurhash/" + encodeURIComponent(shotPicture.blurhash) : ""
@@ -19,9 +29,11 @@ Item {
     RoundImage {
         id: picture
         anchors.fill: parent
-        radius: Tokens.inner
+        radius: shotPicture.radius
         opacity: arrival.value
+        sourceSize: Qt.size(0, Math.ceil(Tokens.storeShotDecodeHeight * Shell.devicePixelRatio(shotPicture)))
         source: shotPicture.path !== "" ? "file://" + shotPicture.path : ""
+        onStatusChanged: shotPicture.follow(picture.status)
     }
 
     Spring {

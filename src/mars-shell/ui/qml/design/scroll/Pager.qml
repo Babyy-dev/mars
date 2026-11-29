@@ -34,6 +34,7 @@ Item {
     property bool carrying: false
     property int switched: 0
     property string stroke: ""
+    property point unclaimed: Qt.point(0, 0)
     property real dragFrom: 0
 
     clip: true
@@ -116,31 +117,39 @@ Item {
         samples = samples.map(sample => [sample[0], sample[1] + by * page])
     }
 
-    function strokeMoved(dx: real, dy: real): bool {
+    function strokeMoved(pixels: point, angle: point, at: point): void {
         silence.restart()
-        if (stroke === "" && (dx !== 0 || dy !== 0)) {
-            stroke = fingersTurn && Math.abs(dx) > Math.abs(dy) ? "pages" : "content"
+        const moved = Qt.point(unclaimed.x + pixels.x, unclaimed.y + pixels.y)
+        if (stroke === "") {
+            unclaimed = moved
+            if (fingersTurn && Math.hypot(moved.x, moved.y) < claimPx)
+                return
+            unclaimed = Qt.point(0, 0)
+            stroke = fingersTurn && Math.abs(moved.x) > Math.abs(moved.y) ? "pages" : "content"
             if (stroke === "pages")
                 hold()
         }
-        if (stroke !== "pages")
-            return false
-        follow(raw + dx)
-        return true
+        if (stroke === "pages")
+            follow(raw + moved.x)
+        else
+            scrolled(moved, angle, true, at)
     }
     function wheeled(pixels: point, angle: point, phase: int, at: point): void {
         if (phase === Qt.NoScrollPhase && angle.x !== 0 && angle.y === 0)
             turn(angle.x > 0 ? -1 : 1)
+        else if (phase === Qt.NoScrollPhase)
+            scrolled(pixels, angle, false, at)
         else if (phase === Qt.ScrollEnd)
             strokeEnded()
-        else if (phase === Qt.NoScrollPhase || !strokeMoved(pixels.x, pixels.y))
-            scrolled(pixels, angle, phase !== Qt.NoScrollPhase, at)
+        else
+            strokeMoved(pixels, angle, at)
     }
     function strokeEnded(): void {
         silence.stop()
         if (stroke === "pages")
             letGo()
         stroke = ""
+        unclaimed = Qt.point(0, 0)
     }
 
     onAtChanged: if (!holding && !carrying) offset.jump(0)

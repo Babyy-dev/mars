@@ -26,7 +26,6 @@ Nudge {
     readonly property real fadeTo: 0.8
 
     readonly property string shotUrl: card.shot?.url ?? ""
-    property string shotPath
     readonly property BrandArt brand: BrandArt { colour: appCard.card.colour ?? "" }
     readonly property color art: brand.art
     readonly property color ink: brand.ink
@@ -39,19 +38,9 @@ Nudge {
     function pick(): void {
         picked(appCard, parts, Tokens.card, card.app)
     }
-    function fetchShot(): void {
-        shotPath = ""
-        const asked = shotUrl
-        if (asked === "")
-            return
-        Core.call("store.shot", { url: asked }, (ok, reply) => {
-            if (ok && asked === appCard.shotUrl)
-                appCard.shotPath = reply.path
-        })
-    }
 
-    onShotUrlChanged: fetchShot()
-    Component.onCompleted: fetchShot()
+    onShotUrlChanged: StoreShots.fetch(shotUrl)
+    Component.onCompleted: StoreShots.fetch(shotUrl)
 
     pressed: tap.pressed
     implicitHeight: wide ? wideHeight : halfHeight
@@ -80,7 +69,7 @@ Nudge {
         y: appCard.shotTop
         width: appCard.wide ? appCard.width - from - Tokens.cardPad : appCard.width - 2 * from
         height: Math.min(width * appCard.shotAspect, appCard.height - y - Tokens.cardPad)
-        path: appCard.shotPath
+        path: StoreShots.pathOf(appCard.shotUrl)
         blurhash: appCard.card.shot?.blurhash ?? ""
     }
 
@@ -126,6 +115,7 @@ Nudge {
             id: button
             x: foot.width - width
             anchors.verticalCenter: parent.verticalCenter
+            primary: true
             row: appCard.row
             onInstallAsked: id => appCard.installAsked(id)
         }

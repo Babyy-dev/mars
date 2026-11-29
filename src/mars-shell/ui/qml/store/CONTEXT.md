@@ -53,6 +53,15 @@ module, as Settings is. Words: `src/mars-shell/GLOSSARY.md`, "Store". Topics and
   process. It asks `store.shot` for every shot of the app when it opens (cached ones answer at
   once) and takes the keyboard, so Escape closes it before `stepBack` sees anything; focus goes
   back to what had it. Ctrl+1 / Ctrl+2 close it with the page behind.
+- A screenshot is decoded once for every place that shows it: `ShotPicture` (card, strip and
+  the viewer's stand-in) asks for `storeShotDecodeHeight` whatever its box, so the pixmap cache
+  key (path, size, crop) is the same and a shot already on screen is Ready at once. Only a
+  picture that went through Loading shows its BlurHash and fades in; one Ready at once shows
+  straight away. `StoreShots` keeps every `store.shot` answer (url to path or failure) for the
+  process, so the page's strip and the viewer know a path the card or strip already asked for
+  without waiting for the core. The page's strip still asks only once Expand rests; a path
+  already known shows before that. The viewer shows that same decode under the full-size one
+  (`ZoomableShot`), so opening it never starts from the BlurHash.
 - Search is always split: results left, `SearchPane` right with the picked result's `AppPage`
   (apps and `pkg:` rows alike). A pick crossfades the pane (two `Fade` slots); the default pick
   (the first result, while typing) swaps in place. When the window is too narrow for the pane

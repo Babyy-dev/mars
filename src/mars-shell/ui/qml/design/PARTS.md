@@ -53,6 +53,7 @@ The numbers sit in each file.
 - `PickRow.glyphLead`: the clipboard's narrower glyph column (21 + 11 px, rows 41 px);
   the launcher's are 28 + 12. `ChoiceTile`: the pointer chooses.
 - `RoundImage.natural`: shown at the picture's own size (a thumbnail core already fitted); nothing until it has loaded.
+- `RoundImage.sourceSize`: the decode size, by default its box at the screen's scale; set it to share one decode between boxes of different sizes (the Store's screenshots).
 
 ## Over a frozen screen (the lens)
 

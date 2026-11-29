@@ -91,9 +91,11 @@ move pages 1:1, stretched past an end; let go past a quarter of the way or flick
 (speed over the last 100 ms, none if held still 60 ms) it goes over on `PAGE`, else back. Once the
 incoming page is 0.55 in, `stepped(by)` fires mid-move and the offset shifts a page, so the name,
 count and caption change with the picture, not after it lands; `turn(by)` slides up to two ahead.
-A stroke is decided on its first moving event: sideways
-(and `fingersTurn`) pages, anything else goes on as `scrolled` to the page, where `Zoomable` zooms
-on a vertical stroke (1.25 per 20 px) or pans once zoomed (from the first event on).
+A stroke is decided once it has moved 8 px in all (the first event of a sideways swipe often leans
+vertical, and deciding on it lost the whole swipe): sideways (and `fingersTurn`) pages, anything
+else goes on as `scrolled` to the page, with the held pixels, where `Zoomable` zooms on a vertical
+stroke (1.25 per 20 px) or pans once zoomed (from the first event on: without `fingersTurn` there
+is nothing to decide).
 The Pager owns the only wheel there, on an item above the pages; it takes every event (see
 "Wheels"). A mouse wheel has no scroll phase: tilted sideways it turns, rolled it zooms at the
 pointer. Zoom keeps the point under the pointer (or pinch centre) still; a zoomed picture never

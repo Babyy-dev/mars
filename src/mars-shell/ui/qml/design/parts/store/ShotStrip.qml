@@ -39,16 +39,12 @@ Flickable {
 
                 required property var modelData
                 required property int index
-                property string path
+                readonly property string url: shot.modelData.url
                 readonly property bool wanted: strip.load
 
                 function fetch(): void {
-                    if (!wanted || path !== "")
-                        return
-                    Core.call("store.shot", { url: modelData.url }, (ok, reply) => {
-                        if (ok)
-                            shot.path = reply.path
-                    })
+                    if (shot.wanted)
+                        StoreShots.fetch(shot.url)
                 }
 
                 onWantedChanged: fetch()
@@ -67,7 +63,7 @@ Flickable {
                 ShotPicture {
                     id: picture
                     anchors.fill: parent
-                    path: shot.path
+                    path: StoreShots.pathOf(shot.url)
                     blurhash: shot.modelData.blurhash ?? ""
                 }
 

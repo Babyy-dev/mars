@@ -10,6 +10,7 @@ Item {
     property bool animated: false
     property bool playing: false
     property bool asynchronous: true
+    property size sourceSize: round.natural ? Qt.size(0, 0) : Qt.size(Math.ceil(round.width * Shell.devicePixelRatio(round)), Math.ceil(round.height * Shell.devicePixelRatio(round)))
     readonly property int status: animated ? moving.status : image.status
 
     implicitWidth: natural && image.status === Image.Ready ? image.implicitWidth : 0
@@ -20,7 +21,7 @@ Item {
         anchors.fill: parent
         source: round.animated ? "" : round.source
         fillMode: round.fillMode
-        sourceSize: round.natural ? Qt.size(0, 0) : Qt.size(Math.ceil(round.width * Shell.devicePixelRatio(round)), Math.ceil(round.height * Shell.devicePixelRatio(round)))
+        sourceSize: round.sourceSize
         smooth: true
         mipmap: true
         asynchronous: round.asynchronous

@@ -8,12 +8,11 @@ FocusScope {
     property string appName
     property var shots: []
     property int at: -1
-    property var fetched: ({})
     property bool shown: false
     property Item returnTo: null
 
     readonly property var current: shots[at] ?? ({})
-    readonly property bool currentFailed: fetched[current.url ?? ""]?.failed ?? false
+    readonly property bool currentFailed: StoreShots.failed(current.url ?? "")
 
     parent: covered.parent
     x: covered.x
@@ -23,25 +22,18 @@ FocusScope {
     visible: shown || cover.moving
 
     function pathOf(shot: var): string {
-        return fetched[shot?.url ?? ""]?.path ?? ""
+        return StoreShots.pathOf(shot?.url ?? "")
     }
     function openAt(name: string, appShots: var, index: int): void {
         appName = name
         shots = appShots
-        fetched = ({})
         at = index
         shownPicture.fit()
         returnTo = Window.activeFocusItem
         shown = true
         cover.enter()
         forceActiveFocus()
-        appShots.forEach(shot => viewer.fetch(shot.url))
-    }
-    function fetch(url: string): void {
-        Core.call("store.shot", { url: url }, (ok, reply) => {
-            const landed = ok ? { path: reply.path } : { failed: true }
-            viewer.fetched = Object.assign({}, viewer.fetched, { [url]: landed })
-        })
+        appShots.forEach(shot => StoreShots.fetch(shot.url))
     }
     function close(): void {
         if (!shown)
