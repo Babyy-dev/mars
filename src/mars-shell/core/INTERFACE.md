@@ -1998,6 +1998,19 @@ placeholder. Nothing runs while the list is empty.
   the app was sent to, else null) and `serial` (PipeWire's object serial). Commands `audio.route {node, to?}` (no `to`: follow the
   default), `audio.balance {node, balance}`.
 
+### 3.1v `corners`
+- The corner radii of the shell and of Hyprland's windows, in px: the repo's
+  `theme/corners.toml` (found as the schemes are, theme/CONTEXT.md), each replaced by
+  settings.toml's `[corners]`. Its `power` is the corners' shape, not a radius: the ui is built
+  with it and mars-theme gives it to Hyprland, so it is never in the state or the settings.
+- State `corners {window, card, inner, control, small}`: `i` each, the radii in effect; `{}` when
+  the repo's file can't be read.
+- Command `corners.set {NAME: i|null, ...}` → `{}` once settings.toml has them and the state
+  shows them. `null` puts that corner back to the repo's default. A name the file doesn't list,
+  a value that isn't a whole number from 0 to 64, or no names → `bad_request`, nothing written.
+  Acting. A theme apply (coalesced, theme/CONTEXT.md) runs behind it: mars-theme writes the window
+  radius into Hyprland's look.
+
 ### 3.10 `display`
 - Owns: backlight (`/sys/class/backlight/*` first sorted; writes through logind
   `Session.SetBrightness`, values computed as `brightnessctl` does, floor `max(1, round(max*0.01))`;

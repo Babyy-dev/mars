@@ -9,6 +9,23 @@ the reflection keeps the first name, so the backend finds no such uniform and it
 error.
 `qsb --dump` shows the GLSL as the backend gets it.
 
+Shared functions live in `.glsl` files that shaders `#include` (each including shader declares
+`#extension GL_GOOGLE_include_directive : require`): `roundedbox.glsl` is the one rounded-rect
+distance (and `circularBox`, a QtQuick Rectangle's circular corner) and its pixel coverage, `erf.glsl` the Gaussian edge every soft shadow uses. They are not
+listed in `qt_add_shaders`: qsb would compile them as shaders. qsb writes a depfile, so Ninja
+rebuilds every shader that includes an edited file.
+
+Corners are superellipses, |x|^n + |y|^n = r^n, the curve Hyprland draws for `rounding_power` n,
+so a window and a shell card with the same radius have the same corner. The radius is where the
+curve ends, so an n = 4 corner reads smaller than a circle of the same radius. n is
+`CORNER_POWER`: the repo's `theme/corners.toml` `power`, which mars-theme also gives Hyprland;
+CMakeLists.txt reads it (`corner_shape`) for the shaders (qsb `DEFINES`) and for C++. The radii
+are not built in: `Tokens` takes them from core's `corners` topic, so a change shows at once. As the radius nears half the shorter side, from `CORNER_CIRCLE_FROM` of it, n eases to 2,
+so capsules and circles stay round and a pill morphing into a card has no jump; windows never get
+near it. A superellipse has no closed-form distance: `roundedBox` divides by the curve's slope,
+which is exact at the edge on the diagonal and the axes, so edges, hairlines and shadows keep their
+width; deeper inside it eases back to the plain distance, and only far shadow tails see the gap.
+
 ## What each shader draws
 
 - `blur.frag`: one direction of a Gaussian, to 3 sigma each side, `texelStep` apart (one texel

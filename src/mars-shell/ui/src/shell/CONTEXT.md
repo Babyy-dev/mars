@@ -64,7 +64,9 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
 - Blur is asked from `BlurArea` items, collected every
   frame (afterAnimating) and sent with that frame's commit.
 - A wl_region has no curves: a rounded rect goes as one-pixel rows at the corners, each as wide
-  as the curve is at that row's middle. A Presence scaling it scales the corners too.
+  as the curve is at that row's middle. A Presence scaling it scales the corners too. The curve
+  is the shaders' (src/design/cornermath.cpp is its C++ copy, shaders/CONTEXT.md the rule);
+  tests/cornercheck.py fails when the two part.
 - An ancestor whose `blurGate` property is false hides the blur: Presence sets it while leaving
   and half faded.
 - Without the object Hyprland blurs behind any window it can see through (what AppSurface relies
