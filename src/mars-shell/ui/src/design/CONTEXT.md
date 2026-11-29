@@ -27,6 +27,9 @@ Painted items and the singletons QML styles itself with.
 - `IconTheme` / `image://icon/NAME`: icons found as GTK finds them (Gtk.IconTheme): the theme
   named by `gtk-icon-theme-name` in gtk-4.0/settings.ini, Adwaita when unset, then hicolor.
   NAME is an icon name or an absolute path. `first()` walks core's `icons: [...]` for the first one the theme has. Symbolic icons come as their shape; Icon.qml tints them.
+- `image://blurhash/HASH`: a BlurHash decoded at 32 px on its long side, in the requested
+  size's aspect (the item's own, through `sourceSize`); the item stretches it. HASH is
+  percent-encoded: the base-83 digits include `#`, `?` and `%`.
 - `Clock`: `minute` changes 30 ms after each minute turns; QML passes it to `format()` only as a binding dependency. The timer is a
   CLOCK_REALTIME timerfd with TFD_TIMER_CANCEL_ON_SET: it fires on time after a suspend and
   after a clock or zone change, so no resume signal is needed. `minuteChanged` fires on every wake, because a zone change keeps
@@ -51,6 +54,12 @@ Painted items and the singletons QML styles itself with.
   with vertex colours: the blur is lanes across the stroke (0, 0.5 at the edge, erf of the half
   width over sigma in the middle), round caps are fans with the same lanes, joins are mitred
   (a turn sharper than ~75° falls back to the segment's own normal).
+
+- `RowLines`: a topic's `RowModel` cut into lines of `across` rows (`lineRows`, `firstRow`), for a
+  ListView whose delegate is a line of side-by-side rows of their own heights, which a GridView's
+  fixed cells can't give. A row update changes only its line's data; inserts and removes change
+  the lines from there on and add or drop lines at the end, so the view never resets for them
+  (a reset rebuilds every delegate). Only `across` or a source reset resets it.
 
 ## CoffeeCup
 

@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "core/client.h"
+#include "design/blurhashimage.h"
 #include "design/icons.h"
 #include "design/paletteimage.h"
 #include "motion/spring.h"
@@ -135,6 +136,7 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     engine.addImageProvider(u"icon"_s, new IconProvider);
     engine.addImageProvider(u"palette"_s, new PaletteImageProvider);
+    engine.addImageProvider(u"blurhash"_s, new BlurHashImageProvider);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

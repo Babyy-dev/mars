@@ -93,6 +93,7 @@ qt_add_qml_module(mars-ui
         src/design/arc.h src/design/arc.cpp
         src/design/icons.h src/design/icons.cpp
         src/design/paletteimage.h src/design/paletteimage.cpp
+        src/design/blurhashimage.h src/design/blurhashimage.cpp
         src/design/osdicon.h src/design/osdicon.cpp
         src/design/coast.h src/design/coast.cpp
         src/design/tipwindow.h src/design/tipwindow.cpp
@@ -102,6 +103,7 @@ qt_add_qml_module(mars-ui
         src/design/columnmath.h src/design/columnmath.cpp
         src/design/cornermath.h src/design/cornermath.cpp
         src/design/rowchoice.h src/design/rowchoice.cpp
+        src/design/rowlines.h src/design/rowlines.cpp
         src/design/pixelsnap.h src/design/pixelsnap.cpp
         src/design/onscreen.h src/design/onscreen.cpp
         src/motion/zoom.h src/motion/zoom.cpp
