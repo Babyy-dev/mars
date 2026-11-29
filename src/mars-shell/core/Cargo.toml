@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "daemon", "ctl", "bench", "recolour", "cleanup", "textmatch", "fetch", "storecat"]
+members = ["proto", "daemon", "ctl", "bench", "recolour", "cleanup", "textmatch", "fetch", "storecat", "storebuild"]
 
 [workspace.package]
 version = "0.1.0"
@@ -34,12 +34,15 @@ cbc = { version = "0.2.1", default-features = false, features = ["alloc", "block
 hkdf = { version = "0.13.0", default-features = false }
 md-5 = "0.11.0"
 png = "0.18.1"
+jxl-oxide = { version = "0.11", default-features = false }
 kamadak-exif = { version = "0.6.2", default-features = false }
 zune-jpeg = { version = "0.4.21", default-features = false, features = ["std", "x86"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 toml_edit = { version = "0.25.19", default-features = false, features = ["parse", "display"] }
 jiff = { version = "0.2.43", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 rusqlite = { version = "0.42.0", default-features = false }
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+quick-xml = { version = "0.37.5", default-features = false }
 
 [profile.dev]
 debug = "line-tables-only"

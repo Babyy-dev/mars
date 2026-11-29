@@ -1,0 +1,26 @@
+[package]
+name = "mars-store-build"
+description = "Builds the Store's daily catalog from Flathub, the Arch AppStream catalog, the repos, the AUR and the curated file"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+env_logger.workspace = true
+flate2.workspace = true
+jxl-oxide.workspace = true
+log.workspace = true
+mars-fetch.workspace = true
+mars-textmatch.workspace = true
+mars-store-catalog.workspace = true
+png.workspace = true
+quick-xml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml_edit.workspace = true
+zune-jpeg.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,131 @@
+[[link]]
+app = "com.google.Chrome"
+package = "google-chrome"
+
+[[link]]
+app = "com.microsoft.Edge"
+package = "microsoft-edge-stable-bin"
+
+[[link]]
+app = "app.zen_browser.zen"
+package = "zen-browser-bin"
+
+[[link]]
+app = "com.slack.Slack"
+package = "slack-desktop"
+
+[[link]]
+app = "im.riot.Riot"
+package = "element-desktop"
+
+[[link]]
+app = "com.mattermost.Desktop"
+package = "mattermost-desktop"
+
+[[link]]
+app = "org.zulip.Zulip"
+package = "zulip-desktop"
+
+[[link]]
+app = "com.rtosta.zapzap"
+package = "zapzap"
+
+[[link]]
+app = "net.cozic.joplin_desktop"
+package = "joplin-desktop"
+
+[[link]]
+app = "org.onlyoffice.desktopeditors"
+package = "onlyoffice-bin"
+
+[[link]]
+app = "com.bitwarden.desktop"
+package = "bitwarden"
+
+[[link]]
+app = "com.protonvpn.www"
+package = "proton-vpn-gtk-app"
+
+[[link]]
+app = "org.localsend.localsend_app"
+package = "localsend-bin"
+
+[[link]]
+app = "com.vscodium.codium"
+package = "vscodium-bin"
+
+[[link]]
+app = "com.sublimehq.SublimeText"
+package = "sublime-text-4"
+
+[[link]]
+app = "com.google.AndroidStudio"
+package = "android-studio"
+
+[[link]]
+app = "com.jetbrains.PyCharm-Community"
+package = "pycharm-community-edition"
+
+[[link]]
+app = "io.dbeaver.DBeaverCommunity"
+package = "dbeaver"
+
+[[link]]
+app = "com.getpostman.Postman"
+package = "postman-bin"
+
+[[link]]
+app = "io.github.shiftey.Desktop"
+package = "github-desktop"
+
+[[link]]
+app = "cc.arduino.IDE2"
+package = "arduino-ide-bin"
+
+[[link]]
+app = "com.prusa3d.PrusaSlicer"
+package = "prusa-slicer"
+
+[[link]]
+app = "com.google.EarthPro"
+package = "google-earth-pro"
+
+[[link]]
+app = "com.stremio.Stremio"
+package = "stremio"
+
+[[link]]
+app = "com.heroicgameslauncher.hgl"
+package = "heroic-games-launcher-bin"
+
+[[link]]
+app = "com.usebottles.bottles"
+package = "bottles"
+
+[[link]]
+app = "net.davidotek.pupgui2"
+package = "protonup-qt"
+
+[[link]]
+app = "io.itch.itch"
+package = "itch-setup-bin"
+
+[[link]]
+app = "com.mojang.Minecraft"
+package = "minecraft-launcher"
+
+[[list]]
+title = "Apps for editing photos"
+apps = ["org.gimp.GIMP", "org.darktable.Darktable", "com.rawtherapee.RawTherapee", "org.kde.krita", "com.github.PintaProject.Pinta"]
+
+[[list]]
+title = "Make and edit videos"
+apps = ["org.kde.kdenlive.desktop", "org.shotcut.Shotcut", "com.obsproject.Studio", "fr.handbrake.ghb", "org.blender.Blender"]
+
+[[list]]
+title = "Play games"
+apps = ["com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "net.lutris.Lutris", "com.usebottles.bottles", "net.davidotek.pupgui2", "org.prismlauncher.PrismLauncher"]
+
+[[list]]
+title = "Write code"
+apps = ["com.visualstudio.code", "dev.zed.Zed", "com.vscodium.codium", "com.sublimehq.SublimeText", "io.dbeaver.DBeaverCommunity", "com.getpostman.Postman"]
