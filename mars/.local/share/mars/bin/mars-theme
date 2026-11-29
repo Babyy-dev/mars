@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """mars-theme: render the chosen scheme (theme/schemes/*.toml over theme/base.toml) into every
 app's color file. The choice is per machine, in ~/.config/mars/settings.toml ([theme] scheme,
-accent; [wallpaper] file; [fonts.text] and [fonts.code] id, family; [browser] follow_theme, translucent, sites; [browser.site] <site>),
+accent; [wallpaper] file; [fonts.text] and [fonts.code] id, family; [browser] follow_theme, translucent, sites; [browser.site] <site>;
+[corners] each radius),
 written by the Settings app (or MARS_THEME_SETTINGS, the file of a choice the Settings app is
 trying before it is saved).
 
@@ -25,6 +26,8 @@ Template placeholders (in theme/templates/*):
   {{name.css}}    #RRGGBB, or rgba(r, g, b, a) when the color has alpha
   {{wallpaper}}   absolute path of the wallpaper symlink (stable across changes)
   {{font_text}}   the chosen text family (default Geist)
+  {{corner_NAME}} a corner radius in px (theme/corners.toml, or settings.toml's [corners]);
+                  {{corner_power}} is the corner's shape, the same one the shell draws
   {{font_code}}   the chosen coding family (default GeistMono Nerd Font)
   {{ENTER.ease}}  a mars-shell motion feel (ENTER, LEAVE, FADE...: ui/feels.json) as a
                   CSS linear() easing that traces its spring, overshoot included
@@ -154,6 +157,20 @@ def font_family(settings: dict, kind: str, default: str) -> str:
     return family
 
 
+def corners(settings: dict) -> dict[str, str]:
+    """Each corner radius from theme/corners.toml, replaced by settings.toml's [corners];
+    `power`, the corner's shape, is the repo's only (the shell is built with it)."""
+    defaults = read_toml(THEME_SRC / "corners.toml")
+    picked = settings.get("corners", {})
+    found = {}
+    for name, default in defaults.items():
+        value = default if name == "power" else picked.get(name, default)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ThemeError(f"corner {name} = {value!r}: not a whole number of pixels")
+        found[f"corner_{name}"] = str(value)
+    return found
+
+
 def chosen() -> dict:
     """This machine's choices (written by the Settings app), with the repo's defaults."""
     settings = read_toml(SETTINGS_FILE)
@@ -171,6 +188,7 @@ def chosen() -> dict:
         "browser_site": browser.get("site", {}),
         "font_text": font_family(settings, "text", "Geist"),
         "font_code": font_family(settings, "code", "GeistMono Nerd Font"),
+        "corners": corners(settings),
         "base": base,
     }
 
@@ -254,7 +272,7 @@ def spring_easing(response: float, damping: float, samples: int = 40) -> tuple[s
 def render(text: str, colors: dict[str, Color], name: str) -> str:
     feels = None
     choice = chosen()
-    fonts = {"font_text": choice["font_text"], "font_code": choice["font_code"]}
+    named = {key: choice[key] for key in ("font_text", "font_code")} | choice["corners"]
 
     def sub(m: re.Match) -> str:
         nonlocal feels
@@ -267,8 +285,8 @@ def render(text: str, colors: dict[str, Color], name: str) -> str:
                 raise ThemeError(f"templates/{name}: unknown feel '{key}' in {m[0]}")
             ease, ms = feels[key]
             return ease if f == "ease" else f"{ms}ms"
-        if key in fonts and f is None:
-            return fonts[key]
+        if key in named and f is None:
+            return named[key]
         if key not in colors:
             raise ThemeError(f"templates/{name}: unknown color '{key}' in {m[0]}")
         return colors[key].fmt(f)

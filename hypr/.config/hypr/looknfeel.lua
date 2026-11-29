@@ -19,7 +19,8 @@ hl.config({
 
     -- https://wiki.hypr.land/configuring/core/config-options/#decoration
     decoration = {
-        rounding = 12,
+        rounding = theme.rounding,
+        rounding_power = theme.rounding_power,
 
         shadow = {
             enabled = true,

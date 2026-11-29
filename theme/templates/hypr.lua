@@ -25,6 +25,9 @@ return {
     border_inactive = "rgba({{border_inactive.rgba}})",
     shadow          = "rgba({{shadow.rgba}})",
 
+    rounding       = {{corner_window}},
+    rounding_power = {{corner_power}},
+
     -- Derived
     trail    = "rgba({{fg.strip}}88)",
     bg_clear = "rgba({{bg.strip}}00)",
