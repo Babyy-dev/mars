@@ -203,18 +203,10 @@ build() { # build "FAILURE MESSAGE" CMD...
   build_pids+=($!)
   build_msgs+=("$msg")
 }
-# mars-press Hyprland plugin (experimental); must exist before the reload below
-build "mars-press failed to build" make -s -C src/mars-press install
-# mars-drag Hyprland plugin: drag and drop start/end on socket2; must exist before the reload below
-build "mars-drag failed to build" make -s -C src/mars-drag install
-# mars-glide Hyprland plugin: the cursor glides to warps instead of jumping; must exist before the reload below
-build "mars-glide failed to build" make -s -C src/mars-glide install
-# mars-swipe Hyprland plugin: the workspace swipe follows the fingers; must exist before the reload below
-build "mars-swipe failed to build" make -s -C src/mars-swipe install
-# mars-hyprskeleton Hyprland plugin: the glass card where a launched app will open; must exist before the reload below
-build "mars-hyprskeleton failed to build" make -s -C src/mars-hyprskeleton install
-# mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
-build "mars-caret failed to build" make -s -C src/mars-caret install
+# The Hyprland plugins (mars-press, -drag, -glide, -swipe, -hyprskeleton, -caret; every Makefile
+# that installs into ~/.local/share/mars/plugins); must exist before the reload below.
+# mars-hypr-plugins.path runs the same script after a Hyprland update that skipped this.
+build "the Hyprland plugins failed to build" mars/.local/share/mars/bin/mars-hypr-plugins build
 # mars-shell-send: how keys and scripts reach the shell in ~1 ms
 build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
 # mars-gio-launch: apps GLib starts (GTK apps opening links and files, the desktop portal)

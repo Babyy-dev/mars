@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Builds the Hyprland plugins (every src/*/Makefile that installs into
+# ~/.local/share/mars/plugins) for the Hyprland that's installed. A plugin built for another
+# Hyprland refuses to load, so after a Hyprland update they're rebuilt even when nobody runs
+# setup.sh, while the old session still runs, so the next login has them:
+#   setup.sh                    mars-hypr-plugins build
+#   mars-hypr-plugins.path      mars-hypr-plugins after-update, when pacman's mars-hyprland.hook
+#                               writes /run/mars/hyprland-updated
+# (A login whose plugins still don't load gets them from libexec/mars-plugins-repair.)
+#
+#   build          build what's out of date (make: nothing when the plugins match the headers);
+#                  setup.sh holds its lock around it
+#   after-update   only when the plugins were built for another Hyprland: wait for a setup.sh
+#                  run, build them, and say to log out and back in
+set -u
+mode=${1:-build}
+repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel) || exit 1
+plugins=$HOME/.local/share/mars/plugins
+headers=/usr/include/hyprland/src/version.h
+built_for=$plugins/.hyprland-version.h
+tmp=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mars-hypr-plugins.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# mars-shell owns the notification name; with it down, notify-send would start dunst
+notify() {
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null |
+    grep -q true && notify-send -a Desktop -h string:x-canonical-private-synchronous:mars-plugins "$@"
+}
+
+if [ "$mode" = after-update ]; then
+  # A setup.sh run (the one that updated Hyprland, say) builds them itself and says to log out
+  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/mars-setup.lock"
+  flock 9
+  # Only for a new Hyprland, never for edited sources: deploying those is setup.sh's
+  cmp -s "$headers" "$built_for" && exit 0
+fi
+
+pids=() names=()
+for mk in "$repo"/src/*/Makefile; do
+  grep -q 'mars/plugins' "$mk" || continue
+  dir=${mk%/Makefile}
+  names+=("${dir##*/}")
+  make -s -C "$dir" install >"$tmp/${dir##*/}.log" 2>&1 &
+  pids+=($!)
+done
+failed=()
+for i in "${!pids[@]}"; do
+  wait "${pids[i]}" && continue
+  failed+=("${names[i]}")
+  echo "${names[i]}:" >&2
+  cat "$tmp/${names[i]}.log" >&2
+done
+
+if [ ${#failed[@]} -gt 0 ]; then
+  echo "failed to build: ${failed[*]}" >&2
+  [ "$mode" = after-update ] && notify -u critical "Desktop plugins didn't build for the new Hyprland" \
+    "${failed[*]}: journalctl --user -u mars-hypr-plugins"
+  exit 1
+fi
+install -Dm644 "$headers" "$built_for"
+[ "$mode" = after-update ] && pidof -q Hyprland &&
+  notify "Hyprland was updated" "Log out and back in to finish: its plugins are ready."
+exit 0
