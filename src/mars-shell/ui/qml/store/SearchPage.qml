@@ -85,15 +85,14 @@ FocusScope {
         width: searchPage.paneShown ? searchPage.resultsWidth : searchPage.width
         height: searchPage.height
         model: searchPage.entries.length
+        indent: Tokens.storeGap
         header: Column {
-            x: Tokens.storeGap
             width: searchPage.rowsWidth
             topPadding: Tokens.storePageTop
             bottomPadding: Tokens.gap
 
             Txt {
-                x: Tokens.storeRowPad
-                width: parent.width - 2 * Tokens.storeRowPad
+                width: parent.width
                 role: "headline"
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 maximumLineCount: 2
@@ -114,7 +113,6 @@ FocusScope {
         footer: Item { height: Tokens.storePageBottom }
         delegate: ResultRow {
             id: result
-            x: Tokens.storeGap
             width: searchPage.rowsWidth
             entry: searchPage.entries[result.index]
             heading: result.index === searchPage.apps.length ? "Other packages" : ""
