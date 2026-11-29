@@ -161,8 +161,10 @@ active focus in a window that never gets the keyboard.
   own (core starts it, `--socket` its own): its lock is `settings.pid` beside the socket, it loads
   `SettingsApp` instead of `Main`, its app id is `dev.marsian.settings` (dev: `.next-dev` added,
   as the shell's), and it exits when its window closes, so a closed Settings holds no memory at
-  all. A dev ui given `--socket` keeps it beside that socket, so two builders' dev uis on their
-  own dev cores run side by side.
+  all. `--app files` (`ExplorerApp`, `files.pid`, `dev.marsian.files`) and `--app store`
+  (`StoreApp`, `store.pid`, `dev.marsian.store`) are the same kind of process. A dev ui given
+  `--socket` keeps it beside that socket, so two builders' dev uis on their own dev cores run
+  side by side.
 - Set before QGuiApplication: no client-side decorations
   (QtWayland would still load the decoration plugin and its fonts), the threaded render loop,
   no depth/stencil buffers, 512 px glyph atlases. Native text rendering is the sharpest at

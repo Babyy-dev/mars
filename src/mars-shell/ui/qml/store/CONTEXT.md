@@ -1,0 +1,102 @@
+# qml/store: the Store window
+
+`StoreApp` is the root of `mars-ui --app store` (app id `dev.marsian.store`, lock `store.pid`),
+started, raised (`store.raise`) and closed (`store.close`, on `store.events`) by core's `store`
+module, as Settings is. Words: `src/mars-shell/GLOSSARY.md`, "Store". Topics and commands:
+`core/INTERFACE.md`, `store`.
+
+## Pages
+
+- One `Loader` shows one page: `SearchPage { query }` while the search field holds text, else the
+  sidebar's place: `TodayPage`, `InstalledPage`, `CategoryPage { category }` (an item of
+  `store.categories`). Moving between two categories keeps the same `CategoryPage` and changes
+  its `category`: the page resets its own scroll and chips when that changes. Typing keeps the
+  same `SearchPage`; it sends `store.query` itself. `recent` (Today's "See all") shows
+  `RecentPage`; Escape there goes back to Today.
+- An app opens in `AppPage`, one page for every kind of app (rich or bare, repo or AUR,
+  installed or not decide which parts show), inside the one `Expand` over the page area (the
+  offline line stays above it). A row's `aimed` prepares it (StoreApp keeps the id and the
+  row's icon and name so the header shows them at once and Expand can measure them before the
+  app's data arrives), `picked` opens it; Enter gives
+  only `picked`, which prepares and opens together. The page asks for screenshots only once
+  Expand rests. Typing, the sidebar and Ctrl+1 / Ctrl+2 change the view behind, so the page
+  leaves (`Expand.leave`: fades over the new view) instead of flying into a card; picking the
+  place already shown, with no search, is going back to it and flies home (`stepBack`).
+- Two columns while the page is at least `storeTwoColumnsFrom` wide and has a main column
+  (screenshots, description or release notes); else one column, and a bare page's
+  Information sits right under the header. Installed apps show release notes above the
+  screenshots.
+- A page is a `FocusScope` and owns its padding (`Tokens.storePageTop`, `storePageX`,
+  `storePageBottom`; the app page `storeAppX`, `storeAppTop`, or `storePaneTop` in the search
+  pane). The `store*` spacing tokens are the settled mock's numbers. The offline line sits in that padding and pushes the page down while shown.
+- Sidebar switches, Ctrl+1 / Ctrl+2 and typing are instant by decision: no motion.
+- Category rows sit in pairs (`RowPair`, one ListView delegate per line of two) rather than a
+  GridView: a name wraps to two lines, and a grid's fixed cell height would clip it or leave
+  every row as tall as the tallest. One column below two `storeRowLeast`. The lines are a
+  `RowLines` over the topic's `rows`, never `Topic.list`: each icon that lands is a row update,
+  and a whole-array model rebinds every shown row per update and resets the view as the list
+  grows; `RowLines` redraws only the changed line and adds lines at the end.
+- `InstalledPage` lists `store.installed.rows` in one list: the first `updates.apps` rows are the
+  waiting app updates ("1.2 → 1.3"), then every installed app by name (version · size), with a
+  heading over each part only while updates wait. The other waiting packages
+  (`store.installed.system`) are one folded line, "N system packages", under the app updates
+  (in the delegate that starts "All apps", so the page keeps one list); the summary and Update
+  all still count every package. The fold is `PackageFold`, the plan sheet's package list too:
+  its lines are a `ScrollList`, so a long list makes only the lines in view. Update all becomes the job's progress bar while
+  an `update_all` job runs. Remove sits in a row's menu (right click, Menu key) and asks again
+  with `Menu.confirm`; it is offered only for rows with `removable` true. Both go out as
+  `StoreApp.planAsked(kind, id)`.
+- The search pane's `AppPage` has no Back (`backShown: false`): the result list is beside it.
+- A click on a screenshot (`AppPage.shotPicked`, from the Expand page and the search pane alike)
+  opens `ShotViewer` over the whole window: Inbox's viewer built again from the shared parts
+  (`BlurredCover` over the window's `body`, `MediaStage`, `MediaStrip`, `ZoomableShot`), in this
+  process. It asks `store.shot` for every shot of the app when it opens (cached ones answer at
+  once) and takes the keyboard, so Escape closes it before `stepBack` sees anything; focus goes
+  back to what had it. Ctrl+1 / Ctrl+2 close it with the page behind.
+- Search is always split: results left, `SearchPane` right with the picked result's `AppPage`
+  (apps and `pkg:` rows alike). A pick crossfades the pane (two `Fade` slots); the default pick
+  (the first result, while typing) swaps in place. When the window is too narrow for the pane
+  (`storePaneLeast`), the pane hides and picks go out as `picked` for Expand, as rows elsewhere.
+- `store.results` is one state for every query: the page takes an answer only when its `gen`
+  and `text` are the last it sent, so a page never shows an older page's results or a stale
+  query's; until then the previous answer stays drawn.
+  The result list's model is the entry count, not the arrays: a ListView given a new array
+  rebuilds every row and jumps to the top, and the same answer comes again each time icons land.
+  Only a new `gen` puts the cursor and the list back at the top.
+
+## Plans and jobs
+
+- Every install, remove and Update all goes through `PlanFlow.ask` (StoreApp's `planAsked`):
+  `store.plan`, then the plan sheet when there is something to read or decide (Update all and
+  repair always; an install or remove only with `system_first`, any Arch news, or too little
+  space), then the first-AUR sheet when `first_aur` lists packages, then `store.run {plan: id}`.
+  A plain repo install runs at once. The password prompt comes from polkit after `store.run`.
+- Both sheets are `WindowDialog`s, not the screen-wide `Sheet`: the Store is an app window, and
+  every dialog inside an app window is a `WindowDialog` (same Presence enter and leave). The
+  sheet stays open, spinning, until `store.run` answers, so a refusal (`busy`, ...) lands in it.
+- Each ask bumps a counter; a reply to an older ask, or one after the sheet was dismissed, is
+  dropped.
+- `store.dismiss`: a done job with nothing to read (no restart, hook errors or new settings
+  files) and a canceled one go as soon as the window is active; a failed job, or a done one
+  with something to say, stays until the next ask, so its words stay where they were shown.
+
+## Keys
+
+- The page has the keyboard from the first frame. A letter it doesn't take goes to the search
+  field (`ListKeys.typedLetter`), so typing searches without a click.
+- Down in the search field hands focus to the page: a page puts its cursor on its first row when
+  it gets focus from there; Enter opens what the cursor is on. `SearchPage` only ever gets focus
+  that way, so it does this on focus. `CategoryPage` also gets focus from sidebar clicks, which
+  must not ring a row: it starts its cursor on the first arrow key (`moveCursor(0)` for a caller
+  that knows the focus came from the field; `InstalledPage` works the same way). Arrows in search
+  move the cursor only; Enter or a click picks into the pane. Category: Left/Right step, Up/Down
+  move a line.
+- Escape: clears a search (back to the place it covered), else leaves the empty search field for
+  the page, else does nothing. The app page (Expand) steps back before any of these.
+
+## Topic shapes the code relies on
+
+- `store.categories` items carry `glyph` as the glyph's own character (as `power` and `vpn`
+  send them), shown as is.
+- `store.online` false (not missing) shows the offline line, so a backend still starting never
+  flashes it.
