@@ -404,6 +404,8 @@ systemctl --user daemon-reload
 systemctl --user reset-failed mars-core.service mars-ui.service 2>/dev/null
 systemctl --user enable mars-core.service mars-ui.service
 systemctl --user enable --now mars-cleanup.timer
+# A Hyprland update without setup.sh (mars-hyprland.hook): plugins rebuilt before the next login
+systemctl --user enable --now mars-hypr-plugins.path
 # (mars-dictate.service waits for its install.sh to finish: it starts it then)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-fn-keys.service
 # The session's helpers are user units (they used to be lines in hypr/autostart.lua): started

@@ -1,0 +1,10 @@
+[Unit]
+Description=Hyprland plugins: build them for the Hyprland pacman just installed (mars-hypr-plugins)
+# Started by mars-hypr-plugins.path, not at login
+
+[Service]
+Type=oneshot
+Slice=background.slice
+ExecStart=%h/.local/share/mars/bin/mars-hypr-plugins after-update
+# A full rebuild on a slow laptop takes minutes, after waiting for a setup.sh run
+TimeoutStartSec=30min

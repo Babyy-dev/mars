@@ -1,0 +1,8 @@
+[Unit]
+Description=Hyprland plugins: rebuild them when pacman updates Hyprland (root/etc/pacman.d/hooks/mars-hyprland.hook)
+
+[Path]
+PathChanged=/run/mars/hyprland-updated
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+# Plugins built for the old Hyprland refuse to load into the new one: tell each user's
+# mars-hypr-plugins.path to rebuild them now, so the next login has them.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = hyprland
+
+[Action]
+Description = Asking the desktop to rebuild its Hyprland plugins...
+When = PostTransaction
+Exec = /etc/mars/hyprland-updated

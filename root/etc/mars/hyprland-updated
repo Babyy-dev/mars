@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run by /etc/pacman.d/hooks/mars-hyprland.hook after pacman installs or upgrades Hyprland.
+# Each user's mars-hypr-plugins.path watches this file and rebuilds that user's plugins.
+mkdir -p /run/mars && date +%s >/run/mars/hyprland-updated
