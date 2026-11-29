@@ -48,6 +48,10 @@ stow python jq
 zsh fzf zoxide eza bat keychain tmux
 # the terminal (ghostty/; the repo's prebuilt one, so updates never compile it)
 ghostty
+# the rescue terminal: Hyprland's safe mode (after a crash it skips hypr/) opens the first of
+# kitty, alacritty, foot, wezterm, gnome-terminal and xterm on SUPER+Q, never ghostty. foot is
+# the smallest of them and draws on the CPU, so it still opens when the GPU is what crashed.
+foot
 # game mode (mars-game, Settings > Game mode): mangohud is the frame rate overlay, GE-Proton
 # (Steam's default Proton once "Use for every game" is on) scales a game up with FSR
 mangohud
@@ -136,6 +140,8 @@ gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-
 # ghostty-git: built from source on every update (Zig, plus ~240 Haskell packages for
 # pandoc), where the repo's ghostty is a download. It provides "ghostty", so it goes first.
 gone: ghostty-git ghostty-shell-integration-git ghostty-terminfo-git
+# kitty: foot is the rescue terminal instead (its pieces go once kitty has left them orphaned)
+gone: kitty kitty-shell-integration? kitty-terminfo?
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)

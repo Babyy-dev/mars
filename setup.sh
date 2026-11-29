@@ -336,6 +336,7 @@ d=~/.config/systemd/user/app-com.mitchellh.ghostty.service.d
 [ -L "$d" ] && rm "$d"
 mkdir -p "$d"
 stow -R ghostty
+stow -R foot
 # Same for every drop-in dir mars has: the screen-sharing portal's (it gives up after 5 quick
 # failures, as when Hyprland restarts under it) and the shell's CPU and memory shares.
 for src in mars/.config/systemd/user/*.d; do
