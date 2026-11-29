@@ -103,7 +103,11 @@ aur_files() {
     [ "$name" = "$1" ] && echo "$f"
   done < <(makepkg --packagelist)
 }
-for pkg in $(sed -n 's/^aur:[[:space:]]*//p' packages.txt); do
+# ("optional:" ones the Store removed stay removed: /var/lib/mars-store/removed)
+for pkg in $(awk -v removed=/var/lib/mars-store/removed '
+  BEGIN { while ((getline name < removed) > 0) gone[name] = 1 }
+  { optional = sub(/^optional:[[:space:]]*/, "") }
+  sub(/^aur:[[:space:]]*/, "") { for (i = 1; i <= NF; i++) if (!(optional && gone[$i])) print $i }' packages.txt); do
   pacman -T "$pkg" >/dev/null || aur_todo+=("$pkg")
 done
 if [ ${#aur_todo[@]} -gt 0 ]; then
@@ -256,6 +260,19 @@ changed() {
 }
 theme=~/.config/mars/theme
 
+# What Mars installs (packages.txt), for the Store: "NAME" or "NAME optional" per line. It
+# offers Remove only for the optional ones and shows the rest as part of Mars.
+part_of_mars=${XDG_STATE_HOME:-$HOME/.local/state}/mars/store/part-of-mars
+if changed store-part-of-mars packages.txt || [ ! -f "$part_of_mars" ]; then
+  mkdir -p "${part_of_mars%/*}"
+  awk '/^[[:space:]]*#/ { next }
+    { optional = sub(/^optional:[[:space:]]*/, "") }
+    /^gone:/ { next }
+    { sub(/^aur:[[:space:]]*/, "")
+      for (i = 1; i <= NF; i++) { name = $i; sub(/[<>=].*/, "", name); print name (optional ? " optional" : "") } }' \
+    packages.txt >"$part_of_mars.new" && mv "$part_of_mars.new" "$part_of_mars"
+fi
+
 # feature_off ID: true when the machine's settings.toml lists the Mars feature ID under
 # [features] off (the catalog is mars/.local/share/mars/features.toml). Nothing of an off
 # feature is enabled or restarted below, or core's switch would be undone by every run.
@@ -271,11 +288,12 @@ export -f feature_off
 # it's built. A failed build is tried again next run.
 shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell/core/Cargo.lock
   src/mars-shell/core/proto src/mars-shell/core/daemon/src src/mars-shell/core/ctl
-  src/mars-shell/core/recolour src/mars-shell/core/cleanup
+  src/mars-shell/core/recolour src/mars-shell/core/cleanup src/mars-shell/core/store
+  src/mars-shell/core/storecat src/mars-shell/core/fetch src/mars-shell/core/textmatch
   src/mars-shell/ui/CMakeLists.txt src/mars-shell/ui/feels.json src/mars-shell/ui/src
   src/mars-shell/ui/qml src/mars-shell/ui/shaders)
 if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || [ ! -x ~/.local/bin/mars-core ] ||
-  [ ! -x ~/.local/bin/mars-recolour ] || [ ! -x ~/.local/bin/mars-cleanup ]; then
+  [ ! -x ~/.local/bin/mars-recolour ] || [ ! -x ~/.local/bin/mars-cleanup ] || [ ! -x ~/.local/bin/mars-store ]; then
   build "mars-shell failed to build" sh -c 'make -s -C src/mars-shell install || { rm -f "$0"; exit 1; }' \
     "$stamps/mars-shell-src"
 fi

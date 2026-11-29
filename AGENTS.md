@@ -6,7 +6,8 @@ Every machine that runs this repo gets each change by **`git pull` + SUPER+SHIFT
 - **New package dependency** → add it to `packages.txt`. `root/apply.sh` installs it with
   one password prompt. Never rely on something installed by hand on one machine. AUR packages
   go on an `aur: <pkg>` line: `setup.sh` builds them with makepkg, and `root/apply.sh`
-  installs the result in that same prompt.
+  installs the result in that same prompt. An app people may remove in the Store goes on an
+  `optional: <pkg>` (or `optional: aur: <pkg>`) line; the rest show as part of Mars there.
 - **New root-owned file** → put it under `root/etc/...` and handle it in `root/apply.sh`
   (both its `check` and `apply` modes).
 - **No hardcoded home paths or usernames.** Use `~` or `$HOME` in shell, and

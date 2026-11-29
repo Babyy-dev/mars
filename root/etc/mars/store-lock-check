@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+"""pacman's first PreTransaction hook (/etc/pacman.d/hooks/00-mars-store-lock.hook): while the
+Store is installing software, only its own pacman changes anything.
+
+The Store (mars-store) holds a flock on LOCK for a whole job, and /etc/mars/store-helper writes
+the pid of each pacman it starts to PACMAN_PID. Any other pacman is stopped with a message while
+the lock is held. The Store's own pacman is marked as changing the system: its pid goes in
+CHANGING, under the flock the helper takes before it cancels, and MARKER goes to pacman's output.
+Anything unexpected lets pacman go on: this must never be why software can't be installed.
+"""
+
+import fcntl
+import os
+import sys
+import time
+
+LOCK = "/run/mars-store/lock"
+PACMAN_PID = "/run/mars-store/pacman.pid"
+CHANGING = "/run/mars-store/changing"
+MARKER = "mars-store: changing"
+REFUSAL = "The Store is installing software. Try again when it's done."
+
+
+def ours(pid: int) -> bool:
+    try:
+        with open(PACMAN_PID) as f:
+            return f.read().strip() == str(pid)
+    except (OSError, ValueError):
+        return False
+
+
+def held() -> bool:
+    try:
+        fd = os.open(LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+
+
+def mark(pid: int) -> None:
+    fd = os.open(CHANGING, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, f"{pid}\n".encode(), 0)
+    finally:
+        os.close(fd)
+
+
+def main() -> int:
+    pacman = os.getppid()
+    try:
+        if not ours(pacman) and held():
+            # the helper writes the pid just after pacman starts: give it a moment
+            deadline = time.monotonic() + 2
+            while not ours(pacman):
+                if time.monotonic() > deadline:
+                    print(REFUSAL, flush=True)
+                    return 1
+                time.sleep(0.1)
+        if ours(pacman):
+            mark(pacman)
+            print(MARKER, flush=True)
+    except Exception:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

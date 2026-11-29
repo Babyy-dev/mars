@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The system-wide half of setup.sh: packages.txt and the root-owned files under root/etc.
+# The system-wide half of setup.sh: packages.txt and the root-owned files under root/etc
+# (and root/usr/share, for what is read only from there).
 #   root/apply.sh check [pkg-file...]   as the user: prints what's pending, exits 1 if anything is
 #   root/apply.sh apply [pkg-file...]   as root (setup.sh runs it through pkexec, or sudo in a terminal)
 # pkg-files are AUR packages setup.sh just built (packages.txt "aur:" lines), to install.
@@ -9,7 +10,14 @@ mode=${1:-check}
 shift
 aur_built=("$@")
 
-packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' -e '^gone:' packages.txt)
+# packages.txt: "optional:" marks an app the Store may remove; once it has, it stays removed
+# (/var/lib/mars-store/removed, written by /etc/mars/store-helper)
+packages=$(awk -v removed=/var/lib/mars-store/removed '
+  BEGIN { while ((getline name < removed) > 0) gone[name] = 1 }
+  /^[[:space:]]*#/ { next }
+  { optional = sub(/^optional:[[:space:]]*/, "") }
+  /^(aur|gone):/ { next }
+  { for (i = 1; i <= NF; i++) if (!(optional && gone[$i])) print $i }' packages.txt)
 # DKMS builds against the running kernel's headers, whichever kernel package that is
 kernel_package=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null) &&
   packages+=" $kernel_package-headers"
@@ -165,10 +173,14 @@ if [ "$mode" = check ]; then
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
     root/etc/systemd/oomd.conf.d/*.conf \
     root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf \
-    root/etc/tmpfiles.d/*.conf root/etc/pam.d/*; do
+    root/etc/tmpfiles.d/*.conf root/etc/pam.d/* root/usr/share/polkit-1/actions/*.policy; do
     [ -d "$f" ] && continue
     changed "$f" && pending+=("${f#root}")
   done
+  [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
+  [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
+    ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
+    pending+=("enable linux-modules-cleanup (the old kernel's modules go after the restart)")
   camera_kernel_pending && pending+=("the camera's drivers (DKMS, for $(uname -r))")
   [ -n "$(old_camera_dkms)" ] && pending+=("remove $(old_camera_dkms | tr '\n' ' ')(the camera's drivers replace it)")
   for f in "${old_camera_files[@]}"; do
@@ -415,6 +427,11 @@ for src in root/etc/polkit-1/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
   changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
 done
+# polkit actions (the Store's password prompts): polkit reads them only from /usr/share, and
+# picks up a changed one by itself
+for src in root/usr/share/polkit-1/actions/*.policy; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
 units=0
 energy_socket=0
 for f in "${old_oomd_files[@]}"; do
@@ -445,9 +462,21 @@ if [ $energy_socket = 1 ] || ! systemctl is-active -q mars-energy.socket; then
 fi
 # /tmp on the disk (root/etc/tmpfiles.d/tmp.conf, the empty tmp.mount above): both take effect
 # at the next boot, since the RAM disk can't come off while programs are using it.
+store_dirs=0
+changed root/etc/tmpfiles.d/mars-store.conf && store_dirs=1
 for src in root/etc/tmpfiles.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
+# The Store's lock and folders (root/etc/tmpfiles.d/mars-store.conf) are needed now, not at the
+# next boot; only that file is applied, so /tmp above still waits for the boot
+if [ $store_dirs = 1 ] || [ ! -e /run/mars-store/lock ]; then
+  systemd-tmpfiles --create /etc/tmpfiles.d/mars-store.conf || pkg_failed=1
+fi
+# kernel-modules-hook keeps the running kernel's modules after a kernel update until the
+# restart, so a USB stick or a new device still works; this unit clears the old ones at boot
+if [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ]; then
+  systemctl is-enabled -q linux-modules-cleanup.service || systemctl enable -q linux-modules-cleanup.service || pkg_failed=1
+fi
 # networkd only reads networkd.conf at start; the restart re-asks DHCP (a second's blip)
 networkd=0
 for src in root/etc/systemd/networkd.conf.d/*.conf; do

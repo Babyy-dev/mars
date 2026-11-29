@@ -2,6 +2,8 @@
 # (one password prompt), so a new dependency only has to be added here.
 # "aur: <pkg>" lines are AUR packages: setup.sh builds them (makepkg, as you) and
 # root/apply.sh installs the result in the same password prompt.
+# "optional: <pkg>" (or "optional: aur: <pkg>") lines are apps the Store may remove: once it
+# has, setup.sh leaves them out. The Store shows the rest as part of Mars.
 
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
 hyprland>=0.57 uwsm hypridle swaybg
@@ -121,7 +123,7 @@ qt6-multimedia qt6-multimedia-ffmpeg layer-shell-qt
 poppler
 # video and audio files open in mpv until the viewer app's own player (libmpv, from the same
 # package) takes them over
-mpv
+optional: mpv
 # mars-theme refreshes the user's hicolor icon cache after it recolours an app icon there
 gtk-update-icon-cache
 # gone: what this setup used to install and has replaced, removed where it's still there
@@ -143,8 +145,11 @@ gone: ghostty-git ghostty-shell-integration-git ghostty-terminfo-git
 # kitty: foot is the rescue terminal instead (its pieces go once kitty has left them orphaned)
 gone: kitty kitty-shell-integration? kitty-terminfo?
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
-aur: visual-studio-code-bin
+optional: aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
-aur: zen-browser-bin
+optional: aur: zen-browser-bin
 # lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
 curl
+# after a kernel update (the Store's updates), the running kernel's modules stay until the
+# restart, so a USB stick or a new device still works (root/apply.sh enables its cleanup)
+kernel-modules-hook

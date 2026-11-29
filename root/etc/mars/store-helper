@@ -1,0 +1,450 @@
+#!/usr/bin/python3 -I
+"""The Store's root half: mars-store runs it through pkexec, and the verb picks the polkit action.
+
+  store-helper install PKG...   download, then install from the repos
+  store-helper remove PKG...    remove, with the dependencies nothing else needs
+  store-helper update [PKG...]  sync, the keyring first, upgrade everything (and install PKG...),
+                                then trim pacman's package cache
+  store-helper repair           finish a half-done job: a stale lock, the upgrade, then packages
+                                with files missing
+
+Names are package names, at most 500. Anything else exits 2 before acting.
+
+Output is JSON lines: {"started": true} first, then {"stage"}, {"bytes_done"}, {"step"},
+{"changing": true}, {"log"}, and last {"done": {...}} or {"failed": {"code", "msg", "unchanged"}}.
+The job runs in its own scope (SCOPE, so a second job is refused and nothing in the session can
+end it) with sleep and shutdown held off. "cancel" on stdin stops it while nothing has changed
+yet; after that it's ignored, and stdin closing never cancels.
+
+Changing starts in pacman's PreTransaction hook (/etc/mars/store-lock-check), which writes the
+pid of the pacman it ran for to CHANGING under a flock. A cancel takes that flock before it
+signals pacman, so it can never land once a transaction has begun.
+"""
+
+import collections
+import fcntl
+import functools
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+SELF = "/etc/mars/store-helper"
+SCOPE = "mars-store-job"
+RUN = Path("/run/mars-store")
+PACMAN_PID = RUN / "pacman.pid"
+CHANGING = RUN / "changing"
+STATE = Path("/var/lib/mars-store")
+JOB = STATE / "job"
+REMOVED = STATE / "removed"
+HOOK = Path("/etc/pacman.d/hooks/00-mars-store-lock.hook")
+DB_LOCK = Path("/var/lib/pacman/db.lck")
+MARKER = "mars-store: changing"
+NAME = re.compile(r"[a-z0-9@._+][a-z0-9@._+-]{0,127}")
+MAX_NAMES = 500
+STEP = re.compile(r"\((\d+)/(\d+)\) (?:installing|upgrading|reinstalling|downgrading|removing) (\S+)")
+PKGFILE = re.compile(r"(.+)-([^-]+-[^-]+)-[^-]+\.pkg\.tar(?:\.\w+)?")
+KEEP = 2
+WHY = {"install": "Installing apps", "remove": "Removing apps", "update": "Updating the system",
+       "repair": "Repairing the system"}
+FAILURES = [
+    ("busy", ("unable to lock database",)),
+    ("no_space", ("not enough free disk space", "no space left on device", "too full")),
+    ("conflict", ("conflicting files", "are in conflict", "conflicting dependencies",
+                  "unresolvable package conflicts")),
+    ("download_failed", ("failed retrieving file", "failed to retrieve some files",
+                         "failed to synchronize")),
+]
+MESSAGES = {
+    "canceled": "Canceled.",
+    "busy": "Another program is installing software. Try again when it's done.",
+    "no_space": "There isn't enough free space on the disk.",
+    "conflict": "This clashes with software that's already installed.",
+    "download_failed": "Couldn't download everything. Check the connection and try again.",
+    "pacman_failed": "Something went wrong.",
+}
+
+out_lock = threading.Lock()
+
+
+def say(**fields) -> None:
+    line = (json.dumps(fields) + "\n").encode()
+    with out_lock:
+        try:
+            os.write(1, line)
+        except OSError:
+            pass
+
+
+def write_file(path: Path, text: str) -> None:
+    tmp = path.with_name(path.name + ".new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        os.write(fd, text.encode())
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+
+
+def query(args: list[str]) -> str:
+    return subprocess.run(["pacman", *args], stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, errors="replace").stdout
+
+
+class Failed(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class Job:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = None
+        self.transaction = False
+        self.changing = False
+        self.canceled = False
+        self.stage = None
+        self.caches = [d for d in query_conf("CacheDir") if d.startswith("/")]
+
+    def listen(self) -> None:
+        if sys.stdin is None:
+            return
+        for line in sys.stdin:
+            if line.strip() == "cancel":
+                self.cancel()
+
+    def cancel(self) -> None:
+        with self.lock:
+            if self.changing or self.canceled:
+                return
+            proc = self.proc
+            if proc is not None and proc.poll() is None:
+                if self.transaction:
+                    if not self.stop_before_change(proc):
+                        return
+                else:
+                    os.killpg(proc.pid, signal.SIGINT)
+            self.canceled = True
+
+    def stop_before_change(self, proc) -> bool:
+        if not HOOK.is_file():
+            return False
+        try:
+            fd = os.open(CHANGING, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+        except OSError:
+            return False
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            if os.pread(fd, 32, 0).decode(errors="replace").strip() == str(proc.pid):
+                self.changing = True
+                return False
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGINT)
+            return True
+        finally:
+            os.close(fd)
+
+    def changed_by(self, pid: int) -> bool:
+        try:
+            return CHANGING.read_text().strip() == str(pid)
+        except OSError:
+            return False
+
+    def pacman(self, args: list[str], stage: str, transaction: bool = False) -> None:
+        with self.lock:
+            if self.canceled:
+                raise Failed("canceled")
+            if stage != self.stage:
+                self.stage = stage
+                say(stage=stage)
+            if transaction:
+                reset_changing()
+            before = self.cache_entries() if stage == "download" else None
+            self.proc = subprocess.Popen(["pacman", *args], stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         process_group=0, text=True, errors="replace")
+            self.transaction = transaction
+            write_file(PACMAN_PID, f"{self.proc.pid}\n")
+        stop = threading.Event()
+        if before is not None:
+            threading.Thread(target=self.count_downloads, args=(stop, before), daemon=True).start()
+        lines = collections.deque(maxlen=200)
+        for line in self.proc.stdout:
+            line = line.rstrip("\n")
+            if line == MARKER:
+                with self.lock:
+                    self.changing = True
+                say(changing=True)
+                continue
+            if m := STEP.match(line):
+                say(step={"n": int(m[1]), "of": int(m[2]), "package": m[3]})
+            say(log=line)
+            lines.append(line)
+        code = self.proc.wait()
+        stop.set()
+        with self.lock:
+            if transaction and not self.changing and self.changed_by(self.proc.pid):
+                self.changing = True
+                say(changing=True)
+            self.proc = None
+            if code != 0:
+                raise Failed("canceled" if self.canceled and not self.changing else classify(lines))
+
+    def cache_entries(self) -> set[str]:
+        found = set()
+        for d in self.caches:
+            try:
+                found.update(e.path for e in os.scandir(d))
+            except OSError:
+                pass
+        return found
+
+    def count_downloads(self, stop: threading.Event, before: set[str]) -> None:
+        last = -1
+        while not stop.wait(0.25):
+            done = 0
+            for d in self.caches:
+                try:
+                    entries = list(os.scandir(d))
+                except OSError:
+                    continue
+                for e in entries:
+                    if e.path in before:
+                        continue
+                    if e.is_file(follow_symlinks=False) and ".pkg.tar" in e.name:
+                        done += e.stat(follow_symlinks=False).st_size
+                    elif e.is_dir(follow_symlinks=False) and e.name.startswith("download-"):
+                        done += folder_size(e.path)
+            if done != last:
+                last = done
+                say(bytes_done=done)
+
+
+def reset_changing() -> None:
+    fd = os.open(CHANGING, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.ftruncate(fd, 0)
+    finally:
+        os.close(fd)
+
+
+def query_conf(key: str) -> list[str]:
+    return subprocess.run(["pacman-conf", key], stdin=subprocess.DEVNULL, capture_output=True,
+                          text=True, errors="replace").stdout.split()
+
+
+def folder_size(path: str) -> int:
+    try:
+        return sum(e.stat(follow_symlinks=False).st_size for e in os.scandir(path)
+                   if e.is_file(follow_symlinks=False))
+    except OSError:
+        return 0
+
+
+def classify(lines) -> str:
+    text = "\n".join(lines).lower()
+    for code, needles in FAILURES:
+        if any(n in text for n in needles):
+            return code
+    return "pacman_failed"
+
+
+def read_removed() -> set[str]:
+    try:
+        return {n for n in REMOVED.read_text().split() if NAME.fullmatch(n)}
+    except OSError:
+        return set()
+
+
+def note_removed(names: list[str], removed: bool) -> None:
+    now = read_removed() | set(names) if removed else read_removed() - set(names)
+    write_file(REMOVED, "".join(f"{n}\n" for n in sorted(now)))
+
+
+def vercmp(a: str, b: str) -> int:
+    out = subprocess.run(["vercmp", a, b], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return int(out.stdout.strip() or 0)
+
+
+def sweep_cache(job: Job) -> int:
+    installed = dict(line.split()[:2] for line in query(["-Q"]).splitlines() if len(line.split()) >= 2)
+    groups: dict[str, dict[str, list[str]]] = {}
+    for d in job.caches:
+        try:
+            entries = list(os.scandir(d))
+        except OSError:
+            continue
+        for e in entries:
+            if e.is_file(follow_symlinks=False) and (m := PKGFILE.fullmatch(e.name)):
+                groups.setdefault(m[1], {}).setdefault(m[2], []).append(e.path)
+    freed = 0
+    for name, versions in groups.items():
+        keep = set()
+        if name in installed and len(versions) <= KEEP:
+            continue
+        if name in installed:
+            newest = sorted(versions, key=functools.cmp_to_key(vercmp), reverse=True)
+            keep = set(newest[:KEEP]) | {installed[name]}
+        for version, paths in versions.items():
+            if version in keep:
+                continue
+            for path in paths:
+                for p in (path, path + ".sig"):
+                    try:
+                        st = os.lstat(p)
+                        os.unlink(p)
+                        freed += st.st_size
+                    except OSError:
+                        pass
+    return freed
+
+
+def pacman_running() -> bool:
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if Path(f"/proc/{pid}/comm").read_text().strip() == "pacman":
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def upgrade(job: Job, names: list[str]) -> None:
+    targets = ["--", *names] if names else []
+    job.pacman(["-Sy", "--noconfirm"], "download")
+    if query(["-Qu", "archlinux-keyring"]).strip():
+        job.pacman(["-S", "--needed", "--noconfirm", "--", "archlinux-keyring"], "install", True)
+    job.pacman(["-Swu", "--noconfirm", *targets], "download")
+    job.pacman(["-Su", "--needed", "--noconfirm", *targets], "install", True)
+
+
+def install(job: Job, names: list[str]) -> dict:
+    job.pacman(["-Sw", "--needed", "--noconfirm", "--", *names], "download")
+    job.pacman(["-S", "--needed", "--noconfirm", "--", *names], "install", True)
+    note_removed(names, False)
+    return {}
+
+
+def remove(job: Job, names: list[str]) -> dict:
+    job.pacman(["-Rs", "--noconfirm", "--", *names], "remove", True)
+    note_removed(names, True)
+    return {}
+
+
+def update(job: Job, names: list[str]) -> dict:
+    upgrade(job, names)
+    note_removed(names, False)
+    return {"freed": sweep_cache(job)}
+
+
+def repair(job: Job, names: list[str]) -> dict:
+    if DB_LOCK.exists():
+        if pacman_running():
+            raise Failed("busy")
+        DB_LOCK.unlink(missing_ok=True)
+        say(log=f"removed a stale {DB_LOCK}")
+    upgrade(job, [])
+    native = set(query(["-Qqn"]).split())
+    broken = sorted({line.split()[0] for line in query(["-Qkq"]).splitlines() if line.strip()}
+                    & native)
+    broken = [n for n in broken if NAME.fullmatch(n)]
+    if broken:
+        job.pacman(["-S", "--noconfirm", "--", *broken], "install", True)
+    return {}
+
+
+VERBS = {"install": (install, 1), "remove": (remove, 1), "update": (update, 0), "repair": (repair, 0)}
+
+
+def parse(args: list[str]):
+    if not args or args[0] not in VERBS:
+        return None
+    verb, names = args[0], args[1:]
+    least = VERBS[verb][1]
+    if verb == "repair" and names:
+        return None
+    if not least <= len(names) <= MAX_NAMES or not all(NAME.fullmatch(n) for n in names):
+        return None
+    return verb, names
+
+
+def in_scope() -> bool:
+    try:
+        return any(line.endswith(f"/{SCOPE}.scope") for line in Path("/proc/self/cgroup").read_text().split())
+    except OSError:
+        return False
+
+
+def finish(job: Job, code: str) -> int:
+    unchanged = not job.changing
+    if unchanged:
+        JOB.unlink(missing_ok=True)
+    tail = " Your system is unchanged." if unchanged else " Repair finishes the job."
+    say(failed={"code": code, "msg": MESSAGES[code] + tail, "unchanged": unchanged})
+    return 1
+
+
+def run_job(verb: str, names: list[str]) -> int:
+    RUN.mkdir(mode=0o755, exist_ok=True)
+    STATE.mkdir(mode=0o755, exist_ok=True)
+    job = Job()
+    threading.Thread(target=job.listen, daemon=True).start()
+    subprocess.run(["systemctl", "stop", "--quiet", "mars-store-download.service"],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    write_file(JOB, json.dumps({"verb": verb, "names": names, "started": int(time.time())}) + "\n")
+    try:
+        extra = VERBS[verb][0](job, names)
+    except Failed as e:
+        return finish(job, e.code)
+    except Exception as e:
+        say(log=f"store-helper: {e!r}")
+        return finish(job, "pacman_failed")
+    finally:
+        PACMAN_PID.unlink(missing_ok=True)
+    JOB.unlink(missing_ok=True)
+    say(done={"unchanged": not job.changing, **extra})
+    return 0
+
+
+def main(args: list[str]) -> int:
+    os.environ.clear()
+    os.environ.update(PATH="/usr/bin", LC_ALL="C")
+    os.umask(0o022)
+    if os.geteuid() != 0:
+        print("store-helper: runs as root (mars-store calls it through pkexec)", file=sys.stderr)
+        return 2
+    parsed = parse(args)
+    if parsed is None:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    verb, names = parsed
+    if in_scope():
+        return run_job(verb, names)
+    say(started=True)
+    busy = subprocess.run(["systemctl", "is-active", "--quiet", f"{SCOPE}.scope"],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if busy.returncode == 0:
+        say(failed={"code": "busy", "msg": MESSAGES["busy"] + " Your system is unchanged.", "unchanged": True})
+        return 1
+    try:
+        os.execv("/usr/bin/systemd-run", [
+            "systemd-run", "--scope", f"--unit={SCOPE}", "--collect", "--quiet",
+            f"--description=Store: {WHY[verb].lower()}", "--",
+            "/usr/bin/systemd-inhibit", "--what=sleep:shutdown", "--mode=block", "--who=Store",
+            f"--why={WHY[verb]}", "--", "/usr/bin/python3", "-I", SELF, verb, *names])
+    except OSError as e:
+        say(log=f"store-helper: {e}")
+        say(failed={"code": "pacman_failed", "msg": MESSAGES["pacman_failed"] + " Your system is unchanged.",
+                    "unchanged": True})
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

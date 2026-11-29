@@ -35,3 +35,8 @@ max_megabytes = 10
 name = "now-playing-covers"
 folder = "mars-media/covers"
 max_files = 40
+
+[[job]]
+name = "store-images"
+folder = "mars/store/images"
+max_megabytes = 250

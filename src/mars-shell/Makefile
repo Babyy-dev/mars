@@ -6,7 +6,7 @@ UI_BUILD    = $(CACHE)/shell-ui-build
 all: core ui
 
 core:
-	cd core && cargo build --release --locked --target-dir $(CORE_TARGET) -p mars-core -p mars-core-ctl -p mars-recolour -p mars-cleanup
+	cd core && cargo build --release --locked --target-dir $(CORE_TARGET) -p mars-core -p mars-core-ctl -p mars-recolour -p mars-cleanup -p mars-store
 
 ui:
 	grep -qsx 'CMAKE_HOME_DIRECTORY:INTERNAL=$(CURDIR)/ui' $(UI_BUILD)/CMakeCache.txt || rm -rf $(UI_BUILD)
@@ -18,6 +18,7 @@ install: all
 	install -C -Dm755 $(CORE_TARGET)/release/mars-core-ctl $(BIN)/mars-core-ctl
 	install -C -Dm755 $(CORE_TARGET)/release/mars-recolour $(BIN)/mars-recolour
 	install -C -Dm755 $(CORE_TARGET)/release/mars-cleanup $(BIN)/mars-cleanup
+	install -C -Dm755 $(CORE_TARGET)/release/mars-store $(BIN)/mars-store
 	install -C -Dm755 $(UI_BUILD)/mars-ui $(BIN)/mars-ui
 
 .PHONY: all core ui install
