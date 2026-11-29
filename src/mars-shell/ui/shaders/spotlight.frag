@@ -1,4 +1,7 @@
 #version 440
+#extension GL_GOOGLE_include_directive : require
+#include "roundedbox.glsl"
+#include "erf.glsl"
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -26,21 +29,6 @@ const float RING_HALF = 15.0;
 const float RING_SIGMA = 13.0;
 const float AURA_ALPHA = 0.95;
 
-float roundedBox(vec2 p, vec2 center, vec2 half_, float r)
-{
-    vec2 q = abs(p - center) - half_ + r;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-float erfAbramowitzStegun(float x)
-{
-    float s = sign(x);
-    x = abs(x);
-    float t = 1.0 / (1.0 + 0.3275911 * x);
-    float y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x);
-    return s * y;
-}
-
 vec4 between(vec4 a, vec4 b, float from, float to, float t)
 {
     return mix(a, b, clamp((t - from) / (to - from), 0.0, 1.0));
@@ -63,7 +51,7 @@ void main()
     vec2 centre = hole.xy + hole.zw * 0.5;
     float r = min(radius, min(hole.z, hole.w) * 0.5);
     float d = roundedBox(p, centre, hole.zw * 0.5, r);
-    float inside = clamp(0.5 - d / max(fwidth(d), 1e-4), 0.0, 1.0);
+    float inside = screenEdgeCover(d);
     vec4 o = shade;
     if (aura > 0.0) {
         float ring = roundedBox(p, centre, hole.zw * 0.5 + RING_OUT, r + RING_OUT);

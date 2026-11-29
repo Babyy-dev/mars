@@ -1,4 +1,6 @@
 #version 440
+#extension GL_GOOGLE_include_directive : require
+#include "roundedbox.glsl"
 
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
@@ -21,9 +23,7 @@ layout(binding = 1) uniform sampler2D source;
 
 float inside(vec2 p, vec2 origin, vec2 extent, float r)
 {
-    vec2 q = abs(p - origin - extent * 0.5) - (extent * 0.5 - vec2(r));
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    return clamp(0.5 - d, 0.0, 1.0);
+    return edgeCover(roundedBox(p, origin + extent * 0.5, extent * 0.5, r));
 }
 
 vec2 sampled(vec2 at)

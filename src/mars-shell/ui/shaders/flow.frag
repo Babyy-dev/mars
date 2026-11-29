@@ -1,4 +1,6 @@
 #version 440
+#extension GL_GOOGLE_include_directive : require
+#include "roundedbox.glsl"
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -19,12 +21,6 @@ const float ORBIT_S = 6.0;
 const float GLOW_PX = 34.0;
 const float GLOW = 0.45;
 
-float roundedBox(vec2 p, vec2 centre, vec2 halfSize, float r)
-{
-    vec2 q = abs(p - centre) - halfSize + r;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
 void main()
 {
     float phase = TAU * time / ORBIT_S;
@@ -42,6 +38,6 @@ void main()
     col = mix(col, vec3(1.0), GLOW * glow);
 
     float d = roundedBox(p, size * 0.5, size * 0.5, radius);
-    float a = clamp(0.5 - d / max(fwidth(d), 1e-4), 0.0, 1.0) * qt_Opacity;
+    float a = screenEdgeCover(d) * qt_Opacity;
     fragColor = vec4(col * a, a);
 }

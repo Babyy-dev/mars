@@ -1,4 +1,6 @@
 #version 440
+#extension GL_GOOGLE_include_directive : require
+#include "roundedbox.glsl"
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
@@ -51,9 +53,7 @@ vec3 recoloured(vec3 c)
 float cover()
 {
     vec2 p = qt_TexCoord0 * size;
-    vec2 q = abs(p - size * 0.5) - (size * 0.5 - vec2(radius));
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-    return clamp(0.5 - d, 0.0, 1.0);
+    return edgeCover(roundedBox(p, size * 0.5, size * 0.5, radius));
 }
 
 void main()

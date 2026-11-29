@@ -1,5 +1,7 @@
 #include "blurarea.h"
 
+#include "design/cornermath.h"
+
 #include <QQuickWindow>
 #include <QSet>
 #include <cmath>
@@ -82,11 +84,11 @@ void BlurArea::addTo(QRegion &region) const
         std::min({m_radius * scale, bounds.width() / 2, bounds.height() / 2});
     const int left = int(std::lround(bounds.left())), right = int(std::lround(bounds.right()));
     const int top = int(std::lround(bounds.top())), bottom = int(std::lround(bounds.bottom()));
+    const double power = corners::power(radius, std::min(bounds.width(), bounds.height()) / 2);
     const int cornerRows = int(std::ceil(radius));
     for (int row = 0; row < cornerRows && top + row < bottom - row; ++row) {
-        const double fromCentre = radius - (row + 0.5);
-        const int inset = int(std::lround(
-            radius - std::sqrt(std::max(0.0, radius * radius - fromCentre * fromCentre))));
+        const int inset =
+            int(std::lround(corners::rowInset(radius, power, radius - (row + 0.5))));
         const int rowWidth = right - left - 2 * inset;
         region += QRect(left + inset, top + row, rowWidth, 1);
         region += QRect(left + inset, bottom - 1 - row, rowWidth, 1);

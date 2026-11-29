@@ -100,6 +100,7 @@ qt_add_qml_module(mars-ui
         src/design/inkstroke.h src/design/inkstroke.cpp
         src/design/columnfit.h src/design/columnfit.cpp
         src/design/columnmath.h src/design/columnmath.cpp
+        src/design/cornermath.h src/design/cornermath.cpp
         src/design/rowchoice.h src/design/rowchoice.cpp
         src/design/pixelsnap.h src/design/pixelsnap.cpp
         src/design/onscreen.h src/design/onscreen.cpp
@@ -124,9 +125,16 @@ qt_add_qml_module(mars-ui
 qt_add_resources(mars-ui "feels" PREFIX "/" FILES feels.json)
 qt_add_resources(mars-ui "fonts" PREFIX "/" FILES fonts/NunitoBlack-Digits.ttf)
 
+set(corners_file "${CMAKE_CURRENT_SOURCE_DIR}/../../../theme/corners.toml")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${corners_file}")
+file(STRINGS "${corners_file}" corner_power REGEX "^power = [0-9.]+$")
+string(REGEX REPLACE "^power = " "" corner_power "${corner_power}")
+set(corner_shape CORNER_POWER=${corner_power}.0 CORNER_CIRCLE_FROM=0.75)
+
 qt_add_shaders(mars-ui "shaders"
     PREFIX "/"
     NOHLSL NOMSL
+    DEFINES ${corner_shape}
     FILES
         shaders/shadow.frag
         shaders/edgefade.frag
@@ -182,6 +190,7 @@ endforeach()
 target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video src/arrangement)
 target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS)
 set_source_files_properties(src/core/client.cpp PROPERTIES COMPILE_DEFINITIONS MARS_UI_BUILD="${MARS_UI_BUILD}")
+set_source_files_properties(src/design/cornermath.cpp PROPERTIES COMPILE_DEFINITIONS "${corner_shape}")
 target_link_libraries(mars-ui PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient Qt6::WaylandClientPrivate
     LayerShellQt::Interface PkgConfig::WAYLAND PkgConfig::CAPTURE PkgConfig::VIDEO)
