@@ -14,7 +14,7 @@ use super::folder::{self, Job, Placement, Slot};
 use super::tests::{chosen, event, names_in, scratch};
 use crate::modules::clicks::{CutId, Cuts, Role};
 use crate::modules::theme::settings_file::SoundsSetting;
-use crate::util::http;
+use mars_fetch::http;
 
 const PACK_TOML: &str = r#"name = "Pack"
 repo = "someone/packs"

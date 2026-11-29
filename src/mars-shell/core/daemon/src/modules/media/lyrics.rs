@@ -12,8 +12,8 @@ use super::shelf;
 use super::sponsor::{self, Cut, music_length, to_video};
 use super::text::{self, Names};
 use super::unicode;
-use crate::util::http::{Http, HttpErr, Quoting, hex, quote};
 use crate::util::py;
+use mars_fetch::http::{Http, HttpErr, Quoting, hex, quote};
 
 const LRCLIB: &str = "https://lrclib.net/api/";
 const NETEASE: &str = "https://music.163.com/api/";

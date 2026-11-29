@@ -27,7 +27,6 @@ use crate::hub::Shown;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
 use crate::modules::media::mpris::json_of;
-use crate::util::http::{self, Http};
 use crate::util::inotify::{self, Inotify};
 use crate::util::objmgr::{self, Objects};
 use crate::util::py;
@@ -36,6 +35,7 @@ use crate::util::xdg;
 use actions::{Acting, Finished};
 use agent::{AGENT_PATH, Agent, AgentRequest};
 use doorbell::Doorbell;
+use mars_fetch::http::{self, Http};
 use signal::{SIGNAL_AGENT_PATH, SignalLevels};
 
 const LINK_REFRESH_MAIN: Duration = Duration::from_secs(6);

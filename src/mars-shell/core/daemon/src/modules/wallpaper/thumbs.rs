@@ -8,10 +8,10 @@ use tokio::task::JoinSet;
 use super::download;
 use super::recolouring;
 use crate::mailbox::{Cmd, CmdError, Reply};
-use crate::util::download as plain_download;
-use crate::util::http::{self, Quoting, hex};
 use crate::util::recently_used;
 use crate::util::xdg;
+use mars_fetch::download as plain_download;
+use mars_fetch::http::{self, Quoting, hex};
 
 const THUMB_WIDTH: u32 = 480;
 const THUMB_HEIGHT: u32 = 300;

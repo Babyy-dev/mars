@@ -15,6 +15,7 @@ use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 use crate::util::age;
 use crate::util::file_uri;
 use crate::util::py;
@@ -288,7 +289,7 @@ impl Projects {
         self.newest_first
             .iter()
             .filter_map(|p| {
-                let score = text::best(&terms, &p.fields, Letters::MayScatter)?;
+                let score = text::best(&terms, &p.fields, Letters::MayScatter, Typos::Refused)?;
                 Some(self.row(p, score * MATCH_WEIGHT + p.recency_bonus(now), now))
             })
             .collect()

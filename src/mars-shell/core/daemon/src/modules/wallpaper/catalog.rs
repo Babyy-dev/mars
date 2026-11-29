@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use super::names::{is_inside, picture_name, picture_url};
 use crate::mailbox::{Cmd, CmdError};
-use crate::util::http::{self, Http, HttpErr};
 use crate::util::xdg;
+use mars_fetch::http::{self, Http, HttpErr};
 
 const API: &str = "https://api.github.com/repos";
 const LFS_POINTER_BELOW: u64 = 1024;

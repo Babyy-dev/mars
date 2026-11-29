@@ -619,6 +619,8 @@ dependencies = [
  "kamadak-exif",
  "log",
  "mars-core-proto",
+ "mars-fetch",
+ "mars-textmatch",
  "md-5",
  "num-bigint",
  "num-integer",
@@ -668,6 +670,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mars-fetch"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "rustix",
+ "serde_json",
+ "sha1",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "mars-recolour"
 version = "0.1.0"
 dependencies = [
@@ -676,6 +690,13 @@ dependencies = [
  "png",
  "thiserror",
  "zune-jpeg",
+]
+
+[[package]]
+name = "mars-textmatch"
+version = "0.1.0"
+dependencies = [
+ "regex",
 ]
 
 [[package]]

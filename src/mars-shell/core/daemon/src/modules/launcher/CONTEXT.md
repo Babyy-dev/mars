@@ -205,7 +205,7 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
   a timer, unless a timer word was used or the label has two or more words.
 - "timers" with none set shows a note row (key `note`: Enter does nothing).
 
-## Smaller sources (`extras.rs`, `lookup.rs`, `text.rs`)
+## Smaller sources (`extras.rs`, `lookup.rs`) and matching
 
 - The web rows answer `?query`. A single web row is also the fallback when no other source
   finds anything. `:sh CMD` is a shell row.
@@ -220,12 +220,13 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
   name is stored with a leading space, so " arr" finds the start of a word. Shorter names rank
   first.
 - The colour row's HSL comes from the standard RGB-to-HLS conversion.
-- Matching (`text.rs`): each candidate's `Text` is built once, when the index loads, not on
-  every keystroke.
-  - Initials match from two letters up ("vsc" → Visual Studio Code).
-  - Scattered letters ("frfx" → firefox) are tried only in a row's first field, only for names
-    (`Letters::MayScatter`), and only from the first word start that fits. That is why "fire" doesn't match
-    "libreoffice writer".
+- Matching is the `mars-textmatch` crate (`core/textmatch`, its CONTEXT.md has the tiers),
+  shared with the Store; `mod.rs` imports it as `text`. Each candidate's `Text` is built once,
+  when the index loads, not on every keystroke.
+  - Names (apps and their actions, windows, projects, games) pass `Letters::MayScatter`; everything else passes
+    `Letters::Adjacent`.
+  - Every source passes `Typos::Refused`: launcher results stay what the hands learned.
+    Forgiving typos is one argument per source, for the user to decide.
 
 ## Apps and windows
 

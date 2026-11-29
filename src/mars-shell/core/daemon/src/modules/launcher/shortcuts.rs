@@ -8,6 +8,7 @@ use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 use super::text::WORD;
 use super::things::FILLER;
 use crate::modules::hypr::KeyCombo;
@@ -195,7 +196,13 @@ fn best_attempt(attempts: &[Attempt], shortcut: &Shortcut) -> Option<f64> {
     attempts
         .iter()
         .filter_map(|a| {
-            text::best(&a.terms, &shortcut.fields, Letters::Adjacent).map(|s| s * a.weight)
+            text::best(
+                &a.terms,
+                &shortcut.fields,
+                Letters::Adjacent,
+                Typos::Refused,
+            )
+            .map(|s| s * a.weight)
         })
         .reduce(f64::max)
 }

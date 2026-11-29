@@ -7,11 +7,11 @@ use super::act::Act;
 use super::row::NOTE_KEY;
 use super::row::Row;
 use super::settings::py_title;
-use crate::util::http;
-use crate::util::http::Http;
-use crate::util::http::HttpErr;
-use crate::util::http::Quoting;
 use crate::util::py;
+use mars_fetch::http;
+use mars_fetch::http::Http;
+use mars_fetch::http::HttpErr;
+use mars_fetch::http::Quoting;
 
 const DEFINE_PREFIX: &str = ":def ";
 const DEFINE_URL: &str = "https://api.dictionaryapi.dev/api/v2/entries/en/";

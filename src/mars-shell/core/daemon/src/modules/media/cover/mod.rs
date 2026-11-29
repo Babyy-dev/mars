@@ -21,7 +21,7 @@ pub(super) use accent::Accent;
 
 use super::text;
 use crate::options::Profile;
-use crate::util::http::hex;
+use mars_fetch::http::hex;
 
 const ACCENTS_KEPT: usize = 3;
 const COVERS_FOLDER: &str = "covers";

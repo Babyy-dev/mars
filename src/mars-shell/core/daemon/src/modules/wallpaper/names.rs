@@ -16,7 +16,7 @@ pub(super) fn picture_name(path: &str) -> String {
 #[must_use]
 pub(super) fn picture_url(repo: &str, path: &str, lfs_pointer: bool) -> String {
     let host = if lfs_pointer { LFS } else { RAW };
-    let path = crate::util::http::quote(path, crate::util::http::Quoting::Path);
+    let path = mars_fetch::http::quote(path, mars_fetch::http::Quoting::Path);
     format!("{host}{repo}/{BRANCH}/{path}")
 }
 

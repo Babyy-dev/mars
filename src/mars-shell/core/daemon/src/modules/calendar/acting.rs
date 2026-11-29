@@ -12,7 +12,7 @@ use super::cache_dir;
 use super::calendars;
 use super::calendars::Calendar;
 use super::config_path;
-use crate::util::http::Request;
+use mars_fetch::http::Request;
 
 const CALENDAR_MARK: &[u8] = b"BEGIN:VCALENDAR";
 const MARK_WITHIN: usize = 4096;

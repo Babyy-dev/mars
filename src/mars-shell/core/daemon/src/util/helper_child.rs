@@ -4,9 +4,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use serde_json::{Value, json};
-
-use super::helper::encoded;
+use mars_core_proto::child::{Down, Up};
+use serde_json::Value;
 
 #[derive(Clone)]
 pub(crate) struct Writer {
@@ -16,13 +15,11 @@ pub(crate) struct Writer {
 
 impl Writer {
     pub(crate) fn note(&self, body: Value) {
-        let mut message = json!({"id": self.id});
-        message["note"] = body;
-        self.write(&message);
+        self.write(&Up::Note { id: self.id, body });
     }
 
-    fn write(&self, message: &Value) {
-        let line = encoded(message);
+    fn write(&self, message: &Up) {
+        let line = message.encode();
         let mut out = self
             .out
             .lock()
@@ -51,15 +48,19 @@ impl Request {
 
     pub(crate) fn done(mut self, body: Value) {
         self.answered = true;
-        let mut message = json!({"id": self.writer.id});
-        message["done"] = body;
-        self.writer.write(&message);
+        self.writer.write(&Up::Done {
+            id: self.writer.id,
+            body,
+        });
     }
 
     pub(crate) fn fail(mut self, code: &str, msg: &str) {
         self.answered = true;
-        self.writer
-            .write(&json!({"id": self.writer.id, "failed": {"code": code, "msg": msg}}));
+        self.writer.write(&Up::Failed {
+            id: self.writer.id,
+            code: code.to_string(),
+            msg: msg.to_string(),
+        });
     }
 
     #[must_use]
@@ -77,10 +78,11 @@ impl Drop for Request {
     fn drop(&mut self) {
         tells_of(&self.tells).remove(&self.writer.id);
         if !self.answered {
-            self.writer.write(&json!({
-                "id": self.writer.id,
-                "failed": {"code": "failed", "msg": "the helper gave no answer"},
-            }));
+            self.writer.write(&Up::Failed {
+                id: self.writer.id,
+                code: "failed".to_string(),
+                msg: "the helper gave no answer".to_string(),
+            });
         }
     }
 }
@@ -92,27 +94,23 @@ pub(crate) fn serve(dispatch: fn(Request)) -> ! {
         let Ok(line) = line else {
             break;
         };
-        let Ok(message) = serde_json::from_slice::<Value>(&line) else {
+        let Some(message) = Down::decode(&line) else {
             continue;
         };
-        let Some(id) = message.get("id").and_then(Value::as_u64) else {
-            continue;
-        };
-        if let Some(body) = message.get("tell") {
-            if let Some(tell) = tells_of(&tells).get(&id) {
-                tell.send(body.clone()).ok();
+        let (id, op, args) = match message {
+            Down::Tell { id, body } => {
+                if let Some(tell) = tells_of(&tells).get(&id) {
+                    tell.send(body).ok();
+                }
+                continue;
             }
-            continue;
-        }
+            Down::Call { id, op, args } => (id, op, args),
+        };
         let (tell, told) = mpsc::channel();
         tells_of(&tells).insert(id, tell);
         let request = Request {
-            op: message
-                .get("op")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            args: message.get("args").cloned().unwrap_or(Value::Null),
+            op,
+            args,
             writer: Writer {
                 id,
                 out: Arc::clone(&out),

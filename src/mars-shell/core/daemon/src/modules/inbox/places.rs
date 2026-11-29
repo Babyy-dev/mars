@@ -12,9 +12,9 @@ use tokio::fs;
 
 use super::{Ev, Reader};
 use crate::mailbox::{Cmd, CmdError};
-use crate::util::http::{HttpErr, Request};
 use crate::util::xdg;
 use crate::util::{py, send_if_listening};
+use mars_fetch::http::{HttpErr, Request};
 
 const NOMINATIM: &str = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_AGENT: &str = "mars-shell inbox (place sharing)";

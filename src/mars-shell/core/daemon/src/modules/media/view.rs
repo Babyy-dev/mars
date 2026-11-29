@@ -10,8 +10,8 @@ use super::lyrics::{FoundLyrics, LYRICS_LEAD_SECS, synced_of};
 use super::players::{Player, Status, Track};
 use super::sponsor::to_video;
 use super::text;
-use crate::util::http::hex;
 use crate::util::py;
+use mars_fetch::http::hex;
 
 const TAB_TITLE_CHARS: usize = 18;
 const NO_WORDS_LINE: &str = "♪";

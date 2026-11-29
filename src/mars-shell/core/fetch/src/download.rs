@@ -9,7 +9,7 @@ const USER_AGENT: &str = "mars-shell/1.0";
 const MAX_TIME: Duration = Duration::from_mins(2);
 
 #[derive(Debug, Error)]
-pub(crate) enum DownloadError {
+pub enum DownloadError {
     #[error("over {0} bytes")]
     TooLarge(u64),
     #[error("offline")]
@@ -18,11 +18,7 @@ pub(crate) enum DownloadError {
     Failed,
 }
 
-pub(crate) async fn downloaded(
-    url: &str,
-    into: &Path,
-    max_bytes: u64,
-) -> Result<(), DownloadError> {
+pub async fn downloaded(url: &str, into: &Path, max_bytes: u64) -> Result<(), DownloadError> {
     Request::new(url, USER_AGENT)
         .https_only()
         .within(MAX_TIME)

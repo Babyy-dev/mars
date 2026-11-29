@@ -13,9 +13,9 @@ use super::events::Group;
 use super::fetching::{self, Order};
 use crate::mailbox::{CmdError, Reply};
 use crate::modules::clicks::{self, Cuts, Typing};
-use crate::util::http;
 use crate::util::recently_used;
 use crate::util::xdg;
+use mars_fetch::http;
 
 const BURST_EXTENSION: &str = "wav";
 

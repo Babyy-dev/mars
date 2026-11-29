@@ -14,7 +14,8 @@ use super::mime::{Kind, MimeDb};
 use super::{Done, failed};
 use crate::hub::ClientId;
 use crate::mailbox::{CmdError, Reply};
-use crate::util::{file_uri, http, random_hex, xdg};
+use crate::util::{file_uri, random_hex, xdg};
+use mars_fetch::http;
 
 const RENDERER: &str = "pdftoppm";
 const LONGEST_SIDE_PX: &str = "1024";

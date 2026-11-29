@@ -22,8 +22,8 @@ use super::paths;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::options::Profile;
-use crate::util::http::Request;
 use crate::util::send_if_listening;
+use mars_fetch::http::Request;
 
 const KITCHEN_IMAGE_URL: &str = "https://www.gstatic.com/android/keyboard/emojikitchen/{}.png";
 const KITCHEN_IMAGE_URL_VARIABLE: &str = "MARS_CORE_KITCHEN_IMG";

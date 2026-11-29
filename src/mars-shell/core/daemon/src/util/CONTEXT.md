@@ -181,7 +181,7 @@ copies are group 2). A message is `ACTION@DEVPATH` then `KEY=VALUE` fields, NUL-
 power waits for one carrying a needle; sounds reads every message of a burst. An overflow
 (ENOBUFS: the kernel dropped some) ends a read.
 
-## Downloads and caches (download.rs, recently_used.rs)
+## Downloads and caches (mars-fetch download.rs, recently_used.rs)
 
 curl to a file, https only, with a size cap: the callers say what a failure means to the user.
 A cache file's mtime is its last use (`recently_used::touched`); mars-cleanup reads it to prune
@@ -197,7 +197,7 @@ the cache folders on its daily run.
 - Byte sizes are never worded by the daemon: publish bytes, the ui uses `Format.bytes` (KB/MB/GB,
   SI, one decimal under 10) and `Format.bytesOf(done, total)` ("312 of 840 MB").
 
-## HTTP (http.rs)
+## HTTP (the mars-fetch crate: http.rs, download.rs)
 
 `Request::new(url, agent)` is the one way to run curl: 8 s to connect, 30 s in all unless
 `.within(..)`, 8 MB unless `.up_to(bytes)`, redirects followed, http(s) only unless
@@ -313,7 +313,7 @@ stopped in a thread but dies with a SIGKILL to the process (sent through a pidfd
 pid-reuse race).
 
 - Ops are named `MODULE.VERB` and listed in `modules/helper_ops.rs`; each request runs on
-  its own thread in the child. Lines: `{"id","op","args"}` and `{"id","tell"}` down;
+  its own thread in the child. Lines (`mars_core_proto::child`, shared with the Store): `{"id","op","args"}` and `{"id","tell"}` down;
   `{"id","note"}` (any number), then one `{"id","done"}` or `{"id","failed":{code,msg}}` up.
   A request dropped without an answer answers `failed`.
 - Each child has one task in the core and nothing else. Its idle sleep exists only while
@@ -326,6 +326,9 @@ pid-reuse race).
   effort: no bus leaves them in the core's cgroup) and get the parent-death signal, which
   follows the forking thread: spawn only from async tasks, never inside `spawn_blocking`.
 - The child's stdout is the wire: nothing in a helper op may print.
+- `spawn_program` runs another program on the same wire (mars-store): no idle exit, no
+  parent-death signal, not killed when its task is dropped, so it can finish a job across a
+  core restart. It ends when `close_input` closes its stdin; replies are read until it exits.
 - Tests run the test binary itself as the child (`util::helper_child::tests::child`), which
   prints libtest's banner first; the core ignores lines that aren't JSON. `dead_mount.rs`
   mounts a FUSE file system (through the setuid fusermount3) whose server, `fuse_holder.rs`,

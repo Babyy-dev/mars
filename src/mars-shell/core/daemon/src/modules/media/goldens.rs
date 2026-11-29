@@ -11,7 +11,7 @@ use super::lyrics::{self, FoundLyrics, Line, TimedLine, Timing, Word};
 use super::players::{self, Arrival, Can, Files, Player, Players, Reading, Status};
 use super::sponsor::{Cut, to_song, to_video};
 use super::text::{self, Names, ShownNames, SongQuery, TitleParts};
-use crate::util::http::{Http, HttpErr, Offline, Replay};
+use mars_fetch::http::{Http, HttpErr, Offline, Replay};
 
 const GOLDENS: &str = include_str!("../../../../goldens/media.jsonl");
 
@@ -396,7 +396,7 @@ fn lrclib_choices() {
         let replay = dir.dir.join(format!("replay{n}"));
         fs::create_dir_all(&replay).unwrap();
         fs::write(
-            replay.join(crate::util::http::url_file(s(&c["answer"]["url"]))),
+            replay.join(mars_fetch::http::url_file(s(&c["answer"]["url"]))),
             c["answer"].to_string(),
         )
         .unwrap();
@@ -428,7 +428,7 @@ fn sponsorblock_sections() {
         fs::create_dir_all(&replay).unwrap();
         let url = s(&c["answer"]["url"]);
         fs::write(
-            replay.join(crate::util::http::url_file(url)),
+            replay.join(mars_fetch::http::url_file(url)),
             c["answer"].to_string(),
         )
         .unwrap();

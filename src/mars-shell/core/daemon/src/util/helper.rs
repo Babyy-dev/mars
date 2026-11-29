@@ -2,20 +2,22 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::io;
 use std::os::fd::OwnedFd;
-use std::process::Stdio;
+use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use mars_core_proto::child::{Down, Up};
+use mars_fetch::stop_with_core;
 use rustix::process::{Pid, PidfdFlags, Signal};
-use serde_json::{Value, json};
+use serde_json::Value;
 use thiserror::Error;
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use super::lines::read_line;
-use super::stop_with_core;
 use super::user_manager::UserManager;
 
 pub(crate) const SUBCOMMAND: &str = "helper";
@@ -54,6 +56,13 @@ enum Op {
         replies: UnboundedSender<Reply>,
     },
     Tell(Vec<u8>),
+    CloseInput,
+}
+
+#[derive(Clone, Copy)]
+enum Lifetime {
+    EndsWithCoreOrIdle(Duration),
+    EndsWhenInputCloses,
 }
 
 #[derive(Clone)]
@@ -72,18 +81,33 @@ pub(crate) struct Call {
 
 impl Helper {
     pub(crate) fn spawn(idle: Duration) -> Result<Helper, HelperError> {
-        Helper::start(idle, None)
+        Helper::start(helper_command(), Lifetime::EndsWithCoreOrIdle(idle), None)
     }
 
-    fn start(idle: Duration, home: Option<Box<dyn Home>>) -> Result<Helper, HelperError> {
-        let mut command = helper_command();
+    pub(crate) fn spawn_program(path: &Path, args: &[&str]) -> Result<Helper, HelperError> {
+        let mut command = Command::new(path);
+        command.args(args);
+        Helper::start(command, Lifetime::EndsWhenInputCloses, None)
+    }
+
+    fn start(
+        mut command: Command,
+        lifetime: Lifetime,
+        home: Option<Box<dyn Home>>,
+    ) -> Result<Helper, HelperError> {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
-        stop_with_core(&mut command);
+        let idle = match lifetime {
+            Lifetime::EndsWithCoreOrIdle(idle) => {
+                stop_with_core(&mut command);
+                Some(idle)
+            }
+            Lifetime::EndsWhenInputCloses => None,
+        };
         let mut child = tokio::process::Command::from(command)
-            .kill_on_drop(true)
+            .kill_on_drop(idle.is_some())
             .spawn()?;
         let pid = child.id().ok_or(HelperError::Gone)?;
         let pidfd = opened_pidfd(pid)?;
@@ -113,9 +137,12 @@ impl Helper {
     pub(crate) fn call(&self, op: &str, args: Value) -> Result<Call, HelperError> {
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
         let (replies, received) = mpsc::unbounded_channel();
-        let mut message = json!({"id": id, "op": op});
-        message["args"] = args;
-        let line = encoded(&message);
+        let line = Down::Call {
+            id,
+            op: op.to_string(),
+            args,
+        }
+        .encode();
         self.ops
             .send(Op::Call { id, line, replies })
             .map_err(|_| HelperError::Gone)?;
@@ -124,6 +151,10 @@ impl Helper {
             replies: received,
             helper: self.clone(),
         })
+    }
+
+    pub(crate) fn close_input(&self) {
+        self.ops.send(Op::CloseInput).ok();
     }
 
     pub(crate) fn kill(&self) {
@@ -207,9 +238,7 @@ pub(crate) struct Teller {
 
 impl Teller {
     pub(crate) fn tell(&self, body: Value) {
-        let mut message = json!({"id": self.id});
-        message["tell"] = body;
-        let line = encoded(&message);
+        let line = Down::Tell { id: self.id, body }.encode();
         self.helper.ops.send(Op::Tell(line)).ok();
     }
 
@@ -279,7 +308,11 @@ impl<K: Eq + Hash + Clone + Send + Sync + 'static> HelperPool<K> {
                 members: Arc::downgrade(&self.members),
                 key: key.clone(),
             };
-            let helper = Helper::start(self.idle, Some(Box::new(home)))?;
+            let helper = Helper::start(
+                helper_command(),
+                Lifetime::EndsWithCoreOrIdle(self.idle),
+                Some(Box::new(home)),
+            )?;
             members.insert(key.clone(), helper.clone());
             helper
         };
@@ -314,7 +347,7 @@ struct Running {
     ops: UnboundedReceiver<Op>,
     ops_open: bool,
     open: HashMap<u64, UnboundedSender<Reply>>,
-    idle: Duration,
+    idle: Option<Duration>,
     home: Option<Box<dyn Home>>,
 }
 
@@ -326,7 +359,7 @@ impl Running {
         let mut line = Vec::new();
         loop {
             let resting = asked && self.open.is_empty();
-            let rest = tokio::time::sleep(self.idle);
+            let rest = rested(self.idle);
             tokio::select! {
                 () = &mut placing, if !placed => placed = true,
                 op = self.ops.recv(), if self.ops_open => match op {
@@ -385,6 +418,10 @@ impl Running {
                 line
             }
             Op::Tell(line) => line,
+            Op::CloseInput => {
+                self.stdin = None;
+                return Ok(());
+            }
         };
         let Some(stdin) = self.stdin.as_mut() else {
             return Err(io::ErrorKind::BrokenPipe.into());
@@ -393,24 +430,14 @@ impl Running {
     }
 
     fn route(&mut self, line: &[u8]) {
-        let Ok(message) = serde_json::from_slice::<Value>(line) else {
-            log::debug!("a helper wrote a line that isn't JSON");
+        let Some(up) = Up::decode(line) else {
+            log::debug!("a helper wrote a line that isn't a reply");
             return;
         };
-        let Some(id) = message.get("id").and_then(Value::as_u64) else {
-            return;
-        };
-        let reply = if let Some(note) = message.get("note") {
-            Reply::Note(note.clone())
-        } else if let Some(done) = message.get("done") {
-            Reply::Done(done.clone())
-        } else if let Some(failed) = message.get("failed") {
-            Reply::Failed(Failure {
-                code: text(failed, "code"),
-                msg: text(failed, "msg"),
-            })
-        } else {
-            return;
+        let (id, reply) = match up {
+            Up::Note { id, body } => (id, Reply::Note(body)),
+            Up::Done { id, body } => (id, Reply::Done(body)),
+            Up::Failed { id, code, msg } => (id, Reply::Failed(Failure { code, msg })),
         };
         let ends = !matches!(reply, Reply::Note(_));
         let replies = if ends {
@@ -438,19 +465,11 @@ impl Running {
     }
 }
 
-fn text(value: &Value, key: &str) -> String {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
-}
-
-#[must_use]
-pub(crate) fn encoded(message: &Value) -> Vec<u8> {
-    let mut line = message.to_string().into_bytes();
-    line.push(b'\n');
-    line
+async fn rested(idle: Option<Duration>) {
+    match idle {
+        Some(idle) => tokio::time::sleep(idle).await,
+        None => std::future::pending().await,
+    }
 }
 
 fn opened_pidfd(pid: u32) -> io::Result<OwnedFd> {
@@ -472,9 +491,9 @@ async fn placed_in_background(pid: u32) {
 }
 
 #[cfg(not(test))]
-fn helper_command() -> std::process::Command {
+fn helper_command() -> Command {
     use std::os::unix::process::CommandExt;
-    let mut command = std::process::Command::new("/proc/self/exe");
+    let mut command = Command::new("/proc/self/exe");
     command.arg0("mars-core").arg(SUBCOMMAND);
     command
 }
@@ -483,8 +502,8 @@ fn helper_command() -> std::process::Command {
 pub(crate) const TEST_CHILD: &str = "MARS_CORE_TEST_HELPER";
 
 #[cfg(test)]
-fn helper_command() -> std::process::Command {
-    let mut command = std::process::Command::new("/proc/self/exe");
+fn helper_command() -> Command {
+    let mut command = Command::new("/proc/self/exe");
     command
         .args([
             "util::helper_child::tests::child",
@@ -500,6 +519,8 @@ fn helper_command() -> std::process::Command {
 mod tests {
     use std::path::Path;
     use std::time::Instant;
+
+    use serde_json::json;
 
     use super::*;
     use crate::util::dead_mount::DeadMount;

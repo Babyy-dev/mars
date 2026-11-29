@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::mailbox::CmdError;
-use crate::util::download::{self, DownloadError};
+use mars_fetch::download::{self, DownloadError};
 
 pub(super) const MAX_PICTURE_BYTES: u64 = 40 * 1024 * 1024;
 

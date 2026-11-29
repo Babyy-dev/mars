@@ -14,6 +14,7 @@ use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 use crate::util::desktop::Entry;
 use crate::util::shell_words::shell_argv;
 
@@ -294,7 +295,8 @@ impl Apps {
         }
         let mut found = Vec::new();
         for app in &self.installed {
-            if let Some(score) = text::best(words, &app.fields, Letters::MayScatter) {
+            if let Some(score) = text::best(words, &app.fields, Letters::MayScatter, Typos::Refused)
+            {
                 let score = score + self.used_bonus(&app.entry.id, now) - app.name_tiebreak();
                 found.push(self.app_row(app, score, "Application"));
             }
@@ -303,13 +305,16 @@ impl Apps {
                     .iter()
                     .filter(|action| names_action(words, action))
                     .filter_map(|action| {
-                        let score = text::best(words, &action.fields, Letters::MayScatter)?;
+                        let score =
+                            text::best(words, &action.fields, Letters::MayScatter, Typos::Refused)?;
                         Some(action_row(app, action, score * ACTION_WEIGHT))
                     }),
             );
         }
         for window in self.windows.iter().filter(|w| !self.stands_for_its_app(w)) {
-            if let Some(score) = text::best(words, &window.fields, Letters::MayScatter) {
+            if let Some(score) =
+                text::best(words, &window.fields, Letters::MayScatter, Typos::Refused)
+            {
                 found.push(self.window_row(window, score * WINDOW_WEIGHT));
             }
         }
@@ -425,9 +430,9 @@ fn by_window_class(installed: &[App]) -> HashMap<String, usize> {
 }
 
 fn names_action(words: &[String], action: &AppAction) -> bool {
-    words
-        .iter()
-        .any(|w| text::text_score(w, &action.label_text, Letters::MayScatter).is_some())
+    words.iter().any(|w| {
+        text::text_score(w, &action.label_text, Letters::MayScatter, Typos::Refused).is_some()
+    })
 }
 
 fn action_row(app: &App, action: &AppAction, score: f64) -> Row {

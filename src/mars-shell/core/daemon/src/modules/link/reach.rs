@@ -20,9 +20,9 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
 use crate::modules::spawn;
 use crate::util::bus_call::CallError;
-use crate::util::download;
 use crate::util::file_chooser::{self, Ask, AskingApp};
 use crate::util::{now_s, random_hex, send_if_listening, xdg};
+use mars_fetch::download;
 
 const ARRANGEMENT_TOPIC: &str = "arrangement";
 const DRAG_TOPIC: &str = "drag";

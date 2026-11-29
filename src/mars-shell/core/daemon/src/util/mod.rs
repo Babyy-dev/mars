@@ -11,7 +11,6 @@ pub(super) mod colour;
 #[cfg(test)]
 pub(super) mod dead_mount;
 pub(super) mod desktop;
-pub(super) mod download;
 pub(super) mod dynamic_library;
 pub(super) mod exec_line;
 pub(super) mod expiring;
@@ -23,7 +22,6 @@ pub(super) mod fuse_holder;
 pub(super) mod heap;
 pub(super) mod helper;
 pub(super) mod helper_child;
-pub(super) mod http;
 pub(super) mod idle_inhibitor;
 pub(super) mod inotify;
 pub(super) mod jobs;
@@ -53,7 +51,6 @@ mod detached;
 mod fd;
 mod random;
 mod send_if_listening;
-mod stop_with_core;
 mod which;
 
 pub(super) use clock::{
@@ -63,5 +60,4 @@ pub(super) use detached::{reaped_when_done, spawn_detached, spawn_in_own_session
 pub(super) use fd::{process_exit, readable_fd};
 pub(super) use random::random_hex;
 pub(super) use send_if_listening::send_if_listening;
-pub(super) use stop_with_core::stop_with_core;
 pub(super) use which::{which, which_outside};

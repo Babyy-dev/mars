@@ -11,7 +11,7 @@ use toml_edit::{DocumentMut, Item, Table, TableLike, TomlError, Value as TomlVal
 
 use super::events::{EventId, KEY_PRESS, POINTER_CLICK};
 use crate::modules::clicks::{Cuts, Role};
-use crate::util::http::{self, Quoting};
+use mars_fetch::http::{self, Quoting};
 
 pub(super) const FREEDESKTOP: &str = "freedesktop";
 const CATALOG_EXTENSION: &str = "toml";

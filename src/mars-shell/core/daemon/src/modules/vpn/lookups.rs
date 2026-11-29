@@ -10,9 +10,9 @@ use serde_json::{Map, Value, json};
 use super::model::{self, Paths};
 use super::state_file;
 use crate::options::{Options, Profile};
-use crate::util::http::Request;
 use crate::util::now_s;
 use crate::util::py;
+use mars_fetch::http::Request;
 
 const EXIT_URLS: [&str; 2] = ["https://am.i.mullvad.net/json", "https://ipinfo.io/json"];
 const TEST_EXIT_URLS: &str = "MARS_CORE_VPN_EXIT_URLS";

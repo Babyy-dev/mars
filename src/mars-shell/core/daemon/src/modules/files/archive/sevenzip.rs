@@ -15,8 +15,8 @@ use rustix::process::{Pid, PidfdFlags, Resource, Rlimit, Signal};
 use serde_json::{Value, json};
 
 use super::child::{Picks, Refusal, refusal};
-use crate::util::stop_with_core;
 use crate::util::wire_path::wire_path;
+use mars_fetch::stop_with_core;
 
 const TOOL: &str = "7z";
 const SIGNATURE: &[u8] = b"7z\xBC\xAF\x27\x1C";

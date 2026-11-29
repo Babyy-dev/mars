@@ -1,3 +1,4 @@
+pub mod child;
 pub mod client;
 pub mod line;
 pub mod list;

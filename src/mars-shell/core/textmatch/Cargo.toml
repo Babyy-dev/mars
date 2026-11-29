@@ -1,0 +1,12 @@
+[package]
+name = "mars-textmatch"
+description = "Scores how well typed words match a name: the launcher's and the Store's matcher"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex.workspace = true
+
+[lints]
+workspace = true

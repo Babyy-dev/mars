@@ -12,6 +12,7 @@ use crate::modules::launcher::row::Row;
 use crate::modules::launcher::text;
 use crate::modules::launcher::text::Letters;
 use crate::modules::launcher::text::Text;
+use crate::modules::launcher::text::Typos;
 use crate::util::age;
 use crate::util::desktop::Entry;
 use crate::util::steam::app_info;
@@ -159,7 +160,7 @@ impl Library {
         self.newest_first
             .iter()
             .filter_map(|game| {
-                let score = text::best(&terms, &game.fields, Letters::MayScatter)?;
+                let score = text::best(&terms, &game.fields, Letters::MayScatter, Typos::Refused)?;
                 Some(self.row(game, score + game.recency_bonus(now), now))
             })
             .collect()

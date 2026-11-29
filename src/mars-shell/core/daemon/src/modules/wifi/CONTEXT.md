@@ -75,7 +75,7 @@ has its card closed. The raw `pending` list is used (the panel's list hides thos
 ## The captive-portal check (portal.rs)
 
 While the panel shows and a network is joined, `link()` asks `http://nmcheck.gnome.org/
-check_network_status.txt` through `util::http::Http` (curl, redirects followed; the same
+check_network_status.txt` through `mars_fetch::http::Http` (curl, redirects followed; the same
 `MARS_CORE_HTTP_REPLAY` replay applies), once per joined network and again after 300 s. The
 answer comes back through a channel, so a slow one never holds the loop; 5 s and it counts as
 unknown. A body that isn't `NetworkManager is online` (first 200 bytes, trimmed) is a portal:

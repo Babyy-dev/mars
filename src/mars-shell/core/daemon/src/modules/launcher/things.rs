@@ -9,6 +9,7 @@ use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 
 const VERBS: [(&str, &str); 27] = [
     ("on", "on"),
@@ -203,7 +204,7 @@ pub(super) fn matches(things: &[Thing], query: &Query) -> Vec<Row> {
             if !answers(thing, query, verb_shared) {
                 return None;
             }
-            let score = text::best(&terms, &thing.fields, Letters::Adjacent)?;
+            let score = text::best(&terms, &thing.fields, Letters::Adjacent, Typos::Refused)?;
             let score = if verb_shared {
                 score + VERB_BONUS
             } else {

@@ -16,8 +16,8 @@ use super::note::{ArchiveNote, Ticker, fraction_of};
 use super::sevenzip;
 use crate::util::fingerprint::Fingerprint;
 use crate::util::helper_child::Request;
-use crate::util::stop_with_core;
 use crate::util::wire_path::{path_from_wire, wire_path};
+use mars_fetch::stop_with_core;
 
 const SEVEN_ZIP: &str = "7z";
 const SIGNED_PACKAGES: &[&str] = &["apk", "jar", "xpi", "ipa", "aab"];

@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
-use super::http::{self, Quoting};
+use mars_fetch::http::{self, Quoting};
 
 const FILE_SCHEME: &str = "file://";
 const LOCAL_HOST: &str = "localhost";

@@ -10,8 +10,6 @@ use tokio::fs;
 use tokio::process::Command;
 use tokio::time;
 
-use crate::util;
-
 pub(super) const PROGRAM: &str = "gst-launch-1.0";
 pub(super) const FINISH_LIMIT: Duration = Duration::from_secs(10);
 const STILL_LIMIT: Duration = Duration::from_secs(5);
@@ -139,7 +137,7 @@ pub(super) fn capture_command(arguments: Vec<OsString>) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    util::stop_with_core(&mut command);
+    mars_fetch::stop_with_core(&mut command);
     let mut command = Command::from(command);
     command.kill_on_drop(true);
     command

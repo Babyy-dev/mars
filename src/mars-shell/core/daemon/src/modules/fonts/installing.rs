@@ -11,8 +11,8 @@ use super::fontconfig;
 use super::install_error::InstallError;
 use crate::modules::theme::settings_file::{Entry, FONT_FAMILY, FONT_ID, FontChoice};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
-use crate::util::download::{self, DownloadError};
 use crate::util::xdg;
+use mars_fetch::download::{self, DownloadError};
 
 const INCOMING: &str = "incoming";
 const MAX_FONT_BYTES: u64 = 16 * 1024 * 1024;

@@ -43,6 +43,7 @@ use super::steam::Library;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 use super::things;
 use super::things::Thing;
 use super::timers;
@@ -463,6 +464,7 @@ impl Checker {
                     &string(&input[0]),
                     &Text::new(&string(&input[1])),
                     letters(&input[2]),
+                    Typos::Refused,
                 );
                 got == want.as_f64()
             }
@@ -474,7 +476,7 @@ impl Checker {
                     .iter()
                     .map(|field| (Text::new(&string(&field[0])), field[1].as_f64().unwrap()))
                     .collect();
-                let got = text::best(&words, &fields, letters(&input[2]));
+                let got = text::best(&words, &fields, letters(&input[2]), Typos::Refused);
                 close(got, want.as_f64(), SUM_TOLERANCE)
             }
             "calc" => {

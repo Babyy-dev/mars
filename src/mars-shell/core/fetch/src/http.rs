@@ -8,7 +8,7 @@ use std::time::Duration;
 use sha1::{Digest, Sha1};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub(crate) enum HttpErr {
+pub enum HttpErr {
     #[error("HTTP {0}")]
     Status(u16),
     #[error("over {0} bytes")]
@@ -19,14 +19,12 @@ pub(crate) enum HttpErr {
     Broken(String),
 }
 
-pub(crate) trait Http: Send + Sync {
+pub trait Http: Send + Sync {
     fn get(&self, url: &str) -> Result<Vec<u8>, HttpErr>;
 }
 
-#[cfg(test)]
-pub(crate) struct Offline;
+pub struct Offline;
 
-#[cfg(test)]
 impl Http for Offline {
     fn get(&self, _url: &str) -> Result<Vec<u8>, HttpErr> {
         Err(HttpErr::Offline(
@@ -35,13 +33,13 @@ impl Http for Offline {
     }
 }
 
-pub(crate) struct Replay(pub PathBuf);
+pub struct Replay(pub PathBuf);
 
 const CURL: &str = "curl";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const DEFAULT_MAX_TIME: Duration = Duration::from_secs(30);
 const DEFAULT_MAX_BYTES: u64 = 8 * 1024 * 1024;
-pub(crate) const DEFAULT_AGENT: &str = "mars-media/1.0";
+pub const DEFAULT_AGENT: &str = "mars-media/1.0";
 const WEB_PROTOCOLS: &str = "=http,https";
 const SECURE_PROTOCOL: &str = "=https";
 const MAX_FILE_BYTES_EXIT: i32 = 63;
@@ -51,18 +49,19 @@ const STATUS_DIGITS: usize = 3;
 const OK: u16 = 200;
 
 #[derive(Clone, Copy)]
-pub(crate) struct Request<'a> {
+pub struct Request<'a> {
     url: &'a str,
     agent: &'a str,
     max_time: Duration,
     max_bytes: u64,
     protocols: &'a str,
     headers: &'a [&'a str],
+    kept_copy: Option<&'a Path>,
 }
 
 impl<'a> Request<'a> {
     #[must_use]
-    pub(crate) fn new(url: &'a str, agent: &'a str) -> Request<'a> {
+    pub fn new(url: &'a str, agent: &'a str) -> Request<'a> {
         Request {
             url,
             agent,
@@ -70,21 +69,22 @@ impl<'a> Request<'a> {
             max_bytes: DEFAULT_MAX_BYTES,
             protocols: WEB_PROTOCOLS,
             headers: &[],
+            kept_copy: None,
         }
     }
 
     #[must_use]
-    pub(crate) fn within(self, max_time: Duration) -> Request<'a> {
+    pub fn within(self, max_time: Duration) -> Request<'a> {
         Request { max_time, ..self }
     }
 
     #[must_use]
-    pub(crate) fn up_to(self, max_bytes: u64) -> Request<'a> {
+    pub fn up_to(self, max_bytes: u64) -> Request<'a> {
         Request { max_bytes, ..self }
     }
 
     #[must_use]
-    pub(crate) fn https_only(self) -> Request<'a> {
+    pub fn https_only(self) -> Request<'a> {
         Request {
             protocols: SECURE_PROTOCOL,
             ..self
@@ -92,8 +92,16 @@ impl<'a> Request<'a> {
     }
 
     #[must_use]
-    pub(crate) fn with_headers(self, headers: &'a [&'a str]) -> Request<'a> {
+    pub fn with_headers(self, headers: &'a [&'a str]) -> Request<'a> {
         Request { headers, ..self }
+    }
+
+    #[must_use]
+    pub fn unless_unchanged_since(self, kept_copy: &'a Path) -> Request<'a> {
+        Request {
+            kept_copy: Some(kept_copy),
+            ..self
+        }
     }
 
     fn command(&self, program: &Path, into: Option<&Path>) -> Command {
@@ -113,6 +121,12 @@ impl<'a> Request<'a> {
         for header in self.headers {
             command.args(["-H", header]);
         }
+        if let Some(kept_copy) = self.kept_copy {
+            command.arg("--remote-time");
+            if kept_copy.exists() {
+                command.arg("--time-cond").arg(kept_copy);
+            }
+        }
         command.args(["-w", STATUS_FORMAT]);
         if let Some(into) = into {
             command.arg("-o").arg(into);
@@ -125,7 +139,7 @@ impl<'a> Request<'a> {
         command
     }
 
-    pub(crate) fn get(&self) -> Result<Vec<u8>, HttpErr> {
+    pub fn get(&self) -> Result<Vec<u8>, HttpErr> {
         self.get_via(Path::new(CURL))
     }
 
@@ -137,7 +151,7 @@ impl<'a> Request<'a> {
         answer(&output, self.max_bytes)
     }
 
-    pub(crate) async fn get_async(&self) -> Result<Vec<u8>, HttpErr> {
+    pub async fn get_async(&self) -> Result<Vec<u8>, HttpErr> {
         let output = tokio::process::Command::from(self.command(Path::new(CURL), None))
             .kill_on_drop(true)
             .output()
@@ -146,7 +160,7 @@ impl<'a> Request<'a> {
         answer(&output, self.max_bytes)
     }
 
-    pub(crate) async fn save(&self, into: &Path) -> Result<(), HttpErr> {
+    pub async fn save(&self, into: &Path) -> Result<(), HttpErr> {
         let output = tokio::process::Command::from(self.command(Path::new(CURL), Some(into)))
             .kill_on_drop(true)
             .output()
@@ -182,7 +196,7 @@ fn answer(output: &Output, max_bytes: u64) -> Result<Vec<u8>, HttpErr> {
     }
 }
 
-pub(crate) struct Curl {
+pub struct Curl {
     program: PathBuf,
 }
 
@@ -201,14 +215,14 @@ impl Http for Curl {
 }
 
 #[must_use]
-pub(crate) fn url_file(url: &str) -> String {
+pub fn url_file(url: &str) -> String {
     let mut h = Sha1::new();
     h.update(url.as_bytes());
     format!("{}.json", hex(&h.finalize()))
 }
 
 #[must_use]
-pub(crate) fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for b in bytes {
         write!(out, "{b:02x}").expect("writing to a String can't fail");
@@ -238,7 +252,7 @@ impl Http for Replay {
 }
 
 #[must_use]
-pub(crate) fn from_env() -> Box<dyn Http> {
+pub fn from_env() -> Box<dyn Http> {
     match env::var_os("MARS_CORE_HTTP_REPLAY").filter(|v| !v.is_empty()) {
         Some(dir) => Box::new(Replay(PathBuf::from(dir))),
         None => Box::new(Curl::new()),
@@ -246,19 +260,19 @@ pub(crate) fn from_env() -> Box<dyn Http> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Quoting {
+pub enum Quoting {
     Path,
     FileUri,
     Form,
 }
 
 #[must_use]
-pub(crate) fn quote(s: &str, quoting: Quoting) -> String {
+pub fn quote(s: &str, quoting: Quoting) -> String {
     quote_bytes(s.as_bytes(), quoting)
 }
 
 #[must_use]
-pub(crate) fn quote_bytes(bytes: &[u8], quoting: Quoting) -> String {
+pub fn quote_bytes(bytes: &[u8], quoting: Quoting) -> String {
     let mut out = String::new();
     for &b in bytes {
         match b {

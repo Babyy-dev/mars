@@ -12,10 +12,10 @@ use jiff::Zoned;
 use super::super::fileops::mounts::{self, MountKind};
 use super::moving::{self, MoveError};
 use crate::util::fingerprint::Fingerprint;
-use crate::util::http::{self, Quoting};
 use crate::util::wire_path;
 #[cfg(not(test))]
 use crate::util::xdg;
+use mars_fetch::http::{self, Quoting};
 
 pub(crate) const MOUNT_TABLE: &str = "/proc/self/mountinfo";
 pub(crate) const GVFS_FILE_SYSTEM: &str = "fuse.gvfsd-fuse";

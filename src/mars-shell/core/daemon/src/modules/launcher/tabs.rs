@@ -8,6 +8,7 @@ use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 use super::zen_tabs::FOCUS_TAB;
 use super::zen_tabs::Tab;
 
@@ -80,7 +81,7 @@ fn matched<'tab>(tab: &'tab Tab, words: &[String]) -> Option<Matched<'tab>> {
         (Text::new(site), SITE_WEIGHT),
         (Text::new(address), ADDRESS_WEIGHT),
     ];
-    let quality = text::best(words, &fields, Letters::Adjacent)?;
+    let quality = text::best(words, &fields, Letters::Adjacent, Typos::Refused)?;
     Some(Matched {
         tab,
         title,

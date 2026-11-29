@@ -13,7 +13,7 @@ use tokio::task::{JoinError, JoinSet};
 
 use super::catalog::{Cut, Remote};
 use crate::mailbox::CmdError;
-use crate::util::download::{self, DownloadError};
+use mars_fetch::download::{self, DownloadError};
 
 const MAX_SOUND_BYTES: u64 = 32 * 1024 * 1024;
 const FFMPEG: &str = "ffmpeg";

@@ -4,7 +4,7 @@ use std::time::Duration;
 use tokio::task;
 use tokio::time;
 
-use crate::util::http::Http;
+use mars_fetch::http::Http;
 
 pub(super) const PORTAL_URL: &str = "http://nmcheck.gnome.org/check_network_status.txt";
 pub(super) const RECHECK_AFTER: Duration = Duration::from_mins(5);
@@ -28,7 +28,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use crate::util::http::HttpErr;
+    use mars_fetch::http::HttpErr;
 
     struct Answers(Mutex<Vec<Result<Vec<u8>, HttpErr>>>);
 

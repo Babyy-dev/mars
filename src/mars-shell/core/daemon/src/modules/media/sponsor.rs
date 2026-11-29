@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::text::youtube_id;
-use crate::util::http::{Http, HttpErr, Quoting, hex, quote};
+use mars_fetch::http::{Http, HttpErr, Quoting, hex, quote};
 
 const SPONSORBLOCK: &str = "https://sponsor.ajay.app/api/skipSegments/";
 const NON_MUSIC_TTL_SECS: f64 = 6.0 * 3600.0;

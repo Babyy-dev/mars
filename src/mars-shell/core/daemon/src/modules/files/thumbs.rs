@@ -7,8 +7,8 @@ use std::time::SystemTime;
 use md5::{Digest, Md5};
 
 use crate::util::file_uri;
-use crate::util::http;
 use crate::util::xdg;
+use mars_fetch::http;
 
 const SIZES_BY_PREFERENCE: [&str; 4] = ["large", "x-large", "xx-large", "normal"];
 

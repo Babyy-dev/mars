@@ -14,6 +14,7 @@ use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use super::text::Typos;
 use super::text::WORD;
 use crate::util::age;
 
@@ -104,7 +105,7 @@ fn matched<'page>(page: &'page Page, words: &[String]) -> Option<Matched<'page>>
         (site_text, SITE_WEIGHT),
         (Text::new(address), ADDRESS_WEIGHT),
     ];
-    let quality = text::best(words, &fields, Letters::Adjacent)?;
+    let quality = text::best(words, &fields, Letters::Adjacent, Typos::Refused)?;
     let standing = match page.kind {
         PageKind::Bookmark if names(words, &fields[..2]) => Standing::NamedBookmark,
         PageKind::Bookmark => Standing::Bookmark,
@@ -122,7 +123,8 @@ fn matched<'page>(page: &'page Page, words: &[String]) -> Option<Matched<'page>>
 fn names(words: &[String], fields: &[(Text, f64)]) -> bool {
     words.iter().all(|word| {
         fields.iter().any(|(field, _)| {
-            text::text_score(word, field, Letters::Adjacent).is_some_and(|score| score >= WORD)
+            text::text_score(word, field, Letters::Adjacent, Typos::Refused)
+                .is_some_and(|score| score >= WORD)
         })
     })
 }

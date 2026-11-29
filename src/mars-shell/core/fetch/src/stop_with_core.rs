@@ -3,7 +3,7 @@ use std::process::Command;
 
 use rustix::process::Signal;
 
-pub(crate) fn stop_with_core(command: &mut Command) {
+pub fn stop_with_core(command: &mut Command) {
     // SAFETY: between fork and exec it only calls prctl, which is async-signal-safe.
     unsafe {
         command.pre_exec(|| {

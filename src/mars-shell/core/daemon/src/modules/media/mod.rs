@@ -32,13 +32,13 @@ use tokio::time::Instant;
 
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::options::Profile;
-use crate::util::http;
 use crate::util::inotify::{self, Inotify};
 use crate::util::xdg;
 use crate::util::{mono, now_s, sleep_until};
 use cover::{Covers, Wanted};
 use hidden::{Endpoint, EndpointPids, HiddenSource};
 use lyrics::FoundLyrics;
+use mars_fetch::http;
 use mpris::Event;
 use players::{Arrival, Files, Player, Players, Reading, Status, Track};
 use prefs::Prefs;

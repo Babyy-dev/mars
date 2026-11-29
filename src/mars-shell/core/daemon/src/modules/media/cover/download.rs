@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use tokio::fs;
 
-use crate::util::http::{DEFAULT_AGENT, HttpErr, Request};
+use mars_fetch::http::{DEFAULT_AGENT, HttpErr, Request};
 
 const LARGEST_THUMBNAIL: &str = "/maxresdefault.jpg";
 const SMALLER_THUMBNAIL: &str = "/mqdefault.jpg";

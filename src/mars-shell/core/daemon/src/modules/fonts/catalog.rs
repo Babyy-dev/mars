@@ -8,7 +8,7 @@ use thiserror::Error;
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, TomlError};
 
 use super::font_kind::FontKind;
-use crate::util::http::{self, Quoting};
+use mars_fetch::http::{self, Quoting};
 
 pub(super) const PICKED_FILE_ID: &str = "file";
 const RAW_FILES: &str = "https://raw.githubusercontent.com";
