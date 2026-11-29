@@ -1,7 +1,7 @@
 # qml/design: what the code can't show
 
 Numbers here were measured from the original GTK shell unless the note says otherwise.
-Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable), PARTS.md
+Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable, Expand), PARTS.md
 (Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts).
 
 ## Folders

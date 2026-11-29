@@ -40,6 +40,11 @@ width; deeper inside it eases back to the plain distance, and only far shadow ta
 - `roundmask.frag`: the same clip to a box that moves inside the item: `boxCentre`, `boxHalf` and
   `boxCorner` in px of the item. `ProgressButton` narrows its pill into a ring through it; the
   box is the animated thing, the item's size never changes.
+- `expand.frag`: `Expand`'s page growing out of its source. The page layer is drawn moved by
+  `pageShift` (rounded to whole px, so text stays sharp), the source's grab (`ghost`) over it
+  from the box's top left at `ghostSize` and `ghostOpacity`, and both cut to the box with
+  circular corners (`circularBox`), the corner a QtQuick `Rectangle` draws, because the sources
+  are Rectangle-drawn and the landing must match them (`qml/design/MOTION.md`, Expand).
 - `tint.frag`: a symbolic icon in one colour. A QColor
   reaches a ShaderEffect premultiplied, so `tint` is used as is.
 - `grey.frag`: greyscale (Rec. 709 luminance, alpha kept): a picker tab that

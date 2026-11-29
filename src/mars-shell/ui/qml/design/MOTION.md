@@ -102,6 +102,60 @@ above it (Quick Look), `Zoomable.ownsWheel` reads the wheel itself, zooming only
 plain scroll pans a zoomed picture and otherwise passes on).
 
 
+## A page opened out of an item (Expand)
+
+`Expand` fills the content area (the sidebar is outside it and never moves) and opens an
+`ExpandPage` out of a source item on one Spring `at` (0 the source, 1 open): FIT out, LEAVE
+back, FADE as a crossfade under reduced motion. Every look is a function of `at`, so `open()`
+or `stepBack()` mid-move turns it with its speed. The caller calls `prepare(item, parts, corner)`
+on press (the page is made then, laid out at full size, hidden) and `open()` on release; the
+motion starts on the frame after, so rects are measured once layouts are polished. A press that
+never opens is dropped by `stepBack()`, which is also what Escape and the page's Back call.
+- The page is one layer the size of the area, drawn through `expand.frag`: only the box,
+  corner, the page's shift (from the source's y and `sideShare` of its x) and the ghost's size
+  and opacity change per frame, all of them uniforms, so the layer is drawn once per move and
+  nothing is reallocated while it grows. A clip-path, a resized layer or a moving item inside
+  the layer would redraw the whole page every frame.
+- Matched parts fly on their own: the source's `parts` and the page's `ExpandPage.parts` are
+  lists in the same order (the Store's: icon, name, summary, button), and each pair whose two
+  items both show is one `PartFlight` above the page. Both are grabbed once per flight
+  (`live: false`, `scheduleUpdate()` in `measure()`, `hideSource` while it flies, so the page's
+  copy and the source's are hidden and the ghost is grabbed without them). The two pictures
+  ride one point, lerped on `at` from the source item to the page item, and one scale, lerped
+  from the source's size to the page's: a text's font size as drawn, anything else its
+  height. A text is pinned at its top left (its first glyph, so a summary wrapping onto a
+  second line in the page still lines up), anything else at its centre (a button's label).
+  The source's picture is on top and fades out with the ghost; the page's is under it, in by
+  `toArrivesAt`, so the source item is exactly what lands at 0 and the page item at 1. A
+  pair where either side is hidden or empty doesn't fly: its source item stays in the
+  ghost, its page item in the page.
+- The ghost is the source grabbed once (`live: false`) without its flying parts, a second
+  texture of the same shader, scaled uniformly to the box's width, so the mask rounds it too;
+  gone by `ghostGoneAt`. The view behind fades out by `behindGoneAt`; no blur, no scrim.
+  Overshoot is clipped by the area.
+- The mask's corners are circular, the corner a `Rectangle` draws: what a page grows out of is
+  Rectangle-drawn (a card's ground, a row's tint), and a superellipse of the same radius covers
+  more of the corner, so the page's header band showed in that sliver until the landing put the
+  real card back, and the corner jumped. When Rectangles get the superellipse, so does the mask.
+- Two exits. `stepBack()` (Back, Escape, the fingers) flies the page home into its source, for
+  a view behind that is still the one it opened from. `leave()` is for a view behind that
+  changed (another place, a search typed): the new view shows at once and the page fades out
+  over it on `FADE` where it is, mid-flight too, letting presses through to the new view; a
+  press there starts the next page at once. Flying into a card that is no longer there would
+  pretend to land somewhere.
+- Back by fingers is `SidewaysStroke` (scroll/): decided on its first moving event, sideways
+  only, and not over a Flickable inside that scrolls sideways (a screenshot strip keeps its own
+  strokes); it sits above the page and passes every other stroke on. While held `at` is
+  1 - pulled / (`pullShare` x width); let go past `closeShare` or flung over `flick` px/s it
+  closes, else glides back, the finger's speed handed over either way. The page follows the
+  fingers once per frame, where they were `shownBehindMs` (8 ms) before it, interpolated
+  between the last two events: touchpad events don't arrive on the refresh, so writing each
+  one as it came gave frames with two steps and frames with none. Disabling the stroke drops
+  it with no let-go. The page jumps to its top when a close or a hold starts, so the parts fly
+  to where the header is.
+- A source destroyed while the page is open (a list delegate let go) leaves its last rects: the
+  page and its parts close to where they were, with no ghost and no source pictures.
+
 ## Fades and marks
 
 - `Fade` is opacity on a `FADE` spring (~150 ms to 98 %, no overshoot), not a fixed ease: it
