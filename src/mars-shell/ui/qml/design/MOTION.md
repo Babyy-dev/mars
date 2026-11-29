@@ -120,9 +120,12 @@ never opens is dropped by `stepBack()`, which is also what Escape and the page's
   the layer would redraw the whole page every frame.
 - Matched parts fly on their own: the source's `parts` and the page's `ExpandPage.parts` are
   lists in the same order (the Store's: icon, name, summary, button), and each pair whose two
-  items both show is one `PartFlight` above the page. Both are grabbed once per flight
-  (`live: false`, `scheduleUpdate()` in `measure()`, `hideSource` while it flies, so the page's
-  copy and the source's are hidden and the ghost is grabbed without them). The two pictures
+  items both show is one `PartFlight` above the page. `measure()` (open, close, a hold)
+  decides which pairs fly; while one flies, every change of `at` re-maps both items (`follow()`:
+  rect and size), because the page's layout keeps moving after the start (the Store's data
+  arrives late and widens or shifts the header). The pictures are live and `hideSource` while
+  it flies, so the page's copy and the source's are hidden, the ghost is grabbed without them,
+  and the landing is the real item where it is now. The two pictures
   ride one point, lerped on `at` from the source item to the page item, and one scale, lerped
   from the source's size to the page's: a text's font size as drawn, anything else its
   height. A text is pinned at its top left (its first glyph, so a summary wrapping onto a
@@ -131,6 +134,9 @@ never opens is dropped by `stepBack()`, which is also what Escape and the page's
   `toArrivesAt`, so the source item is exactly what lands at 0 and the page item at 1. A
   pair where either side is hidden or empty doesn't fly: its source item stays in the
   ghost, its page item in the page.
+- A page part's companion (the caption under the Store's button) doesn't fly and would be
+  crossed by the flying part: the page holds it back until it has landed (`AppPage.rested`
+  into `AppHeader.landed`) and fades it in on `FADE`; under reduced motion it just shows.
 - The ghost is the source grabbed once (`live: false`) without its flying parts, a second
   texture of the same shader, scaled uniformly to the box's width, so the mask rounds it too;
   gone by `ghostGoneAt`. The view behind fades out by `behindGoneAt`; no blur, no scrim.

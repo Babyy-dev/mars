@@ -6,6 +6,8 @@ Item {
 
     required property real at
     required property real fromShown
+    required property Item sourceFrame
+    required property Item pageFrame
     property Item from
     property Item to
     property bool paired: false
@@ -13,7 +15,7 @@ Item {
     property rect toRect
     property real fromSize: 1
     property real growth: 1
-    property point pin
+    readonly property point pin: (to as Text) ? Qt.point(0, 0) : Qt.point(0.5, 0.5)
 
     readonly property real toArrivesAt: 0.1
     readonly property real drawnScale: 1 + (growth - 1) * at
@@ -30,21 +32,25 @@ Item {
         return text ? text.font.pixelSize * drawn.height / part.height : drawn.height
     }
 
-    function measure(sourceFrame: Item, pageFrame: Item): void {
+    function measure(): void {
         const fromKnown = from !== null ? shows(from) : paired
         paired = fromKnown && shows(to)
-        if (!paired)
-            return
-        if (from !== null) {
+        if (paired)
+            follow()
+    }
+
+    function follow(): void {
+        if (from !== null && shows(from)) {
             fromRect = sourceFrame.mapFromItem(from, 0, 0, from.width, from.height)
             fromSize = typeSize(from, fromRect)
         }
+        if (!shows(to))
+            return
         toRect = pageFrame.mapFromItem(to, 0, 0, to.width, to.height)
         growth = typeSize(to, toRect) / fromSize
-        pin = (to as Text) ? Qt.point(0, 0) : Qt.point(0.5, 0.5)
-        toPicture.scheduleUpdate()
-        fromPicture.scheduleUpdate()
     }
+
+    onAtChanged: if (visible) follow()
 
     ShaderEffectSource {
         id: toPicture
@@ -57,7 +63,6 @@ Item {
         opacity: Tokens.unit(partFlight.at / partFlight.toArrivesAt)
         sourceItem: partFlight.to
         hideSource: partFlight.visible
-        live: false
         mipmap: true
     }
 
@@ -72,7 +77,6 @@ Item {
         opacity: partFlight.fromShown
         sourceItem: partFlight.from
         hideSource: partFlight.visible
-        live: false
         mipmap: true
     }
 }

@@ -12,6 +12,7 @@ Item {
     property real innerX: Tokens.storeAppX
     property real innerWidth: width - 2 * Tokens.storeAppX
     property int roomAbove: Tokens.storeAppTop
+    property bool landed: true
     signal installAsked(string id)
     signal removeAsked(string id)
     readonly property list<Item> parts: [picture, title, summary, button]
@@ -129,10 +130,17 @@ Item {
         Txt {
             anchors.right: parent.right
             visible: text !== ""
+            opacity: Tokens.reducedMotion ? 1 : captionShown.value
             role: "sub"
             color: Theme.alpha(header.ink, Tokens.secondaryAlpha)
             text: button.stageLine !== "" ? button.stageLine : button.failure !== "" ? "" : header.app.button?.subtitle ?? ""
         }
+    }
+
+    Spring {
+        id: captionShown
+        feel: Feels.fade
+        target: header.landed ? 1 : 0
     }
 
     Column {

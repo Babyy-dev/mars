@@ -51,6 +51,7 @@ ExpandPage {
             innerX: appPage.innerX
             innerWidth: appPage.innerWidth
             roomAbove: appPage.backShown ? Tokens.storeAppTop : Tokens.storePaneTop
+            landed: appPage.rested
             onInstallAsked: id => appPage.installAsked(id)
             onRemoveAsked: id => appPage.removeAsked(id)
         }

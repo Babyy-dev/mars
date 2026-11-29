@@ -93,7 +93,7 @@ Item {
         if (source)
             sourceRect = rectOf(source, expand)
         for (let i = 0; i < flights.count; ++i)
-            (flights.itemAt(i) as PartFlight).measure(expand, pageBody)
+            (flights.itemAt(i) as PartFlight).measure()
         ghostPicture.scheduleUpdate()
     }
 
@@ -249,6 +249,8 @@ Item {
             required property int index
             at: expand.at
             fromShown: expand.ghostShown
+            sourceFrame: expand
+            pageFrame: pageBody
             from: expand.sourceParts[flight.index] ?? null
             to: expand.pageParts[flight.index] ?? null
             visible: expand.flying && flight.paired
