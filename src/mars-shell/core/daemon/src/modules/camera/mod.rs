@@ -9,7 +9,6 @@ mod loopback_users;
 mod picture;
 mod presets;
 mod runner;
-mod state_watch;
 mod stream_state;
 mod usage;
 

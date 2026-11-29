@@ -2011,6 +2011,63 @@ placeholder. Nothing runs while the list is empty.
   Acting. A theme apply (coalesced, theme/CONTEXT.md) runs behind it: mars-theme writes the window
   radius into Hyprland's look.
 
+### 3.1w `store`
+- The Store window and its backend. Core starts `mars-ui --app store` (app id
+  `dev.marsian.store`, lock `store.pid`) as `settings` starts Settings, and while the window
+  runs (started or adopted after a core restart) runs `~/.local/bin/mars-store serve` as its
+  child on the child wire (`mars_core_proto::child`; a dev or test core runs
+  `MARS_STORE_PROGRAM` instead, `tests/standins/fake_store.py`). Opening a window changes nothing,
+  so a dev core does it too. modules/store/CONTEXT.md has the relay rules.
+- Commands `store.open`, `store.close`, `store.toggle` → `{}`, as `settings.*` (3.1a); the
+  front door's `open|close|toggle store` sends them. Events `store.events`: `store.raise`,
+  `store.close`.
+- Every other `store.X {args}` goes to the backend as `{op: X, args}`: its `done` is the
+  answer, its `failed` is an error with the same `code` (one of the codes below, else `failed`)
+  and `msg`. `store.run` and `store.cancel` are acting: `denied` in observe mode before
+  anything goes down; the rest are reads or touch only the Store's own cache and state. No
+  backend (window closed, or it died) → `unavailable`.
+- Row `{id (app id or "pkg:NAME"), name, summary, icon: url|"", glyph, package, source:
+  repo|aur, desktop: s|null, state: available|installed|update|working|unavailable, version?,
+  to?}`; `working` rows join `store.job`. Open is `spawn.app` with `desktop`. `icon` fills in
+  once the picture is cached.
+- State `store.badge {count, bytes, restart, blocking_news}`: core's own, from
+  `$XDG_STATE_HOME/mars/store/updates.json` (inotify; zeros and false without the file), no
+  backend needed.
+- State `store {backend: starting|ready|failed, online, catalog: {ready, built}, other_pm,
+  half_done, news_blocking}`. Core sets `{backend: starting}` when it starts the backend and
+  `{backend: failed}` (nothing else) when it can't start or stops while the window runs; the
+  backend's own value carries `ready`. `other_pm`: pacman's db.lck held by someone else.
+- State `store.categories {items: [{id, name, glyph, chips: [{id, name}]}]}`.
+- State `store.today {date, day: card, week: [card, card], lists: [{title, rows}], recent:
+  [row ×6]}`; card `{app, name, summary, icon, colour, shot: {url, blurhash}, state,
+  desktop}` (`state` and `desktop` as in a row, so its button works). List `store.recent`
+  (two weeks, newest first, with `version`).
+- List family `store.category/*` (arg `ID` or `ID/CHIP`): rows by popularity.
+- `store.query {gen, text}` → `{}`; state `store.results {gen, text, apps: [row] (≤60),
+  packages: [row] (≤60), more}`.
+- State family `store.app/*` (arg app id or `pkg:NAME`): `{ready, id, name, summary, icon,
+  colour, kind: rich|bare, package, source, button: {label, subtitle, disabled: s|null},
+  installed: {version, size}|null, removable, part_of_mars, description: [s], shots: [{url, w,
+  h, blurhash}], releases: [{version, date, text}], variants: [{package, label, source,
+  installed}], info: [{label, value, link?}], aur: {maintainer, out_of_date, votes}|null, live:
+  loading|done|failed}`.
+- `store.shot {url}` → `{path}` (a local file; fetched behind every waiting icon, so ask once
+  the page rests; `canceled` when its `store.app/*` page closes first, `unavailable` offline);
+  `store.script {package}` → `{commit, files: [{name, text}]}`;
+  `store.news_read {id}` → `{}`; `store.plan {kind: install|remove|update_all|repair, id?}` →
+  `{plan}` (may take seconds).
+- State `store.installed {count, updates: {count, apps, system, bytes, restart}, summary}`
+  (`count`, `bytes`, `restart` and `summary` cover everything Update all does); list
+  `store.installed.rows` (the `updates.apps` waiting app updates first with `to`, then all apps
+  by name with `size`); list `store.installed.system` (the `updates.system` other waiting
+  packages: `{id, name, from, to}`, by name).
+- `store.run {plan}` → `{job}` (acting); `store.cancel {job}` (acting); `store.dismiss {job}`.
+  State `store.job` (`{}` when none): `{id, kind, title, apps, stage:
+  waiting_lock|waiting_other|auth|plan|download|build|install|remove|done|failed|canceled|elsewhere,
+  step: {n, of, package}|null, fraction|null, bytes_done, bytes_total, cancellable, outcome,
+  error: {code, msg}|null, started, ended|null}`. Codes: `auth_refused`, `download_failed`,
+  `build_failed`, `no_space`, `conflict`, `news_unread`, `pacman_failed`.
+
 ### 3.10 `display`
 - Owns: backlight (`/sys/class/backlight/*` first sorted; writes through logind
   `Session.SetBrightness`, values computed as `brightnessctl` does, floor `max(1, round(max*0.01))`;

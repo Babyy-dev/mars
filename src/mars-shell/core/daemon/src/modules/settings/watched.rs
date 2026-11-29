@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 
 use rustix::fs::FlockOperation;
 use rustix::process::{Pid, PidfdFlags};
+use serde_json::Value;
 use tokio::io::unix::AsyncFd;
 use tokio::process::Child;
 
@@ -33,6 +34,12 @@ pub(in crate::modules) fn lock_path(ctx: &Ctx, lock_file: &str) -> PathBuf {
     folder.join(lock_file)
 }
 
+pub(in crate::modules) fn is_focused(ctx: &Ctx, app_id: &str) -> bool {
+    ctx.hub
+        .get("hypr.active")
+        .is_some_and(|active| active.get("class").and_then(Value::as_str) == Some(app_id))
+}
+
 impl Watched {
     pub(in crate::modules) fn started(
         ctx: &Ctx,
@@ -50,7 +57,7 @@ impl Watched {
             .arg(&ctx.opts.socket)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .current_dir(xdg::home());
         crate::modules::spawn::child_env(&mut command, token);
         let child = util::spawn_in_own_session(command).map_err(|error| {

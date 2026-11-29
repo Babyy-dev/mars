@@ -124,6 +124,11 @@ settings.toml and, while a trial is on, to the trial file too, so the apply that
 it), and a terminal's options belong beside the browser's. It reaches the applier as the
 wallpaper module does, with `theme.apply`.
 
+## store (store/, its own CONTEXT.md, INTERFACE 3.1w)
+
+The Store window (started, raised and adopted as Settings is) and the `mars-store serve` child
+it relays topics and commands to; `store.badge` from updates.json needs no child.
+
 ## activity (activity/, its own CONTEXT.md, INTERFACE 3.1m)
 
 What runs and what it costs (Settings > Activity): Mars features from the catalog, apps,

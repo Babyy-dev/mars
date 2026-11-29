@@ -44,6 +44,7 @@ mod settings;
 mod setup;
 mod sounds;
 mod spawn;
+mod store;
 mod test;
 pub(super) mod theme;
 mod trash;
@@ -77,6 +78,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(portal::Portal),
         Arc::new(wallpaper::Wallpaper),
         Arc::new(settings::Settings),
+        Arc::new(store::Store),
         Arc::new(hypr::Hypr),
         Arc::new(claude::Claude),
         Arc::new(notify::Notify),

@@ -13,7 +13,6 @@ use super::knob::{self, FPS_CHOICES};
 use super::loopback_users::{self, Holder};
 use super::picture::Picture;
 use super::presets::{NATURAL, Preset, Presets};
-use super::state_watch::StateWatch;
 use super::stream_state::{self, Source, StreamState};
 use super::usage::{Sample, Usage};
 use crate::module::Ctx;
@@ -21,6 +20,7 @@ use crate::modules::hypr;
 use crate::modules::theme::settings_file::CameraSetting;
 use crate::modules::theme::trial::SettingsFiles;
 use crate::util;
+use crate::util::state_file_watch::StateFileWatch;
 
 pub(super) const TOPIC: &str = "camera";
 const SAMPLE_EVERY: Duration = Duration::from_secs(2);
@@ -112,7 +112,7 @@ impl Runner {
     }
 
     pub(super) async fn run(mut self) -> anyhow::Result<()> {
-        let mut watch = StateWatch::new(stream_state::folder())?;
+        let mut watch = StateFileWatch::new(stream_state::folder(), stream_state::FILE)?;
         self.stream_changed(watch.folder()).await?;
         loop {
             tokio::select! {

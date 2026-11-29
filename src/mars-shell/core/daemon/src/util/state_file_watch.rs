@@ -3,11 +3,10 @@ use std::path::{Path, PathBuf};
 
 use crate::util::inotify::{self, Inotify, Watch};
 
-use super::stream_state::FILE;
-
-pub(super) struct StateWatch {
+pub(crate) struct StateFileWatch {
     inotify: Inotify,
     folder: PathBuf,
+    file: &'static str,
     parent_watch: Option<i32>,
     folder_watch: Option<i32>,
 }
@@ -16,15 +15,16 @@ fn comes_or_goes() -> Watch {
     Watch::CREATE | Watch::DELETE | Watch::MOVED_TO | Watch::MOVED_FROM
 }
 
-impl StateWatch {
-    pub(super) fn new(folder: PathBuf) -> io::Result<StateWatch> {
+impl StateFileWatch {
+    pub(crate) fn new(folder: PathBuf, file: &'static str) -> io::Result<StateFileWatch> {
         let inotify = Inotify::new()?;
         let parent_watch = folder
             .parent()
             .and_then(|parent| inotify.add(parent, comes_or_goes()).ok());
-        let mut watch = StateWatch {
+        let mut watch = StateFileWatch {
             inotify,
             folder,
+            file,
             parent_watch,
             folder_watch: None,
         };
@@ -33,8 +33,13 @@ impl StateWatch {
     }
 
     #[must_use]
-    pub(super) fn folder(&self) -> &Path {
+    pub(crate) fn folder(&self) -> &Path {
         &self.folder
+    }
+
+    #[must_use]
+    pub(crate) fn path(&self) -> PathBuf {
+        self.folder.join(self.file)
     }
 
     fn rewatch_folder(&mut self) {
@@ -44,7 +49,7 @@ impl StateWatch {
         self.folder_watch = self.inotify.add(&self.folder, inotify::dir_changes()).ok();
     }
 
-    pub(super) async fn changed(&mut self) -> io::Result<()> {
+    pub(crate) async fn changed(&mut self) -> io::Result<()> {
         let folder_name = self
             .folder
             .file_name()
@@ -55,7 +60,7 @@ impl StateWatch {
                 Some(event.wd) == self.parent_watch && event.name_text() == folder_name.as_deref()
             });
             let file_changed = events.iter().any(|event| {
-                Some(event.wd) == self.folder_watch && event.name_text() == Some(FILE)
+                Some(event.wd) == self.folder_watch && event.name_text() == Some(self.file)
             });
             if folder_came_or_went {
                 self.rewatch_folder();

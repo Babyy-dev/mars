@@ -114,7 +114,11 @@ impl Window {
                 Ok(())
             }
             (Wanted::Toggle, true) => {
-                let event = if focused(ctx) { CLOSE } else { RAISE };
+                let event = if watched::is_focused(ctx, APP_ID) {
+                    CLOSE
+                } else {
+                    RAISE
+                };
                 ctx.event(EVENTS, event, json!({}));
                 Ok(())
             }
@@ -152,10 +156,4 @@ fn end_what_the_window_held(ctx: &Ctx, why: &str) {
     }
     ctx.hub.tell("arrangement", "arrangement.revert", json!({}));
     ctx.hub.tell("link", "link.cancel", json!({}));
-}
-
-fn focused(ctx: &Ctx) -> bool {
-    ctx.hub
-        .get("hypr.active")
-        .is_some_and(|active| active.get("class").and_then(Value::as_str) == Some(APP_ID))
 }
