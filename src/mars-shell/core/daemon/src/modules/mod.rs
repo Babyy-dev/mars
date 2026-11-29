@@ -9,6 +9,7 @@ mod claude;
 mod clicks;
 mod clipboard;
 mod core;
+mod corners;
 mod dictate;
 mod display;
 mod drives;
@@ -106,6 +107,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(camera::Camera),
         Arc::new(link::Link),
         Arc::new(apps::Apps),
+        Arc::new(corners::Corners),
         Arc::new(activity::Activity),
         Arc::new(windows::Windows),
         Arc::new(session::Session),

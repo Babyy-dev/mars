@@ -54,6 +54,7 @@ pub(in crate::modules) const FOCUS_FOLLOWS_POINTER: &str = "focus_follows_pointe
 pub(in crate::modules) const SPACING: &str = "spacing";
 const FILES: &str = "files";
 const FILE_MANAGER: &str = "file_manager";
+pub(in crate::modules) const CORNERS: &str = "corners";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -239,6 +240,7 @@ pub(in crate::modules) struct Settings {
     pub camera: CameraSetting,
     pub windows: WindowsSetting,
     pub files: FilesSetting,
+    pub corners: BTreeMap<String, i64>,
 }
 
 #[must_use]
@@ -375,6 +377,7 @@ fn settings_in(document: &DocumentMut) -> Settings {
             file_manager: flag_in(document.get(FILES).and_then(Item::as_table), FILE_MANAGER)
                 .unwrap_or(FilesSetting::default().file_manager),
         },
+        corners: integers_in(document.get(CORNERS).and_then(Item::as_table)),
     }
 }
 
