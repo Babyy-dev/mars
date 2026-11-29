@@ -14,6 +14,8 @@ QtObject {
     readonly property int privateUsePlanesFirst: 0xF0000
     readonly property Topic fontsTopic: Topic { name: "fonts" }
     readonly property Topic windowsTopic: Topic { name: "windows" }
+    readonly property Topic cornersTopic: Topic { name: "corners" }
+    readonly property var corners: cornersTopic.data
     readonly property FontLoader textFace: FontLoader { source: tokens.fileUrl(tokens.fonts.text?.file) }
     readonly property FontLoader codeFace: FontLoader { source: tokens.fileUrl(tokens.fonts.code?.file) }
     readonly property int caption: 11
@@ -33,7 +35,7 @@ QtObject {
     readonly property real secondaryAlpha: 0.6
     readonly property real tertiaryAlpha: 0.45
 
-    readonly property int card: 24
+    readonly property int card: corners.card ?? 0
     readonly property int pad: 10
     readonly property int menuPad: 6
     readonly property int cardPad: 16
@@ -43,9 +45,9 @@ QtObject {
     readonly property int headerBelow: 6
     readonly property int headerBox: 24
     readonly property int footerAbove: 6
-    readonly property int inner: 14
-    readonly property int control: 10
-    readonly property int small: 6
+    readonly property int inner: corners.inner ?? 0
+    readonly property int control: corners.control ?? 0
+    readonly property int small: corners.small ?? 0
     readonly property int pill: 999
 
     readonly property real glassAlpha: 0.85
