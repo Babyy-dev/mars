@@ -163,3 +163,15 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   (the clash question's "Compare…").
 - `CheckTile`: a tickable card (RoundCheck at the left, any content beside it), filled while
   chosen; the clash compare list's two sides. `CheckLine` is its one-line form.
+
+## Progress button (store)
+
+- `ProgressButton` is laid out at its widest state (the pill, or the ring with Cancel beside
+  it), pill and ring at the trailing end, so neither Cancel arriving nor the pill narrowing moves
+  anything around it. Only the label changing (Install to Open) changes its width.
+- At rest while busy, the button itself is the ring's circle: the mask's layer is on only while
+  the box moves or while `blocked` fades it as one picture.
+- The stage line under it (the header's subtitle, a row's summary) is the caller's: it swaps in
+  place and is not part of the button.
+- `blocked` is the reason it can't act (offline): a cover takes every press and hover and shows
+  it as the tooltip, as `Tile.blocked` does.

@@ -37,6 +37,9 @@ width; deeper inside it eases back to the plain distance, and only far shadow ta
   card sits inside the item, in px.
 - `glow.frag`: the same erf blur, three coloured layers over each other.
 - `round.frag`: clips to a rounded box, with a one-pixel soft edge.
+- `roundmask.frag`: the same clip to a box that moves inside the item: `boxCentre`, `boxHalf` and
+  `boxCorner` in px of the item. `ProgressButton` narrows its pill into a ring through it; the
+  box is the animated thing, the item's size never changes.
 - `tint.frag`: a symbolic icon in one colour. A QColor
   reaches a ShaderEffect premultiplied, so `tint` is used as is.
 - `grey.frag`: greyscale (Rec. 709 luminance, alpha kept): a picker tab that

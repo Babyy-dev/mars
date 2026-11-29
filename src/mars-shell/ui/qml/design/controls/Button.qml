@@ -38,10 +38,10 @@ Nudge {
     readonly property real naturalWidth: isIcon ? Math.max(Tokens.iconButton, row.implicitWidth)
                                                 : row.implicitWidth + 2 * padX
     readonly property real naturalHeight: isIcon ? Tokens.iconButton
-                                                 : isPrimary ? Math.max(Tokens.buttonHeight, row.implicitHeight)
-                                                 : row.implicitHeight + 2 * (rounded ? roundedPadY : plainPadY)
+                                                 : isLink ? row.implicitHeight + 2 * plainPadY
+                                                 : Math.max(Tokens.buttonHeight, row.implicitHeight + 2 * (rounded ? roundedPadY : plainPadY))
     implicitWidth: most > 0 ? Math.min(naturalWidth, most) : naturalWidth
-    readonly property real padX: isPrimary ? primaryPadX : rounded ? roundedPadX : plainPadX
+    readonly property real padX: isPrimary ? primaryPadX : isLink ? 0 : rounded ? roundedPadX : plainPadX
     implicitHeight: naturalHeight
 
     readonly property bool isIcon: kind === "icon"
@@ -60,6 +60,7 @@ Nudge {
         height: button.height > 0 ? button.height : button.naturalHeight
         radius: button.rounded ? height / 2 : button.isIcon ? Tokens.small : Tokens.control
         color: button.isPrimary ? (hover.hovered ? Theme.shade(Theme.accent, 1.08) : Theme.accent)
+             : button.isLink ? Theme.alpha(Theme.fg, 0)
              : (tap.pressed || button.checked) && !button.isIcon ? Theme.alpha(Theme.fg, Tokens.selected)
              : button.filled ? Theme.alpha(Theme.fg, Tokens.fill + (hover.hovered ? Tokens.hover : 0))
              : hover.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare)
@@ -87,6 +88,7 @@ Nudge {
                 elide: Text.ElideMiddle
                 width: button.most > 0 ? Math.min(implicitWidth, Math.max(0, button.most - 2 * button.padX - (glyphItem.visible ? glyphItem.width + Tokens.controlGap : 0))) : implicitWidth
                 font.weight: button.isPrimary ? Font.DemiBold : Tokens.weight
+                font.underline: button.isLink && hover.hovered
                 color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : button.danger ? Theme.red : Theme.fg
             }
         }

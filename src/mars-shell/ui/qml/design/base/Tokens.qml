@@ -850,6 +850,9 @@ QtObject {
     readonly property int arrivingLineMost: 140
     readonly property real arrivingCellLine: 0.7
     readonly property int placeRing: 16
+    readonly property int progressButtonRing: 22
+    readonly property real progressButtonPop: 0.6
+    readonly property real progressButtonSpin: 0.28
     readonly property int jobDetailsWidth: 340
     readonly property string glyphTablet: "\u{F04F6}"
     readonly property string glyphTabletOutline: "\u{F04F7}"

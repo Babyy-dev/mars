@@ -309,6 +309,9 @@ differs from the drawn card.
   alert glyph when none is given). With no glyph or picture it is a short block (padding
   `emptyInline`, the failure's own alert glyph included); with one it is a page-sized state
   (`emptyAbove`).
+- `QuietLine` is a state the page still works through (offline, showing saved content): glyph
+  and secondary text, no colour, `shown` grows it in on `GLIDE` and fades it on `FADE`; `above`
+  is the gap it brings when the content below has its own top padding.
 - `Pages.stepBack()` is Escape-back for every multi-page panel: false on "main", otherwise it
   emits `back()` as the back button does. A panel handles its own first steps (a pairing ask, a
   search query) and then returns `pages.stepBack()`.

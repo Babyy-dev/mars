@@ -8,12 +8,13 @@ Item {
     property bool first: false
     property bool busy: false
     property int above: Tokens.headerAbove
+    property int below: Tokens.headerBelow
     property int inset: Tokens.rowInset
     property Component trail: null
     readonly property bool boxed: busy || trail !== null
     readonly property real rowHeight: Math.max(boxed ? Tokens.headerBox : 0, label.implicitHeight, trailer.height)
     width: parent ? parent.width : implicitWidth
-    implicitHeight: (first ? 0 : above) + rowHeight + Tokens.headerBelow
+    implicitHeight: (first ? 0 : above) + rowHeight + below
     Txt {
         id: label
         x: header.inset

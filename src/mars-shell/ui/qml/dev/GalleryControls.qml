@@ -46,6 +46,36 @@ Glass {
             Button { id: forget; text: "Forget"; onClicked: Shell.log("button: forget") }
             Button { text: "Cancel"; filled: true }
         }
+        Flow {
+            id: installs
+            property int stage: 0
+            readonly property bool busy: stage > 0 && stage < 5
+            readonly property real progress: stage === 2 ? 0.35 : stage === 3 ? 0.9 : -1
+            readonly property bool cancellable: stage < 4
+            readonly property string label: stage === 5 ? "Open" : "Install"
+            function step(): void { stage = (stage + 1) % 6 }
+            width: parent.width
+            spacing: 8
+            ProgressButton {
+                label: installs.label
+                busy: installs.busy
+                progress: installs.progress
+                cancellable: installs.cancellable
+                onClicked: installs.step()
+                onCancelled: installs.stage = 0
+            }
+            ProgressButton {
+                primary: true
+                label: installs.label
+                busy: installs.busy
+                progress: installs.progress
+                cancellable: installs.cancellable
+                onClicked: installs.step()
+                onCancelled: installs.stage = 0
+            }
+            ProgressButton { label: "Install"; blocked: "Can't install while offline" }
+            Button { text: "Step"; onClicked: installs.step() }
+        }
         Row {
             id: tiles
             spacing: 8

@@ -9,6 +9,7 @@ Item {
     property bool natural: false
     property bool animated: false
     property bool playing: false
+    property bool asynchronous: true
     readonly property int status: animated ? moving.status : image.status
 
     implicitWidth: natural && image.status === Image.Ready ? image.implicitWidth : 0
@@ -22,7 +23,7 @@ Item {
         sourceSize: round.natural ? Qt.size(0, 0) : Qt.size(Math.ceil(round.width * Shell.devicePixelRatio(round)), Math.ceil(round.height * Shell.devicePixelRatio(round)))
         smooth: true
         mipmap: true
-        asynchronous: true
+        asynchronous: round.asynchronous
     }
     AnimatedImage {
         id: moving

@@ -8,6 +8,8 @@ Item {
     property alias delegate: list.delegate
     property alias header: list.header
     property alias footer: list.footer
+    property alias spacing: list.spacing
+    property alias indent: list.leftMargin
     readonly property alias contentHeight: list.contentHeight
 
     function toTop(): void {

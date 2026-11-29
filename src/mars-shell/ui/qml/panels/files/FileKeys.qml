@@ -67,7 +67,7 @@ QtObject {
     function typing(event: KeyEvent): bool {
         if (event.text === "~" || event.text === "/")
             browser.jump(event.text)
-        else if (event.text.length === 1 && event.text > " " && !(event.modifiers & Qt.AltModifier))
+        else if (ListKeys.typedLetter(event) !== "")
             browser.typeAhead(event.text)
         else
             return false

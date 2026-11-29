@@ -6,6 +6,7 @@ TextEdit {
 
     property string shown
     property bool rich: false
+    property bool mono: false
     property color linkColor: Theme.accent
     property real size: Tokens.body
 
@@ -18,7 +19,7 @@ TextEdit {
     color: Theme.fg
     selectionColor: Tokens.selection
     selectedTextColor: Theme.fg
-    font.family: Tokens.fontText
+    font.family: mono ? Tokens.fontMono : Tokens.fontText
     font.pixelSize: Math.round(size * TextZoom.factor)
     font.weight: Tokens.weight
     renderType: Text.NativeRendering
