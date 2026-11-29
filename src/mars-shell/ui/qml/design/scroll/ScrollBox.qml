@@ -9,6 +9,7 @@ Elastic {
     property alias flick: scroller
     default property alias rows: column.data
     readonly property real contentHeight: column.implicitHeight
+    readonly property real indicatorRoom: indicator.room
 
     implicitWidth: column.implicitWidth
     implicitHeight: Math.min(column.implicitHeight, maxHeight)
@@ -46,5 +47,8 @@ Elastic {
         }
     }
 
-    ScrollIndicator { flickable: scroller }
+    ScrollIndicator {
+        id: indicator
+        flickable: scroller
+    }
 }

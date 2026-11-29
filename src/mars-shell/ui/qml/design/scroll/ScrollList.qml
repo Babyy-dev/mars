@@ -11,6 +11,7 @@ Item {
     property alias spacing: list.spacing
     property alias indent: list.leftMargin
     readonly property alias contentHeight: list.contentHeight
+    readonly property real indicatorRoom: indicator.room
 
     function toTop(): void {
         list.positionViewAtBeginning()
@@ -35,5 +36,8 @@ Item {
         }
     }
 
-    ScrollIndicator { flickable: list }
+    ScrollIndicator {
+        id: indicator
+        flickable: list
+    }
 }

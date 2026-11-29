@@ -7,6 +7,7 @@ Rectangle {
     required property Flickable flickable
     readonly property real inset: 2
     readonly property real minLength: 24
+    readonly property real room: width + 2 * inset
     readonly property real overflow: Math.max(1, flickable.contentHeight - flickable.height)
     readonly property real scrolledShare: Math.max(0, Math.min(1, (flickable.contentY - flickable.originY) / overflow))
 
