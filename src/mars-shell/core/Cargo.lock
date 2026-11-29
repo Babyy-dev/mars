@@ -900,6 +900,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "mars-store"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "flate2",
+ "jiff",
+ "log",
+ "mars-core-proto",
+ "mars-fetch",
+ "mars-store-catalog",
+ "mars-textmatch",
+ "quick-xml",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "toml_edit",
+]
+
+[[package]]
 name = "mars-store-build"
 version = "0.1.0"
 dependencies = [

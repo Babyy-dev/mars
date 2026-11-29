@@ -1,0 +1,26 @@
+[package]
+name = "mars-store"
+description = "The Store's backend: serves the catalog's pages and search to mars-core over the child wire"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+env_logger.workspace = true
+flate2.workspace = true
+jiff.workspace = true
+log.workspace = true
+mars-core-proto.workspace = true
+mars-fetch.workspace = true
+mars-store-catalog.workspace = true
+mars-textmatch.workspace = true
+quick-xml.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml_edit.workspace = true
+
+[lints]
+workspace = true
