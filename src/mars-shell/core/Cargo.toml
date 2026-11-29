@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "daemon", "ctl", "bench", "recolour", "cleanup", "textmatch", "fetch"]
+members = ["proto", "daemon", "ctl", "bench", "recolour", "cleanup", "textmatch", "fetch", "storecat"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,6 +11,7 @@ publish = false
 mars-core-proto = { path = "proto" }
 mars-textmatch = { path = "textmatch" }
 mars-fetch = { path = "fetch" }
+mars-store-catalog = { path = "storecat" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 anyhow = "1.0.104"
@@ -18,7 +19,7 @@ thiserror = { version = "2.0.21", default-features = false }
 log = "0.4.35"
 env_logger = { version = "0.11.11", default-features = false, features = ["auto-color", "humantime"] }
 tokio = { version = "1.54.1", features = ["rt", "net", "time", "signal", "io-util", "sync", "macros", "process"] }
-rustix = { version = "1.1.6", features = ["fs", "process", "net", "time", "event", "param", "rand"] }
+rustix = { version = "1.1.6", features = ["fs", "process", "net", "time", "event", "param", "rand", "mm"] }
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
 futures-util = { version = "0.3.34", default-features = false }
 regex = "1.13.1"

@@ -693,6 +693,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mars-store-catalog"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "mars-textmatch"
 version = "0.1.0"
 dependencies = [
