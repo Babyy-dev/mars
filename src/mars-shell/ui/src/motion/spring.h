@@ -200,6 +200,7 @@ private:
     MARS_FEEL(lead, "LEAD")
     MARS_FEEL(trail, "TRAIL")
     MARS_FEEL(reveal, "REVEAL")
+    MARS_FEEL(thrown, "THROW")
 #undef MARS_FEEL
 #define MARS_ENVELOPE(name, key)                                                                   \
     Q_PROPERTY(QPointF name READ name CONSTANT)                                                    \

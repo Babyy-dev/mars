@@ -9,6 +9,8 @@ Item {
     property bool shown: true
     property bool focused: false
     property bool lifted: false
+    property bool held: false
+    property point moveFeel: Feels.glide
     property bool solid: false
     property bool flash: false
     property int tabs: 0
@@ -30,12 +32,17 @@ Item {
     y: py.value
     width: Math.max(0, pw.value)
     height: Math.max(0, ph.value)
-    scale: arriveFrom + (1 - arriveFrom) * arrival.value
+    scale: (arriveFrom + (1 - arriveFrom) * arrival.value) * (1 + Tokens.demoLift * hold.value)
     opacity: Math.max(0, fade.value)
     visible: opacity > 0.01
 
-    Spring { id: px; feel: Feels.glide; target: window.place.x }
-    Spring { id: py; feel: Feels.glide; target: window.place.y }
+    function fling(speed: point): void {
+        px.speed = speed.x
+        py.speed = speed.y
+    }
+
+    Spring { id: px; feel: window.moveFeel; target: window.place.x }
+    Spring { id: py; feel: window.moveFeel; target: window.place.y }
     Spring { id: pw; feel: Feels.glide; target: window.place.width }
     Spring { id: ph; feel: Feels.glide; target: window.place.height }
     Spring { id: arrival; feel: window.shown ? Tokens.springy(Feels.enter) : Feels.leave; target: window.shown ? 1 : 0 }
@@ -43,6 +50,7 @@ Item {
     Spring { id: alpha; feel: Feels.glide; target: window.solid ? 1 : window.translucent }
     Spring { id: lit; feel: Feels.fade; target: window.focused ? 1 : 0 }
     Spring { id: lift; feel: Feels.glide; target: window.lifted ? 1 : 0 }
+    Spring { id: hold; feel: Tokens.springy(Feels.thrown); target: window.held ? 1 : 0 }
     Spring { id: flashing; feel: Feels.fade; target: window.flash ? 1 : 0 }
 
     Shadow {
@@ -50,13 +58,13 @@ Item {
         radius: window.corner
         layers: [[3, 12, 0.35], [0, 0, 0]]
         room: [14, 10, 20]
-        opacity: window.restingShadow + (1 - window.restingShadow) * lift.value
+        opacity: window.restingShadow + (1 - window.restingShadow) * Tokens.unit(Math.max(lift.value, hold.value))
     }
-    Rectangle {
+    RoundedLayer {
         anchors.fill: parent
         radius: window.corner
         color: Theme.alpha(Theme.bg, alpha.value)
-        clip: true
+        layer.smooth: true
 
         Row {
             visible: window.tabs > 0

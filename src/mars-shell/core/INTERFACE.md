@@ -788,19 +788,25 @@ Glyphs are sent as Nerd Font code points.
 
 ### 3.1i `windows`
 - How windows behave, kept in settings.toml's `[windows]`: `spacing` ("none", "compact" or
-  "roomy"; absent or anything else is "compact"), `focus_follows_pointer` and `press` (both true
-  when absent). `press` is the mars-press Hyprland plugin's dent where a window is clicked or
-  tapped (src/mars-press).
-- State `windows {press: {on: b, installed: b}, focus_follows_pointer: b, spacing: {choice: s,
-  inner: n?, outer: n?}}`. `installed`: Hyprland has the plugin's `plugin:mars_press:enabled`
-  option; `inner`/`outer`: Hyprland's `general:gaps_in`/`gaps_out` in px (null when it can't be
-  asked). Both are asked each time the state is published.
-- Command `windows.set {press?: b, focus_follows_pointer?: b, spacing?: s}` → `{}` once
-  settings.toml has them and Hyprland has run `hypr/.config/hypr/window-choices.lua` again
-  (`eval dofile`). At least one key; anything else is `bad_request`. A refused `eval` is
-  `failed` with Hyprland's answer, the file already written. Acting. The pixel sizes of each
-  spacing live only in that Lua file, which also runs at every config load, so a reload or
-  login keeps the choices.
+  "roomy"; absent or anything else is "compact"), `focus_follows_pointer`, `press` and `throw` (all
+  true when absent), and `throw_carry` ("short", "medium" or "far"; absent or anything else is
+  "medium"). `press` is the mars-press Hyprland plugin's dent where a window is clicked or tapped
+  (src/hypr/plugins/mars-press); `throw` is the mars-fling2snap plugin's glide of a floating
+  window let go quickly, which stays where it is thrown at an edge
+  (src/hypr/plugins/mars-fling2snap), and `throw_carry` how far that glide carries.
+- State `windows {press: {on: b, installed: b}, throw: {on: b, installed: b, carry: s,
+  carry_seconds: n?}, focus_follows_pointer: b, spacing: {choice: s, inner: n?, outer: n?}}`.
+  `installed`: Hyprland has the plugin's `plugin:mars_press:enabled`
+  (`plugin:mars_fling2snap:enabled` for `throw`) option; `carry_seconds`: Hyprland's
+  `plugin:mars_fling2snap:carry`, the seconds of release speed a throw carries;
+  `inner`/`outer`: Hyprland's `general:gaps_in`/`gaps_out` in px (null when they can't be
+  asked). All are asked each time the state is published.
+- Command `windows.set {press?: b, throw?: b, focus_follows_pointer?: b, spacing?: s,
+  throw_carry?: s}` → `{}` once settings.toml has them and Hyprland has run
+  `hypr/.config/hypr/window-choices.lua` again (`eval dofile`). At least one key; anything else
+  is `bad_request`. A refused `eval` is `failed` with Hyprland's answer, the file already
+  written. Acting. The pixel sizes of each spacing and the seconds of each carry live only in
+  that Lua file, which also runs at every config load, so a reload or login keeps the choices.
 
 ### 3.1j `link`
 - Every topic that shows a device (`link`, `link.devices`, the pairing's `asking`) uses snake_case

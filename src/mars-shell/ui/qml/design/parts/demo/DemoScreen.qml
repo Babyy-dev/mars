@@ -7,8 +7,8 @@ Item {
 
     required property var scene
 
-    readonly property real barHeight: 12
-    readonly property real gapsOut: scene.gaps ? 6 : 0
+    readonly property real barHeight: Tokens.demoBarHeight
+    readonly property real gapsOut: scene.gaps ? Tokens.demoGapsOut : 0
     readonly property real gapsIn: scene.gaps ? 4 : 0
     readonly property real workspaceGap: 18
     readonly property real pitch: width + workspaceGap

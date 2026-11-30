@@ -78,7 +78,13 @@ Facts the code can't show:
 
 - Every choice saves and applies at once (`windows.set`), as Apps' do. Press in on click is
   disabled, its sub text saying so, while the topic's `press.installed` is false (the plugin
-  failed to build or load). Spacing's pills name no pixels: the sizes are window-choices.lua's.
+  failed to build or load); so is Throw windows, on `throw.installed`. Spacing's pills name no
+  pixels and the carry's pills no seconds: both are window-choices.lua's.
+- While Throw windows is on and installed, a nested row picks how far a throw carries, and
+  `ThrowDemo` plays under it: one window thrown every few seconds, carried by core's
+  `throw.carry_seconds` (what Hyprland has, not a copy of the Lua's table); a new pick fades the
+  throw on screen and plays it again with the new carry. Off, the row and the demo are gone, not
+  hidden.
 
 ## Activity
 
@@ -288,8 +294,10 @@ ShaderEffectSource that is never live again: the "Saved" side of the compare. `W
 
 - `ShortcutDemo` plays one binding's demo (the id comes from hypr's Lua, hypr/CONTEXT.md
   "Bindings"): the keys or the touchpad on the left, a small desktop on the right. Every demo is
-  data in `ShortcutScripts.js`, the only JS file: a start scene and timed steps that press caps,
-  move fingers and patch the scene. One QML file per demo would be ~70 files saying the same.
+  data in `ShortcutScripts.js`: a start scene and timed steps that press caps, move fingers and
+  patch the scene. One QML file per demo would be ~70 files saying the same.
+- `DemoStage` is every demo's small desktop: the applied wallpaper at the stage's pixel size,
+  rounded and edged with the shell's corner, the scene laid over it.
 - `DemoScreen` draws the scene from sketches (`DemoWindow`, `DemoBar`, `DemoCard`, `DemoNote`,
   `DemoOsd`, `DemoPointer`, `DemoSelection`, built from `SketchLine`/`SketchSurface`) on the house
   springs, so a change of feel reaches the demos too. Windows tile as Hyprland would (`tiles()`).
@@ -297,7 +305,17 @@ ShaderEffectSource that is never live again: the "Saved" side of the compare. `W
   with its widening pill inking what it covers, status icons right): change it when the bar moves.
 - Demo windows take their size from springs: the one exception to "never animate width/height"
   besides the room-openers, since Hyprland's own windows resize so and the four small rectangles
-  lay nothing out. Their border is a `RingEdge`, so a see-through window doesn't tint with it.
+  lay nothing out. Their border is a `RingEdge`, so a see-through window doesn't tint with it, and
+  their ground a `RoundedLayer`, so ground, border and shadow have the shell's corner.
 - Each loop the scene fades and is made again (a Loader), so every spring starts from rest; the
   wallpaper (the applied file at the stage's pixel size) stays. It plays only while mapped; an open
   demo cost ~1.5 MB of the Settings process, back within 2.5 s of closing (3 runs).
+- `ThrowDemo` (Settings > Windows) is not a shortcut script: its window is let go of with a
+  speed and comes to rest where `Throw.rest` says, which is mars-fling2snap's own rule compiled in
+  (`src/hypr/plugins/shared/mars_hypr/throw.hpp`: glide to the projection, else park at the edge
+  crossed, a corner by its share of the edge or by overshooting both ways, the top and bottom
+  stops), so the demo can't drift from what windows do. The four throws are chosen so the shortest
+  carry stops short of every mark, the middle one parks at each, and the farthest turns the last
+  edge into a corner. Each throw starts in a fresh window (Loader) behind the veil; the window
+  moves on `THROW` seeded with the throw's speed (`DemoWindow.fling`) and grows by `demoLift`
+  while held, as the plugin lifts it. Reduced motion takes the overshoot out of both.

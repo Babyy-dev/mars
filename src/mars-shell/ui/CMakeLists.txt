@@ -88,6 +88,7 @@ qt_add_qml_module(mars-ui
         src/shell/sessionlock.h src/shell/sessionlock.cpp
         src/shell/locksurface.h src/shell/locksurface.cpp
         src/motion/spring.h src/motion/spring.cpp src/motion/springmath.cpp
+        src/motion/throw.h src/motion/throw.cpp
         src/design/theme.h src/design/theme.cpp
         src/design/wallclock.h src/design/wallclock.cpp
         src/design/textzoom.h src/design/textzoom.cpp
@@ -195,6 +196,7 @@ foreach(protocol
 endforeach()
 
 target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video src/arrangement)
+target_include_directories(mars-ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../hypr/plugins/shared)
 target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS)
 set_source_files_properties(src/core/client.cpp PROPERTIES COMPILE_DEFINITIONS MARS_UI_BUILD="${MARS_UI_BUILD}")
 set_source_files_properties(src/design/cornermath.cpp PROPERTIES COMPILE_DEFINITIONS "${corner_shape}")

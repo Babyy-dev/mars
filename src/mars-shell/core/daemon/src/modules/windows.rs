@@ -8,16 +8,26 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::modules::hypr::socket;
 use crate::modules::theme::settings_file::{
-    Entry, FOCUS_FOLLOWS_POINTER, PRESS, SPACING, WINDOWS, WindowsSetting,
+    Entry, FOCUS_FOLLOWS_POINTER, PRESS, SPACING, THROW, THROW_CARRY, WINDOWS, WindowsSetting,
 };
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::xdg;
 
 const TOPIC: &str = "windows";
-const SWITCHES: [&str; 2] = [PRESS, FOCUS_FOLLOWS_POINTER];
-const SPACINGS: [&str; 3] = ["none", "compact", "roomy"];
-const DEFAULT_SPACING: &str = "compact";
+const SWITCHES: [&str; 3] = [PRESS, THROW, FOCUS_FOLLOWS_POINTER];
+const SPACINGS: Choice = Choice {
+    key: SPACING,
+    names: &["none", "compact", "roomy"],
+    default: "compact",
+};
+const CARRIES: Choice = Choice {
+    key: THROW_CARRY,
+    names: &["short", "medium", "far"],
+    default: "medium",
+};
 const PRESS_OPTION: &str = "getoption plugin:mars_press:enabled";
+const THROW_OPTION: &str = "getoption plugin:mars_fling2snap:enabled";
+const CARRY_OPTION: &str = "getoption plugin:mars_fling2snap:carry";
 const INNER_GAP_OPTION: &str = "getoption general:gaps_in";
 const OUTER_GAP_OPTION: &str = "getoption general:gaps_out";
 const CHOICES_FILE: &str = "window-choices.lua";
@@ -66,8 +76,10 @@ struct Choices {
 
 impl Choices {
     async fn publish(&self, ctx: &Ctx) {
-        let (press_option, inner, outer) = tokio::join!(
+        let (press_option, throw_option, carry_seconds, inner, outer) = tokio::join!(
             socket::query(PRESS_OPTION),
+            socket::query(THROW_OPTION),
+            seconds(CARRY_OPTION),
             gap(INNER_GAP_OPTION),
             gap(OUTER_GAP_OPTION)
         );
@@ -75,9 +87,15 @@ impl Choices {
             TOPIC,
             json!({
                 "press": { "on": self.chosen.press, "installed": press_option.is_ok() },
+                "throw": {
+                    "on": self.chosen.throw,
+                    "installed": throw_option.is_ok(),
+                    "carry": CARRIES.in_effect(self.chosen.throw_carry.as_deref()),
+                    "carry_seconds": carry_seconds,
+                },
                 "focus_follows_pointer": self.chosen.focus_follows_pointer,
                 "spacing": {
-                    "choice": spacing_in_effect(self.chosen.spacing.as_deref()),
+                    "choice": SPACINGS.in_effect(self.chosen.spacing.as_deref()),
                     "inner": inner,
                     "outer": outer,
                 },
@@ -122,28 +140,42 @@ fn entries(args: &Value) -> Result<Vec<(&'static str, Entry)>, CmdError> {
             Some(_) => return Err(CmdError::bad_request(format!("{key}: true or false"))),
         }
     }
-    if let Some(asked) = args.get(SPACING) {
-        let spacing = asked
-            .as_str()
-            .filter(|name| SPACINGS.contains(name))
-            .ok_or_else(|| {
-                CmdError::bad_request(format!("{SPACING}: one of {}", SPACINGS.join(", ")))
-            })?;
-        entries.push((SPACING, Entry::Text(spacing.to_string())));
+    for choice in [SPACINGS, CARRIES] {
+        if let Some(asked) = args.get(choice.key) {
+            entries.push((choice.key, choice.entry(asked)?));
+        }
     }
     if entries.is_empty() {
         return Err(CmdError::bad_request(format!(
-            "{}, or {SPACING}",
+            "{}, {SPACING} or {THROW_CARRY}",
             SWITCHES.join(", ")
         )));
     }
     Ok(entries)
 }
 
-fn spacing_in_effect(saved: Option<&str>) -> &str {
-    saved
-        .filter(|name| SPACINGS.contains(name))
-        .unwrap_or(DEFAULT_SPACING)
+struct Choice {
+    key: &'static str,
+    names: &'static [&'static str],
+    default: &'static str,
+}
+
+impl Choice {
+    fn entry(&self, asked: &Value) -> Result<Entry, CmdError> {
+        let name = asked
+            .as_str()
+            .filter(|name| self.names.contains(name))
+            .ok_or_else(|| {
+                CmdError::bad_request(format!("{}: one of {}", self.key, self.names.join(", ")))
+            })?;
+        Ok(Entry::Text(name.to_string()))
+    }
+
+    fn in_effect<'saved>(&self, saved: Option<&'saved str>) -> &'saved str {
+        saved
+            .filter(|name| self.names.contains(name))
+            .unwrap_or(self.default)
+    }
 }
 
 async fn gap(option: &str) -> Option<i64> {
@@ -156,6 +188,10 @@ async fn gap(option: &str) -> Option<i64> {
         .ok()
 }
 
+async fn seconds(option: &str) -> Option<f64> {
+    socket::query(option).await.ok()?["float"].as_f64()
+}
+
 fn choices_file() -> PathBuf {
     xdg::config().join("hypr").join(CHOICES_FILE)
 }
@@ -165,7 +201,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_names_switches_or_one_of_the_spacings() {
+    fn a_change_names_switches_or_one_of_the_spacings_or_carries() {
         let asked = entries(&json!({"focus_follows_pointer": false, "spacing": "roomy"})).unwrap();
         assert_eq!(
             asked,
@@ -174,11 +210,17 @@ mod tests {
                 (SPACING, Entry::Text("roomy".into()))
             ]
         );
+        for carry in ["short", "medium", "far"] {
+            let asked = entries(&json!({"throw_carry": carry})).unwrap();
+            assert_eq!(asked, [(THROW_CARRY, Entry::Text(carry.into()))]);
+        }
         for wrong in [
             json!({}),
             json!({"press": "off"}),
             json!({"spacing": "huge"}),
             json!({"spacing": 8}),
+            json!({"throw_carry": "farther"}),
+            json!({"throw_carry": 0.3}),
         ] {
             assert_eq!(entries(&wrong).unwrap_err().code, "bad_request", "{wrong}");
         }
@@ -186,8 +228,16 @@ mod tests {
 
     #[test]
     fn a_spacing_missing_or_unknown_in_the_file_is_compact_as_the_lua_reads_it() {
-        assert_eq!(spacing_in_effect(None), "compact");
-        assert_eq!(spacing_in_effect(Some("wide")), "compact");
-        assert_eq!(spacing_in_effect(Some("none")), "none");
+        assert_eq!(SPACINGS.in_effect(None), "compact");
+        assert_eq!(SPACINGS.in_effect(Some("wide")), "compact");
+        assert_eq!(SPACINGS.in_effect(Some("none")), "none");
+    }
+
+    #[test]
+    fn a_carry_missing_or_unknown_in_the_file_is_medium_as_the_lua_reads_it() {
+        assert_eq!(CARRIES.in_effect(None), "medium");
+        assert_eq!(CARRIES.in_effect(Some("farther")), "medium");
+        assert_eq!(CARRIES.in_effect(Some("short")), "short");
+        assert_eq!(CARRIES.in_effect(Some("far")), "far");
     }
 }

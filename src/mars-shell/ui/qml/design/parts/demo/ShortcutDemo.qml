@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtCore
 import "ShortcutScripts.js" as Scripts
 
 Item {
@@ -15,8 +14,6 @@ Item {
     readonly property int mods: gesture ? keyCaps.length : Math.max(0, caps.length - 1)
     readonly property var script: Scripts.script(binding.demo ?? "")
     readonly property bool playing: OnScreen.shown
-    readonly property url wallpaper: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mars/theme/wallpaper"
-    readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
 
     property var scene: Scripts.start(script)
     property var steps: []
@@ -36,7 +33,7 @@ Item {
         pressedText = steps.find(step => step.key)?.key ?? ""
         touch = { n: parseInt(caps[fingersAt] ?? "0") || 0, x: 0.5, y: 0.5, spread: 0, down: false }
         ending = false
-        zoom.jump(1)
+        zooming.jump(1)
         scenery.active = false
         scenery.active = true
         veil.target = 1
@@ -83,7 +80,7 @@ Item {
 
     Timer { id: clock; onTriggered: demo.advance() }
     Spring { id: veil; feel: Feels.fade; target: 1 }
-    Spring { id: zoom; feel: Feels.glide; target: demo.scene.zoom }
+    Spring { id: zooming; feel: Feels.glide; target: demo.scene.zoom }
 
     Column {
         x: Tokens.pad
@@ -115,49 +112,21 @@ Item {
         }
     }
 
-    Item {
+    DemoStage {
         id: stage
         x: demo.width - width - Tokens.pad
         y: Tokens.pad
-        width: Tokens.demoWidth
-        height: Tokens.demoHeight
+        zoom: zooming.value
+        zoomOrigin: scenery.item ? (scenery.item as DemoScreen).zoomOrigin : Qt.point(0, 0)
 
-        RoundedLayer {
+        Loader {
+            id: scenery
             anchors.fill: parent
-
-            Item {
-                anchors.fill: parent
-                transform: Scale {
-                    origin.x: scenery.item ? (scenery.item as DemoScreen).zoomOrigin.x : 0
-                    origin.y: scenery.item ? (scenery.item as DemoScreen).zoomOrigin.y : 0
-                    xScale: zoom.value
-                    yScale: zoom.value
-                }
-                Image {
-                    anchors.fill: parent
-                    source: demo.wallpaper
-                    sourceSize: Qt.size(Math.ceil(width * demo.dpr), Math.ceil(height * demo.dpr))
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: false
-                }
-                Loader {
-                    id: scenery
-                    anchors.fill: parent
-                    opacity: Math.max(0, veil.value)
-                    active: false
-                    sourceComponent: DemoScreen {
-                        scene: demo.scene
-                    }
-                }
+            opacity: Math.max(0, veil.value)
+            active: false
+            sourceComponent: DemoScreen {
+                scene: demo.scene
             }
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: Tokens.inner
-            color: "transparent"
-            border.width: 1
-            border.color: Theme.alpha(Theme.fg, Tokens.divider)
         }
     }
 }

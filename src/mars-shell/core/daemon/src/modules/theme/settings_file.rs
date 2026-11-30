@@ -50,6 +50,8 @@ pub(in crate::modules) const CAMERA_MIRROR: &str = "mirror";
 const CAMERA_OWN_PRESETS: &str = "presets";
 pub(in crate::modules) const WINDOWS: &str = "windows";
 pub(in crate::modules) const PRESS: &str = "press";
+pub(in crate::modules) const THROW: &str = "throw";
+pub(in crate::modules) const THROW_CARRY: &str = "throw_carry";
 pub(in crate::modules) const FOCUS_FOLLOWS_POINTER: &str = "focus_follows_pointer";
 pub(in crate::modules) const SPACING: &str = "spacing";
 const FILES: &str = "files";
@@ -204,6 +206,8 @@ pub(in crate::modules) struct CameraSetting {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::modules) struct WindowsSetting {
     pub press: bool,
+    pub throw: bool,
+    pub throw_carry: Option<String>,
     pub focus_follows_pointer: bool,
     pub spacing: Option<String>,
 }
@@ -212,6 +216,8 @@ impl Default for WindowsSetting {
     fn default() -> WindowsSetting {
         WindowsSetting {
             press: true,
+            throw: true,
+            throw_carry: None,
             focus_follows_pointer: true,
             spacing: None,
         }
@@ -441,6 +447,8 @@ fn windows_in(table: Option<&Table>) -> WindowsSetting {
     let defaults = WindowsSetting::default();
     WindowsSetting {
         press: flag_in(table, PRESS).unwrap_or(defaults.press),
+        throw: flag_in(table, THROW).unwrap_or(defaults.throw),
+        throw_carry: text_in(table, THROW_CARRY),
         focus_follows_pointer: flag_in(table, FOCUS_FOLLOWS_POINTER)
             .unwrap_or(defaults.focus_follows_pointer),
         spacing: text_in(table, SPACING),
@@ -818,6 +826,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cleared.fonts, FontsSetting::default());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_windows_table_defaults_on_and_round_trips_beside_the_others() {
+        let path = scratch("windows");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "[theme]\nscheme = \"nord\" # mine\n").unwrap();
+        assert_eq!(
+            read_settings(&path).unwrap().windows,
+            WindowsSetting::default()
+        );
+        let settings = update_table(
+            &path,
+            WINDOWS,
+            &[
+                (THROW, Entry::Flag(false)),
+                (THROW_CARRY, Entry::Text("far".into())),
+            ],
+        )
+        .unwrap();
+        assert!(!settings.windows.throw);
+        assert_eq!(settings.windows.throw_carry.as_deref(), Some("far"));
+        assert!(settings.windows.press && settings.windows.focus_follows_pointer);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("[windows]\nthrow = false\nthrow_carry = \"far\"\n"),
+            "{text}"
+        );
+        assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

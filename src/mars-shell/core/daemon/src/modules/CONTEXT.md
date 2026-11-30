@@ -365,13 +365,13 @@ lens/CONTEXT.md is its interface.
 
 ## windows (windows.rs, INTERFACE 3.1i)
 
-Settings > Windows: spacing, focus follows the pointer, the mars-press dent. The choices live in
-settings.toml because Hyprland's Lua reads them there at each config load
-(hypr/.config/hypr/window-choices.lua, through mars-settings.lua's line reader). To apply a
-change core runs that same file again with `eval dofile`, so the Lua is the only place that knows
-a spacing's pixels or an option's name; core knows the choice names, and reads the gaps back
-from Hyprland for the state. Not part of `hypr`: that module reads Hyprland, this one keeps
-saved choices.
+Settings > Windows: spacing, focus follows the pointer, the mars-press dent, the mars-fling2snap
+throw and how far it carries. The choices live in settings.toml because Hyprland's Lua reads
+them there at each config load (hypr/.config/hypr/window-choices.lua, through
+mars-settings.lua's line reader). To apply a change core runs that same file again with `eval
+dofile`, so the Lua is the only place that knows a spacing's pixels, a carry's seconds or an
+option's name; core knows the choice names, and reads the gaps and the carry back from Hyprland
+for the state. Not part of `hypr`: that module reads Hyprland, this one keeps saved choices.
 
 ## clicks (clicks/, its own CONTEXT.md)
 

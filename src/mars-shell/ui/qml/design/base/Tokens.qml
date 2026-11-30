@@ -741,6 +741,9 @@ QtObject {
     readonly property int demoInputGap: 14
     readonly property int demoVeilMs: 260
     readonly property real demoEdgeAlpha: 0.24
+    readonly property int demoBarHeight: 12
+    readonly property int demoGapsOut: 6
+    readonly property real demoLift: 0.04
     readonly property int detailKeepMs: 1200
     readonly property int wallpaperReach: 600
     readonly property real strengthStep: 0.05
