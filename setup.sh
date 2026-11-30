@@ -676,15 +676,15 @@ changed mars-clamshell mars/.local/share/mars/bin/mars-clamshell &&
 
 # Right after an update the session still runs the old Hyprland (the notification above
 # says to log out): don't hand it a config written for the new one.
-running=$(hyprctl version 2>/dev/null | awk 'NR == 1 { print $2 }')
-installed=$(pacman -Q hyprland | awk '{ sub(/-[^-]*$/, "", $2); print $2 }')
-if [ "$running" = "$installed" ]; then
+# A rebuild keeps the version number, so ask whether the running binary is still the installed
+# file: plugins built for the new one refuse to load into the old one.
+hypr_pid=$(pidof -s Hyprland)
+if [ -n "$hypr_pid" ] && [ "$(readlink "/proc/$hypr_pid/exe")" = /usr/bin/Hyprland ]; then
   # Only when its config or a plugin changed: a reload re-applies the monitors, and the
   # screens can blink. New theme colours alone just run looknfeel.lua again (as mars-theme does).
   if changed hyprland ~/.config/hypr ~/.local/share/mars/plugins/*.so; then
     step "Reloading Hyprland"
     # A reload neither swaps a rebuilt plugin nor loads one it already listed: swap them here, before it
-    hypr_pid=$(pidof Hyprland)
     for so in ~/.local/share/mars/plugins/*.so; do
       if grep -qF "/${so##*/} (deleted)" "/proc/$hypr_pid/maps" 2>/dev/null; then
         hyprctl plugin unload "$so" >/dev/null

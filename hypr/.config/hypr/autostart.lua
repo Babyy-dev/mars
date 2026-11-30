@@ -18,6 +18,9 @@ hl.on("hyprland.start", function()
     -- After a crash (mars-hyprland restarted this Hyprland): the services get the new instance
     hl.exec_cmd((os.getenv("HOME") or "") .. "/.local/share/mars/libexec/mars-desktop-recover")
 
+    -- Plugins built for an older Hyprland (updated without setup.sh) are rebuilt and loaded
+    hl.exec_cmd((os.getenv("HOME") or "") .. "/.local/share/mars/libexec/mars-plugins-repair")
+
     -- Held for as long as this Hyprland runs: logind leaves the keys to its own bindings
     hl.exec_cmd('systemd-inhibit --what=handle-power-key --who=Hyprland --why="Power key bound in bindings/media.lua" sleep infinity')
     hl.exec_cmd('systemd-inhibit --what=handle-lid-switch --who=Hyprland --why="Lid handled by mars-clamshell" sleep infinity')
