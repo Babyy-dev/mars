@@ -7,6 +7,7 @@ mod goldens;
 mod key_combo;
 pub(super) mod monitor;
 mod overview;
+mod pinch;
 mod rows;
 mod slots;
 pub(super) mod socket;
@@ -29,6 +30,7 @@ use crate::util::lines::read_line;
 
 use drag::{Drag, DragEvent};
 pub(super) use key_combo::KeyCombo;
+use pinch::{Pinch, PinchEvent};
 use slots::Slots;
 pub(super) use socket::query;
 
@@ -86,6 +88,7 @@ impl Module for Hypr {
             ("hypr.active".into(), Kind::State),
             ("hypr.bar/*".into(), Kind::List),
             (drag::TOPIC.into(), Kind::State),
+            (pinch::TOPIC.into(), Kind::State),
         ]
     }
 
@@ -132,6 +135,7 @@ struct Changed {
     drag_started: Option<DragEvent>,
     drag_moved: Option<DragEvent>,
     drag_ended: bool,
+    pinch_events: Vec<PinchEvent>,
     window_events: Vec<WindowEvent>,
 }
 
@@ -142,6 +146,7 @@ impl Changed {
         drag_started: None,
         drag_moved: None,
         drag_ended: true,
+        pinch_events: Vec::new(),
         window_events: Vec::new(),
     };
 
@@ -163,6 +168,9 @@ impl Changed {
             }
             None => {}
         }
+        if let Some(event) = PinchEvent::heard(line) {
+            self.pinch_events.push(event);
+        }
     }
 }
 
@@ -172,6 +180,7 @@ struct Layout {
     monitors: Value,
     bars: BTreeSet<String>,
     drag: Drag,
+    pinch: Pinch,
     slots: Slots,
 }
 
@@ -225,6 +234,16 @@ impl Layout {
         }
     }
 
+    fn hear_pinches(&mut self, ctx: &Ctx, events: Vec<PinchEvent>) {
+        let mut moved = false;
+        for event in events {
+            moved |= self.pinch.follow(event);
+        }
+        if moved {
+            ctx.state(pinch::TOPIC, self.pinch.json());
+        }
+    }
+
     async fn refresh(&mut self, ctx: &Ctx, changed: Changed) {
         for event in &changed.window_events {
             event.tell(&ctx.hub);
@@ -242,6 +261,7 @@ impl Layout {
         if self.drag != drag_before || changed.drag_ended {
             ctx.state(drag::TOPIC, self.drag.json());
         }
+        self.hear_pinches(ctx, changed.pinch_events);
         if changed.layout {
             match tokio::join!(query("workspaces"), query("monitors")) {
                 (Ok(workspaces), Ok(monitors)) => {

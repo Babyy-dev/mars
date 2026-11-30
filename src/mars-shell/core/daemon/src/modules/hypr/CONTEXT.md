@@ -59,7 +59,7 @@ fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel i
 - Queries (`j/workspaces`, `j/monitors`, `j/activewindow`) go on `.socket.sock`, one connection
   per request, as hyprctl does. Events are the lines of `.socket2.sock`. Several readers are
   allowed, so a dev core reads beside the live shell.
-- `drag` (drag.rs) comes from the `mars-drag` plugin (`src/mars-drag`): `marsdrag>>start,<mimes>`,
+- `drag` (drag.rs) comes from the `mars-drag` plugin (`src/hypr/plugins/mars-drag`): `marsdrag>>start,<mimes>`,
   `marsdrag>>move,<x>,<y>` (layout logical px, ~60 Hz, only during a drag; the shelf measures
   proximity from it instead of an input zone that swallowed drops) and
   `marsdrag>>end,dropped|cancelled` on `.socket2.sock`. The plugin sends only the offered
@@ -68,6 +68,12 @@ fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel i
   checks each URL's scheme. The end keeps what the start offered (`image` is read by `link.send`
   when the drop arrives, which may be after the end), and a start and end in the same batch of
   lines are both applied.
+- `hypr.pinch` (pinch.rs) comes from the `mars-pinch` plugin (`src/hypr/plugins/mars-pinch`):
+  `marspinch>>begin,<serial>,<monitor>` (a pinch in), `marspinch>>spread,<serial>,<monitor>`
+  (a spread with the overview open) and `marspinch>>end,<serial>`. Only the start and the lift
+  come as lines; the gesture itself is in the plugin's shared memory, which the ui reads per
+  frame. A begin and end in one batch still publish the new serial with `down: false`, so the
+  ui acts on a new serial whatever `down` says. An end of another serial is not heard.
 - A blocking query exists for threads of their own: the touchpad reader asks Hyprland's options
   and workspaces as a swipe begins. Other modules use the
   async one (the launcher's windows and bindings).

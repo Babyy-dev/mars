@@ -1766,6 +1766,9 @@ placeholder. Nothing runs while the list is empty.
   workspaces without an id skipped), `hypr.clients` (subscribed only while needed: launcher, claude
   jump) `{id: address, class, initial_class, title, pid: i, workspace: s, focus_history: i,
   fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i, pid: i?}`.
+  State `hypr.pinch {serial: i, kind: "pinch"|"spread", monitor: s, down: b}` from the
+  mars-pinch plugin's `marspinch>>` lines (not ready until the first gesture; a new `serial` is a
+  new gesture even when it already arrives with `down: false`).
   Events are coalesced per loop turn.
 - **As built:** `hypr.bar/CONNECTOR` (a family, 2.3), the bar's workspace slots on that output
   `{id: s(num), num, label, active: b, …}` (golden-tested).
