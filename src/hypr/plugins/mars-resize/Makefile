@@ -33,7 +33,7 @@ mars-resize.so: $(SRC) $(HDR) $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) $(SRC) -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-resize.so
-	install -Dm755 mars-resize.so $(DEST)/mars-resize.so
+	install -C -Dm755 mars-resize.so $(DEST)/mars-resize.so
 
 clean:
 	rm -f mars-resize.so $(HYPR_STAMP)

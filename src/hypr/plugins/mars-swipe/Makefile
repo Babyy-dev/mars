@@ -22,7 +22,7 @@ mars-swipe.so: $(SRC) $(HDR) $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) $(SRC) -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-swipe.so
-	install -Dm755 mars-swipe.so $(DEST)/mars-swipe.so
+	install -C -Dm755 mars-swipe.so $(DEST)/mars-swipe.so
 
 clean:
 	rm -f mars-swipe.so $(HYPR_STAMP)

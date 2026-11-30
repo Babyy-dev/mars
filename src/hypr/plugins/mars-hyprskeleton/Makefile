@@ -36,7 +36,7 @@ mars-hyprskeleton.so: $(SRC) $(HDR) feels.hpp $(SHARED) Makefile $(wildcard $(HY
 	$(CXX) $(CXXFLAGS) $(SRC) -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-hyprskeleton.so
-	install -Dm755 mars-hyprskeleton.so $(DEST)/mars-hyprskeleton.so
+	install -C -Dm755 mars-hyprskeleton.so $(DEST)/mars-hyprskeleton.so
 
 clean:
 	rm -f mars-hyprskeleton.so feels.hpp $(HYPR_STAMP)

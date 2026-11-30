@@ -678,7 +678,8 @@ changed mars-clamshell mars/.local/share/mars/bin/mars-clamshell &&
 # says to log out): don't hand it a config written for the new one.
 # A rebuild keeps the version number, so ask whether the running binary is still the installed
 # file: plugins built for the new one refuse to load into the old one.
-hypr_pid=$(pidof -s Hyprland)
+# This session's Hyprland, not another one running beside it (a plugin test rig)
+hypr_pid=$(head -1 "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-none}/hyprland.lock" 2>/dev/null)
 if [ -n "$hypr_pid" ] && [ "$(readlink "/proc/$hypr_pid/exe")" = /usr/bin/Hyprland ]; then
   # Only when its config or a plugin changed: a reload re-applies the monitors, and the
   # screens can blink. New theme colours alone just run looknfeel.lua again (as mars-theme does).

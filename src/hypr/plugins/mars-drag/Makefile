@@ -19,7 +19,7 @@ mars-drag.so: main.cpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-drag.so
-	install -Dm755 mars-drag.so $(DEST)/mars-drag.so
+	install -C -Dm755 mars-drag.so $(DEST)/mars-drag.so
 
 clean:
 	rm -f mars-drag.so $(HYPR_STAMP)

@@ -44,7 +44,7 @@ mars-caret.so: plugin.cpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 
 install: mars-caret mars-caret.so
 	install -Dm755 mars-caret $(BIN)/mars-caret
-	install -Dm755 mars-caret.so $(PLUGINS)/mars-caret.so
+	install -C -Dm755 mars-caret.so $(PLUGINS)/mars-caret.so
 
 clean:
 	rm -f $(HYPR_STAMP) mars-caret mars-caret.so input-method-unstable-v2-client-protocol.h input-method-unstable-v2-protocol.c

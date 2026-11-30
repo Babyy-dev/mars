@@ -30,7 +30,7 @@ test: $(PINCH_TEST)
 	./$(PINCH_TEST)
 
 install: mars-pinch.so
-	install -Dm755 mars-pinch.so $(DEST)/mars-pinch.so
+	install -C -Dm755 mars-pinch.so $(DEST)/mars-pinch.so
 
 clean:
 	rm -f mars-pinch.so $(PINCH_TEST) $(HYPR_STAMP)

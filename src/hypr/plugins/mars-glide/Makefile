@@ -19,7 +19,7 @@ mars-glide.so: main.cpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-glide.so
-	install -Dm755 mars-glide.so $(DEST)/mars-glide.so
+	install -C -Dm755 mars-glide.so $(DEST)/mars-glide.so
 
 clean:
 	rm -f mars-glide.so $(HYPR_STAMP)

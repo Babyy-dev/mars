@@ -30,7 +30,7 @@ mars-press.so: main.cpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-press.so
-	install -Dm755 mars-press.so $(DEST)/mars-press.so
+	install -C -Dm755 mars-press.so $(DEST)/mars-press.so
 
 clean:
 	rm -f mars-press.so $(HYPR_STAMP)

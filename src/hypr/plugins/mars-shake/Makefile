@@ -22,7 +22,7 @@ mars-shake.so: $(SRC) $(HDR) $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) $(SRC) -o $@ `pkg-config --cflags $(PKGS)` `pkg-config --libs xcursor`
 
 install: mars-shake.so
-	install -Dm755 mars-shake.so $(DEST)/mars-shake.so
+	install -C -Dm755 mars-shake.so $(DEST)/mars-shake.so
 
 clean:
 	rm -f mars-shake.so $(HYPR_STAMP)

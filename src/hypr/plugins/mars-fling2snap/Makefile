@@ -34,7 +34,7 @@ test: $(THROW_TEST)
 	./$(THROW_TEST)
 
 install: mars-fling2snap.so
-	install -Dm755 mars-fling2snap.so $(DEST)/mars-fling2snap.so
+	install -C -Dm755 mars-fling2snap.so $(DEST)/mars-fling2snap.so
 
 clean:
 	rm -f mars-fling2snap.so feels.hpp $(THROW_TEST) $(HYPR_STAMP)
