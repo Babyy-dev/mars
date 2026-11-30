@@ -8,7 +8,7 @@ The pieces below come from other projects and keep their own licences.
 | Image resampling and median-cut quantizer, ported to Rust | `src/mars-shell/core/daemon/src/modules/media/cover/`, `src/mars-shell/core/daemon/src/modules/lens/resample.rs` | [Pillow](https://github.com/python-pillow/Pillow) | MIT-CMU |
 | Slack emoji shortcodes | `src/mars-inbox/src/slack/shortcodes.tsv` | [iamcal/emoji-data](https://github.com/iamcal/emoji-data) | MIT |
 | Emoji names and keywords | `mars/.local/share/mars/data/emoji.tsv` | Unicode CLDR, via [OpenMoji](https://github.com/hfg-gmuend/openmoji)'s openmoji.csv | Unicode-3.0 |
-| Wayland protocol files | `src/mars-caret/input-method-unstable-v2.xml`, `src/mars-nightlight/hyprland-ctm-control-v1.xml` | wayland-protocols, Hyprland | as stated in each file |
+| Wayland protocol files | `src/hypr/plugins/mars-caret/input-method-unstable-v2.xml`, `src/mars-nightlight/hyprland-ctm-control-v1.xml`, `src/hypr/plugins/shared/rig/wlr-virtual-pointer-unstable-v1.xml` | wayland-protocols, Hyprland, wlroots | as stated in each file |
 | Camera kernel drivers | `src/mars-camera/kernel` (a submodule) | [mars-camera-dkms](https://github.com/marsian83/mars-camera-dkms) | GPL-2.0 |
 
 ## Pillow

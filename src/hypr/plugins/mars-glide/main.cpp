@@ -9,6 +9,8 @@
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/pointer/PointerController.hpp>
 #include <hyprland/src/pointer/PointerManager.hpp>
+#include "mars_hypr/hooks.hpp"
+#include "mars_hypr/version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -122,21 +124,6 @@ void onMouseWarp(CInputManager* self, IPointer::SMotionAbsoluteEvent e) {
     reinterpret_cast<OnMouseWarp>(g_absoluteHook->m_original)(self, e);
 }
 
-CFunctionHook* hookMember(const std::string& owner, const std::string& name, void* dest) {
-    const std::string wanted = owner + "::" + name + "(";
-    void*             found  = nullptr;
-    for (const auto& f : HyprlandAPI::findFunctionsByName(PHANDLE, name)) {
-        if (f.demangled.find(wanted) == std::string::npos)
-            continue;
-        if (found)
-            throw std::runtime_error("[mars-glide] " + wanted + " is ambiguous");
-        found = f.address;
-    }
-    if (!found)
-        throw std::runtime_error("[mars-glide] " + wanted + " not found");
-    return HyprlandAPI::createFunctionHook(PHANDLE, found, dest);
-}
-
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
@@ -146,11 +133,7 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     PHANDLE = handle;
 
-    if (std::string{__hyprland_api_get_hash()} != std::string{__hyprland_api_get_client_hash()}) {
-        HyprlandAPI::addNotification(PHANDLE, "[mars-glide] built for a different Hyprland, run: make -C ~/stow/src/mars-glide install", CHyprColor{1.0, 0.2, 0.2, 1.0},
-                                     8000);
-        throw std::runtime_error("[mars-glide] version mismatch");
-    }
+    mars_hypr::requireSameHyprland("mars-glide");
 
     using namespace Config::Values;
     g_enabled  = makeShared<CBoolValue>("plugin:mars_glide:enabled", "glide the cursor to where Hyprland warps it", true);
@@ -161,14 +144,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_timer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { step(); }, nullptr);
     g_pEventLoopManager->addTimer(g_timer);
 
-    g_warpHook     = hookMember("Pointer::CPointerController", "warpTo", reinterpret_cast<void*>(&onWarpTo));
-    g_unifiedHook  = hookMember("CInputManager", "mouseMoveUnified", reinterpret_cast<void*>(&onMouseMoveUnified));
-    g_movedHook    = hookMember("CInputManager", "onMouseMoved", reinterpret_cast<void*>(&onMouseMoved));
-    g_absoluteHook = hookMember("CInputManager", "onMouseWarp", reinterpret_cast<void*>(&onMouseWarp));
+    g_warpHook     = mars_hypr::createHook(PHANDLE, "mars-glide", "warpTo", "Pointer::CPointerController::warpTo(", reinterpret_cast<void*>(&onWarpTo));
+    g_unifiedHook  = mars_hypr::createHook(PHANDLE, "mars-glide", "mouseMoveUnified", "CInputManager::mouseMoveUnified(", reinterpret_cast<void*>(&onMouseMoveUnified));
+    g_movedHook    = mars_hypr::createHook(PHANDLE, "mars-glide", "onMouseMoved", "CInputManager::onMouseMoved(", reinterpret_cast<void*>(&onMouseMoved));
+    g_absoluteHook = mars_hypr::createHook(PHANDLE, "mars-glide", "onMouseWarp", "CInputManager::onMouseWarp(", reinterpret_cast<void*>(&onMouseWarp));
 
-    if (!g_warpHook->hook() || !g_unifiedHook->hook() || !g_movedHook->hook() || !g_absoluteHook->hook()) {
-        for (auto* h : {g_warpHook, g_unifiedHook, g_movedHook, g_absoluteHook})
-            HyprlandAPI::removeFunctionHook(PHANDLE, h);
+    if (!mars_hypr::hookAll(PHANDLE, {g_warpHook, g_unifiedHook, g_movedHook, g_absoluteHook})) {
         g_pEventLoopManager->removeTimer(g_timer);
         throw std::runtime_error("[mars-glide] hooking failed");
     }

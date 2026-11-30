@@ -1,0 +1,43 @@
+# Test rig
+
+A private headless Hyprland for trying plugins. It never touches the live session: its own
+`XDG_RUNTIME_DIR` (`/tmp/mars-rig-$UID`, or `RIG_RT`), its own instance signature, and every
+process is stopped by pid.
+
+```sh
+make -C ../../mars-swipe                       # build the plugin(s) first
+./rig start mars-swipe mars-shake              # Hyprland + HEADLESS-1, the theme wallpaper (swaybg), those plugins loaded
+./rig start                                    # no plugin
+./rig client n1                                # a client (foot) with class n1
+./rig pointer < drag.txt                       # a scripted pointer, below
+./rig h eval 'return hl.plugin.mars_hyprskeleton.list()'
+./rig shot out.png                             # grim of HEADLESS-1
+./rig record out.mkv 3                         # wf-recorder, every frame Hyprland draws, for 3 s
+./rig stop
+```
+
+- A plugin is a folder name under `src/hypr/plugins` (`mars-swipe` loads `mars-swipe/mars-swipe.so`)
+  or a path to a `.so`. A `rig.lua` next to the `.so` is run after `hyprland.lua` (the plugin's own
+  test window rules, say; `mars-hyprskeleton/rig.lua`).
+- `RIG_SLOW=20 ./rig start ...` slows Hyprland's own animations 20x (a plugin's own clocks keep real time).
+- `RIG_ANIM=0` turns animations off; `RIG_MODE=2880x1800 RIG_SCALE=1.6` sets HEADLESS-1.
+- Logs: `$(./rig dir)/hl.log` (Hyprland, debug on) and `$(./rig dir)/s2.log` (socket2 events, timestamped).
+- Two rigs at once: give each its own `RIG_RT`.
+- `rig pointer [W H]` runs `vptr`, a virtual pointer (wlr-virtual-pointer) in the rig's display, and
+  feeds it stdin one line at a time. Coordinates are logical px of the whole layout, 0,0 at its
+  top-left (HEADLESS-1's when it is alone); `W H` overrides the layout size the rig reads from
+  `monitors`.
+
+  | Line | Does |
+  |---|---|
+  | `a X Y` | move there at once |
+  | `d` / `u` | left button down / up |
+  | `s MS` | wait |
+  | `g X Y MS N` | glide from where it is to X,Y over MS ms in N even steps |
+
+  A throw: `printf 'a 960 540\nd\ns 100\ng 1300 540 200 20\ng 1500 540 40 4\nu\n' | ./rig pointer`.
+- `vptr` is built on start from `vptr.c` and the vendored protocol (`wayland-scanner` makes `vp.h`
+  and `vp.c`); all three outputs are gitignored.
+- Why the shim: the headless backend has no allocator without a DRM device, so `aqrender.so`
+  (built from `aqrender.c` on start, gitignored) hands it `/dev/dri/renderD128`; libseat and the DRM
+  backend are disabled through the environment.

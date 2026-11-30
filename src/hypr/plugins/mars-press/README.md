@@ -54,22 +54,21 @@ Debugging: `debug_hold = 0.8` freezes the effect at 80% strength, and
 
 ## After a Hyprland update
 
-    make -C ~/stow/src/mars-press install && hyprctl reload
-
-`setup.sh` does this too. An out-of-date build refuses to load and shows a
-notification. It doesn't crash Hyprland.
+An out-of-date build refuses to load; it doesn't crash Hyprland. `setup.sh` rebuilds it,
+and so does `mars-plugins-repair` at the next login when the update skipped `setup.sh`.
+Until that login the running Hyprland keeps its old copy loaded.
 
 To swap in a new build without logging out, `hyprctl reload` isn't enough because
 Hyprland keeps the already-loaded copy. Run:
 
-    make -C ~/stow/src/mars-press install
+    make -C ~/stow/src/hypr/plugins/mars-press install
     hyprctl plugin unload ~/.local/share/mars/plugins/mars-press.so
     hyprctl plugin load ~/.local/share/mars/plugins/mars-press.so
 
 ## Everything it touches (to remove it)
 
 New files:
-- `src/mars-press/` (this folder)
+- `src/hypr/plugins/mars-press/` (this folder)
 - `hypr/.config/hypr/mars-press.lua` (plus its stow symlink `~/.config/hypr/mars-press.lua`)
 - `~/.local/share/mars/plugins/mars-press.so` (the built plugin). That folder is stowed, so it
   lands in `mars/.local/share/mars/plugins/` in the repo, git-ignored
@@ -78,10 +77,10 @@ Lines added to existing files:
 - `hypr/.config/hypr/hyprland.lua`: the `-- experimental: windows dent ...` comment and
   `source("mars-press")`
 - `setup.sh`: the `# mars-press Hyprland plugin ...` comment and the
-  `build "mars-press failed to build" make -s -C src/mars-press install` line under it
+  `build "mars-press failed to build" make -s -C src/hypr/plugins/mars-press install` line under it
 - `packages.txt`: mars-press is named in the comment over the build tools (the tools stay:
   mars-caret and the overview's capture helper need them too)
-- `.gitignore`: `# built by src/mars-press/Makefile` and the two `mars-press.so` lines under it
+- `.gitignore`: `# built by src/hypr/plugins/mars-press/Makefile` and the two `mars-press.so` lines under it
 
 The Settings switch lives in Settings > Windows, which has other choices too, so remove only
 the press parts (or it shows as "isn't loaded"):

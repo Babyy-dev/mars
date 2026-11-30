@@ -41,6 +41,7 @@
 #include <hyprland/src/config/values/types/BoolValue.hpp>
 #include <hyprland/src/config/values/types/FloatValue.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#include "mars_hypr/version.hpp"
 
 // Hyprland 0.57 passes the render state around as a CRenderContext instead of
 // keeping it in the renderer (m_renderData/m_renderPass), and moved window
@@ -591,11 +592,7 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     PHANDLE = handle;
 
-    if (std::string{__hyprland_api_get_hash()} != std::string{__hyprland_api_get_client_hash()}) {
-        HyprlandAPI::addNotification(PHANDLE, "[mars-press] built for a different Hyprland, run: make -C ~/stow/src/mars-press install",
-                                     CHyprColor{1.0, 0.2, 0.2, 1.0}, 8000);
-        throw std::runtime_error("[mars-press] version mismatch");
-    }
+    mars_hypr::requireSameHyprland("mars-press");
 
     using namespace Config::Values;
     cfg.enabled        = makeShared<CBoolValue>("plugin:mars_press:enabled", "dent windows on click", true);

@@ -1,14 +1,23 @@
 #!/bin/bash
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-RT=${RIG_RT:-/tmp/hsk-$(id -u)}
-PLUGIN=$(realpath "$HERE/../mars-hyprskeleton.so")
+PLUGINS=$(cd "$HERE/../.." && pwd)
+RT=${RIG_RT:-/tmp/mars-rig-$(id -u)}
 SHIM=$HERE/aqrender.so
+POINTER=$HERE/vptr
+POINTER_XML=$HERE/wlr-virtual-pointer-unstable-v1.xml
 
 sig() { basename "$(command ls -d "$RT"/hypr/*/ 2>/dev/null | head -1)"; }
 h() { env -u HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$RT" HYPRLAND_INSTANCE_SIGNATURE="$(sig)" hyprctl "$@"; }
 CLIENT=(env -i HOME="$HOME" PATH=/usr/bin XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY=wayland-1 LANG=C.UTF-8)
 track() { echo "$1" >> "$RT/clients.pids"; }
+
+plugin_so() {
+    case $1 in
+        *.so) realpath "$1" ;;
+        *) echo "$PLUGINS/$1/$1.so" ;;
+    esac
+}
 
 stop() {
     [ -d "$RT" ] || return 0
@@ -24,15 +33,38 @@ stop() {
     fi
 }
 
+build_pointer() {
+    [ "$POINTER" -nt "$HERE/vptr.c" ] && [ "$POINTER" -nt "$POINTER_XML" ] && return 0
+    wayland-scanner client-header "$POINTER_XML" "$HERE/vp.h" &&
+        wayland-scanner private-code "$POINTER_XML" "$HERE/vp.c" &&
+        cc -O2 -o "$POINTER" "$HERE/vptr.c" "$HERE/vp.c" -I"$HERE" $(pkg-config --cflags --libs wayland-client)
+}
+
+layout_size() {
+    h -j monitors | python3 -I -c 'import json, sys
+m = json.load(sys.stdin)
+right = max(o["x"] + o["width"] / o["scale"] for o in m)
+bottom = max(o["y"] + o["height"] / o["scale"] for o in m)
+print(round(right - min(o["x"] for o in m)), round(bottom - min(o["y"] for o in m)))'
+}
+
 start() {
+    local sos=() lua="" so
+    for arg in "$@"; do
+        so=$(plugin_so "$arg")
+        [ -f "$so" ] || { echo "rig: no $so (build it first: make -C $(dirname "$so"))" >&2; exit 1; }
+        sos+=("$so")
+        [ -f "$(dirname "$so")/rig.lua" ] && lua="$lua${lua:+:}$(dirname "$so")/rig.lua"
+    done
     stop
     [ "$SHIM" -nt "$HERE/aqrender.c" ] || cc -shared -fPIC -O2 -o "$SHIM" "$HERE/aqrender.c" || exit 1
+    build_pointer || exit 1
     mkdir -p -m 700 "$RT"
     rm -rf "${RT:?}/hypr"
     : > "$RT/s2.log"
     env -i HOME="$HOME" PATH=/usr/bin XDG_RUNTIME_DIR="$RT" LD_PRELOAD="$SHIM" LIBSEAT_BACKEND=disabled-for-test \
         AQ_DRM_DEVICES=/nonexistent-drm HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 LANG=C.UTF-8 \
-        RIG_SLOW="${RIG_SLOW:-1}" RIG_ANIM="${RIG_ANIM:-1}" RIG_MODE="${RIG_MODE:-1920x1080}" RIG_SCALE="${RIG_SCALE:-1}" \
+        RIG_SLOW="${RIG_SLOW:-1}" RIG_ANIM="${RIG_ANIM:-1}" RIG_MODE="${RIG_MODE:-1920x1080}" RIG_SCALE="${RIG_SCALE:-1}" RIG_LUA="$lua" \
         setsid /usr/bin/Hyprland --config "$HERE/hyprland.lua" > "$RT/hl.log" 2>&1 < /dev/null &
     echo $! > "$RT/hl.pid"
     for _ in $(seq 50); do command ls "$RT"/hypr/*/.socket2.sock >/dev/null 2>&1 && break; sleep 0.2; done
@@ -47,14 +79,22 @@ start() {
     fi
     sleep 0.5
     h dismissnotify >/dev/null
-    [ "${1:-}" = noplugin ] || h plugin load "$PLUGIN"
+    for so in "${sos[@]}"; do
+        h plugin load "$so"
+    done
 }
 
-kitty() {
-    "${CLIENT[@]}" KITTY_DISABLE_WAYLAND=0 setsid kitty --config NONE -o linux_display_server=wayland -o update_check_interval=0 \
-        -o background=#2d353b -o foreground=#d3c6aa --class "$1" sleep 100000 > "$RT/kitty-$1.log" 2>&1 < /dev/null &
+client() {
+    "${CLIENT[@]}" setsid foot --app-id "$1" sleep 100000 > "$RT/client-$1.log" 2>&1 < /dev/null &
     track $!
     echo $!
+}
+
+pointer() {
+    build_pointer || exit 1
+    local size=("$@")
+    [ ${#size[@]} -ge 2 ] || read -ra size <<< "$(layout_size)"
+    "${CLIENT[@]}" "$POINTER" "${size[@]:0:2}"
 }
 
 record() {
@@ -68,13 +108,14 @@ record() {
 }
 
 case "${1:-}" in
-    start) start "${2:-}" ;;
+    start) shift; start "$@" ;;
     stop) stop ;;
     h) shift; h "$@" ;;
-    kitty) kitty "$2" ;;
+    client) client "$2" ;;
+    pointer) shift; pointer "$@" ;;
     shot) "${CLIENT[@]}" grim -o "${3:-HEADLESS-1}" "$2" ;;
     record) record "$2" "${3:-3}" ;;
     dir) echo "$RT" ;;
     pid) cat "$RT/hl.pid" ;;
-    *) echo "usage: rig start [noplugin] | stop | h ARGS | kitty CLASS | shot FILE [OUTPUT] | record FILE [SECONDS] | dir | pid" >&2; exit 2 ;;
+    *) echo "usage: rig start [PLUGIN...] | stop | h ARGS | client CLASS | pointer [W H] < SCRIPT | shot FILE [OUTPUT] | record FILE [SECONDS] | dir | pid" >&2; exit 2 ;;
 esac

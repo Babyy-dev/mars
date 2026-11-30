@@ -1,0 +1,142 @@
+#pragma once
+// Reservations: the layout slot kept for a launch, its card, and the claim by the window that opens.
+#include "common.hpp"
+#include "rules.hpp"
+#include "cards.hpp"
+
+namespace mars_hyprskeleton {
+
+class CPlaceholder : public Layout::ITarget {
+  public:
+    static SP<CPlaceholder> create(const std::string& token, const SP<SCard>& card) {
+        auto t    = SP<CPlaceholder>(new CPlaceholder(token, card));
+        t->m_self = t;
+        return t;
+    }
+
+    using ITarget::setPositionGlobal;
+
+    Layout::eTargetType type() override {
+        return Layout::TARGET_TYPE_GROUP;
+    }
+
+    void setPositionGlobal(const Layout::STargetBox& box, uint8_t flags) override;
+
+    PHLWINDOW window() const override {
+        return nullptr;
+    }
+    bool floating() override {
+        return false;
+    }
+    void setFloating(bool) override {
+        ;
+    }
+    std::expected<Layout::SGeometryRequested, Layout::eGeometryFailure> desiredGeometry() override {
+        return std::unexpected(Layout::GEOMETRY_NO_DESIRED);
+    }
+    std::optional<Vector2D> minSize() override {
+        return std::nullopt;
+    }
+    std::optional<Vector2D> maxSize() override {
+        return std::nullopt;
+    }
+    void damageEntire() override {
+        ;
+    }
+    void warpPositionSize() override {
+        ;
+    }
+    void onUpdateSpace() override {
+        ;
+    }
+
+    const std::string& token() const {
+        return m_token;
+    }
+    SP<ITarget> self() {
+        return m_self.lock();
+    }
+    const CBox& box() const {
+        return m_lastBox;
+    }
+    SP<SCard> card() const {
+        return m_card.lock();
+    }
+
+  private:
+    CPlaceholder(std::string token, const SP<SCard>& card) : m_token(std::move(token)), m_card(card) {
+        ;
+    }
+    std::string m_token;
+    WP<SCard>   m_card;
+    bool        m_announced = false;
+    CBox        m_lastBox;
+};
+
+struct SLaunch {
+    std::string workspace, icon, name, appClass, scope, caption;
+    bool        mars = false;
+};
+
+struct SReservation {
+    std::string               token;
+    SLaunch                   launch;
+    SP<CPlaceholder>          target;
+    WP<SCard>                 card;
+    std::optional<SPlacement> floating;
+    CBox                      floatArea;
+    bool                      lost = false;
+    std::optional<std::regex> claim;
+    bool                      held = false;
+    PHLWINDOWREF              focusedAtReserve;
+    SP<CEventLoopTimer>       showTimer;
+
+    PHLWORKSPACE workspace() const {
+        if (held)
+            return nullptr;
+        if (target)
+            return target->workspace();
+        const auto CARD = card.lock();
+        return CARD ? CARD->workspace.lock() : nullptr;
+    }
+    CBox box() const {
+        if (target)
+            return target->box();
+        const auto CARD = card.lock();
+        return CARD ? CARD->box : CBox{};
+    }
+};
+
+inline std::vector<SReservation> g_reservations;
+inline CHyprSignalListener       g_openEarlyListener;
+inline CHyprSignalListener       g_workspaceRemovedListener;
+inline UP<SEventLoopDoLaterLock> g_lostTidy;
+inline UP<SEventLoopDoLaterLock> g_landingCheck;
+
+struct SPlace {
+    PHLWORKSPACE ws;
+    SPlacement   plan;
+    CBox         floatBox;
+};
+
+struct SNewWindow {
+    std::string                appClass;
+    pid_t                      pid = -1;
+    std::optional<std::string> cgroup;
+};
+
+SReservation* find(const std::string& token);
+bool placedAny();
+void drop(const std::string& token, bool relayout);
+bool isDwindle(const Layout::ITiledAlgorithm* algo);
+bool isDwindle(const SP<Layout::CSpace>& space);
+PHLWORKSPACE predictedWorkspace();
+bool launchedBy(const SReservation& r, SNewWindow& w);
+std::expected<SPlace, std::string> placeFor(const SLaunch& launch);
+void show(const std::string& token, const SPlace& place, bool delayed);
+void appear(const std::string& token);
+void onOpenEarly(PHLWINDOW w);
+void refreshFloating();
+void onWorkspaceRemoved();
+
+}

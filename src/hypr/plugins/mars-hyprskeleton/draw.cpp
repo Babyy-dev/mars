@@ -1,0 +1,206 @@
+// Drawing of the cards: icon raster, letter tile, caption, glass and border passes.
+#include "draw.hpp"
+#include "cards.hpp"
+
+namespace mars_hyprskeleton {
+
+SP<Hyprgraphics::CCairoSurface> rasterIcon(const std::string& path, double scale) {
+    const int PX = std::max(1, sc<int>(std::round(ICON_PX * scale)));
+    if (path.empty() || access(path.c_str(), R_OK) != 0)
+        return nullptr;
+    Hyprgraphics::CImage image(path, Vector2D{sc<double>(PX), sc<double>(PX)});
+    if (!image.success() || !image.cairoSurface() || !image.cairoSurface()->cairo())
+        return nullptr;
+    const auto SRC  = image.cairoSurface();
+    const auto SIZE = SRC->size();
+    if (SIZE.x < 1 || SIZE.y < 1)
+        return nullptr;
+    auto*        out = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, PX, PX);
+    auto*        cr  = cairo_create(out);
+    const double K   = std::min(PX / SIZE.x, PX / SIZE.y);
+    cairo_translate(cr, (PX - SIZE.x * K) / 2, (PX - SIZE.y * K) / 2);
+    cairo_scale(cr, K, K);
+    cairo_set_source_surface(cr, SRC->cairo(), 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+    cairo_paint(cr);
+    cairo_destroy(cr);
+    cairo_surface_flush(out);
+    return makeShared<Hyprgraphics::CCairoSurface>(out);
+}
+
+std::string firstLetter(const std::string& name) {
+    if (name.empty())
+        return "";
+    const auto LEAD = sc<unsigned char>(name[0]);
+    if (LEAD < 0x80)
+        return std::string(1, sc<char>(std::toupper(LEAD)));
+    const size_t LEN = LEAD >= 0xF0 ? 4 : LEAD >= 0xE0 ? 3 : 2;
+    return name.substr(0, LEN);
+}
+
+CBox scaledAbout(const CBox& b, double s) {
+    return {b.x + b.w * (1 - s) / 2, b.y + b.h * (1 - s) / 2, b.w * s, b.h * s};
+}
+
+CBox toLocal(const CBox& global, const PHLMONITOR& mon) {
+    return global.copy().translate(-mon->m_position).scale(mon->m_scale).round();
+}
+
+CBox pixelBox(const Vector2D& topLeft, const Vector2D& size) {
+    return {std::round(topLeft.x), std::round(topLeft.y), std::round(size.x), std::round(size.y)};
+}
+
+void addTexture(Render::CRenderContext& ctx, const SP<Render::ITexture>& tex, const CBox& box, double alpha) {
+    if (!tex || box.empty() || alpha <= 0)
+        return;
+    CTexPassElement::SRenderData data;
+    data.tex = tex;
+    data.box = box;
+    data.a   = alpha;
+    Render::IHyprRenderer::addPassElement(ctx, makeUnique<CTexPassElement>(std::move(data)));
+}
+
+void ensureTextures(SCard& c, double scale) {
+    if (c.textScale != scale) {
+        c.letterTex.reset();
+        c.captionTex.reset();
+        c.textScale = scale;
+    }
+    const auto FONT = cfg.font->value();
+    if (!c.iconPixels && !c.letter.empty() && !c.letterTex)
+        c.letterTex = g_pHyprRenderer->renderText(c.letter, colorOf(cfg.fg, 1), sc<int>(std::round(LETTER_PX * scale)), false, FONT, 0, 500);
+    if (c.iconPixels && !c.iconTex)
+        c.iconTex = g_pHyprRenderer->createTexture(c.iconPixels->cairo());
+    if (!c.caption.empty() && !c.captionTex)
+        c.captionTex = g_pHyprRenderer->renderText(c.caption, colorOf(cfg.fg, 1), sc<int>(std::round(CAPTION_PX * scale)), false, FONT,
+                                                   sc<int>(std::max(1.0, (c.box.w - 48) * scale)));
+}
+
+bool shownOn(const PHLWORKSPACE& cardWs, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode) {
+    if (cardWs == ws)
+        return true;
+    if (mode != Render::eSceneMode::MONITOR || cardWs->m_monitor.lock() != mon)
+        return false;
+    if (ws->type() == Workspace::eWorkspaceType::SPECIAL || cardWs->type() == Workspace::eWorkspaceType::SPECIAL)
+        return false;
+    return cardWs->visible() || cardWs->m_renderOffset->isBeingAnimated() || cardWs->m_alpha->isBeingAnimated();
+}
+
+struct SShape {
+    double power, inner, outer, border;
+};
+
+SShape shape() {
+    static auto  PROUNDING      = CConfigValue<Config::INTEGER>("decoration:rounding");
+    static auto  PROUNDINGPOWER = CConfigValue<Config::FLOAT>("decoration:rounding_power");
+    const double POWER          = std::clamp(sc<double>(*PROUNDINGPOWER), 1.0, 10.0);
+    const double INNER          = *PROUNDING * (POWER / 2.0);
+    const double BORDER         = borderSize();
+    return {POWER, INNER, INNER > 0 ? INNER + BORDER - BORDER * (M_SQRT2 - 1) * std::max(2.0 - POWER, 0.0) : 0, BORDER};
+}
+
+void drawBorder(Render::CRenderContext& ctx, const SCard& c, const PHLMONITOR& mon, const PHLWORKSPACE& cardWs, const SPresence& p) {
+    static auto PACTIVE   = CConfigValue<Config::IComplexConfigValue>("general:col.active_border");
+    static auto PINACTIVE = CConfigValue<Config::IComplexConfigValue>("general:col.inactive_border");
+    const auto  SHAPE     = shape();
+    const auto  ALPHA     = p.alpha * cardWs->m_alpha->value();
+    const auto  INSIDE    = toLocal(scaledAbout(c.box.copy().translate(cardWs->m_renderOffset->value()).expand(-SHAPE.border), p.scale), mon);
+    if (SHAPE.border <= 0 || ALPHA <= 0.001 || INSIDE.w < 1 || INSIDE.h < 1)
+        return;
+    CBorderPassElement::SBorderData edge;
+    edge.box           = INSIDE;
+    edge.grad1         = *sc<Config::CGradientValueData*>(PINACTIVE.ptr());
+    edge.grad2         = *sc<Config::CGradientValueData*>(PACTIVE.ptr());
+    edge.hasGrad2      = true;
+    edge.lerp          = std::clamp(c.focus->value(), 0.F, 1.F);
+    if (const auto W = c.claimed ? c.handoff.lock() : nullptr) {
+        edge.grad1 = W->m_ruleApplicator->inactiveBorderColor().valueOr(edge.grad1);
+        edge.grad2 = W->m_ruleApplicator->activeBorderColor().valueOr(edge.grad2);
+        edge.lerp  = W == Desktop::focusState()->window() ? 1.F : 0.F;
+    }
+    edge.round         = sc<int>(SHAPE.inner * p.scale * mon->m_scale);
+    edge.outerRound    = sc<int>(SHAPE.outer * p.scale * mon->m_scale);
+    edge.roundingPower = SHAPE.power;
+    edge.borderSize    = sc<int>(SHAPE.border);
+    edge.a             = ALPHA;
+    Render::IHyprRenderer::addPassElement(ctx, makeUnique<CBorderPassElement>(edge));
+}
+
+void drawCard(Render::CRenderContext& ctx, SCard& c, const PHLMONITOR& mon, const PHLWORKSPACE& cardWs, const Time::steady_tp& now) {
+    const auto P     = presence(c, now);
+    const auto ALPHA = P.alpha * handoffAlpha(c) * cardWs->m_alpha->value();
+    if (ALPHA <= 0.001 || c.box.empty())
+        return;
+
+    const double SCALE  = mon->m_scale;
+    const auto   SHAPE  = shape();
+    const double POWER  = SHAPE.power;
+    const CBox   GLOBAL = scaledAbout(c.box.copy().translate(cardWs->m_renderOffset->value()), P.scale);
+    const CBox   BOX    = toLocal(GLOBAL, mon);
+    const double ROUND  = SHAPE.outer * P.scale * SCALE;
+
+    CRectPassElement::SRectData rect;
+    rect.box           = BOX;
+    rect.color         = colorOf(cfg.bg, cfg.glassAlpha->value() * ALPHA);
+    rect.round         = sc<int>(std::round(ROUND));
+    rect.roundingPower = POWER;
+    static auto PXRAY  = CConfigValue<Config::INTEGER>("decoration:blur:xray");
+    rect.blur          = true;
+    rect.xray          = !c.floating || *PXRAY;
+    rect.blurA         = ALPHA;
+    Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(rect));
+
+    if (!c.claimed)
+        drawBorder(ctx, c, mon, cardWs, P);
+
+    ensureTextures(c, SCALE);
+
+    const double S        = P.scale;
+    const double GROUP_H  = ICON_PX + CAPTION_GAP + CAPTION_PX * CAPTION_LINE;
+    const auto   CENTER   = GLOBAL.middle();
+    const auto   ICON_AT  = (Vector2D{CENTER.x - ICON_PX * S / 2, CENTER.y - GROUP_H * S / 2} - mon->m_position) * SCALE;
+    const CBox   ICON_LOC = pixelBox(ICON_AT, Vector2D{ICON_PX, ICON_PX} * S * SCALE);
+
+    if (c.iconTex)
+        addTexture(ctx, c.iconTex, ICON_LOC, ALPHA);
+    else if (!c.letter.empty()) {
+        CRectPassElement::SRectData tile;
+        tile.box           = ICON_LOC;
+        tile.color         = colorOf(cfg.fg, TILE_A * ALPHA);
+        tile.round         = sc<int>(std::round(TILE_RADIUS * S * SCALE));
+        tile.roundingPower = POWER;
+        Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(tile));
+        if (c.letterTex) {
+            const auto SZ = c.letterTex->m_size * S;
+            addTexture(ctx, c.letterTex, pixelBox(ICON_LOC.middle() - SZ / 2, SZ), ALPHA);
+        }
+    }
+
+    if (c.captionTex && !c.mars) {
+        const double CAP_A = CAPTION_A * std::clamp(spring(FEEL_FADE, sinceMs(c.captionAt, now)), 0.0, 1.0);
+        const auto   SZ    = c.captionTex->m_size * S;
+        const double LINE  = CAPTION_PX * CAPTION_LINE * S * SCALE;
+        const double TOP   = ICON_LOC.y + ICON_LOC.h + CAPTION_GAP * S * SCALE;
+        addTexture(ctx, c.captionTex, pixelBox(Vector2D{ICON_LOC.middle().x - SZ.x / 2, TOP + (LINE - SZ.y) / 2}, SZ), ALPHA * CAP_A);
+    }
+}
+
+void drawCards(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode, bool floating) {
+    const auto NOW = Time::steadyNow();
+    for (const auto& c : g_cards) {
+        const auto CARD_WS = c->workspace.lock();
+        if (c->floating == floating && CARD_WS && shownOn(CARD_WS, mon, ws, mode))
+            drawCard(ctx, *c, mon, CARD_WS, NOW);
+    }
+}
+
+void drawHandoffBorders(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode) {
+    const auto NOW = Time::steadyNow();
+    for (const auto& c : g_cards) {
+        const auto CARD_WS = c->workspace.lock();
+        if (c->claimed && handoffAlpha(*c) > 0 && CARD_WS && shownOn(CARD_WS, mon, ws, mode))
+            drawBorder(ctx, *c, mon, CARD_WS, presence(*c, NOW));
+    }
+}
+
+}

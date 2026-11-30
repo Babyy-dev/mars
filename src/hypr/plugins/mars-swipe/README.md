@@ -84,5 +84,5 @@ running plugin; to try a value, change the default in `main.cpp` and reload the 
 Known: a rubber band released while still moving outward carries on ~45 px further past
 the edge before it returns (only the speed toward the goal is capped).
 
-Rebuild after a Hyprland update: `make -C ~/stow/src/mars-swipe install`. The plugin
-refuses to load into a Hyprland it was not built for.
+The plugin refuses to load into a Hyprland it was not built for. After an update `setup.sh`
+rebuilds it, or `mars-plugins-repair` does at the next login.

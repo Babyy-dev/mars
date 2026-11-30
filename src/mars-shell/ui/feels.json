@@ -1,5 +1,5 @@
 {
-  "about": "The shell's motion feels: one table for the ui (read at start, compiled in as a resource; to change a feel, edit this file and rebuild) and for mars-theme (VS Code's CSS easings; it reads only `springs`). Springs are (response s, damping): response is one undamped swing, damping 1 settles without overshoot, lower overshoots more. Pick by what the motion means, not by taste per panel. While the Python shell remains as the fallback, its shared/spring.py holds the same numbers; tests/springcheck.py fails if they part.",
+  "about": "The shell's motion feels: one table for the ui (read at start, compiled in as a resource; to change a feel, edit this file and rebuild) and for mars-theme (VS Code's CSS easings; it reads only `springs`). Springs are (response s, damping): response is one undamped swing, damping 1 settles without overshoot, lower overshoots more. Pick by what the motion means, not by taste per panel. A Hyprland plugin that moves like the shell compiles its feels in from this file too (src/hypr/plugins/shared/feels.py).",
   "springs": {
     "ENTER":   {"response": 0.32,  "damping": 0.60, "means": "a panel arriving: quick, a visible overshoot (~9% of its way) and back"},
     "LEAVE":   {"response": 0.20,  "damping": 1.0,  "means": "a panel going: quick, no overshoot"},

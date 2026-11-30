@@ -5,10 +5,10 @@
 
 CXX      ?= g++
 CXXFLAGS ?= -O2
-CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s
+CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s -I../shared
 # Default symbol visibility is required: Hyprland's globals (g_layoutManager etc.)
 # are C++ inline variables in its headers, and only resolve to the running
-# compositor's copies when visible. Internal names stay private via an anonymous namespace.
+# compositor's copies when visible. Each plugin keeps its names in its own named namespace (mars_hyprskeleton).
 ifeq ($(CXX),g++)
     CXXFLAGS += --no-gnu-unique
 endif
@@ -23,13 +23,17 @@ HYPR_VERSION_H = /usr/include/hyprland/src/version.h
 HYPR_STAMP     = .hyprland-version.h
 $(shell cmp -s $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null || cp $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null)
 
-FEELS = ../mars-shell/ui/feels.json
+SRC := $(wildcard *.cpp)
+HDR := $(wildcard *.hpp)
+SHARED := $(wildcard ../shared/mars_hypr/*.hpp)
 
-feels.hpp: $(FEELS) feels.py
-	python3 -I feels.py $< > $@
+FEELS = ../../../mars-shell/ui/feels.json
 
-mars-hyprskeleton.so: main.cpp feels.hpp Makefile $(wildcard $(HYPR_STAMP))
-	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
+feels.hpp: $(FEELS) ../shared/feels.py Makefile
+	python3 -I ../shared/feels.py $< ENTER LEAVE FADE LEAVE_LIMIT_MS > $@
+
+mars-hyprskeleton.so: $(SRC) $(HDR) feels.hpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
+	$(CXX) $(CXXFLAGS) $(SRC) -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-hyprskeleton.so
 	install -Dm755 mars-hyprskeleton.so $(DEST)/mars-hyprskeleton.so

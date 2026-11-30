@@ -11,14 +11,15 @@ CFLAGS   ?= -O2
 CFLAGS   += -std=c11 -Wall -Wextra
 CXX      ?= g++
 CXXFLAGS ?= -O2
-CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s
-# Default symbol visibility is required (see src/mars-press/Makefile).
+CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s -I../shared
+# Default symbol visibility is required (see src/hypr/plugins/mars-press/Makefile).
 ifeq ($(CXX),g++)
     CXXFLAGS += --no-gnu-unique
 endif
 PKGS      = pixman-1 libdrm hyprland pangocairo libinput libudev wayland-server xkbcommon
 BIN       = $(HOME)/.local/bin
 PLUGINS   = $(HOME)/.local/share/mars/plugins
+SHARED   = $(wildcard ../shared/mars_hypr/*.hpp)
 
 all: mars-caret mars-caret.so
 
@@ -38,7 +39,7 @@ HYPR_VERSION_H = /usr/include/hyprland/src/version.h
 HYPR_STAMP     = .hyprland-version.h
 $(shell cmp -s $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null || cp $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null)
 
-mars-caret.so: plugin.cpp Makefile $(wildcard $(HYPR_STAMP))
+mars-caret.so: plugin.cpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) plugin.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-caret mars-caret.so

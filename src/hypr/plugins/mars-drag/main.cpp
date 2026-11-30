@@ -4,6 +4,8 @@
 #include <hyprland/src/ipc/s2/S2.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
+#include "mars_hypr/hooks.hpp"
+#include "mars_hypr/version.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -95,21 +97,6 @@ void onAbort(CWLDataDeviceProtocol* self) {
     end("cancelled");
 }
 
-CFunctionHook* hookMember(const std::string& name, void* dest) {
-    const std::string wanted = "CWLDataDeviceProtocol::" + name + "(";
-    void*             found  = nullptr;
-    for (const auto& f : HyprlandAPI::findFunctionsByName(PHANDLE, name)) {
-        if (f.demangled.rfind(wanted, 0) != 0)
-            continue;
-        if (found)
-            throw std::runtime_error("[mars-drag] " + name + " is ambiguous");
-        found = f.address;
-    }
-    if (!found)
-        throw std::runtime_error("[mars-drag] " + name + " not found");
-    return HyprlandAPI::createFunctionHook(PHANDLE, found, dest);
-}
-
 }
 
 APICALL EXPORT std::string PLUGIN_API_VERSION() {
@@ -119,21 +106,14 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     PHANDLE = handle;
 
-    if (std::string{__hyprland_api_get_hash()} != std::string{__hyprland_api_get_client_hash()}) {
-        HyprlandAPI::addNotification(PHANDLE, "[mars-drag] built for a different Hyprland, run: make -C ~/stow/src/mars-drag install", CHyprColor{1.0, 0.2, 0.2, 1.0},
-                                     8000);
-        throw std::runtime_error("[mars-drag] version mismatch");
-    }
+    mars_hypr::requireSameHyprland("mars-drag");
 
-    g_initiate = hookMember("initiateDrag", reinterpret_cast<void*>(&onInitiate));
-    g_drop     = hookMember("dropDrag", reinterpret_cast<void*>(&onDrop));
-    g_abort    = hookMember("abortDrag", reinterpret_cast<void*>(&onAbort));
+    g_initiate = mars_hypr::createHook(PHANDLE, "mars-drag", "initiateDrag", "CWLDataDeviceProtocol::initiateDrag(", reinterpret_cast<void*>(&onInitiate));
+    g_drop     = mars_hypr::createHook(PHANDLE, "mars-drag", "dropDrag", "CWLDataDeviceProtocol::dropDrag(", reinterpret_cast<void*>(&onDrop));
+    g_abort    = mars_hypr::createHook(PHANDLE, "mars-drag", "abortDrag", "CWLDataDeviceProtocol::abortDrag(", reinterpret_cast<void*>(&onAbort));
 
-    if (!g_initiate->hook() || !g_drop->hook() || !g_abort->hook()) {
-        for (auto* h : {g_initiate, g_drop, g_abort})
-            HyprlandAPI::removeFunctionHook(PHANDLE, h);
+    if (!mars_hypr::hookAll(PHANDLE, {g_initiate, g_drop, g_abort}))
         throw std::runtime_error("[mars-drag] hooking failed");
-    }
 
     g_dragging = PROTO::data && PROTO::data->dndActive();
     if (g_dragging)

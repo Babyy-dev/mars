@@ -5,7 +5,7 @@
 
 CXX      ?= g++
 CXXFLAGS ?= -O2
-CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s
+CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s -I../shared
 # Default symbol visibility is required: Hyprland's globals (g_pHyprRenderer etc.)
 # are C++ inline variables in its headers, and only resolve to the running
 # compositor's copies when visible. -fvisibility=hidden gives the plugin its own
@@ -15,6 +15,7 @@ ifeq ($(CXX),g++)
 endif
 PKGS     = pixman-1 libdrm hyprland pangocairo libinput libudev wayland-server xkbcommon
 DEST     = $(HOME)/.local/share/mars/plugins
+SHARED   = $(wildcard ../shared/mars_hypr/*.hpp)
 
 all: mars-press.so
 
@@ -25,7 +26,7 @@ HYPR_VERSION_H = /usr/include/hyprland/src/version.h
 HYPR_STAMP     = .hyprland-version.h
 $(shell cmp -s $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null || cp $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null)
 
-mars-press.so: main.cpp Makefile $(wildcard $(HYPR_STAMP))
+mars-press.so: main.cpp $(SHARED) Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-press.so

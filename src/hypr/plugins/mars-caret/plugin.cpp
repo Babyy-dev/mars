@@ -15,6 +15,7 @@
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/managers/input/TextInput.hpp>
 #include <hyprland/src/desktop/view/WLSurface.hpp>
+#include "mars_hypr/version.hpp"
 
 #include <format>
 #include <stdexcept>
@@ -65,11 +66,7 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 
 APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     PHANDLE = handle;
-    if (std::string{__hyprland_api_get_hash()} != std::string{__hyprland_api_get_client_hash()}) {
-        HyprlandAPI::addNotification(PHANDLE, "[mars-caret] built for a different Hyprland, run: make -C ~/stow/src/mars-caret install",
-                                     CHyprColor{1.0, 0.2, 0.2, 1.0}, 8000);
-        throw std::runtime_error("[mars-caret] version mismatch");
-    }
+    mars_hypr::requireSameHyprland("mars-caret");
 #ifdef MARS_IPC_S1
     command = HyprlandAPI::registerHyprCtlCommand(
         PHANDLE, IPC::Socket1::SCommand{.name    = "marscaret",

@@ -18,7 +18,13 @@ Every machine that runs this repo gets each change by **`git pull` + SUPER+SHIFT
 - **Built things** (Hyprland plugins, C helpers) → build them from `setup.sh`, and
   gitignore the outputs. A Hyprland plugin is `src/hypr/plugins/mars-<name>/` with a Makefile whose
   `install` puts `mars-<name>.so` in `~/.local/share/mars/plugins`: `mars-hypr-plugins`
-  finds and builds it, for setup.sh and again after every Hyprland update.
+  finds and builds it, for setup.sh and again after every Hyprland update. Its code lives in
+  `namespace mars_<name>` (plugins share one process with default visibility), split into
+  `common.hpp`, one `.hpp`/`.cpp` pair per part and a `main.cpp` with the hooks and
+  `PLUGIN_*`; shared globals are `inline` in their header, and of a named type (an unnamed
+  struct gives each `.cpp` its own copy). Code several plugins share lives header-only in
+  `src/hypr/plugins/shared/`, in `namespace mars_hypr` under hidden visibility, so each plugin
+  keeps its own copy and unloading one never leaves another calling into it.
 - **New stow package** → add `stow -R <pkg>` to `setup.sh`. `-R` prunes links to files
   deleted upstream.
 - **New user service** → `systemctl --user enable --now` it in `setup.sh`. Deleted

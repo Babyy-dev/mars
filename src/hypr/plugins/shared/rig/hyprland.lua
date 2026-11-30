@@ -34,13 +34,6 @@ hl.animation({ leaf = "fade", enabled = true, speed = 3.03 * slow, bezier = "qui
 hl.animation({ leaf = "workspaces", enabled = true, speed = 2.6 * slow, bezier = "easeOutQuint", style = "slidefade 15%" })
 hl.window_rule({ name = "floaty", match = { class = "floaty" }, float = true, size = "400 300" })
 hl.window_rule({ name = "nomax", match = { class = ".*" }, suppress_event = "maximize fullscreen" })
-hl.window_rule({ name = "fl-center", match = { class = "^fl\\.center$" }, float = true, center = true, size = { 700, 500 } })
-hl.window_rule({ name = "fl-expr", match = { class = "^fl\\.expr$" }, float = true, center = true, size = "monitor_w*0.5 monitor_h*0.5" })
-hl.window_rule({ name = "fl-move", match = { class = "^fl\\.move$" }, float = true, size = { 600, 400 }, move = "monitor_w-window_w-60 80" })
-hl.window_rule({ name = "fl-ws", match = { class = "^fl\\.ws$", workspace = "2" }, float = true, center = true, size = { 500, 400 } })
-hl.window_rule({ name = "fl-title", match = { class = "^fl\\.title$", title = "^x$" }, float = true })
-hl.window_rule({ name = "fl-win", match = { class = "^fl\\.win$" }, float = true, center = true, size = "window_w window_h" })
-hl.window_rule({ name = "fl-cursor", match = { class = "^fl\\.cursor$" }, float = true, size = { 400, 300 }, move = "cursor_x cursor_y" })
-hl.window_rule({ name = "fl-full", match = { class = "^fl\\.full$" }, fullscreen = true })
-hl.window_rule({ name = "fl-edge", match = { class = "^fl\\.edge$" }, float = true, size = { 400, 300 }, move = "0 0" })
-hl.window_rule({ name = "fl-settings", match = { class = "^fl\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
+for path in (os.getenv("RIG_LUA") or ""):gmatch("[^:]+") do
+    dofile(path)
+end
