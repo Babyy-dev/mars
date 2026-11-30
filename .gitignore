@@ -38,6 +38,10 @@ mars/.local/share/mars/plugins/mars-hyprskeleton.so
 src/hypr/plugins/mars-resize/mars-resize.so
 mars/.local/share/mars/plugins/mars-resize.so
 
+# built by src/hypr/plugins/mars-shake/Makefile
+src/hypr/plugins/mars-shake/mars-shake.so
+mars/.local/share/mars/plugins/mars-shake.so
+
 # built by setup.sh (make -C src/mars-shell-send)
 src/mars-shell-send/mars-shell-send
 

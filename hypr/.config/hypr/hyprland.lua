@@ -41,6 +41,8 @@ source("mars-hyprskeleton")
 source("mars-swipe")
 -- a resized window waits for its app's new layout, then moves with it as one image (src/hypr/plugins/mars-resize)
 source("mars-resize")
+-- shake the pointer and the cursor grows so you can find it (src/hypr/plugins/mars-shake)
+source("mars-shake")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/hypr/plugins/mars-caret)

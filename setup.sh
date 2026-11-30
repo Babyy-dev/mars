@@ -207,7 +207,7 @@ build() { # build "FAILURE MESSAGE" CMD...
   build_pids+=($!)
   build_msgs+=("$msg")
 }
-# The Hyprland plugins (mars-press, -drag, -glide, -swipe, -hyprskeleton, -caret; every Makefile
+# The Hyprland plugins (mars-press, -drag, -glide, -swipe, -hyprskeleton, -resize, -shake, -caret; every Makefile
 # that installs into ~/.local/share/mars/plugins); must exist before the reload below.
 # mars-hypr-plugins.path runs the same script after a Hyprland update that skipped this.
 build "the Hyprland plugins failed to build" mars/.local/share/mars/bin/mars-hypr-plugins build
