@@ -74,6 +74,8 @@ const ACTIVE_WINDOW_EVENTS: &[&str] = &[
     "focusedmonv2",
 ];
 
+const OPAQUE_TOGGLED: &[u8] = b"custom>>mars-opaque";
+
 pub(super) struct Hypr;
 
 impl Module for Hypr {
@@ -154,7 +156,8 @@ impl Changed {
         let name = line.split(|&b| b == b'>').next().unwrap_or_default();
         let name = str::from_utf8(name).unwrap_or("");
         self.layout |= LAYOUT_EVENTS.contains(&name);
-        self.active_window |= ACTIVE_WINDOW_EVENTS.contains(&name);
+        self.active_window |=
+            ACTIVE_WINDOW_EVENTS.contains(&name) || line.trim_ascii_end() == OPAQUE_TOGGLED;
         if let Some(event) = WindowEvent::heard(line) {
             self.layout |= event.changes_slots();
             self.window_events.push(event);
@@ -280,11 +283,22 @@ impl Layout {
         }
         if changed.active_window {
             match query("activewindow").await {
-                Ok(window) => ctx.state("hypr.active", rows::active(&window)),
+                Ok(window) => {
+                    let props = window_props(&window).await;
+                    ctx.state("hypr.active", rows::active(&window, props.as_ref()));
+                }
                 Err(error) => log::warn!("Hyprland: {error}"),
             }
         }
     }
+}
+
+async fn window_props(window: &Value) -> Option<Value> {
+    let address = window.get("address").and_then(Value::as_str)?;
+    query(&format!("getprop address:{address} opaque"))
+        .await
+        .inspect_err(|error| log::warn!("Hyprland: {error}"))
+        .ok()
 }
 
 async fn take_arrived_events(events: &mut BufReader<UnixStream>, line: &mut Vec<u8>) -> Changed {

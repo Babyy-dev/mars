@@ -111,7 +111,11 @@ fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel i
   out (pixels / scale, rounded as Hyprland rounds, swapped when the transform is odd: 1, 3 and
   the flipped 5, 7 turn it sideways; scale floored at 0.25, so a 0 never divides). The overview,
   emoji picker, lens, swipe gesture and arrangement all read monitors through it.
-- `hypr.active {window: address?, class, title, fullscreen, pid?}`; Hyprland answers `{}` for none.
+- `hypr.active {window: address?, class, title, fullscreen, pid?, opaque}`; Hyprland answers `{}`
+  for none. `opaque` is the window's `opaque` prop (`getprop`, false with no window). Setting a
+  prop sends no event, so SUPER+Backspace sends `custom>>mars-opaque` (`hl.dsp.event`) after its
+  toggle and that line reads the active window again. Shell app windows draw their own glass and
+  follow it (ui `AppWindow`, docs/adr/0005).
 - `hypr.bar/CONNECTOR`, computed from the same two queries while some bar follows it: the slots
   the bar on that monitor shows: its own workspaces above 0,
   the persistent 1-5 unless another monitor has them, and its active one, in number order.

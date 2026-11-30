@@ -48,15 +48,16 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
 - AppSurface: no client-side title bar (QT_WAYLAND_DISABLE_WINDOWDECORATION=1, set in main);
   Hyprland draws border, corners, shadow and blur. It has an alpha channel and a transparent
   clear colour, so Qt sets no opaque region and Hyprland blurs behind the whole window, as it
-  does for a terminal drawing its own translucent ground; AppWindow paints the glass on top. It
+  does for a terminal drawing its own translucent ground; AppWindow paints the glass on top, so
+  pictures and text on it stay solid (docs/adr/0005). It
   asks for no background-effect object: Hyprland's own window blur already follows its rounded
   corners, and an empty region would turn the blur off. With `blurAreasOnly` (AppWindow
   `cardOnly`) it asks for the object with its first buffer, and Hyprland then blurs only the
   BlurArea region (without the object, the whole box). Min and max size reach xdg_toplevel
   only before mapping: Hyprland clamps a floating window to new hints and re-centres it. A user's close only hides
-  it (it reopens as it was, its last size kept). Its app id is the host's,
-  `dev.marsian.shell` (dev: `dev.marsian.shell.next-dev`), so Hyprland's window rules for
-  the shell's app windows apply. Mapping it moves Hyprland's monitor focus (Qt asks
+  it (it reopens as it was, its last size kept). Its app id is its process's: the shell's
+  `dev.marsian.shell` (Inbox, Dictation, the file picker), or `dev.marsian.settings`,
+  `.store` or `.files` (dev builds add `.next-dev`); a window rule matches the id it maps with. Mapping it moves Hyprland's monitor focus (Qt asks
   xdg-activation on show); tests give focus back.
 
 ## Blur (ext-background-effect-v1)

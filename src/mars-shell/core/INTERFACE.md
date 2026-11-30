@@ -1765,7 +1765,7 @@ placeholder. Nothing runs while the list is empty.
   does), `hypr.workspaces {id: s(num), num: i, name: s, monitor: s, windows: i}` (special
   workspaces without an id skipped), `hypr.clients` (subscribed only while needed: launcher, claude
   jump) `{id: address, class, initial_class, title, pid: i, workspace: s, focus_history: i,
-  fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i, pid: i?}`.
+  fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i, pid: i?, opaque: b}` (`opaque`: Hyprland's prop, read again on `custom>>mars-opaque`).
   State `hypr.pinch {serial: i, kind: "pinch"|"spread", monitor: s, down: b}` from the
   mars-pinch plugin's `marspinch>>` lines (not ready until the first gesture; a new `serial` is a
   new gesture even when it already arrives with `down: false`).

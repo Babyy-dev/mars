@@ -273,8 +273,11 @@ differs from the drawn card.
   window, not one per axis. A press catches it where it is drawn.
 - AppWindow: Hyprland draws its corners, border, shadow and blur, and sizes it by title through
   window rules. Its ground is GlassFace at `glassAlpha` with no hairline (Hyprland's border is
-  the edge). Inner parts of an app window paint no full-bleed ground, or the glass is lost.
-  Closing it only hides it. `open` on one already open brings it forward, and Hyprland's
+  the edge); pictures and text on it stay solid, which Hyprland's whole-window opacity can't do.
+  It follows Hyprland's `opaque` prop through `hypr.active` (SUPER+Backspace makes the ground
+  solid too): it takes the value while focused and keeps it after, as only the focused window's
+  prop is toggled (docs/adr/0005). Inner parts of an app window paint no full-bleed ground, or
+  the glass is lost. Closing it only hides it. `open` on one already open brings it forward, and Hyprland's
   `focus_on_activate` takes the user to it across workspaces; SUPER+C is
   `open messages` for that, never `toggle`.
 - AppWindow `cardOnly`: no full-window glass; the content draws its own Glass, Shadow and

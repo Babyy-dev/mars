@@ -56,7 +56,7 @@ pub(super) fn monitors(answer: &Value) -> Vec<Value> {
 }
 
 #[must_use]
-pub(super) fn active(window: &Value) -> Value {
+pub(super) fn active(window: &Value, props: Option<&Value>) -> Value {
     let text = |key: &str| {
         window
             .get(key)
@@ -74,6 +74,7 @@ pub(super) fn active(window: &Value) -> Value {
         "title": text("title"),
         "fullscreen": py::int_of(window.get("fullscreen")),
         "pid": window.get("pid").and_then(Value::as_u64),
+        "opaque": props.and_then(|p| p.get("opaque")).and_then(Value::as_bool).unwrap_or(false),
     })
 }
 
@@ -164,7 +165,18 @@ mod tests {
 
     #[test]
     fn no_active_window_is_null() {
-        assert_eq!(active(&json!({}))["window"], Value::Null);
-        assert_eq!(active(&json!({}))["pid"], Value::Null);
+        let row = active(&json!({}), None);
+        assert_eq!(row["window"], Value::Null);
+        assert_eq!(row["pid"], Value::Null);
+        assert_eq!(row["opaque"], false);
+    }
+
+    #[test]
+    fn active_window_carries_its_opaque_prop() {
+        let window = json!({"address": "0x1", "pid": 7});
+        for opaque in [true, false] {
+            let props = json!({ "opaque": opaque });
+            assert_eq!(active(&window, Some(&props))["opaque"], opaque);
+        }
     }
 }

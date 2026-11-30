@@ -8,8 +8,12 @@ hl.bind("SUPER + SPACE", dsp.exec_cmd("mars-shell toggle launcher"), { descripti
 hl.bind("CTRL + ALT + DELETE", dsp.exec_cmd("mars-shell toggle session"), { description = "Power menu", demo = "power" })
 hl.bind("CTRL + SHIFT + ESCAPE", dsp.exec_cmd("mars-shell open settings activity"), { description = "What is running (Activity)", demo = "activity" })
 
-hl.bind("SUPER + BACKSPACE", dsp.window.set_prop({ prop = "opaque", value = "toggle" }),
-    { description = "Toggle window transparency", demo = "transparency" })
+-- The event tells mars-core to read the window's opaque prop again: shell app windows draw
+-- their own see-through ground and follow it
+hl.bind("SUPER + BACKSPACE", function()
+    hl.dispatch(dsp.window.set_prop({ prop = "opaque", value = "toggle" }))
+    hl.dispatch(dsp.event("mars-opaque"))
+end, { description = "Toggle window transparency", demo = "transparency" })
 hl.bind("SUPER + SHIFT + BACKSPACE", dsp.exec_cmd("mars-toggle-workspace-gaps"), { description = "Toggle workspace gaps", demo = "gaps" })
 hl.bind("SUPER + S", dsp.exec_cmd("mars-toggle-nightlight"), { description = "Toggle night light", demo = "night-light" })
 
