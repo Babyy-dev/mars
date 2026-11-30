@@ -45,6 +45,8 @@ source("mars-resize")
 source("mars-shake")
 -- throw a floating window: it glides, and parks at the edge it is thrown at (src/hypr/plugins/mars-fling2snap)
 source("mars-fling2snap")
+-- pinch four or five fingers and the desktop shrinks into the overview (src/hypr/plugins/mars-pinch)
+source("mars-pinch")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/hypr/plugins/mars-caret)
