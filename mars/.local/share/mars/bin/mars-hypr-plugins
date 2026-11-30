@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Hyprland plugins (every src/*/Makefile that installs into
+# Builds the Hyprland plugins (every src/hypr/plugins/*/Makefile that installs into
 # ~/.local/share/mars/plugins) for the Hyprland that's installed. A plugin built for another
 # Hyprland refuses to load, so after a Hyprland update they're rebuilt even when nobody runs
 # setup.sh, while the old session still runs, so the next login has them:
@@ -37,7 +37,7 @@ if [ "$mode" = after-update ]; then
 fi
 
 pids=() names=()
-for mk in "$repo"/src/*/Makefile; do
+for mk in "$repo"/src/hypr/plugins/*/Makefile; do
   grep -q 'mars/plugins' "$mk" || continue
   dir=${mk%/Makefile}
   names+=("${dir##*/}")

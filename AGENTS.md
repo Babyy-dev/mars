@@ -16,7 +16,7 @@ Every machine that runs this repo gets each change by **`git pull` + SUPER+SHIFT
   `aliases.zsh`) → give it a `learn: GROUP: SUMMARY` line and its usage lines, so Settings >
   Commands lists it (format: `src/mars-shell/core/daemon/src/modules/CONTEXT.md`, "settings").
 - **Built things** (Hyprland plugins, C helpers) → build them from `setup.sh`, and
-  gitignore the outputs. A Hyprland plugin is `src/mars-<name>/` with a Makefile whose
+  gitignore the outputs. A Hyprland plugin is `src/hypr/plugins/mars-<name>/` with a Makefile whose
   `install` puts `mars-<name>.so` in `~/.local/share/mars/plugins`: `mars-hypr-plugins`
   finds and builds it, for setup.sh and again after every Hyprland update.
 - **New stow package** → add `stow -R <pkg>` to `setup.sh`. `-R` prunes links to files

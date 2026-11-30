@@ -1,6 +1,5 @@
 -- mars-hyprskeleton: a glass card holds the slot where a launched app's window will open
--- (mars-core reserves it at launch). Source + plan: ~/stow/src/mars-hyprskeleton
--- Rebuild after a Hyprland update: make -C ~/stow/src/mars-hyprskeleton install
+-- (mars-core reserves it at launch). Source + plan: ~/stow/src/hypr/plugins/mars-hyprskeleton
 local plugin = os.getenv("HOME") .. "/.local/share/mars/plugins/mars-hyprskeleton.so"
 local built = io.open(plugin, "r")
 if not built then

@@ -29,19 +29,19 @@ source("windows")
 
 source("autostart")
 
--- experimental: windows dent where you click (src/mars-press)
+-- experimental: windows dent where you click (src/hypr/plugins/mars-press)
 source("mars-press")
--- tells the shell when a drag starts and ends, for the Devices shelf (src/mars-drag)
+-- tells the shell when a drag starts and ends, for the Devices shelf (src/hypr/plugins/mars-drag)
 source("mars-drag")
--- the cursor glides to where focus changes move it (src/mars-glide)
+-- the cursor glides to where focus changes move it (src/hypr/plugins/mars-glide)
 source("mars-glide")
--- a glass card holds the spot where a launched app will open (src/mars-hyprskeleton)
+-- a glass card holds the spot where a launched app will open (src/hypr/plugins/mars-hyprskeleton)
 source("mars-hyprskeleton")
--- the three-finger workspace swipe follows the fingers and settles with a spring (src/mars-swipe)
+-- the three-finger workspace swipe follows the fingers and settles with a spring (src/hypr/plugins/mars-swipe)
 source("mars-swipe")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
--- hyprctl marscaret: where the text caret is, for mars-emoji (src/mars-caret)
+-- hyprctl marscaret: where the text caret is, for mars-emoji (src/hypr/plugins/mars-caret)
 source("mars-caret")
 
 -------------------

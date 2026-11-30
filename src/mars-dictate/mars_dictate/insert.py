@@ -1,6 +1,6 @@
 """Typing the text where the user is.
 
-Through mars-caret (src/mars-caret), an input method: it commits text straight into
+Through mars-caret (src/hypr/plugins/mars-caret), an input method: it commits text straight into
 the focused text field (instant, no clipboard, any character), and can show the words in
 progress there as preedit, the underlined text an input method shows before it types.
 
