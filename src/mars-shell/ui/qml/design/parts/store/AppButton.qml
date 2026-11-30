@@ -14,6 +14,7 @@ ProgressButton {
     readonly property string stageLine: joined ? stageWords() : ""
     readonly property string failure: job.stage === "failed" && job.error?.code !== "canceled" && (job.apps ?? []).includes(row.id)
                                       ? job.error?.msg ?? "" : ""
+    readonly property string note: stageLine !== "" ? stageLine : failure
 
     function stageWords(): string {
         const step = appButton.job.step

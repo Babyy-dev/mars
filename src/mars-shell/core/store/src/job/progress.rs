@@ -259,13 +259,19 @@ impl Progress {
         }
         let refused = !self.helper_started
             && exit_code.is_some_and(|code| PKEXEC_REFUSED_EXITS.contains(&code));
-        let failure = if refused {
-            Failure::ours(AUTH_REFUSED, "The password wasn't given.", true)
+        let (stage, failure) = if refused {
+            (
+                Stage::Canceled,
+                Failure::ours(AUTH_REFUSED, "The password wasn't given.", true),
+            )
         } else {
-            Failure::ours(PACMAN_FAILED, "Something went wrong.", !self.changing)
+            (
+                Stage::Failed,
+                Failure::ours(PACMAN_FAILED, "Something went wrong.", !self.changing),
+            )
         };
         let unchanged = failure.unchanged;
-        self.ended(Stage::Failed, unchanged, Some(failure));
+        self.ended(stage, unchanged, Some(failure));
     }
 
     #[must_use]
@@ -485,11 +491,11 @@ mod tests {
     }
 
     #[test]
-    fn pkexec_refusing_before_the_helper_starts_is_auth_refused() {
+    fn pkexec_refusing_before_the_helper_starts_is_a_cancel_named_auth_refused() {
         let mut progress = progress_after(&[]);
         progress.helper_exited(Some(126));
         let shown = progress.to_json();
-        assert_eq!(shown["stage"], "failed");
+        assert_eq!(shown["stage"], "canceled");
         assert_eq!(shown["error"]["code"], "auth_refused");
     }
 

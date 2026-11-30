@@ -63,7 +63,12 @@ rewrites the tables with only what it used, so the cache never grows past one ca
   itself is about Flatpak (its name or summary says so); then only ones with packaging words
   (unofficial, sandbox, `flatpak run`, permissions...). A dropped paragraph ending in `:` takes
   the next one with it (the command it introduced). Release notes get the same rule.
-- Brand colour: Flathub's light-scheme primary, else the unschemed one, else the dark one.
+- Brand colours, one per theme: Flathub's primary for that scheme, else the unschemed one,
+  else the other scheme's. An app Flathub gives none takes its logo's: the hue with the most
+  chroma (OKLab, grey pixels and see-through ones skipped, three 30° hue bins summed), kept only
+  when at least 4% of the logo's solid pixels carry it, set at a fixed lightness per theme
+  (OKLab L 0.90 light, 0.42 dark) with its chroma capped and pulled into sRGB. A grey logo gets
+  none, so its page has no band. Flathub's colours are left as they are: designers picked them.
 - Screenshots: the largest thumbnail up to 1248 px wide is shown; the smallest one is fetched
   once for its BlurHash (4x3, own encoder, image shrunk to 32 px first). https only, at most 10.
   Releases: newest 10 with a date.
@@ -77,7 +82,7 @@ rewrites the tables with only what it used, so the cache never grows past one ca
 
 ## Today
 
-App of the Day: rich, branded, with screenshots; picked by a seeded hash of the day among
+App of the Day: rich, branded (Flathub's or the logo's colour), with screenshots; picked by a seeded hash of the day among
 apps not shown in the last 60 days (`today.tsv`); a rerun the same day keeps the pick. Apps
 of the Week: two rich apps seeded by the Monday-based week. List cards: a cycle of the curated
 `[[list]]`s (apps not in the catalog left out) followed by each category's top 4 rich apps,

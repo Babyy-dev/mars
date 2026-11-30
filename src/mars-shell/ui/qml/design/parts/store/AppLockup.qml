@@ -12,6 +12,8 @@ Item {
     property int iconSize: picture.rowSize
     property string nameRole: "strong"
     property color ink: Theme.fg
+    property bool summaryError: false
+    property color errorInk: Tokens.tone("danger", ink)
     readonly property Item iconItem: picture
     readonly property Item nameItem: title
     readonly property Item summaryItem: line
@@ -57,7 +59,7 @@ Item {
             visible: lockup.summary !== ""
             role: "sub"
             elide: Text.ElideRight
-            color: Theme.alpha(lockup.ink, Tokens.secondaryAlpha)
+            color: lockup.summaryError ? lockup.errorInk : Theme.alpha(lockup.ink, Tokens.secondaryAlpha)
             text: lockup.summary
         }
     }

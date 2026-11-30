@@ -4,6 +4,7 @@ mod blurhash;
 mod content;
 mod curated;
 mod linking;
+mod logo_colour;
 mod media;
 mod output;
 mod packages;

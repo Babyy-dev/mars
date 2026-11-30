@@ -287,7 +287,10 @@ mod tests {
                 link: Link::Id,
                 kind: Kind::Rich,
                 full_page: true,
-                brand: Some(Brand([1, 2, 3])),
+                brand: Some(Brand {
+                    light: [1, 2, 3],
+                    dark: [1, 2, 3],
+                }),
             },
             search: id,
             details: Details {

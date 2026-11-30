@@ -18,7 +18,8 @@ dotfiles); its line protocol is the contract this folder follows.
   `waiting_other`) so a cancel there is answered at once. A repair doesn't wait on `db.lck`:
   removing a stale one is its job.
 - pkexec exits 126/127 when the password is refused or dismissed; only before the helper's
-  `{"started":true}` line is that `auth_refused`. A helper that ends without `done` or `failed`
+  `{"started":true}` line is that `auth_refused`, and the job ends `canceled`, not `failed`:
+  a dismissed password prompt is the person saying no, so the Store shows nothing for it. A helper that ends without `done` or `failed`
   is `pacman_failed`, unchanged unless `changing` was seen.
 - Cancel writes `cancel\n` to the helper's stdin (the user can't signal a root process); the
   helper ignores it once pacman has begun changing files, which is when `cancellable` turns

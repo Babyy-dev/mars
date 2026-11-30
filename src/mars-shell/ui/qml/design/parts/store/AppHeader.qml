@@ -20,8 +20,9 @@ Item {
     readonly property int iconSize: 112
     readonly property int roomBelow: 28
     readonly property real bandEndArt: 0.3
+    readonly property int noteMost: 280
 
-    readonly property BrandArt brand: BrandArt { colour: header.app.colour ?? "" }
+    readonly property BrandArt brand: BrandArt { brand: header.app.brand ?? null }
     readonly property color ink: brand.exists ? brand.ink : Theme.fg
     readonly property bool installed: (app.installed ?? null) !== null && !button.busy
     readonly property string maintainer: app.aur?.maintainer ?? ""
@@ -115,6 +116,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: header.installed && header.app.removable === true && header.app.part_of_mars !== true && !confirm.asking
                 filled: true
+                ink: header.ink
                 text: "Remove"
                 onClicked: header.askRemove()
             }
@@ -129,11 +131,14 @@ Item {
         }
         Txt {
             anchors.right: parent.right
+            width: Math.min(implicitWidth, header.noteMost)
             visible: text !== ""
             opacity: Tokens.reducedMotion ? 1 : captionShown.value
             role: "sub"
-            color: Theme.alpha(header.ink, Tokens.secondaryAlpha)
-            text: button.stageLine !== "" ? button.stageLine : button.failure !== "" ? "" : header.app.button?.subtitle ?? ""
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignRight
+            color: button.failure !== "" ? header.brand.dangerInk : Theme.alpha(header.ink, Tokens.secondaryAlpha)
+            text: button.note !== "" ? button.note : header.app.button?.subtitle ?? ""
         }
     }
 
@@ -150,14 +155,6 @@ Item {
         width: header.innerWidth
         spacing: Tokens.controlGap
 
-        Txt {
-            width: parent.width
-            visible: button.failure !== ""
-            role: "danger"
-            wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignRight
-            text: button.failure
-        }
         InlineConfirm {
             id: confirm
             width: parent.width

@@ -76,7 +76,7 @@ ExpandPage {
                     width: parent.width
                     height: implicitHeight
                     shots: appPage.shots
-                    colour: appPage.shown.colour ?? ""
+                    colour: header.brand.colour
                     load: appPage.shotsAsked
                     onPicked: index => appPage.shotPicked(appPage.shown.name ?? "", appPage.shots, index)
                 }
@@ -131,6 +131,7 @@ ExpandPage {
         y: Tokens.pad
         visible: appPage.backShown
         filled: true
+        ink: header.ink
         glyph: Tokens.glyphBack
         text: appPage.backText
         onClicked: appPage.backAsked()

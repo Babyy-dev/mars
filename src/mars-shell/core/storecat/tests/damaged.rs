@@ -5,6 +5,7 @@ use std::time::UNIX_EPOCH;
 use mars_store_catalog::App;
 use mars_store_catalog::AppEntry;
 use mars_store_catalog::AppIndex;
+use mars_store_catalog::Brand;
 use mars_store_catalog::Catalog;
 use mars_store_catalog::CatalogError;
 use mars_store_catalog::Categories;
@@ -24,6 +25,9 @@ const SECTION_ENTRY_LEN: usize = 12;
 const APPS_KIND: u32 = 2;
 const CATEGORIES_KIND: u32 = 4;
 const APP_COLD_AT: usize = 48;
+const APP_FLAGS_AT: usize = 57;
+const APP_BRAND_AT: usize = 58;
+const FLAG_BRAND: u8 = 1 << 1;
 
 fn catalog_file() -> Vec<u8> {
     let categories = vec!["Graphics", "RasterGraphics"];
@@ -88,6 +92,22 @@ fn first_app() -> AppIndex {
 fn the_fixture_opens() {
     let catalog = open("fixture", &catalog_file()).unwrap();
     assert_eq!(catalog.app(first_app()).unwrap().name, "Krita");
+}
+
+#[test]
+fn a_brand_written_before_dark_brands_serves_both_themes() {
+    let mut file = catalog_file();
+    let record = section_start(&file, APPS_KIND);
+    file[record + APP_FLAGS_AT] |= FLAG_BRAND;
+    file[record + APP_BRAND_AT..record + APP_BRAND_AT + 3].copy_from_slice(&[1, 2, 3]);
+    let catalog = open("light-brand-only", &file).unwrap();
+    assert_eq!(
+        catalog.app(first_app()).unwrap().brand,
+        Some(Brand {
+            light: [1, 2, 3],
+            dark: [1, 2, 3],
+        })
+    );
 }
 
 #[test]

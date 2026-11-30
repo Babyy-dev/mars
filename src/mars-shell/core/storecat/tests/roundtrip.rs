@@ -74,7 +74,10 @@ fn rich_entry() -> AppEntry<'static> {
     app.icon = Some(IconHash::of_png(b"gimp icon"));
     app.kind = Kind::Rich;
     app.full_page = true;
-    app.brand = Some(Brand([0x5c, 0x55, 0x4e]));
+    app.brand = Some(Brand {
+        light: [0x5c, 0x55, 0x4e],
+        dark: [0x2e, 0x2a, 0x27],
+    });
     app.source = Source::Aur;
     app.link = Link::Curated;
     AppEntry {

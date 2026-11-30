@@ -249,7 +249,7 @@ fn jxl_picture(data: &[u8]) -> Result<Picture, PictureError> {
     clippy::cast_sign_loss,
     reason = "clamped to 0..=255 and rounded first"
 )]
-fn byte_of(sample: f32) -> u8 {
+pub(crate) fn byte_of(sample: f32) -> u8 {
     (sample.clamp(0.0, 1.0) * f32::from(u8::MAX)).round() as u8
 }
 

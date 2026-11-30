@@ -25,6 +25,13 @@ Popularity) are the ones in `../../GLOSSARY.md`.
   builder keeps publishing every major still read, and a reader refuses a format it doesn't know
   and keeps its old file.
 
+## Brand colours
+
+An app record's brand is two colours: the light theme's where format 1 always had it, the dark
+theme's in what were the record's last three pad bytes, marked by `FLAG_BRAND_DARK`. Readers
+from before ignore both; a reader meeting a file from an older writer (brand flag, no dark
+flag) uses the light colour for both themes. That kept the change inside format 1.
+
 ## Why the mmap is sound
 
 The bytes under a mapping must not change while a slice of them lives. `mars-store` only ever

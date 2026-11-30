@@ -120,7 +120,10 @@ fn firefox() -> AppEntry<'static> {
         vec!["Network", "WebBrowser"],
     );
     firefox.app.kind = Kind::Rich;
-    firefox.app.brand = Some(Brand([0xff, 0x95, 0x00]));
+    firefox.app.brand = Some(Brand {
+        light: [0xff, 0x95, 0x00],
+        dark: [0x80, 0x4a, 0x00],
+    });
     firefox.details.description = vec!["Browses the web."];
     firefox.details.homepage = Some("firefox.com");
     firefox.details.screenshots = vec![Screenshot {
@@ -327,7 +330,10 @@ fn the_catalog_fills_the_front_page_and_sidebar() {
     assert_eq!(names[0], "graphics");
     let today = store.pushed("store.today", |_| true);
     assert_eq!(today["day"]["app"], "org.mozilla.firefox");
-    assert_eq!(today["day"]["colour"], "#ff9500");
+    assert_eq!(
+        today["day"]["brand"],
+        json!({"light": "#ff9500", "dark": "#804a00"})
+    );
     assert_eq!(today["day"]["state"], "available");
     assert_eq!(
         today["day"]["shot"]["url"],

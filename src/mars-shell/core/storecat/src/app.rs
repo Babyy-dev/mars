@@ -86,7 +86,10 @@ impl Popularity {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Brand(pub [u8; 3]);
+pub struct Brand {
+    pub light: [u8; 3],
+    pub dark: [u8; 3],
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {

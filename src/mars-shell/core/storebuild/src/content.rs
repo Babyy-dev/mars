@@ -331,24 +331,29 @@ pub(crate) fn kept_paragraphs(paragraphs: &[String], about_flatpak: bool) -> Vec
 }
 
 fn brand(flathub: &Component) -> Option<Brand> {
-    let colour = [Scheme::Light, Scheme::Any, Scheme::Dark]
-        .into_iter()
-        .find_map(|scheme| {
-            flathub
-                .colours
-                .iter()
-                .find(|colour| colour.scheme == scheme)
-        })?;
+    Some(Brand {
+        light: scheme_colour(flathub, [Scheme::Light, Scheme::Any, Scheme::Dark])?,
+        dark: scheme_colour(flathub, [Scheme::Dark, Scheme::Any, Scheme::Light])?,
+    })
+}
+
+fn scheme_colour(flathub: &Component, preference: [Scheme; 3]) -> Option<[u8; 3]> {
+    let colour = preference.into_iter().find_map(|scheme| {
+        flathub
+            .colours
+            .iter()
+            .find(|colour| colour.scheme == scheme)
+    })?;
     parsed_colour(&colour.hex)
 }
 
-fn parsed_colour(hex: &str) -> Option<Brand> {
+fn parsed_colour(hex: &str) -> Option<[u8; 3]> {
     let digits = hex.trim().strip_prefix('#')?;
     if digits.len() != 6 || !digits.is_ascii() {
         return None;
     }
     let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
-    Some(Brand([channel(0)?, channel(2)?, channel(4)?]))
+    Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
 fn icon_source<'a>(
@@ -543,8 +548,41 @@ mod tests {
     }
 
     #[test]
+    fn each_theme_takes_its_own_brand_colour_else_the_other() {
+        let colour = |scheme, hex: &str| crate::appstream::Colour {
+            scheme,
+            hex: hex.to_owned(),
+        };
+        let both = Component {
+            colours: vec![
+                colour(Scheme::Dark, "#102030"),
+                colour(Scheme::Light, "#e0f0ff"),
+            ],
+            ..Component::default()
+        };
+        assert_eq!(
+            brand(&both),
+            Some(Brand {
+                light: [0xe0, 0xf0, 0xff],
+                dark: [0x10, 0x20, 0x30],
+            })
+        );
+        let light_only = Component {
+            colours: vec![colour(Scheme::Light, "#e0f0ff")],
+            ..Component::default()
+        };
+        assert_eq!(
+            brand(&light_only),
+            Some(Brand {
+                light: [0xe0, 0xf0, 0xff],
+                dark: [0xe0, 0xf0, 0xff],
+            })
+        );
+    }
+
+    #[test]
     fn brand_colours_read_six_hex_digits() {
-        assert_eq!(parsed_colour("#1E3a8a"), Some(Brand([0x1e, 0x3a, 0x8a])));
+        assert_eq!(parsed_colour("#1E3a8a"), Some([0x1e, 0x3a, 0x8a]));
         assert_eq!(parsed_colour("#abc"), None);
     }
 }

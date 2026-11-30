@@ -32,6 +32,7 @@ use crate::layout::AUR_BUILD_SHIFT;
 use crate::layout::AUR_LEN;
 use crate::layout::AUR_PAD_LEN;
 use crate::layout::FLAG_BRAND;
+use crate::layout::FLAG_BRAND_DARK;
 use crate::layout::FLAG_FULL_PAGE;
 use crate::layout::FLAG_OUT_OF_DATE;
 use crate::layout::FLAG_RICH;
@@ -192,7 +193,16 @@ impl Catalog {
         let link = Link::from_code(fields.u8()?)
             .ok_or(CatalogError::Damaged("an app has an unknown link"))?;
         let flags = fields.u8()?;
-        let brand = Brand(fields.array()?);
+        let light = fields.array()?;
+        let dark = fields.array()?;
+        let brand = Brand {
+            light,
+            dark: if flags & FLAG_BRAND_DARK == 0 {
+                light
+            } else {
+                dark
+            },
+        };
         Ok(App {
             id,
             name,

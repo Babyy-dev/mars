@@ -26,7 +26,7 @@ Nudge {
     readonly property real fadeTo: 0.8
 
     readonly property string shotUrl: card.shot?.url ?? ""
-    readonly property BrandArt brand: BrandArt { colour: appCard.card.colour ?? "" }
+    readonly property BrandArt brand: BrandArt { brand: appCard.card.brand ?? null }
     readonly property color art: brand.art
     readonly property color ink: brand.ink
     readonly property var row: ({ id: card.app, state: card.state, desktop: card.desktop })
@@ -104,7 +104,9 @@ Nudge {
             anchors.verticalCenter: parent.verticalCenter
             icon: appCard.card.icon ?? ""
             name: appCard.card.name
-            summary: button.stageLine !== "" ? button.stageLine : appCard.card.summary ?? ""
+            summary: button.note !== "" ? button.note : appCard.card.summary ?? ""
+            summaryError: button.failure !== ""
+            errorInk: appCard.brand.dangerInk
             kicker: appCard.kicker
             iconSize: appCard.wide ? appCard.wideIcon : appCard.halfIcon
             nameRole: appCard.wide ? "display" : "headline"

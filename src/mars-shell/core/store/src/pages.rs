@@ -84,7 +84,7 @@ struct Head<'a> {
     name: &'a str,
     summary: &'a str,
     icon: String,
-    colour: String,
+    brand: Value,
     kind: Kind,
     package: &'a str,
     source: Source,
@@ -197,7 +197,7 @@ impl Pages<'_> {
             name: app.name,
             summary: app.summary,
             icon: self.icons.url(app.icon),
-            colour: colour(app.brand),
+            brand: brand_of(app.brand),
             kind: app.kind,
             package: app.package,
             source: app.source,
@@ -249,7 +249,7 @@ impl Pages<'_> {
             "name": app.name,
             "summary": app.summary,
             "icon": self.icons.url(app.icon),
-            "colour": colour(app.brand),
+            "brand": brand_of(app.brand),
             "shot": shot,
         });
         self.put_state(&mut card, index, &app)?;
@@ -293,7 +293,7 @@ impl Pages<'_> {
             name: package,
             summary: self.package_summary(package, aur.as_ref()),
             icon: String::new(),
-            colour: String::new(),
+            brand: Value::Null,
             kind: Kind::Bare,
             package,
             source: self.package_source(package, aur.as_ref()),
@@ -402,7 +402,7 @@ impl Pages<'_> {
             "name": head.name,
             "summary": head.summary,
             "icon": head.icon,
-            "colour": head.colour,
+            "brand": head.brand,
             "kind": kind_name(head.kind),
             "package": shown.package,
             "source": source_name(shown.source),
@@ -609,10 +609,12 @@ fn link_of(homepage: &str) -> String {
     }
 }
 
-fn colour(brand: Option<Brand>) -> String {
-    brand.map_or_else(String::new, |Brand([red, green, blue])| {
-        format!("#{red:02x}{green:02x}{blue:02x}")
-    })
+fn brand_of(brand: Option<Brand>) -> Value {
+    let hex = |[red, green, blue]: [u8; 3]| format!("#{red:02x}{green:02x}{blue:02x}");
+    brand.map_or(
+        Value::Null,
+        |brand| json!({"light": hex(brand.light), "dark": hex(brand.dark)}),
+    )
 }
 
 fn source_name(source: Source) -> &'static str {

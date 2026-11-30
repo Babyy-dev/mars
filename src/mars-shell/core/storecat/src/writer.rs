@@ -19,6 +19,7 @@ use crate::layout::APP_LEN;
 use crate::layout::AUR_BUILD_SHIFT;
 use crate::layout::AUR_PAD_LEN;
 use crate::layout::FLAG_BRAND;
+use crate::layout::FLAG_BRAND_DARK;
 use crate::layout::FLAG_FULL_PAGE;
 use crate::layout::FLAG_OUT_OF_DATE;
 use crate::layout::FLAG_RICH;
@@ -216,7 +217,11 @@ fn encode_apps(pools: &mut Pools, apps: &[AppEntry<'_>]) -> Result<Vec<u8>, Writ
         section.push(app.source.code());
         section.push(app.link.code());
         section.push(app_flags(app));
-        section.extend_from_slice(&app.brand.map(|brand| brand.0).unwrap_or_default());
+        let (light, dark) = app
+            .brand
+            .map_or(([0; 3], [0; 3]), |brand| (brand.light, brand.dark));
+        section.extend_from_slice(&light);
+        section.extend_from_slice(&dark);
         section.resize(record_start + APP_LEN, 0);
     }
     Ok(section)
@@ -228,7 +233,7 @@ fn app_flags(app: &App<'_>) -> u8 {
         flags |= FLAG_RICH;
     }
     if app.brand.is_some() {
-        flags |= FLAG_BRAND;
+        flags |= FLAG_BRAND | FLAG_BRAND_DARK;
     }
     if app.full_page {
         flags |= FLAG_FULL_PAGE;

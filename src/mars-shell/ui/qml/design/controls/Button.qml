@@ -14,6 +14,7 @@ Nudge {
     property bool checked: false
     property bool rounded: false
     property color glyphColor: "transparent"
+    property color ink: Theme.fg
     property int glyphSize: 0
     property real most: 0
     readonly property bool down: tap.pressed
@@ -61,10 +62,10 @@ Nudge {
         radius: button.rounded ? height / 2 : button.isIcon ? Tokens.small : Tokens.control
         color: button.isPrimary ? (hover.hovered ? Theme.shade(Theme.accent, 1.08) : Theme.accent)
              : button.isLink ? Theme.alpha(Theme.fg, 0)
-             : (tap.pressed || button.checked) && !button.isIcon ? Theme.alpha(Theme.fg, Tokens.selected)
-             : button.filled ? Theme.alpha(Theme.fg, Tokens.fill + (hover.hovered ? Tokens.hover : 0))
-             : hover.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare)
-             : Theme.alpha(Theme.fg, 0)
+             : (tap.pressed || button.checked) && !button.isIcon ? Theme.alpha(button.ink, Tokens.selected)
+             : button.filled ? Theme.alpha(button.ink, Tokens.fill + (hover.hovered ? Tokens.hover : 0))
+             : hover.hovered ? Theme.alpha(button.ink, Tokens.hoverBare)
+             : Theme.alpha(button.ink, 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
         Row {
@@ -79,7 +80,7 @@ Nudge {
                 font.pixelSize: button.glyphSize > 0 ? button.glyphSize : button.isIcon ? Tokens.secondary : Tokens.body
                 color: button.glyphColor.a > 0 ? button.glyphColor
                      : button.isPrimary ? Theme.bg
-                     : button.isIcon ? Theme.alpha(Theme.fg, Tokens.buttonGlyphAlpha) : Theme.fg
+                     : button.isIcon ? Theme.alpha(button.ink, Tokens.buttonGlyphAlpha) : button.ink
             }
             Txt {
                 visible: button.text !== ""
@@ -89,7 +90,7 @@ Nudge {
                 width: button.most > 0 ? Math.min(implicitWidth, Math.max(0, button.most - 2 * button.padX - (glyphItem.visible ? glyphItem.width + Tokens.controlGap : 0))) : implicitWidth
                 font.weight: button.isPrimary ? Font.DemiBold : Tokens.weight
                 font.underline: button.isLink && hover.hovered
-                color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : button.danger ? Theme.red : Theme.fg
+                color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : button.danger ? Theme.red : button.ink
             }
         }
 

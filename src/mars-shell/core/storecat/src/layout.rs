@@ -28,6 +28,7 @@ pub(crate) const NO_APP: u32 = u32::MAX;
 pub(crate) const FLAG_RICH: u8 = 1;
 pub(crate) const FLAG_BRAND: u8 = 1 << 1;
 pub(crate) const FLAG_FULL_PAGE: u8 = 1 << 2;
+pub(crate) const FLAG_BRAND_DARK: u8 = 1 << 3;
 pub(crate) const FLAG_OUT_OF_DATE: u8 = 1;
 pub(crate) const AUR_BUILD_SHIFT: u8 = 1;
 pub(crate) const VARIANT_JOINS: u32 = 0;

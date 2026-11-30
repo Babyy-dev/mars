@@ -54,7 +54,8 @@ Nudge {
         icon: appRow.row.icon ?? ""
         glyph: appRow.row.glyph ?? ""
         name: appRow.row.name
-        summary: button.stageLine !== "" ? button.stageLine : button.failure !== "" ? button.failure : appRow.line
+        summary: button.note !== "" ? button.note : appRow.line
+        summaryError: button.failure !== ""
     }
 
     AppButton {

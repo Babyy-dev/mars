@@ -9,11 +9,13 @@ use std::time::Duration;
 
 use mars_fetch::http::HttpErr;
 use mars_fetch::http::Request;
+use mars_store_catalog::Brand;
 use mars_store_catalog::IconHash;
 
 use crate::blurhash;
 use crate::content::AppContent;
 use crate::content::IconSource;
+use crate::logo_colour::logo_brand;
 use crate::picture::Picture;
 use crate::picture::PictureError;
 
@@ -50,6 +52,17 @@ pub(crate) struct GoneShot {
 struct Rendered {
     hash: IconHash,
     url: Option<String>,
+    logo_brand: Option<Brand>,
+}
+
+impl Rendered {
+    fn of_png(png: &[u8], url: Option<String>) -> Rendered {
+        Rendered {
+            hash: IconHash::of_png(png),
+            url,
+            logo_brand: Picture::decoded(png).ok().as_ref().and_then(logo_brand),
+        }
+    }
 }
 
 pub(crate) struct Media {
@@ -166,6 +179,7 @@ impl Media {
                 continue;
             };
             app.icon = Some(rendered.hash);
+            app.brand = app.brand.or(rendered.logo_brand);
             if let Some(url) = rendered.url {
                 self.icons.insert(url, rendered.hash.file_name());
             }
@@ -183,10 +197,7 @@ impl Media {
                 if let Some(file) = self.icons.get(url)
                     && let Ok(png) = fs::read(self.icon_folder().join(file))
                 {
-                    return Some(Rendered {
-                        hash: IconHash::of_png(&png),
-                        url: Some(url.to_owned()),
-                    });
+                    return Some(Rendered::of_png(&png, Some(url.to_owned())));
                 }
                 let bytes = match image_bytes(url) {
                     Ok(bytes) => bytes,
@@ -195,23 +206,14 @@ impl Media {
                         return None;
                     }
                 };
-                Some(Rendered {
-                    hash: self.stored_icon(&bytes, url)?,
-                    url: Some(url.to_owned()),
-                })
+                self.stored_icon(&bytes, url, Some(url.to_owned()))
             }
-            IconSource::Arch(name) => Some(Rendered {
-                hash: self.stored_icon(arch_icons.get(name)?, name)?,
-                url: None,
-            }),
-            IconSource::Png(bytes) => Some(Rendered {
-                hash: self.stored_icon(bytes, "from an AUR snapshot")?,
-                url: None,
-            }),
+            IconSource::Arch(name) => self.stored_icon(arch_icons.get(name)?, name, None),
+            IconSource::Png(bytes) => self.stored_icon(bytes, "from an AUR snapshot", None),
         }
     }
 
-    fn stored_icon(&self, bytes: &[u8], label: &str) -> Option<IconHash> {
+    fn stored_icon(&self, bytes: &[u8], label: &str, url: Option<String>) -> Option<Rendered> {
         let png = match icon_png(bytes) {
             Ok(png) => png,
             Err(error) => {
@@ -219,15 +221,15 @@ impl Media {
                 return None;
             }
         };
-        let hash = IconHash::of_png(&png);
-        let path = self.icon_folder().join(hash.file_name());
+        let rendered = Rendered::of_png(&png, url);
+        let path = self.icon_folder().join(rendered.hash.file_name());
         if !path.exists()
             && let Err(error) = fs::write(&path, &png)
         {
             log::warn!("saving icon {label} to {}: {error}", path.display());
             return None;
         }
-        Some(hash)
+        Some(rendered)
     }
 
     pub(crate) fn save(&self, apps: &[AppContent<'_>]) -> io::Result<()> {
