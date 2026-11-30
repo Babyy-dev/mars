@@ -67,6 +67,8 @@ struct nightlight {
 
     enum override override;
     bool override_set_while_warm;
+    time_t override_set_at;
+    char override_path[512];
 
     struct shade shown;
     struct shade fade_from;
@@ -353,10 +355,60 @@ static void write_flag(struct nightlight *n, bool on) {
     }
 }
 
+static void save_override(const struct nightlight *n) {
+    if (n->override == FOLLOW) {
+        unlink(n->override_path);
+        return;
+    }
+    char dir[sizeof n->override_path];
+    snprintf(dir, sizeof dir, "%s", n->override_path);
+    char *slash = strrchr(dir, '/');
+    if (slash) {
+        *slash = '\0';
+        mkdir(dir, 0755);
+    }
+    char partial[sizeof n->override_path + 8];
+    snprintf(partial, sizeof partial, "%s.new", n->override_path);
+    FILE *f = fopen(partial, "w");
+    if (!f)
+        return;
+    fprintf(f, "%s %d %lld\n", n->override == FORCE_ON ? "on" : "off", n->override_set_while_warm,
+            (long long)n->override_set_at);
+    if (fclose(f) == 0)
+        rename(partial, n->override_path);
+    else
+        unlink(partial);
+}
+
+static void load_override(struct nightlight *n) {
+    FILE *f = fopen(n->override_path, "r");
+    if (!f)
+        return;
+    char word[4] = {0};
+    int warm = 0;
+    long long set_at = 0;
+    bool kept = fscanf(f, "%3s %d %lld", word, &warm, &set_at) == 3 &&
+                (strcmp(word, "on") == 0 || strcmp(word, "off") == 0);
+    fclose(f);
+    time_t now = time(NULL), ignored;
+    kept = kept && set_at <= now && now - set_at < DAY_SECONDS;
+    for (time_t t = set_at; kept && t <= now; t += 60)
+        kept = is_warm(scheduled(n, t, &ignored)) == (warm != 0);
+    if (!kept) {
+        unlink(n->override_path);
+        return;
+    }
+    n->override = strcmp(word, "on") == 0 ? FORCE_ON : FORCE_OFF;
+    n->override_set_while_warm = warm != 0;
+    n->override_set_at = set_at;
+}
+
 static struct shade wanted_now(struct nightlight *n, time_t *next_check) {
     struct shade planned = scheduled(n, time(NULL), next_check);
-    if (n->override != FOLLOW && is_warm(planned) != n->override_set_while_warm)
+    if (n->override != FOLLOW && is_warm(planned) != n->override_set_while_warm) {
         n->override = FOLLOW;
+        save_override(n);
+    }
     switch (n->override) {
     case FORCE_OFF:
         return neutral();
@@ -383,7 +435,9 @@ static void set_wanted(struct nightlight *n, bool on) {
     if (planned_warm != on) {
         n->override = on ? FORCE_ON : FORCE_OFF;
         n->override_set_while_warm = planned_warm;
+        n->override_set_at = time(NULL);
     }
+    save_override(n);
     refresh(n);
 }
 
@@ -577,6 +631,7 @@ static int run_daemon(struct nightlight *n) {
     n->must_send = true;
     n->flag_on = -1;
     load_schedule(n);
+    load_override(n);
     n->registry = wl_display_get_registry(n->display);
     wl_registry_add_listener(n->registry, &registry_listener, n);
     wl_display_roundtrip(n->display);
@@ -668,6 +723,11 @@ int main(int argc, char **argv) {
         snprintf(n.config_path, sizeof n.config_path, "%s/mars/nightlight.conf", config_home);
     else
         snprintf(n.config_path, sizeof n.config_path, "%s/.config/mars/nightlight.conf", getenv("HOME"));
+    const char *state_home = getenv("XDG_STATE_HOME");
+    if (state_home && *state_home)
+        snprintf(n.override_path, sizeof n.override_path, "%s/mars/nightlight-override", state_home);
+    else
+        snprintf(n.override_path, sizeof n.override_path, "%s/.local/state/mars/nightlight-override", getenv("HOME"));
 
     if (strcmp(argv[1], "--daemon") == 0)
         return run_daemon(&n);
