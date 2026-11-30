@@ -15,7 +15,9 @@ LayerSurface {
     property int selected: -1
     property string swipe: ""
     property string arrival: ""
-    readonly property bool interactive: shown && !closing && camera.value >= 0.999 && !camera.moving && !hold.running
+    property string asked: ""
+    property bool pinching: false
+    readonly property bool interactive: shown && !closing && !pinching && camera.value >= 0.999 && !camera.moving && !hold.running
     readonly property real progress: camera.value
     signal gone()
 
@@ -27,13 +29,14 @@ LayerSurface {
     output: Shell.pinnedOutput !== "" ? Shell.pinnedOutput : (model ? model.monitor : "")
 
     function toggle(a: var): void { isOpen ? cancel(false) : open(a) }
-    function open(a: var): void { begin(false) }
+    function open(a: var): void { begin(false, "") }
     function close(): void { cancel(false) }
 
-    function begin(followFingers: bool): void {
+    function begin(followFingers: bool, monitor: string): void {
         if (isOpen)
             return
         isOpen = true
+        asked = Shell.pinnedOutput !== "" ? Shell.pinnedOutput : monitor
         tracking = followFingers
         hold.jump(followFingers ? 1 : 0)
         closing = false
@@ -43,7 +46,7 @@ LayerSurface {
         selected = -1
         arrival = ""
         camera.jump(0)
-        Core.call("hypr.overview", { monitor: Shell.pinnedOutput }, (ok, model) => {
+        Core.call("hypr.overview", { monitor: asked }, (ok, model) => {
             if (!panel.isOpen)
                 return
             if (!ok) {
@@ -74,6 +77,10 @@ LayerSurface {
         panel.shotWait.stop()
         if (!isOpen || shown || !model)
             return
+        if (pinching)
+            pinch.follow()
+        if (!isOpen)
+            return
         shown = true
         Shell.setShown(name, true)
         keyCatcher.forceActiveFocus()
@@ -85,6 +92,7 @@ LayerSurface {
         shown = false
         Shell.setShown(name, false)
         isOpen = false
+        pinching = false
         model = null
         gone()
     }
@@ -102,6 +110,7 @@ LayerSurface {
             return
         closing = true
         tracking = false
+        pinching = false
         stage.forget()
         zoomWs = num
         arrival = "closed"
@@ -130,6 +139,26 @@ LayerSurface {
         closeTo(num, Tokens.overviewCloseMs, Zoom.EaseInOut)
     }
 
+    function pinchAt(zoom: real): void {
+        camera.jump(zoom)
+    }
+
+    function enterPinched(num: int): void {
+        if (num !== model.active)
+            Core.call("hypr.focus_workspace", { num: num }, Core.logged("overview: focus workspace"))
+        closing = true
+        stage.forget()
+        zoomWs = num
+    }
+
+    function leavePinch(grip: real): void {
+        hold.jump(grip)
+        pinching = false
+        tracking = false
+        arrival = ""
+        camera.jump(1)
+    }
+
     function moveWindow(win: var, from: int, to: int): void {
         const read = JSON.parse(JSON.stringify(model))
         const source = read.workspaces.find(s => s.num === from)
@@ -149,7 +178,7 @@ LayerSurface {
     }
 
     onFirstFrame: {
-        if (!tracking && !closing) {
+        if (!tracking && !closing && !pinching) {
             arrival = ""
             camera.ease(1, Tokens.overviewOpenMs, Zoom.EaseOut)
         }
@@ -184,7 +213,14 @@ LayerSurface {
             overview: panel
             capture: panel.capture
             zoom: camera.value
-            grip: hold.value
+            grip: panel.pinching ? pinch.grip : hold.value
+            offset: panel.pinching ? pinch.offset : Qt.point(0, 0)
+        }
+
+        OverviewPinch {
+            id: pinch
+            overview: panel
+            stage: stage
         }
     }
 
@@ -194,7 +230,7 @@ LayerSurface {
     readonly property Timer shotWait: Timer { interval: Tokens.overviewShotWaitMs; onTriggered: panel.reveal() }
     readonly property Timer reread: Timer {
         interval: Tokens.overviewMovedReadMs
-        onTriggered: Core.call("hypr.overview", { monitor: Shell.pinnedOutput }, (ok, model) => {
+        onTriggered: Core.call("hypr.overview", { monitor: panel.asked }, (ok, model) => {
             if (!ok || !panel.isOpen || panel.closing)
                 return
             panel.model = model

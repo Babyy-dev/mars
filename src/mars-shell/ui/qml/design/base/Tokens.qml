@@ -623,8 +623,6 @@ QtObject {
     readonly property int lyricsPlainInset: 6
     readonly property real lyricsPlainAlpha: 0.8
 
-    readonly property int overviewPad: 64
-    readonly property int overviewGap: 40
     readonly property int overviewLabel: 40
     readonly property int overviewCorner: 14
     readonly property int overviewOpenMs: 260

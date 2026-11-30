@@ -83,3 +83,23 @@ _Avoid_: shelf, collection
 The share of Arch computers that report having a package (pkgstats). It only orders category
 pages and breaks ties in search; the Store never shows it.
 _Avoid_: downloads, installs, rank
+
+## Overview
+
+**Pinch**:
+Four or five fingers drawn together on the touchpad: the live desktop shrinks into the workspace
+overview under the fingers.
+_Avoid_: zoom out, pinch gesture
+
+**Spread**:
+Fingers drawn apart with the overview open: it zooms into the card under the pointer.
+_Avoid_: pinch out, expand
+
+**Hand-off**:
+The frame the overview first shows during a pinch: the Hyprland plugin, which drew the start,
+stops, and the shell draws the same picture on.
+_Avoid_: takeover, switch-over
+
+**Pinch mode**:
+The overview while a pinch or spread drives it: its zoom, grip and the fingers' hold come from
+the plugin's shared state each frame instead of its own eases.

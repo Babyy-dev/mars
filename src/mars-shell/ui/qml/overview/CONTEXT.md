@@ -56,3 +56,36 @@ close under 0.65.
 moves in one write (its touchpad thread drains a backlog when the machine is busy): the first
 move seen of a swipe stands for its begin. An `end` with no move seen before it is the snapshot
 a new subscription gets, never a swipe to act on.
+
+## Pinch
+
+`OverviewPinch`: four or five fingers pinched in shrink the desktop into the overview, a spread
+with it open zooms into the card under the pointer. The `mars-pinch` Hyprland plugin
+(`src/hypr/plugins/mars-pinch`) reads the fingers and draws the start; core's `hypr.pinch`
+topic says only when a gesture starts and lifts (`serial`, `kind`, `monitor`, `down`).
+Everything else is in the plugin's shared memory, read through `PinchState` (src/overview).
+
+- A new `serial` is a gesture, even one that arrives already lifted; the first value after
+  subscribing is a snapshot and is acted on only while down. A pinch opens the overview on the
+  topic's monitor; a spread counts only while the overview is interactive.
+- Pinch mode (`Overview.pinching`): a `FrameTicker` reads the state once a frame and sets the
+  camera (`jump`), the stage's grip and `offset` (the fingers' hold, added to every card by
+  `placed`; zero outside pinch mode). Nothing runs per frame outside it. `OverviewPinch` is
+  declared among `keyCatcher`'s children in `Overview.qml`, not as a property like `swipes`, so
+  its ticker's parents reach an item and it gets the window's clock.
+- Hand-off: the plugin stops drawing on the frame the overview's layer is on screen, so
+  `reveal()` reads the state before showing, and the first frame already has the plugin's
+  zoom. Both sides take `zoomAt`/`gripAt` at their own `CLOCK_MONOTONIC` now, so they agree.
+- Endings follow the plugin's settle: opening or open leaves pinch mode at zoom 1 (the PAGE
+  `hold` spring takes the grip on from where it is); closing finishes; a spread going in focuses
+  the workspace once the plugin says it goes in and finishes at 0 (`closeTo`'s ease is not run);
+  a spread let go of short stays open. A pinch let go of short before the overview showed
+  finishes without showing. A newer gesture, in the state or as a new `serial` on the topic,
+  ends pinch mode by the last phase read before the new one is handled, so a gesture whose end
+  never came can't hold the overview.
+- The grid, camera and settle maths are `mars_hypr/pinch.hpp`
+  (`src/hypr/plugins/shared`), compiled into `CardGrid` and `PinchState`: the plugin and the
+  shell must place every card identically. The stage's camera in QML is the same formula as
+  `pinch::camera`, and `Tokens.overviewLabel`, `overviewCorner`, `overviewHeldBack`, the
+  open/close ms, pace and stretch tokens equal the header's constants: change them together.
+

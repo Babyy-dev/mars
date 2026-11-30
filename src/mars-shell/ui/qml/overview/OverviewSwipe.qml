@@ -35,7 +35,7 @@ QtObject {
         } else if (!overview.isOpen) {
             kind = travel > 0 ? "open" : ""
             if (kind === "open")
-                overview.begin(true)
+                overview.begin(true, "")
         } else {
             kind = travel < 0 && overview.interactive ? "close" : ""
         }

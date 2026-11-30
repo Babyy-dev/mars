@@ -8,6 +8,7 @@ Item {
     required property LiveCapture capture
     required property real zoom
     required property real grip
+    required property point offset
     readonly property var model: overview.model
     readonly property var spaces: model ? model.workspaces : []
     readonly property size monitor: model ? Qt.size(model.width, model.height) : Qt.size(1, 1)
@@ -25,7 +26,7 @@ Item {
     property point pointer
 
     function placed(r: rect): rect {
-        return Qt.rect(r.x * lens + shiftX, r.y * lens + shiftY, r.width * lens, r.height * lens)
+        return Qt.rect(r.x * lens + shiftX + offset.x, r.y * lens + shiftY + offset.y, r.width * lens, r.height * lens)
     }
 
     function windowRect(card: rect, w: var): rect {
@@ -63,9 +64,6 @@ Item {
         width: stage.width
         height: stage.height
         aspect: stage.monitor.width / stage.monitor.height
-        pad: Tokens.overviewPad
-        gap: Tokens.overviewGap
-        labelHeight: Tokens.overviewLabel
     }
 
     LivePicture {

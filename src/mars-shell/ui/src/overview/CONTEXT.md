@@ -38,3 +38,16 @@ fills it and no earlier one. Three buffers per window: one shown, one held, one 
 - Shrinking: `picture.frag` averages up to 4x4 taps over a pixel's footprint when a picture is
   drawn at under 1/1.5 of its size (a live buffer has no mipmaps).
 - No grim fallback: a window that can't be captured stays a plain card with its class.
+
+## Pinch state and the grid
+
+- `CardGrid` lays out with `mars_hypr::pinch::grid` (`src/hypr/plugins/shared/mars_hypr/pinch.hpp`),
+  the same function the `mars-pinch` plugin draws its cards with.
+- `PinchState` maps the plugin's `$XDG_RUNTIME_DIR/mars-pinch.state` read-only, at each
+  gesture's start (`attach`: a `stat`, and a remap only when the file is a new one, after a
+  plugin reload), never before the first pinch. `refresh(serial)` is one seqlock read with no
+  allocation or syscall: `Waiting` while the plugin hasn't published that gesture yet or a
+  write was in progress, `Replaced` when a newer gesture (or no file) holds it.
+- The header is hidden-visibility like `Throw`'s, so `PinchState`, which holds an `SData`, is
+  `Q_DECL_HIDDEN`; `Phase` mirrors `ePhase` by value.
+
