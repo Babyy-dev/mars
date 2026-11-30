@@ -27,7 +27,15 @@ Popover {
         }
     }
 
-    property Detach detach: Detach { popover: media }
+    readonly property var throwing: windowsTopic.data.throw ?? ({})
+
+    property Topic windowsTopic: Topic { name: media.inUse ? "windows" : "" }
+
+    property Detach detach: Detach {
+        popover: media
+        throwable: !!media.throwing.on && !!media.throwing.installed
+        carry: media.throwing.carry_seconds ?? 0
+    }
 
     MediaCard {
         id: nowCard

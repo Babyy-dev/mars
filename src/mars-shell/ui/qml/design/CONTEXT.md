@@ -267,6 +267,10 @@ differs from the drawn card.
   surfaces taking the keyboard don't change the active window, so a shell layer never trips it.
 - Detach: off the bar its bottom edge stays where it was left, so what opens inside grows it
   upward, never past the bar; only the card takes the pointer (keyboard on demand, top layer).
+  With "Throw windows" on (the `windows` topic), a let-go is a throw by mars-fling2snap's own
+  rules (`Throw`, from `src/hypr/plugins/shared/mars_hypr`) inside the bar-free area inset by
+  `Tokens.gap`: one spring along the straight path to the rest, as Hyprland moves a thrown
+  window, not one per axis. A press catches it where it is drawn.
 - AppWindow: Hyprland draws its corners, border, shadow and blur, and sizes it by title through
   window rules. Its ground is GlassFace at `glassAlpha` with no hairline (Hyprland's border is
   the edge). Inner parts of an app window paint no full-bleed ground, or the glass is lost.

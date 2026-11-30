@@ -33,6 +33,9 @@ reference stepper, curve by curve.
   each tick and a timer puts it back, so the window draws only those frames, and `dt` is the
   time since its own last tick. It is for slow loops where every vsync would draw sub-pixel
   changes (the lens's wash drifts about 0.3 px a frame at 120 Hz).
+- A spring runs on the window of its nearest item parent. With none (a spring held by a plain
+  object, whose parents are a `LayerSurface` and up, none of them items) it has no clock and
+  jumps straight to its target, so such an object declares its springs inside an item it owns.
 - A `Presence` adds its `FrameTicker` after its springs, so its end rules see the springs'
   values of the same frame (the clock runs items in the order they were added).
 
@@ -48,3 +51,10 @@ reference stepper, curve by curve.
   Presence flying home ends.
 - The macros are the one exception to "no macros of our own": the alternative is three
   hand-written lines per feel that must match feels.json's names.
+
+## Throw
+
+`Throw` compiles in mars-fling2snap's throw maths (`src/hypr/plugins/shared/mars_hypr`: release
+speed, aim, overshoot cap), so a thrown card and a thrown window land and move by one rule. Those
+headers are hidden-visibility (Hyprland plugins share one process), so `Throw`, which holds one
+by value, is `Q_DECL_HIDDEN` too; GCC warns about a class more visible than its field.

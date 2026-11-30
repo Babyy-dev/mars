@@ -6,7 +6,10 @@ QtObject {
 
     property Presence presence: popover ? popover.presence : null
     property Popover popover: null
+    property bool throwable: false
+    property real carry: 0
     readonly property int movePx: 8
+    readonly property real glideFromPx: 0.5
     property bool floating: false
     property bool dragging: false
     property bool pressed: false
@@ -16,17 +19,22 @@ QtObject {
     property point dockedTopLeft
     property real dockedX: 0
     property point dockedOrigin
+    property point glideAlong
     readonly property real dockedTop: Tokens.barHeight + Tokens.gap
+    readonly property point glideFeel: Tokens.springy(Feels.thrown)
 
     function begin(sx: real, sy: real): void {
+        catchGlide()
         pressed = true
         dragging = false
         pressAt = Qt.point(sx, sy)
+        hand.hold(pressAt)
     }
 
     function update(sx: real, sy: real): void {
         if (!pressed)
             return
+        hand.follow(Qt.point(sx, sy))
         const dx = sx - pressAt.x, dy = sy - pressAt.y
         if (!dragging) {
             if (dx * dx + dy * dy < movePx * movePx)
@@ -45,20 +53,58 @@ QtObject {
         const dropped = dragging && floating
         dragging = false
         pressed = false
+        const velocity = hand.letGo()
         if (!dropped)
             return
-        presence.x = Math.round(presence.x + presence.shift.x)
-        bottomMargin = Math.round(bottomMargin - presence.shift.y)
-        presence.shift = Qt.point(0, 0)
+        const drawn = drawnTopLeft()
+        const rest = throwable ? hand.rest(Qt.rect(drawn.x, drawn.y, presence.width, presence.height), velocity, area()) : drawn
+        placeAt(rest)
         popover.layer = LayerSurface.Top
+        glideFrom(drawn, velocity)
         relayout()
     }
 
+    function area(): rect {
+        return Qt.rect(Tokens.gap, dockedTop, popover.width - 2 * Tokens.gap, popover.height - dockedTop - Tokens.gap)
+    }
+
     function clamp(left: real, fromBottom: real, dx: real, dy: real): point {
-        const w = presence.width, h = presence.height
-        const x = Math.max(Tokens.gap, Math.min(left + dx, popover.width - w - Tokens.gap))
-        const margin = Math.max(Tokens.gap, Math.min(fromBottom - dy, popover.height - h - Tokens.barHeight - Tokens.gap))
+        const room = area()
+        const x = Math.max(room.x, Math.min(left + dx, room.x + room.width - presence.width))
+        const lowest = popover.height - room.y - room.height
+        const highest = popover.height - room.y - presence.height
+        const margin = Math.max(lowest, Math.min(fromBottom - dy, highest))
         return Qt.point(Math.round(x), Math.round(margin))
+    }
+
+    function drawnTopLeft(): point {
+        return Qt.point(presence.x + presence.shift.x, presence.y + presence.shift.y)
+    }
+
+    function placeAt(topLeft: point): void {
+        presence.x = Math.round(topLeft.x)
+        bottomMargin = Math.round(popover.height - topLeft.y - presence.height)
+        presence.shift = Qt.point(0, 0)
+    }
+
+    function glideFrom(drawn: point, velocity: point): void {
+        const back = Qt.point(drawn.x - presence.x, drawn.y - presence.y)
+        const distance = Math.hypot(back.x, back.y)
+        if (distance < glideFromPx)
+            return
+        glideAlong = Qt.point(back.x / distance, back.y / distance)
+        const towardRest = -(velocity.x * glideAlong.x + velocity.y * glideAlong.y)
+        glide.jump(distance)
+        glide.speed = -hand.glideSpeed(distance, towardRest, glideFeel)
+        glide.target = 0
+    }
+
+    function catchGlide(): void {
+        if (!glide.running)
+            return
+        const drawn = drawnTopLeft()
+        glide.stop()
+        placeAt(drawn)
     }
 
     function float(): bool {
@@ -79,6 +125,7 @@ QtObject {
     function dock(): void {
         if (!floating)
             return
+        glide.stop()
         floating = false
         popover.floating = false
         dragging = false
@@ -101,6 +148,8 @@ QtObject {
         popover.setInputItems([presence.body])
         presence.setHome(dockedTopLeft.x - presence.x, dockedTopLeft.y - presence.y)
     }
+
+    property Throw hand: Throw { carry: detach.carry }
 
     property Connections _layout: Connections {
         target: detach.presence
@@ -129,5 +178,16 @@ QtObject {
         }
         onReleased: detach.end()
         onCanceled: detach.end()
+
+        Spring {
+            id: glide
+            feel: detach.glideFeel
+            onValueChanged: {
+                if (!detach.floating || detach.dragging)
+                    return
+                detach.presence.shift = Qt.point(detach.glideAlong.x * glide.value, detach.glideAlong.y * glide.value)
+                detach.popover.setInputItems([detach.presence.body])
+            }
+        }
     }
 }
