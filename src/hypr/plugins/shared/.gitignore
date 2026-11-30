@@ -3,3 +3,4 @@ rig/vptr
 rig/vp.h
 rig/vp.c
 test/throw_test
+test/pinch_test

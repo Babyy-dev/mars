@@ -18,9 +18,12 @@ other calling unmapped code. So every header here:
 
 ## The shell uses the std-only headers
 
-`spring_shape.hpp`, `throw.hpp` and `release_speed.hpp` include nothing of Hyprland's, and the
-shell's `Throw` (`src/mars-shell/ui/src/motion`) compiles them in, so a thrown Now Playing card
-and a thrown window land and move by one rule. Keep them free of Hyprland and hyprutils headers.
+`spring_shape.hpp`, `throw.hpp`, `release_speed.hpp` and `pinch.hpp` include nothing of
+Hyprland's. The shell's `Throw` (`src/mars-shell/ui/src/motion`) compiles the first three in, so a
+thrown Now Playing card and a thrown window land and move by one rule; its `CardGrid` and
+`PinchState` (`src/mars-shell/ui/src/overview`) compile `pinch.hpp`, so the overview's cards and
+the plugin's shrinking desktop sit at the same rectangles on every frame. Keep them free of
+Hyprland and hyprutils headers.
 
 ## Using it
 
@@ -41,9 +44,39 @@ every error message.
 | `mars_hypr/spring.hpp` | everything in `spring_curve.hpp`, plus `registerSpring(name, spring, span)`, `springConfig(values, curve)`, `startSpring(var, from, goal, config, velocity)` |
 | `mars_hypr/throw.hpp` | `SVec`, `SRect`, `aim(thrown, velocity, area, params)` (drop, glide or park), `restFor(spot, size, area)`, `SAimParams` defaults, `THROW_OVERSHOOT_PX`; std only |
 | `mars_hypr/release_speed.hpp` | `CReleaseSpeed`: pointer samples in, velocity at release out; std only |
+| `mars_hypr/pinch.hpp` | pinching into the overview: `grid` (the cards), `camera` + `holdOffset` + `placed` (where a card is drawn), `zoomAt`/`gripAt`/`fadeAt` and `settle` (the state over time), `slotOf` (the active card), `SShared` + `publish`/`read` (the state file); std only |
 | `test/throw_test.cpp` | `make -C ../mars-fling2snap test`: every branch of `aim()` and `restFor()`, and release speeds |
+| `test/pinch_test.cpp` | `make -C ../mars-pinch test`: the grid against the shell's former `CardGrid`, zoom, grip and fade across every phase change, the hold at both ends, the state's round trip, `slotOf` against core's list |
 | `feels.py` | `python3 -I ../shared/feels.py FEELS_JSON NAME...` prints a header of the shell's feels (`src/mars-shell/ui/feels.json`): `SFeel FEEL_<NAME>` for a spring, `double <NAME>` for a number; include it where `SFeel {response, damping}` is declared |
 | `rig/` | a private headless Hyprland that loads the plugins named on its command line, test clients (foot) and a scripted virtual pointer (`rig/README.md`) |
+
+## Pinching into the overview (`pinch.hpp`)
+
+mars-pinch draws the start of the pinch and the shell's overview takes over, so both place the
+current card, follow the fingers and settle by these functions.
+
+- The camera: zoom 0 is the screen, 1 the grid. `lens` is how much the grid is magnified and
+  `shift` where it sits; every card is drawn at `slot * lens + shift`, plus the fingers' hold. The
+  shell's `OverviewStage.placed` is the same formula.
+- The hold: the whole grid shrinks around where the fingers came down and follows them as they
+  move, instead of along the camera. `slotWeight` takes it home: the card stays under the
+  fingers for the first fifth of the zoom, then moves into its slot, faster near the end.
+  `fadeAt` is 1 except while closing, where it falls with the zoom, so a pinch let go of short
+  of opening lands back on the screen exactly.
+- `zoomAt`: the fingers' value while held; otherwise an ease-out quart from where they let go
+  (`OPENING` and `SPREAD_REOPEN` go to 1, `CLOSING` and `SPREAD_ENTER` to 0), the same ease the
+  shell's `Zoom` runs.
+- `gripAt`: while held the lower rows are raised (1). From a release on they come down on the
+  PAGE spring (critically damped), starting from `gripFrom`, the grip at that release, so no
+  phase change makes it jump. `OPEN` keeps the `OPENING` release time; an `OPEN` the shell never
+  claims closes with `settle`, which records the grip at that moment.
+- `slotOf` lists a monitor's cards as core's `hypr/overview.rs` does: its own workspaces, 1 to
+  `PERSISTENT` (rows.rs's `1..=5`) unless another monitor has them, the active one, sorted, and a
+  last "+" card that `count` includes.
+- The state file is a seqlock: the writer makes `seq` odd, copies, makes it even; a reader
+  retries while it is odd or changed. A reader rejects any `SData` whose `version` is not
+  `STATE_VERSION`: bump it with every layout change. The plugin evens out an odd `seq` left by a
+  writer that died mid-write when it opens the file.
 
 ## Facts the code can't show
 
