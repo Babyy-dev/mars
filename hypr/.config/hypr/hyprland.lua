@@ -39,6 +39,8 @@ source("mars-glide")
 source("mars-hyprskeleton")
 -- the three-finger workspace swipe follows the fingers and settles with a spring (src/hypr/plugins/mars-swipe)
 source("mars-swipe")
+-- a resized window waits for its app's new layout, then moves with it as one image (src/hypr/plugins/mars-resize)
+source("mars-resize")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/hypr/plugins/mars-caret)
