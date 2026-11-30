@@ -43,6 +43,8 @@ source("mars-swipe")
 source("mars-resize")
 -- shake the pointer and the cursor grows so you can find it (src/hypr/plugins/mars-shake)
 source("mars-shake")
+-- throw a floating window: it glides, and parks at the edge it is thrown at (src/hypr/plugins/mars-fling2snap)
+source("mars-fling2snap")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/hypr/plugins/mars-caret)

@@ -23,3 +23,16 @@ hl.config({
 if hl.plugin.mars_press then
     hl.config({ plugin = { mars_press = { enabled = chosen.press ~= false } } })
 end
+
+local carries = { short = 0.18, medium = 0.30, far = 0.45 }
+
+if hl.plugin.mars_fling2snap then
+    hl.config({
+        plugin = {
+            mars_fling2snap = {
+                enabled = chosen.throw ~= false,
+                carry = carries[chosen.throw_carry] or carries.medium,
+            },
+        },
+    })
+end
