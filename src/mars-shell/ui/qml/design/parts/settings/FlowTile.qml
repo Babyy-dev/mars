@@ -14,9 +14,38 @@ ShaderEffect {
     property color accent: Theme.accent
     property color green: Theme.green
     property color bg: Theme.bg
+    property point pointer: Qt.point(pointerX.value, pointerY.value)
+    property point stir: Qt.point(pointerX.speed, pointerY.speed)
     readonly property real cycle: Tokens.flowCycleMs / 1000
 
     fragmentShader: "qrc:/shaders/flow.frag.qsb"
+
+    HoverHandler {
+        id: hover
+        enabled: tile.running && !Tokens.reducedMotion
+
+        function follow() {
+            pointerX.target = hover.point.position.x
+            pointerY.target = hover.point.position.y
+        }
+
+        onHoveredChanged: {
+            if (!hovered)
+                return
+            if (!pointerX.running)
+                pointerX.jump(point.position.x)
+            if (!pointerY.running)
+                pointerY.jump(point.position.y)
+            follow()
+        }
+        onPointChanged: {
+            if (hovered)
+                follow()
+        }
+    }
+
+    Spring { id: pointerX; feel: Feels.track }
+    Spring { id: pointerY; feel: Feels.track }
 
     Column {
         x: tile.textInset
