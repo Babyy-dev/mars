@@ -8,6 +8,7 @@ Text {
     readonly property real bodyAlpha: 0.75
     readonly property int emptyPadding: 24
     property real size: role === "emoji" ? Math.round(Tokens.emojiLarge * Tokens.emojiScale)
+                       : role === "figure" ? Tokens.figure
                        : role === "display" ? Tokens.display
                        : role === "headline" ? Tokens.headline
                        : role === "title" || role === "empty" ? Tokens.title
@@ -24,7 +25,8 @@ Text {
          : Theme.fg
     font.family: role === "minor" || mono ? Tokens.fontMono : role === "emoji" ? Tokens.fontEmoji : Tokens.fontText
     font.pixelSize: Math.round(size * TextZoom.factor)
-    font.weight: role === "display" || role === "nameUnread" ? Font.Bold : _bold ? Font.DemiBold : role === "name" ? Font.Medium : Tokens.weight
+    font.weight: role === "figure" ? Font.Light
+               : role === "display" || role === "nameUnread" ? Font.Bold : _bold ? Font.DemiBold : role === "name" ? Font.Medium : Tokens.weight
     font.features: num ? { "tnum": 1 } : {}
     padding: role === "empty" ? emptyPadding : 0
     renderType: Text.NativeRendering

@@ -24,6 +24,7 @@ QtObject {
     readonly property int title: 14
     readonly property int headline: 16
     readonly property int display: 26
+    readonly property int figure: 40
     readonly property real bodyClass: 14.3
     readonly property int glyph: 16
     readonly property string fontEmoji: "Noto Color Emoji"
@@ -974,6 +975,61 @@ QtObject {
     readonly property int sizeScreen: 104
     readonly property int sizeScreenGap: 14
     readonly property int windowDialogWidth: 480
+    readonly property int padKeyLeast: 44
+    readonly property int padKeyInset: 4
+    readonly property int padKeyText: 20
+    readonly property int padKeyEqualsText: 24
+    readonly property int padKeySecondText: 10
+    readonly property int padKeySecondGap: 2
+    readonly property real padKeyFill: 0.05
+    readonly property real padKeyFillHover: 0.13
+    readonly property real padKeyDigitFill: 0.10
+    readonly property real padKeyDigitFillHover: 0.16
+    readonly property real padKeyFillPressed: 0.20
+    readonly property real padKeyLockedFill: 0.22
+    readonly property real padKeyEqualsHover: 1.06
+    readonly property int calculatorWidth: 435
+    readonly property int calculatorHeight: 675
+    readonly property int calculatorLeastWidth: 300
+    readonly property int calculatorLeastHeight: 440
+    readonly property int calculatorDisplayX: 18
+    readonly property int calculatorDisplayTop: 6
+    readonly property int calculatorDisplayBottom: 8
+    readonly property int calculatorChipsHeight: 24
+    readonly property int calculatorEchoHeight: 26
+    readonly property int calculatorFunctionRow: 34
+    readonly property int calculatorBlockGap: 12
+    readonly property real calculatorSideFunctionShare: 1.25 / 2.25
+    readonly property real calculatorBoardGroupShare: 1.2 / 2.05
+    readonly property real calculatorHistoryShare: 0.34
+    readonly property int calculatorHistoryMost: 320
+    readonly property int calculatorGroupLeast: 190
+    readonly property int calculatorGroupGap: 14
+    readonly property int calculatorHistoryPopWidth: 280
+    readonly property int calculatorHistoryPopMost: 340
+    readonly property int calculatorBrowseWidth: 420
+    readonly property int calculatorBrowseListMost: 380
+    readonly property real calculatorBrowseListShare: 0.5
+    readonly property int calculatorBrowseMargin: 48
+    readonly property int calculatorVariableHeight: 28
+    readonly property int calculatorVariablePadX: 9
+    readonly property int calculatorVariableGap: 6
+    readonly property int calculatorVariableValueMost: 140
+    readonly property int calculatorStripBottom: 8
+    readonly property int calculatorMatrixDot: 4
+    readonly property int calculatorMatrixDotGap: 1
+    readonly property int calculatorMatrixDotsMost: 4
+    readonly property real calculatorMatrixDotAlpha: 0.45
+    readonly property real calculatorBracketWidth: 1.5
+    readonly property int calculatorBracketTick: 4
+    readonly property int calculatorMatrixColumnGap: 10
+    readonly property int calculatorMatrixCell: 56
+    readonly property int calculatorMatrixCellGap: 4
+    readonly property int calculatorLetterSize: 28
+    readonly property int calculatorLettersPerRow: 7
+    readonly property int calculatorLetterGap: 3
+    readonly property int calculatorTakenDot: 3
+    readonly property real shakeKickText: 260
 
     property bool reducedMotion: false
     readonly property real noOvershoot: 1

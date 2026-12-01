@@ -218,3 +218,47 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   (cards and the strip): the shot's BlurHash, decoded at once at 32 px on the long side and
   stretched, until the shot is decoded and fades in over it on `FADE`; no hash, the colour under
   it shows.
+
+## Keypad keys (calculator)
+
+- `PadKey` is one key of a Keypad, sized by its grid: it fills whatever box it is given, and its
+  label shrinks (`Text.Fit`, down to `caption`) rather than leave a small key (keys get to about
+  `padKeyLeast` tall in the smallest window). `secondLine` keeps the Second function's line even when this key has none, so
+  labels line up across a row of keys that do.
+- Fills follow the Tiles look: function and operator keys share one ramp, digits a stronger one,
+  pressed and `lit` the same fill drawn at once; `=` is accent, a `locked` Shift a faint accent
+  that hover and press don't change. `lit` (the key's character typed) never sinks: keys are
+  typed hundreds of times, so only the fill shows it.
+- The press sinks on `PRESS` (Nudge) only while the pointer or finger is still on the key:
+  sliding off lifts it and a release there does nothing. Reduced motion keeps the fill, not the
+  sink.
+- `held` is a long press, only on a key with a Second function, after the platform's
+  press-and-hold time (the same as every other `TapHandler` long press here); then no
+  `activated` follows. A key without one taps however long it is held.
+- The display's parts (`parts/calculator`): `ExpressionLine` is the input, right-aligned, wrapping
+  to `mostLines` with `wraps` and otherwise one line scrolled to the caret (never by a drag: a drag
+  selects). `ResultLine` shrinks its `lead` (`Text.Fit`, down to `headline`); a lead still too
+  wide there is drawn as the owner's `abridged` form (the calculator's scientific form, sized by
+  `digitRoom`, the digits that fit at `headline`), and a lead with none goes onto a second line.
+  `other` (the second form, "x ≈") shows only beside a whole lead that would still fit at
+  `display` size, and the tip shows `full` once either gave way.
+- `EchoLine` is the Echo line's box and look (`ink`, `family`, `pixelSize`) for the `MathView`
+  the app puts in it: a design part can't import the `Mars.Calculator` plugin.
+  `DisplayChip` is a quiet caption button (angle, format, M).
+- `HistoryRow` is a history line: its day heading when `startsDay`, the expression (secondary,
+  elided with a tip) over the result, right-aligned; `arriving` grows it in with `Arrive`.
+  `picked(withExpression)` is true on a Shift+click (`ListRow.clickModifiers`). `WordRow` is a
+  suggestion or browse row: `title`, a secondary `sub` and a `caption` at the end.
+- Variables and matrices: `VariableChip` is a Variable in the strip (resting `fill`, `selected`
+  on hover), its name italic like a symbol, a matrix one with `MatrixDots` (at most 4 × 4 dots
+  between bars) and its size instead of a value. `MatrixView` draws a grid between square
+  `MatrixBracket`s, cells right-aligned in tabular figures. `MatrixResult` is the result line's
+  form for a matrix: at least the `ResultLine`'s height (`least`), growing with the rows (a
+  matrix isn't shrunk to fit: its entries stay readable), scrolling sideways when wider, with
+  "Save as" before it once landed; it settles like `ResultLine`. `LetterChoice` is one letter of
+  the →x… popover (accent with a dot when `taken`: choosing it replaces that Variable).
+  `MatrixCellField` is one cell of the grid sheet, with `caretAtStart`/`caretAtEnd` for leaving
+  it by the side arrows.
+- `TouchSwipe` (drag/) is a stroke that acts once, not a thing that follows the finger: a
+  touchscreen stroke `reach` px sideways emits `swiped(direction)`; drifting `drift` px up or down
+  first ends it. Mouse and touchpad never trigger it.

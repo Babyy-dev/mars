@@ -49,4 +49,4 @@ refresh: the gallery acts on its words.
   (the app window, closed as Hyprland closes it), `menukeys` then `choose` (a menu over a field,
   a choice, then `type x active` while it fades).
 - `click NAME [X Y]`, `hold NAME X Y DX DY` (a drag): NAME is a part of the cards or a field's
-  name.
+  name (`shift` is the keypad's Shift key, which steps off, on, locked).

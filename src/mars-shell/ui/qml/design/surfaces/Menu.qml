@@ -110,11 +110,14 @@ Item {
     function leave(): void {
         if (leaving)
             return
+        const hadKeys = card.activeFocus
         leaving = true
         scaling.feel = Feels.leave
         scaling.target = to
         alpha.target = 0
         limit.restart()
+        if (hadKeys)
+            catcher.forceActiveFocus()
     }
 
     function choose(choice: var): void {
@@ -134,7 +137,6 @@ Item {
             return
         }
         leave()
-        catcher.forceActiveFocus()
         if (typeof call === "function")
             call()
         const w = overlay.Window.window
@@ -280,6 +282,7 @@ Item {
                     id: overPart
                     active: menu.overChoices !== null
                     visible: active
+                    focus: active
                     sourceComponent: menu.overChoices
                 }
                 BetweenLine { visible: menu.overChoices !== null && menu.choices.length > 0 }

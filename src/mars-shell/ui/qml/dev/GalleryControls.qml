@@ -17,6 +17,7 @@ Glass {
     readonly property alias connectButton: connectButton
     readonly property alias passRow: passRow
     readonly property alias reactions: reactions
+    readonly property alias shiftKey: shiftKey
     property Item saverTile: null
     signal passwordEditAsked(string value)
 
@@ -92,6 +93,54 @@ Glass {
                     text: modelData[1]
                     chosen: tiles.mode === modelData[2]
                     onClicked: tiles.mode = modelData[2]
+                }
+            }
+        }
+        Grid {
+            id: keypad
+            property int shift: 0
+            readonly property real keyWidth: (width - (columns - 1) * columnSpacing) / columns
+            width: parent.width
+            columns: 5
+            rowSpacing: Tokens.relatedGap
+            columnSpacing: Tokens.relatedGap
+            PadKey {
+                id: shiftKey
+                width: keypad.keyWidth
+                height: Tokens.padKeyLeast
+                text: "Shift"
+                secondLine: true
+                on: keypad.shift > 0
+                locked: keypad.shift === 2
+                onActivated: keypad.shift = (keypad.shift + 1) % 3
+            }
+            Repeater {
+                model: [{ kind: "function", text: "sin", second: "sin⁻¹" }, { kind: "function", text: "x²", second: "x³" },
+                        { kind: "function", text: "π", second: "e" }, { kind: "function", text: "→x", second: "Ans", more: true },
+                        { kind: "digit", text: "7" }, { kind: "digit", text: "8" }, { kind: "digit", text: "9" },
+                        { kind: "function", text: "AC" }, { kind: "operator", text: "÷" },
+                        { kind: "digit", text: "4" }, { kind: "digit", text: "5", lit: true }, { kind: "digit", text: "6" },
+                        { kind: "operator", text: "×" }, { kind: "operator", text: "−" },
+                        { kind: "digit", text: "0" }, { kind: "digit", text: "." }, { kind: "operator", text: "±", second: "%" },
+                        { kind: "function", text: "Ans" }, { kind: "equals", text: "=" }]
+                delegate: PadKey {
+                    id: padKey
+                    required property var modelData
+                    width: keypad.keyWidth
+                    height: Tokens.padKeyLeast
+                    kind: modelData.kind
+                    text: modelData.text
+                    second: modelData.second ?? ""
+                    more: modelData.more ?? false
+                    lit: modelData.lit ?? false
+                    secondLine: true
+                    shifted: keypad.shift > 0
+                    onActivated: {
+                        Shell.log(`padkey: ${padKey.secondShown ? padKey.second : padKey.text}`)
+                        if (keypad.shift === 1)
+                            keypad.shift = 0
+                    }
+                    onHeld: Shell.log(`padkey: held ${padKey.second}`)
                 }
             }
         }

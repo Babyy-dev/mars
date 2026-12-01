@@ -5,6 +5,7 @@ Item {
     id: row
     property bool selected: false
     property bool held: false
+    property int clickModifiers: Qt.NoModifier
     readonly property bool hovered: hover.hovered
     default property alias content: body.data
     signal clicked()
@@ -17,6 +18,7 @@ Item {
     Keys.onPressed: event => {
         if (ListKeys.activates(event)) {
             event.accepted = true
+            row.clickModifiers = event.modifiers
             row.clicked()
         } else if (ListKeys.asksMenu(event)) {
             event.accepted = true
@@ -51,7 +53,11 @@ Item {
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler {
+        id: tap
         gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: row.clicked()
+        onTapped: {
+            row.clickModifiers = tap.point.modifiers
+            row.clicked()
+        }
     }
 }

@@ -174,3 +174,10 @@ never opens is dropped by `stepBack()`, which is also what Escape and the page's
 - `RoundCheck.springs` false sets the mark at once. The file browser binds it to `tapping`, so
   only a tap pops a check; a key-driven range is selection moving (DESIGN-RULES: keyboard moves
   instantly).
+
+## Shake and Settle
+
+- `Shake.kick` is the wobble's start speed: a card uses `shakeKick`, a line of text `shakeKickText`
+  (the card's kick throws a one-line input too far). Under reduced motion it has no overshoot.
+- `Settle` is a result landing in place: `play()` drops it `drop` px and dims it, then it rises on
+  `GLIDE` and fades in on `FADE`; `rises: false` is a fade in from nothing (a Keypad's new keys).

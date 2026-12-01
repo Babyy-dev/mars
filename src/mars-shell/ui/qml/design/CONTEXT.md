@@ -2,7 +2,8 @@
 
 Numbers here were measured from the original GTK shell unless the note says otherwise.
 Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable, Expand), PARTS.md
-(Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts).
+(Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts,
+Store, Keypad keys).
 
 ## Folders
 
@@ -92,7 +93,9 @@ full size or jump.
 
 ## Menu
 
-While it fades after a choice it still has the keyboard: a key
+While it fades after a choice, or after `leave()` from its `overChoices` (a field's Enter), it
+still has the keyboard: the card is disabled while leaving, which drops Qt's focus, so the keys
+move to a catcher outside it, and closing gives them back. A key
 then ends it at once and goes on to what the choice focused (Reply, then typing at once), except
 Enter, Escape and Space, so Enter held down after a choice doesn't send. Its rows go by index: a
 model would turn the choices into variants and drop their calls. A press outside only closes it
@@ -103,7 +106,8 @@ when it opens (a checklist from a topic that may still be on its way). `keyed(la
 the one way to write a choice with a shortcut hint (`["", label, "", "", keys]`). Taller than the
 room on its side, the choices scroll (a ScrollBox); it opens on the side with more room.
 `overChoices` / `underChoices` are components over / under the choices (a message's reactions;
-the status popover); `over()` opens above a thing.
+the status popover); `over()` opens above a thing. The part over the choices holds the card's
+focus, so a field in it with `focus: true` takes the keyboard when the menu opens.
 `confirm(item, verb, heading, fn)` is the one way to ask before a destructive action: a single red
 choice under `item`, and a row with a `held` property stays highlighted while it is open (the menu
 clears `held` when it closes).
@@ -135,7 +139,7 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   `stateMs`, `firm` (pressed, chosen, active, keyboard cursor) is drawn at once; the higher wins.
   A theme change snaps every Tint: only `level` eases. Text colour fades stay `Behavior`s.
   `ChoiceTint` is the one chosen/hover/cursor look of a row, tile or cell (neutral, never
-  accent); `ListRow.held` its cursor.
+  accent); `ListRow.held` its cursor. `ListRow.clickModifiers` holds the keys held at its last click.
 - Button: primary is accent with bg ink at 600, hover shade 1.08, 14 px in; plain is bare until
   hovered, 4/8 px in; `tone: "danger"` turns the label red (Status tones); icon is 24 px square with SMALL corners. Disabled controls fade as one picture.
 - Button, GlyphButton, CheckLine and Tiles take Tab focus, show `FocusRing` (fg at `focusRingAlpha`,
