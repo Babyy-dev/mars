@@ -11,7 +11,7 @@ error.
 
 Shared functions live in `.glsl` files that shaders `#include` (each including shader declares
 `#extension GL_GOOGLE_include_directive : require`): `roundedbox.glsl` is the one rounded-rect
-distance (and `circularBox`, a QtQuick Rectangle's circular corner) and its pixel coverage, `erf.glsl` the Gaussian edge every soft shadow uses. They are not
+distance and its pixel coverage, `erf.glsl` the Gaussian edge every soft shadow uses. They are not
 listed in `qt_add_shaders`: qsb would compile them as shaders. qsb writes a depfile, so Ninja
 rebuilds every shader that includes an edited file.
 
@@ -22,9 +22,16 @@ curve ends, so an n = 4 corner reads smaller than a circle of the same radius. n
 CMakeLists.txt reads it (`corner_shape`) for the shaders (qsb `DEFINES`) and for C++. The radii
 are not built in: `Tokens` takes them from core's `corners` topic, so a change shows at once. As the radius nears half the shorter side, from `CORNER_CIRCLE_FROM` of it, n eases to 2,
 so capsules and circles stay round and a pill morphing into a card has no jump; windows never get
-near it. A superellipse has no closed-form distance: `roundedBox` divides by the curve's slope,
+near it. A radius past half the shorter side is cut to it (as the blur region's rows are), or the
+two corners overlap into a pointed lens. A superellipse has no closed-form distance: `roundedBox` divides by the curve's slope,
 which is exact at the edge on the diagonal and the axes, so edges, hairlines and shadows keep their
 width; deeper inside it eases back to the plain distance, and only far shadow tails see the gap.
+
+`picture.vert`/`.frag` and `roundedbox.vert`/`.frag` belong to C++ materials
+(`PictureMaterial`, `RoundedBoxMaterial`), not to ShaderEffects. A material whose nodes Qt's
+batch renderer merges draws with the vertex shader's batchable variant, which qsb adds only with
+`BATCHABLE` (it is on for every `.vert`). That variant takes vertex input location 7 for the
+batch's z order, so a material's vertex shader uses locations 0-6 only.
 
 ## What each shader draws
 
@@ -42,9 +49,9 @@ width; deeper inside it eases back to the plain distance, and only far shadow ta
   box is the animated thing, the item's size never changes.
 - `expand.frag`: `Expand`'s page growing out of its source. The page layer is drawn moved by
   `pageShift` (rounded to whole px, so text stays sharp), the source's grab (`ghost`) over it
-  from the box's top left at `ghostSize` and `ghostOpacity`, and both cut to the box with
-  circular corners (`circularBox`), the corner a QtQuick `Rectangle` draws, because the sources
-  are Rectangle-drawn and the landing must match them (`qml/design/MOTION.md`, Expand).
+  from the box's top left at `ghostSize` and `ghostOpacity`, and both cut to the box by
+  `roundedBox`, the corner the sources are drawn with (`RoundedBox`, card shaders), so the
+  landing matches them (`qml/design/MOTION.md`, Expand).
 - `tint.frag`: a symbolic icon in one colour. A QColor
   reaches a ShaderEffect premultiplied, so `tint` is used as is.
 - `grey.frag`: greyscale (Rec. 709 luminance, alpha kept): a picker tab that
@@ -96,3 +103,11 @@ width; deeper inside it eases back to the plain distance, and only far shadow ta
   blends to one flat colour for the start of the flight out of the bar.
 - `vignette.frag`: a radial gradient (120% x 95% at 50% 46%, transparent at 48%, black at 42%) over
   a top and bottom linear shade, the lock's vignette.
+- `roundedbox.vert` / `roundedbox.frag`: `RoundedBox` (src/design/CONTEXT.md). No uniforms but
+  `qt_Matrix` and `qt_Opacity`: everything about the box is a vertex attribute (its position
+  from the centre, half size, the four radii in top-left, top-right, bottom-right, bottom-left
+  order, fill, border colour and width), because a merged batch draws many boxes with one
+  uniform block. The fill comes per vertex, so a gradient's bands interpolate between stops.
+  The corner's radius is picked by the quadrant the pixel is in. The border lies inside the
+  bounds as a Rectangle's does: fill cover `edgeCover(d)`, inner cover `edgeCover(d + width)`,
+  out = fill * inner + border * (cover - inner), premultiplied.

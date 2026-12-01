@@ -17,7 +17,7 @@ if(MOLD)
 endif()
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick ShaderTools WaylandClient WaylandClientPrivate)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick QuickPrivate ShaderTools WaylandClient WaylandClientPrivate)
 find_package(LayerShellQt REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
@@ -106,6 +106,10 @@ qt_add_qml_module(mars-ui
         src/design/columnfit.h src/design/columnfit.cpp
         src/design/columnmath.h src/design/columnmath.cpp
         src/design/cornermath.h src/design/cornermath.cpp
+        src/design/concentric.h src/design/concentric.cpp
+        src/design/roundedbox.h src/design/roundedbox.cpp
+        src/design/roundedboxborder.h src/design/roundedboxborder.cpp
+        src/design/roundedboxmaterial.h src/design/roundedboxmaterial.cpp
         src/design/rowchoice.h src/design/rowchoice.cpp
         src/design/rowlines.h src/design/rowlines.cpp
         src/design/pixelsnap.h src/design/pixelsnap.cpp
@@ -141,6 +145,7 @@ set(corner_shape CORNER_POWER=${corner_power}.0 CORNER_CIRCLE_FROM=0.75)
 qt_add_shaders(mars-ui "shaders"
     PREFIX "/"
     NOHLSL NOMSL
+    BATCHABLE
     DEFINES ${corner_shape}
     FILES
         shaders/shadow.frag
@@ -166,6 +171,8 @@ qt_add_shaders(mars-ui "shaders"
         shaders/wash.frag
         shaders/picture.vert
         shaders/picture.frag
+        shaders/roundedbox.vert
+        shaders/roundedbox.frag
         shaders/ring.frag
         shaders/blur.frag
         shaders/recolour.frag
@@ -202,6 +209,6 @@ target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS)
 set_source_files_properties(src/core/client.cpp PROPERTIES COMPILE_DEFINITIONS MARS_UI_BUILD="${MARS_UI_BUILD}")
 set_source_files_properties(src/design/cornermath.cpp PROPERTIES COMPILE_DEFINITIONS "${corner_shape}")
 target_link_libraries(mars-ui PRIVATE
-    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient Qt6::WaylandClientPrivate
+    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::WaylandClient Qt6::WaylandClientPrivate
     LayerShellQt::Interface PkgConfig::WAYLAND PkgConfig::CAPTURE PkgConfig::VIDEO)
 target_link_options(mars-ui PRIVATE -Wl,--export-dynamic-symbol=wl_proxy_get_listener)

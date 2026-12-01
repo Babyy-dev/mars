@@ -14,15 +14,10 @@ float cornerDistance(vec2 fromCornerCentre, float radius, float power)
 
 float roundedBox(vec2 p, vec2 centre, vec2 halfSize, float radius)
 {
+    radius = min(radius, min(halfSize.x, halfSize.y));
     vec2 q = abs(p - centre) - halfSize + radius;
     float power = cornerPower(radius, halfSize);
     return cornerDistance(max(q, 0.0), radius, power) + min(max(q.x, q.y), 0.0);
-}
-
-float circularBox(vec2 p, vec2 centre, vec2 halfSize, float radius)
-{
-    vec2 q = abs(p - centre) - halfSize + radius;
-    return length(max(q, 0.0)) - radius + min(max(q.x, q.y), 0.0);
 }
 
 float edgeCover(float distance)

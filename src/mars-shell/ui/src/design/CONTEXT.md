@@ -102,3 +102,57 @@ window's `isVisible() && isExposed()`; a window that shows without focus stays s
 (spinners, shimmer, the marquee, the lens wash, the shortcut demo, animated pictures) run on it.
 One-shot motion that picks animate-or-jump keeps the plain `visible` check: a window isn't
 exposed until its first configure, and a late frame callback would make it jump.
+
+## RoundedBox
+
+A `Rectangle` with radius draws circular corners; `RoundedBox` draws the superellipse every card
+shader draws (`shaders/roundedbox.glsl`), with Rectangle's property names so a migration is a
+rename. Differences from Rectangle: a border shows only once its colour has alpha (colour
+defaults to transparent, width to 1; Rectangle draws black when only the width is set), its
+width is not rounded to whole pixels, and `gradient` takes a `Gradient` object, not a preset.
+
+It batches. All of a box's shape rides in vertex attributes and the material's `compare()` is 0
+for any two boxes, so Qt's batch renderer merges neighbouring boxes into one draw call. Qt merges
+two nodes only when they share the clip, the inherited opacity (`qt_Opacity` is one per batch),
+the drawing mode, the material type with `compare()` 0, and the same `QSGGeometry::AttributeSet`
+pointer, which is why the attribute set is one static object. The vertex coordinate is attribute
+0 (two floats, `PositionAttribute`): in a merged batch the renderer moves it into the batch
+root's coordinates on the CPU, so the fragment shader never derives the shape from the position,
+only from the box-local attribute beside it. The vertex shader needs its batchable variant
+(shaders/CONTEXT.md). Different opacities, clips or a layer between boxes split batches; nothing
+in the item does.
+
+The quad reaches 1 px past the bounds so the antialiased edge isn't cut. A gradient cuts it into
+bands at the stops inside it (vertex colours, premultiplied, as Rectangle's own node does); a
+lone stop or no gradient is one band. Geometry is rebuilt only on `update()`, which only a
+property, a gradient stop or a size change calls.
+
+With `Concentric.minimum` set on the box it draws the attached corners and ignores `radius` and
+the per-corner radii (its own `radius` property keeps its value; readers want
+`Concentric.largest`). The attached object is created whenever QML first touches it, which can
+be after `componentComplete`, so `Concentric` hands itself to the box when it is created.
+
+## Concentric
+
+The attached type that nests corners. `Concentric.radius` (>= 0) declares a container: its
+bounds with that corner. `Concentric.minimum` (>= 0) turns an item into a nested one: per
+corner, R minus its distance (max(dx, dy), clamped at 0) from the container's same corner, in the
+container's coordinates, never below the minimum. An item outside any container gets the
+minimum. On an object that isn't an item but has a `contentItem` (an `AppSurface`, a window),
+the attached object is its content item's.
+
+Containers are found lazily. QML enables bindings at the end of a creation in reverse order, a
+child's before its parent's, so a nested item's minimum usually arrives before its container's
+radius. Each nested item is on one process-wide list; when an item starts being a container
+(its radius goes from unset to set) the nested items below it look for their container again.
+That walk over the list happens only when a container is declared, at creation.
+
+A nested item listens only to what moves it against its container: x and y of itself and every
+item between, its own and the container's width and height, the container's radius, and the
+parent of itself and every item between (a new parent means a new search). Distances add up x
+and y, so a scale or other transform on the way doesn't change the corners. Nothing runs at rest.
+`cornersChanged` (all five corner properties) fires only when one of them changed.
+
+An item with no parent keeps its corners and does nothing until it gets one. An item being
+destroyed loses its parent inside `~QQuickItem`, after its subclass's destructor ran: a recompute
+there would call into a half-destroyed `RoundedBox`.
