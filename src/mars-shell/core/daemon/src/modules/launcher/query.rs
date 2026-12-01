@@ -2,6 +2,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use jiff::tz::TimeZone;
+use serde_json::json;
 
 use super::act::Act;
 use super::apps::Apps;
@@ -27,6 +28,8 @@ use super::zen_tabs::Tab;
 use crate::util::py;
 
 pub(super) const SHOWN: usize = 8;
+const CALCULATOR_APP: &str = "dev.marsian.calculator.desktop";
+const OPEN_EXPRESSION: &str = "open-expression";
 
 #[derive(Clone, Copy)]
 pub(super) struct Joined<'rows> {
@@ -139,6 +142,16 @@ pub(super) fn calc_row(answer: &calc::Answer, text: &str) -> Row {
     row.sub = text.trim_matches(py::space).to_string();
     row.glyph = calc::GLYPH.into();
     row.act = Some(Act::copy(&answer.plain));
+    row.alt = true;
+    row.alt_hint = "open in Calculator".into();
+    row.alt_act = Some(Act::command(
+        "spawn.app",
+        json!({
+            "desktop_id": CALCULATOR_APP,
+            "action": OPEN_EXPRESSION,
+            "parameter": calc::typed_expression(text),
+        }),
+    ));
     row
 }
 

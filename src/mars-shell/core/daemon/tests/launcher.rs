@@ -185,7 +185,10 @@ fn typing_gives_ranked_rows_for_its_generation() {
         .unwrap();
     let shown = results.until(3, |shown| shown["gen"] == 2);
     assert_eq!(shown["rows"][0]["title"], "1,024");
-    assert_eq!(shown["rows"][0]["caption"], "Calculator");
+    assert_eq!(
+        shown["rows"][0]["caption"],
+        "Calculator   ⇧↵ open in Calculator"
+    );
     assert_eq!(shown["pending"], false);
     let replied = ui
         .call("launcher.query", json!({"gen": 3, "text": "files"}))

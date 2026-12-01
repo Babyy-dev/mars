@@ -5932,9 +5932,9 @@
 {"fn":"rank","in":"htop","out":[["Htop","Application","",99.96,"app:htop.desktop","","htop","",false,"","",false],["htop","Window","kitty · workspace 3",92.0,"window:0xc","","kitty","",false,"","",false]]}
 {"fn":"rank","in":"calc","out":[["Calculator","Application","",89.9,"app:org.gnome.Calculator.desktop","","accessories-calculator","",false,"","",false]]}
 {"fn":"rank","in":"calculator","out":[["Calculator","Application","",99.9,"app:org.gnome.Calculator.desktop","","accessories-calculator","",false,"","",false]]}
-{"fn":"rank","in":"2+2","out":[["4","Calculator","2+2",120,"calc","󰃬",null,"",false,"","",false]]}
-{"fn":"rank","in":"2^10","out":[["1,024","Calculator","2^10",120,"calc","󰃬",null,"",false,"","",false]]}
-{"fn":"rank","in":"15% of 80","out":[["12","Calculator","15% of 80",120,"calc","󰃬",null,"",false,"","",false]]}
+{"fn":"rank","in":"2+2","out":[["4","Calculator","2+2",120,"calc","󰃬",null,"",false,"open in Calculator","",false]]}
+{"fn":"rank","in":"2^10","out":[["1,024","Calculator","2^10",120,"calc","󰃬",null,"",false,"open in Calculator","",false]]}
+{"fn":"rank","in":"15% of 80","out":[["12","Calculator","15% of 80",120,"calc","󰃬",null,"",false,"open in Calculator","",false]]}
 {"fn":"rank","in":"gimp","out":[["GNU Image Manipulation Program","Application","",76.2,"app:gimp.desktop","","/usr/share/icons/gimp.svg","",false,"","",false]]}
 {"fn":"rank","in":"image","out":[["GNU Image Manipulation Program","Application","",77.7,"app:gimp.desktop","","/usr/share/icons/gimp.svg","",false,"","",false],["Image Of","Symbol","U+22B7",46.8,"sym:⊷","⊷",null,"",false,"","",false],["Square Image Of","Symbol","U+228F",46.79,"sym:⊏","⊏",null,"",false,"","",false],["Square Image Of Or Equal To","Symbol","U+2291",46.78,"sym:⊑","⊑",null,"",false,"","",false]]}
 {"fn":"rank","in":"okular","out":[["Okular","Application","",99.94,"app:kde-okular.desktop","","okular","",false,"","",false]]}

@@ -81,9 +81,13 @@ pub(super) fn answer(text: &str) -> Option<Answer> {
     }
 }
 
+#[must_use]
+pub(super) fn typed_expression(text: &str) -> &str {
+    py::strip(py::strip(text).trim_start_matches('='))
+}
+
 fn evaluate(text: &str) -> Option<Num> {
-    let expression = py::strip(py::strip(text).trim_start_matches('='));
-    let expression = expression
+    let expression = typed_expression(text)
         .replace('^', "**")
         .replace('×', "*")
         .replace('÷', "/");

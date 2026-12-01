@@ -2310,7 +2310,9 @@ placeholder. Nothing runs while the list is empty.
   a window (`spawn.cmd {argv: [code, PATH], app: true}`) act and count a use in `launcher.json`.
   The rest acts too (`--allow launcher` plus the module of each step):
   windows and a running app's or open project's Enter `hypr.focus_window {address}`; copy rows
-  `clipboard.copy {text}`; web `spawn.open {uri}`; `:sh` `spawn.cmd {argv: [$SHELL, -c, CMD], app:
+  `clipboard.copy {text}`; a calculation's Shift+Enter (Open in Calculator) `spawn.app {desktop_id:
+  dev.marsian.calculator.desktop, action: open-expression, parameter: EXPRESSION}`; web
+  `spawn.open {uri}`; `:sh` `spawn.cmd {argv: [$SHELL, -c, CMD], app:
   true}` (Shift: `{argv: [$SHELL, -c, "CMD; exec $SHELL"], terminal: true}`); bindings
   `hypr.run_binding {keys}`; a new timer `launcher.set_timer {kind, label, length, due}`. `launcher.ring {id}`,
   `launcher.snooze {kind, label}`, `launcher.cancel_timer {id}` act (launcher/CONTEXT.md

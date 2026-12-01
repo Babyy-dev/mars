@@ -93,6 +93,10 @@ doesn't.
 
 - Copy rows (the calculator's plain digits, a colour's hex or Shift+Enter rgb(), a symbol) are
   `clipboard.copy {text}`, which runs `wl-copy -- TEXT`.
+- A calculation's Shift+Enter opens the Calculator app with what was typed (less a leading `=`):
+  `spawn.app` with the entry's `open-expression` action and the expression as its `parameter`,
+  which reaches the app over the session bus (`ActivateAction`). The goldens' calc rows gained
+  that Shift+Enter when the app was added; the old shell had none.
 - Web rows are `spawn.open {uri}` (the default browser, as an app), the query URL-quoted with `+` for spaces.
 - `:sh CMD` is `spawn.cmd {argv: [$SHELL, -c, CMD], app: true}`; Shift+Enter runs
   `CMD; exec $SHELL` in `$TERMINAL`. `$SHELL` is core's own (systemd gives user services the
