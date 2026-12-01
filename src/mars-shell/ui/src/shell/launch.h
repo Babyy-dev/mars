@@ -10,7 +10,7 @@ class QJSEngine;
 class QQmlEngine;
 class QWindow;
 
-void activateWindow(QWindow *window);
+void activateWindow(QWindow *window, const QString &givenToken = {});
 
 class Launch : public QObject
 {

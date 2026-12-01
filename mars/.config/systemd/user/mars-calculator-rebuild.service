@@ -1,0 +1,9 @@
+[Unit]
+Description=Calculator: build its engine plugin for the libqalculate and jkqtplotter pacman just installed
+# Started by mars-calculator-rebuild.path, not at login
+
+[Service]
+Type=oneshot
+Slice=background.slice
+ExecStart=%h/.local/share/mars/libexec/mars-calculator-rebuild
+TimeoutStartSec=30min

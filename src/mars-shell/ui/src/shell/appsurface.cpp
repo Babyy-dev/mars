@@ -134,12 +134,12 @@ void AppSurface::setShown(bool s)
     }, Qt::QueuedConnection);
 }
 
-void AppSurface::raise()
+void AppSurface::raise(const QString &activationToken)
 {
     if (m_window) {
         m_window->raise();
         m_window->requestActivate();
-        activateWindow(m_window);
+        activateWindow(m_window, activationToken);
     }
 }
 

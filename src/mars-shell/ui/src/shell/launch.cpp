@@ -80,20 +80,27 @@ void withActivationToken(const std::function<void(const QString &)> &use)
     request->commit();
 }
 
+void activateWithToken(QWindow *window, const QString &token)
+{
+    if (!window || token.isEmpty() || !Activation::get()->isActive())
+        return;
+    auto *platform = static_cast<QtWaylandClient::QWaylandWindow *>(window->handle());
+    if (::wl_surface *surface = platform ? platform->wlSurface() : nullptr)
+        Activation::get()->activate(token, surface);
 }
 
-void activateWindow(QWindow *window)
+}
+
+void activateWindow(QWindow *window, const QString &givenToken)
 {
     if (!window || !window->handle())
         return;
+    if (!givenToken.isEmpty()) {
+        activateWithToken(window, givenToken);
+        return;
+    }
     QPointer<QWindow> guard(window);
-    withActivationToken([guard](const QString &token) {
-        if (!guard || token.isEmpty() || !Activation::get()->isActive())
-            return;
-        auto *platform = static_cast<QtWaylandClient::QWaylandWindow *>(guard->handle());
-        if (::wl_surface *surface = platform ? platform->wlSurface() : nullptr)
-            Activation::get()->activate(token, surface);
-    });
+    withActivationToken([guard](const QString &token) { activateWithToken(guard, token); });
 }
 
 Launch *Launch::create(QQmlEngine *, QJSEngine *)

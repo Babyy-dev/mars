@@ -17,7 +17,7 @@ if(MOLD)
 endif()
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick QuickPrivate ShaderTools WaylandClient WaylandClientPrivate)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Network Qml Quick QuickPrivate ShaderTools Test WaylandClient WaylandClientPrivate)
 find_package(LayerShellQt REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
@@ -41,6 +41,7 @@ set_source_files_properties(
     qml/settings/SettingsApp.qml
     qml/panels/explorer/ExplorerApp.qml
     qml/store/StoreApp.qml
+    qml/calculator/CalculatorApp.qml
     PROPERTIES QT_QML_SINGLETON_TYPE FALSE)
 set_source_files_properties(
     qml/design/base/Tokens.qml
@@ -56,7 +57,7 @@ file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS
      qml/*.qml qml/design/*/*.qml qml/design/parts/*/*.qml qml/design/parts/*/*.js qml/bar/*.qml qml/dev/*.qml
      qml/osd/*.qml qml/sound/*.qml qml/notifications/*.qml qml/calendar/*.qml qml/bluetooth/*.qml
      qml/emoji/*.qml qml/launcher/*.qml qml/power/*.qml qml/lock/*.qml qml/panels/*/*.qml
-     qml/panels/*/*/*.qml qml/panels/*/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/settings/*/*.qml qml/settings/*/*/*.qml qml/setup/*.qml qml/store/*.qml qml/wallpaper/*.qml)
+     qml/panels/*/*/*.qml qml/panels/*/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/settings/*/*.qml qml/settings/*/*/*.qml qml/setup/*.qml qml/store/*.qml qml/wallpaper/*.qml qml/calculator/*.qml)
 
 qt_add_qml_module(mars-ui
     URI Mars
@@ -83,6 +84,9 @@ qt_add_qml_module(mars-ui
         src/shell/launch.h src/shell/launch.cpp
         src/shell/wayland.cpp
         src/shell/appsurface.h src/shell/appsurface.cpp
+        src/shell/desktopapplication.h src/shell/desktopapplication.cpp
+        src/shell/calculatorupdate.h src/shell/calculatorupdate.cpp
+        src/shell/calculatorstart.h src/shell/calculatorstart.cpp
         src/shell/frametiming.h src/shell/frametiming.cpp
         src/shell/framepacer.h src/shell/framepacer.cpp
         src/shell/sessionlock.h src/shell/sessionlock.cpp
@@ -209,6 +213,16 @@ target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS)
 set_source_files_properties(src/core/client.cpp PROPERTIES COMPILE_DEFINITIONS MARS_UI_BUILD="${MARS_UI_BUILD}")
 set_source_files_properties(src/design/cornermath.cpp PROPERTIES COMPILE_DEFINITIONS "${corner_shape}")
 target_link_libraries(mars-ui PRIVATE
-    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::WaylandClient Qt6::WaylandClientPrivate
+    Qt6::Core Qt6::DBus Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::WaylandClient Qt6::WaylandClientPrivate
     LayerShellQt::Interface PkgConfig::WAYLAND PkgConfig::CAPTURE PkgConfig::VIDEO)
 target_link_options(mars-ui PRIVATE -Wl,--export-dynamic-symbol=wl_proxy_get_listener)
+
+add_subdirectory(calculator)
+add_dependencies(mars-ui mars-calculator)
+
+qt_add_executable(mars-calculator-update-check tests/calculatorupdatecheck.cpp
+    src/shell/calculatorupdate.h src/shell/calculatorupdate.cpp)
+set_target_properties(mars-calculator-update-check PROPERTIES EXCLUDE_FROM_ALL TRUE)
+target_include_directories(mars-calculator-update-check PRIVATE src)
+target_compile_definitions(mars-calculator-update-check PRIVATE QT_NO_KEYWORDS)
+target_link_libraries(mars-calculator-update-check PRIVATE Qt6::Core Qt6::Test)

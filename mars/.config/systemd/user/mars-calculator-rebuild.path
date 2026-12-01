@@ -1,0 +1,8 @@
+[Unit]
+Description=Calculator: rebuild its engine plugin when pacman updates libqalculate or jkqtplotter (root/etc/pacman.d/hooks/mars-calculator.hook)
+
+[Path]
+PathChanged=/run/mars/calculator-updated
+
+[Install]
+WantedBy=default.target

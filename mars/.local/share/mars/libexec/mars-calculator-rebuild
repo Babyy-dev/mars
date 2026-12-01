@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Run by mars-calculator-rebuild.service when pacman's mars-calculator.hook writes
+# /run/mars/calculator-updated: builds the Calculator's engine plugin (src/mars-shell/ui/calculator)
+# against the libqalculate and jkqtplotter now installed, and installs it. setup.sh builds the
+# shell in the same tree while it holds its lock, so this waits for a run in progress.
+set -eu
+repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/mars-setup.lock"
+flock 9
+exec make -s -C "$repo/src/mars-shell" install-calculator

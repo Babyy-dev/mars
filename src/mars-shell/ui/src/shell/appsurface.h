@@ -60,7 +60,7 @@ public:
     bool active() const;
     QQuickWindow *window() const { return m_window; }
 
-    Q_INVOKABLE void raise();
+    Q_INVOKABLE void raise(const QString &activationToken = {});
     Q_INVOKABLE void fitToFocusedOutput(QSize wanted, QSize least, double mostShare, QSize room);
 
     void classBegin() override {}

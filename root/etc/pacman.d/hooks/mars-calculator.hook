@@ -1,0 +1,13 @@
+# The Calculator's engine plugin links libqalculate and JKQTMathText by soname: after an update
+# that changes one, tell each user's mars-calculator-rebuild.path to build the plugin again.
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = libqalculate
+Target = jkqtplotter
+
+[Action]
+Description = Asking the desktop to rebuild its Calculator...
+When = PostTransaction
+Exec = /etc/mars/calculator-updated

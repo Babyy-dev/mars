@@ -76,6 +76,9 @@ hl.window_rule({
 -- Settings: its own process, closed = gone.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
 
+-- Calculator: its own process, closed = gone; it sizes itself from the last size used.
+hl.window_rule({ match = { class = "^dev\\.marsian\\.calculator$" }, float = true, center = true })
+
 -- Picture-in-picture overlays
 hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, tag = "+pip" })
 hl.window_rule({

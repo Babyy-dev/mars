@@ -290,7 +290,7 @@ shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell
   src/mars-shell/core/proto src/mars-shell/core/daemon/src src/mars-shell/core/ctl
   src/mars-shell/core/recolour src/mars-shell/core/cleanup src/mars-shell/core/store
   src/mars-shell/core/storecat src/mars-shell/core/fetch src/mars-shell/core/textmatch
-  src/mars-shell/ui/CMakeLists.txt src/mars-shell/ui/feels.json src/mars-shell/ui/src
+  src/mars-shell/ui/CMakeLists.txt src/mars-shell/ui/feels.json src/mars-shell/ui/src src/mars-shell/ui/calculator
   src/mars-shell/ui/qml src/mars-shell/ui/shaders)
 if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || [ ! -x ~/.local/bin/mars-core ] ||
   [ ! -x ~/.local/bin/mars-recolour ] || [ ! -x ~/.local/bin/mars-cleanup ] || [ ! -x ~/.local/bin/mars-store ]; then
@@ -425,6 +425,9 @@ systemctl --user enable mars-core.service mars-ui.service
 systemctl --user enable --now mars-cleanup.timer
 # A Hyprland update without setup.sh (mars-hyprland.hook): plugins rebuilt before the next login
 systemctl --user enable --now mars-hypr-plugins.path
+# A libqalculate or jkqtplotter update without setup.sh (mars-calculator.hook): the Calculator's
+# engine plugin rebuilt for the new libraries
+systemctl --user enable --now mars-calculator-rebuild.path
 # (mars-dictate.service waits for its install.sh to finish: it starts it then)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-fn-keys.service
 # The session's helpers are user units (they used to be lines in hypr/autostart.lua): started
@@ -544,6 +547,12 @@ fi
 if changed keyring-prompter-activation mars/.local/share/dbus-1/services/org.gnome.keyring.*.service; then
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
     --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/keyring-prompter-activation"
+fi
+# The Calculator starts on the session bus (mars/.local/share/dbus-1/services): the bus reads
+# a new or changed activation file only when told to
+if changed calculator-activation mars/.local/share/dbus-1/services/dev.marsian.calculator.service; then
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/calculator-activation"
 fi
 # folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
 [ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||

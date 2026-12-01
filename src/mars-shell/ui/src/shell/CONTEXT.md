@@ -166,6 +166,30 @@ active focus in a window that never gets the keyboard.
   (`StoreApp`, `store.pid`, `dev.marsian.store`) are the same kind of process. A dev ui given
   `--socket` keeps it beside that socket, so two builders' dev uis on their own dev cores run
   side by side.
+- `--app calculator` (`CalculatorApp`, `calculator.pid`, `dev.marsian.calculator`) has no core
+  module: it is opened, raised and handed an expression over the session bus, as the Desktop
+  Entry spec says (`DesktopApplication`). While open it owns its app id as a bus name and serves
+  `org.freedesktop.Application` (`Activate`, `ActivateAction`; no `Open`: the entry takes no
+  files) at the id with dots as slashes and dashes as underscores, the path core's spawn calls.
+  `DesktopApplication.activated(token)` raises the window with the caller's xdg-activation token;
+  `actionActivated(action, parameter)` hands the action and its one string parameter to QML
+  (the launcher's `open-expression`). A closed Calculator is started by the bus from
+  mars/.local/share/dbus-1/services, so nothing is resident or registered while it is closed.
+  A second `--app calculator` that finds the lock held calls `Activate` with no auto-start (a
+  first one still starting would otherwise make the bus start a third) and exits.
+- A Hyprland bind's exec gets no `XDG_ACTIVATION_TOKEN` (0.57: only `HL_*` tokens), so
+  `mars-app` from a key sends none and `Activate` raises with a token the app makes from its own
+  last input serial: urgent-only while the window never had a key or click. The XF86Calculator
+  bind (hypr bindings/utilities.lua) therefore focuses an open Calculator window itself and runs
+  `mars-app` only when none is mapped.
+- The Calculator's engine is a plugin that links libqalculate and JKQTMathText. When it can't
+  load, the window says "Calculator is being updated" only while a package update is rebuilding
+  it (`calculator_update::waitsForRebuild`, tested by `mars-calculator-update-check`): the
+  loader's reason names a missing `libqalculate.so.*` or `libJKQT*` soname, and pacman's
+  mars-calculator.hook marker `/run/mars/calculator-updated` is there or
+  `mars-calculator-rebuild.service` is running. Any other failure shows "Calculator couldn't
+  start" with the reason. QML's Loader keeps no error text, so the window reads it from a
+  second `Qt.createComponent` of the same file, which returns the failed component.
 - Set before QGuiApplication: no client-side decorations
   (QtWayland would still load the decoration plugin and its fonts), the threaded render loop,
   no depth/stencil buffers, 512 px glyph atlases. Native text rendering is the sharpest at

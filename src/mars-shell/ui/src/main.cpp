@@ -16,6 +16,7 @@
 #include "design/paletteimage.h"
 #include "motion/spring.h"
 #include "shell/arguments.h"
+#include "shell/desktopapplication.h"
 #include "shell/instancelock.h"
 #include "shell/measurementswitches.h"
 #include "shell/qmlhotreload.h"
@@ -26,6 +27,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr int kExitUsage = 2;
+constexpr auto kInstalledQmlPlugins = u"/../lib/mars/qml";
 
 int signalPipe[2];
 
@@ -41,8 +43,11 @@ QString runtimeDir()
     return dir.isEmpty() ? u"/run/user/%1"_s.arg(::getuid()) : QString::fromLocal8Bit(dir);
 }
 
+enum class SessionBus { Unused, ServesApplication };
+
 struct Process {
     QString lockFile, desktopFile, coreRole, root;
+    SessionBus sessionBus = SessionBus::Unused;
 };
 
 Process processOf(const Arguments &arguments)
@@ -55,6 +60,9 @@ Process processOf(const Arguments &arguments)
         return {u"files.pid"_s, u"dev.marsian.files"_s + devSuffix, u"ctl"_s, u"ExplorerApp"_s};
     if (arguments.app == u"store")
         return {u"store.pid"_s, u"dev.marsian.store"_s + devSuffix, u"ctl"_s, u"StoreApp"_s};
+    if (arguments.app == u"calculator")
+        return {u"calculator.pid"_s, u"dev.marsian.calculator"_s + devSuffix, u"ctl"_s,
+                u"CalculatorApp"_s, SessionBus::ServesApplication};
     return {u"ui.pid"_s, u"dev.marsian.shell"_s + devSuffix, u"ui"_s, u"Main"_s};
 }
 
@@ -114,9 +122,10 @@ int main(int argc, char **argv)
     const QString socket =
         arguments->socket.isEmpty() ? coreDir + u"/core.sock"_s : arguments->socket;
     const bool besideSocket = dev || process.root != u"Main";
+    const bool servesApplication = process.sessionBus == SessionBus::ServesApplication;
     if (!holdInstanceLock(besideSocket ? QFileInfo(socket).absolutePath() : coreDir,
                           process.lockFile))
-        return 0;
+        return servesApplication ? raiseRunningInstance(argc, argv, process.desktopFile) : 0;
 
     setQtEnvironment();
     setSurfaceDefaults();
@@ -133,9 +142,12 @@ int main(int argc, char **argv)
     Feels::load();
     Shell::instance()->configure(arguments->shell);
     CoreClient::instance()->start(socket, process.coreRole);
+    if (servesApplication)
+        DesktopApplication::instance()->serve(process.desktopFile);
 
     IconTheme::setup();
     QQmlApplicationEngine engine;
+    engine.addImportPath(QCoreApplication::applicationDirPath() + kInstalledQmlPlugins);
     engine.addImageProvider(u"icon"_s, new IconProvider);
     engine.addImageProvider(u"palette"_s, new PaletteImageProvider);
     engine.addImageProvider(u"blurhash"_s, new BlurHashImageProvider);

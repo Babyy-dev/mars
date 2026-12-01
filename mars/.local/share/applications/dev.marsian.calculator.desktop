@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+GenericName=Calculator
+Comment=Work out sums, units, currencies and matrices
+Exec=mars-ui --app calculator
+Icon=accessories-calculator
+X-Mars-Glyph=󰃬
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=calc;math;maths;sum;units;convert;currency;matrix;scientific;
+StartupNotify=false
+DBusActivatable=true
+Actions=open-expression;
+
+[Desktop Action open-expression]
+Name=Open an Expression
+Exec=mars-ui --app calculator
