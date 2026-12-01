@@ -220,6 +220,9 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
   name is stored with a leading space, so " arr" finds the start of a word. Shorter names rank
   first.
 - The colour row's HSL comes from the standard RGB-to-HLS conversion.
+- Hex made only of letters ("ccc", "add", "decade") is a colour only with its `#`: bare, it is
+  a word someone is searching for, and the colour row would outrank the app or project. This
+  departs from the recorded goldens, so the bare "abc" golden expects no colour.
 - Matching is the `mars-textmatch` crate (`core/textmatch`, its CONTEXT.md has the tiers),
   shared with the Store; `mod.rs` imports it as `text`. Each candidate's `Text` is built once,
   when the index loads, not on every keystroke.

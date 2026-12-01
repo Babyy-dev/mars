@@ -150,7 +150,11 @@ fn quote_plus(text: &str) -> String {
 
 fn parse_color(text: &str) -> Option<Rgba> {
     if let Some(m) = HEX.captures(text) {
-        return Rgba::from_hex(&format!("#{}", &m[1]));
+        let digits = &m[1];
+        if !text.starts_with('#') && reads_as_word(digits) {
+            return None;
+        }
+        return Rgba::from_hex(&format!("#{digits}"));
     }
     let lowered = text::lower(text);
     let m = RGB.captures(&lowered)?;
@@ -161,6 +165,10 @@ fn parse_color(text: &str) -> Option<Rgba> {
         blue: channel(3),
         alpha: u8::MAX,
     })
+}
+
+fn reads_as_word(hex_digits: &str) -> bool {
+    hex_digits.bytes().all(|byte| byte.is_ascii_alphabetic())
 }
 
 fn color(text: &str) -> Vec<Row> {

@@ -11,8 +11,8 @@
 {"fn":"extras","in":[":sh echo 'hi' | wc -c",3],"out":[{"key":"shell","act":{"steps":[{"do":"spawn.cmd","args":{"argv":["/usr/bin/zsh","-c","echo 'hi' | wc -c"],"app":true}}]},"alt":{"steps":[{"do":"spawn.cmd","args":{"argv":["/usr/bin/zsh","-c","echo 'hi' | wc -c; exec /usr/bin/zsh"],"terminal":true}}]}}]}
 {"fn":"extras","in":["#88c0d0",0],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#88c0d0"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(136, 192, 208)"}}]}}]}
 {"fn":"extras","in":["#88c0d0",3],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#88c0d0"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(136, 192, 208)"}}]}}]}
-{"fn":"extras","in":["abc",0],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#aabbcc"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(170, 187, 204)"}}]}}]}
-{"fn":"extras","in":["abc",3],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#aabbcc"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(170, 187, 204)"}}]}}]}
+{"fn":"extras","in":["abc",0],"out":[{"key":"web:Google","act":{"steps":[{"do":"spawn.open","args":{"uri":"https://www.google.com/search?q=abc"}}]},"alt":null}]}
+{"fn":"extras","in":["abc",3],"out":[]}
 {"fn":"extras","in":["rgb(10, 20, 30)",0],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#0a141e"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(10, 20, 30)"}}]}}]}
 {"fn":"extras","in":["rgb(10, 20, 30)",3],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#0a141e"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(10, 20, 30)"}}]}}]}
 {"fn":"extras","in":["RGBA(300,0,0,0.5)",0],"out":[{"key":"color","act":{"steps":[{"do":"clipboard.copy","args":{"text":"#ff0000"}}]},"alt":{"steps":[{"do":"clipboard.copy","args":{"text":"rgb(255, 0, 0)"}}]}}]}
