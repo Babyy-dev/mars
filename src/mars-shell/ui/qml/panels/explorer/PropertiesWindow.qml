@@ -115,7 +115,7 @@ AppWindow {
             }
             Column {
                 id: words
-                x: face.width + Tokens.inner
+                x: face.width + Tokens.groupGap
                 width: parent.width - x
                 anchors.verticalCenter: face.verticalCenter
                 WrappedName {

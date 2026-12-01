@@ -6,7 +6,8 @@ Item {
 
     property string path
     property string blurhash
-    property real radius: Tokens.inner
+    Concentric.minimum: Tokens.control
+    property real radius: Concentric.largest
     property bool decoding: false
     readonly property bool arrived: arrival.value >= 1
     readonly property bool landing: arrival.running

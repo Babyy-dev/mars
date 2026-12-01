@@ -11,7 +11,7 @@ Item {
     width: 38
     height: 38
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: width / 2
         color: face.tone
@@ -22,7 +22,7 @@ Item {
             text: face.initials
         }
     }
-    Rectangle {
+    RoundedBox {
         visible: face.service.a > 0
         x: face.width - 13
         y: face.height - 13
@@ -30,7 +30,7 @@ Item {
         height: 15
         radius: width / 2
         color: Theme.bg
-        Rectangle {
+        RoundedBox {
             anchors.centerIn: parent
             width: 9
             height: 9

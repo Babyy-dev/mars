@@ -20,10 +20,10 @@ Column {
         busy: versions.loading
     }
 
-    Rectangle {
+    RoundedBox {
         width: versions.width
         implicitHeight: rows.implicitHeight
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
         color: Theme.alpha(Theme.fg, Tokens.fill)
 
         Column {

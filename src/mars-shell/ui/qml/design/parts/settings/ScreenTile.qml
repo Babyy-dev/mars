@@ -57,7 +57,7 @@ Item {
                 room: Tokens.shadowLiftedRoom
                 opacity: lift.value
             }
-            Rectangle {
+            RoundedBox {
                 anchors.fill: parent
                 visible: !tile.device
                 radius: tile.corner
@@ -89,7 +89,7 @@ Item {
                 topLeftRadius: tile.corner
                 topRightRadius: tile.corner
             }
-            Rectangle {
+            RoundedBox {
                 anchors.fill: parent
                 visible: tile.dimmed
                 radius: tile.corner

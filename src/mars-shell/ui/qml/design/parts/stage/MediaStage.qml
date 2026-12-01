@@ -55,7 +55,7 @@ FocusScope {
     readonly property real saidPadY: 10
     readonly property real saidAlpha: 0.5
     readonly property real saidSize: 15
-    readonly property real saidCorner: 20
+    readonly property real saidCorner: Tokens.card
     readonly property color ink: Qt.rgba(1, 1, 1, inkAlpha)
 
     MouseArea {
@@ -119,7 +119,7 @@ FocusScope {
     Repeater {
         model: [{ glyph: Tokens.glyphBack, shown: stage.at > 0, left: true, tip: "Before (Left)" },
                 { glyph: Tokens.glyphNext, shown: stage.at >= 0 && stage.at < stage.count - 1, left: false, tip: "After (Right)" }]
-        delegate: Rectangle {
+        delegate: RoundedBox {
             id: step
             required property var modelData
             visible: modelData.shown
@@ -141,7 +141,7 @@ FocusScope {
             }
         }
     }
-    Rectangle {
+    RoundedBox {
         visible: stage.said !== ""
         anchors.centerIn: room
         width: saidWords.width + 2 * stage.saidPadX

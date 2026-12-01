@@ -30,7 +30,7 @@ Nudge {
     implicitWidth: side
     implicitHeight: side + (captioned ? Tokens.roundControlCaptionGap + label.implicitHeight : 0)
 
-    Rectangle {
+    RoundedBox {
         id: disc
         anchors.horizontalCenter: parent.horizontalCenter
         width: control.side

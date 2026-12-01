@@ -40,7 +40,7 @@ Item {
         fill: true
         radius: Tokens.control
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: Tokens.control
         color: "transparent"

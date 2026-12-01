@@ -75,7 +75,7 @@ FocusScope {
                     height: Math.round(width / place.aspect)
                     DarkStage {
                         anchors.fill: parent
-                        radius: Tokens.inner
+                        Concentric.minimum: Tokens.control
                         takesPresses: false
                     }
                     VideoFeed {
@@ -83,11 +83,12 @@ FocusScope {
                         anchors.fill: parent
                         source: viewfinder.visible ? "camera" : ""
                         fill: true
-                        radius: Tokens.inner
+                        Concentric.minimum: Tokens.control
+                        radius: Concentric.largest
                     }
-                    Rectangle {
+                    RoundedBox {
                         anchors.fill: parent
-                        radius: Tokens.inner
+                        Concentric.minimum: Tokens.control
                         color: "white"
                         opacity: flash.value
                         visible: opacity > 0

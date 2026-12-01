@@ -18,7 +18,8 @@ Item {
     property string dragged: ""
     property bool picked: false
     readonly property real shrink: place.width / Math.max(1, monitor.width)
-    readonly property real corner: Tokens.overviewCorner * zoom * lens
+    Concentric.minimum: Tokens.control
+    readonly property real corner: Concentric.largest * zoom * lens
     readonly property real strip: barStrip * shrink
     readonly property var windows: workspace.windows ?? []
     readonly property var framed: capture.framed
@@ -46,7 +47,7 @@ Item {
     width: place.width
     height: place.height
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         visible: card.wall.width <= 0
         radius: card.corner
@@ -74,7 +75,7 @@ Item {
             height: modelData.h * card.shrink
             visible: modelData.address !== card.dragged
 
-            Rectangle {
+            RoundedBox {
                 anchors.fill: parent
                 visible: !shown.framed
                 radius: card.rounding * card.shrink
@@ -116,7 +117,7 @@ Item {
         radius: card.corner
         bandBottom: card.strip
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         visible: card.workspace.new === true
         radius: card.corner

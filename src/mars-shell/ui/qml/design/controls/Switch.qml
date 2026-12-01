@@ -59,7 +59,7 @@ Item {
     Spring { id: slide; feel: Tokens.springy(Feels.snap) }
     Spring { id: press; feel: Feels.press }
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: height / 2
         color: sw.lit ? Theme.accent : Theme.alpha(Theme.fg, Tokens.switchOffAlpha)
@@ -78,7 +78,7 @@ Item {
             layers: [[1, 2, 0.35], [0, 0, 0]]
             room: [3, 2, 4]
         }
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
             radius: height / 2
             color: "white"

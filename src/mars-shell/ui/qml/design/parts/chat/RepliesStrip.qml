@@ -63,7 +63,7 @@ Item {
             elide: Text.ElideRight
             text: strip.last
         }
-        Rectangle {
+        RoundedBox {
             id: unreadDot
             visible: strip.unread
             anchors.verticalCenter: parent.verticalCenter

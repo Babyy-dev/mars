@@ -34,7 +34,7 @@ Item {
     Spring { id: fade; feel: Feels.fade; target: pointer.shown ? 1 : 0 }
     Spring { id: ring; feel: Tokens.springy(Feels.pop); target: pointer.pressed ? 1 : 0 }
 
-    Rectangle {
+    RoundedBox {
         x: -width / 2
         y: -height / 2
         width: pointer.ringSize

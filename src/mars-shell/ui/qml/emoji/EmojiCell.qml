@@ -23,14 +23,14 @@ Item {
     width: kao ? listWidth / panel.kaoCols : panel.cell
     height: lineHeight
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: Tokens.control
         visible: !cellItem.selected
         color: hover.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare) : Theme.alpha(Theme.fg, 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: Tokens.control
         visible: cellItem.selected

@@ -17,7 +17,7 @@ Item {
     width: 0
     height: 0
 
-    Rectangle {
+    RoundedBox {
         visible: label.filled
         anchors.centerIn: parent
         width: Math.max(words.implicitWidth + label.pillRoom, label.pillLeast)

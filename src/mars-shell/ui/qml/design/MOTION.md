@@ -141,10 +141,11 @@ never opens is dropped by `stepBack()`, which is also what Escape and the page's
   texture of the same shader, scaled uniformly to the box's width, so the mask rounds it too;
   gone by `ghostGoneAt`. The view behind fades out by `behindGoneAt`; no blur, no scrim.
   Overshoot is clipped by the area.
-- The mask's corners are circular, the corner a `Rectangle` draws: what a page grows out of is
-  Rectangle-drawn (a card's ground, a row's tint), and a superellipse of the same radius covers
-  more of the corner, so the page's header band showed in that sliver until the landing put the
-  real card back, and the corner jumped. When Rectangles get the superellipse, so does the mask.
+- The mask's corners are the superellipse `RoundedBox` draws, since what a page grows out of is
+  one (a card's ground, a row's tint), and `corner` is the source's drawn corner (its
+  `Concentric.largest` when it nests). A mask of another curve than the source's (it was
+  circular while sources were `Rectangle`s) leaves a sliver at the corner where the page's header
+  band shows until the landing puts the real card back, and the corner jumps.
 - Two exits. `stepBack()` (Back, Escape, the fingers) flies the page home into its source, for
   a view behind that is still the one it opened from. `leave()` is for a view behind that
   changed (another place, a search typed): the new view shows at once and the page fades out

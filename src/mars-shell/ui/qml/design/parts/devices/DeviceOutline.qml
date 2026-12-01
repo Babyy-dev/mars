@@ -29,7 +29,7 @@ Item {
         width: Math.round(Math.min(outline.width, outline.height * outline.aspect))
         height: Math.round(Math.min(outline.height, outline.width / outline.aspect))
 
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
             visible: !outline.mark
             topLeftRadius: outline.corners[0]
@@ -53,7 +53,7 @@ Item {
             bare: true
         }
 
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
             topLeftRadius: outline.corners[0]
             topRightRadius: outline.corners[1]
@@ -79,7 +79,7 @@ Item {
 
         Repeater {
             model: outline.cutouts
-            Rectangle {
+            RoundedBox {
                 required property var modelData
                 readonly property real centreX: (modelData.x + modelData.w / 2) * body.width
                 readonly property real centreY: (modelData.y + modelData.h / 2) * body.height

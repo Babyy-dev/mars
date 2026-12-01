@@ -11,6 +11,6 @@ Item {
 
     visible: amount > 0.01
 
-    Rectangle { x: -stop.r; y: -stop.r; width: 2 * stop.r; height: width; radius: stop.r; color: Theme.alpha(Theme.fg, 0.12 * stop.s) }
-    Rectangle { x: -4.5 * stop.s; y: x; width: 9 * stop.s; height: width; radius: 2; color: Theme.alpha(Theme.fg, 0.9 * stop.s) }
+    RoundedBox { x: -stop.r; y: -stop.r; width: 2 * stop.r; height: width; radius: stop.r; color: Theme.alpha(Theme.fg, 0.12 * stop.s) }
+    RoundedBox { x: -4.5 * stop.s; y: x; width: 9 * stop.s; height: width; radius: 2; color: Theme.alpha(Theme.fg, 0.9 * stop.s) }
 }

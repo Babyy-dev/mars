@@ -50,7 +50,7 @@ Item {
                 level: hover.hovered ? Tokens.hoverBare : 0
                 firm: cell.chosen ? Tokens.selected : 0
             }
-            Rectangle {
+            RoundedBox {
                 id: number
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 3
@@ -74,7 +74,7 @@ Item {
                 opacity: cell.other ? 0.45 : 1
                 Repeater {
                     model: (grid.marks[cell.modelData] ?? []).slice(0, 3)
-                    Rectangle {
+                    RoundedBox {
                         required property string modelData
                         width: 18
                         height: 3

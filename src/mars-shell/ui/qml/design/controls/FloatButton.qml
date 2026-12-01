@@ -28,7 +28,7 @@ Item {
         layers: Tokens.shadowMenu
         room: Tokens.shadowMenuRoom
     }
-    Rectangle {
+    RoundedBox {
         id: ground
         anchors.fill: parent
         radius: width / 2

@@ -201,7 +201,7 @@ mod tests {
         );
         for wrong in [
             json!({}),
-            json!({"inner": 4}),
+            json!({"gone": 4}),
             json!({"card": 2.5}),
             json!({"card": -1}),
             json!({"card": LARGEST_PX + 1}),

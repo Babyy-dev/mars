@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: strip
 
     property bool lifted: false
@@ -21,7 +21,7 @@ Rectangle {
         room: Tokens.shadowLiftedRoom
         z: -1
     }
-    Rectangle {
+    RoundedBox {
         anchors.centerIn: parent
         width: strip.width * strip.pillShare
         height: strip.height * (1 - 2 * strip.pillInset)

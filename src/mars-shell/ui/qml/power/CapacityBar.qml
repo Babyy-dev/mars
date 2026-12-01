@@ -10,13 +10,13 @@ Item {
     implicitHeight: 8
 
     component Pill: Item {
-        Rectangle {
+        RoundedBox {
             width: bar.width
             height: bar.height
             radius: height / 2
             color: Theme.alpha(bar.color, Tokens.trackAlpha)
         }
-        Rectangle {
+        RoundedBox {
             visible: bar.capacity > 0
             width: Math.max(bar.width * bar.capacity / 100, bar.height)
             height: bar.height

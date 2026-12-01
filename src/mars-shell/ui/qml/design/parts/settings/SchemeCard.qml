@@ -61,7 +61,7 @@ Nudge {
             y: label.y + label.height + card.stripGap
             Repeater {
                 model: card.strip
-                Rectangle {
+                RoundedBox {
                     required property string modelData
                     required property int index
                     readonly property real end: card.stripHeight / 2

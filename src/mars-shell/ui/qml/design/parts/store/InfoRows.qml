@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: info
 
     required property var rows
@@ -9,7 +9,7 @@ Rectangle {
 
     visible: rows.length > 0
     implicitHeight: lines.implicitHeight
-    radius: Tokens.inner
+    Concentric.minimum: Tokens.control
     color: Theme.alpha(Theme.fg, Tokens.fill)
 
     Column {

@@ -52,7 +52,7 @@ FocusScope {
 
     FontMetrics { id: metrics; font: textInput.font }
 
-    Rectangle {
+    RoundedBox {
         id: ground
         anchors.fill: parent
         visible: !field.big

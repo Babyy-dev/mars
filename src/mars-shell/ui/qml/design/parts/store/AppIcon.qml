@@ -16,7 +16,7 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         visible: appIcon.missing
         radius: Math.round(appIcon.size * appIcon.tileCorner)

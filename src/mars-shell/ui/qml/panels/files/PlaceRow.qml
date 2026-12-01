@@ -22,7 +22,7 @@ ListRow {
         browser.menu.popup(placeRow, x, y, choices, "")
     }
 
-    padX: Tokens.small
+    padX: Tokens.relatedGap
     Accessible.name: name
     selected: carry.hot || here
     onMenuAsked: if (choices.length > 0) offerChoices(width / 2, height)

@@ -9,7 +9,7 @@ Item {
     readonly property real lyricsBrighter: 1.2
     readonly property real lyricsDarker: 0.8
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: face.nowBar.lerp(face.nowBar.pillArt / 2, face.nowBar.cardCorner, face.nowBar.opened)
         gradient: Gradient {
@@ -42,7 +42,7 @@ Item {
             }
         }
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: face.nowBar.cardCorner
         opacity: face.nowBar.flipped

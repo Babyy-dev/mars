@@ -34,7 +34,7 @@ Item {
         height: divider.height
         color: "white"
     }
-    Rectangle {
+    RoundedBox {
         id: knob
         x: divider.splitX - width / 2
         y: (divider.height - height) / 2

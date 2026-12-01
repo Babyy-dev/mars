@@ -11,15 +11,15 @@ Item {
 
     visible: live
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
         color: Theme.alpha(Theme.accent, cover.hot ? Tokens.dropTintHot : Tokens.dropTint)
         border.width: Tokens.dropEdge
         border.color: Theme.alpha(Theme.accent, Tokens.dropEdgeAlpha)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
-    Rectangle {
+    RoundedBox {
         anchors.centerIn: parent
         width: Math.min(cover.width, words.implicitWidth + 2 * Tokens.dropPillPadX)
         height: words.implicitHeight + 2 * Tokens.dropPillPadY

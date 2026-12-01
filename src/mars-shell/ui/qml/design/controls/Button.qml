@@ -55,7 +55,7 @@ Nudge {
     readonly property real roundedPadX: 14
     readonly property real roundedPadY: 6
 
-    Rectangle {
+    RoundedBox {
         id: body
         width: Math.max(button.naturalWidth, button.width)
         height: button.height > 0 ? button.height : button.naturalHeight

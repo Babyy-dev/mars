@@ -18,7 +18,7 @@ Item {
     implicitWidth: words.implicitWidth + barWidth + padX * 2
     implicitHeight: words.implicitHeight + 2 * padY + above + below
 
-    Rectangle {
+    RoundedBox {
         y: quote.above
         width: quote.barWidth
         height: quote.height - quote.above - quote.below

@@ -7,6 +7,7 @@ AppSurface {
     property bool cardOnly: false
     property bool _opaque: false
     blurAreasOnly: cardOnly
+    Concentric.radius: Tokens.window
 
     function open(): void {
         if (shown)

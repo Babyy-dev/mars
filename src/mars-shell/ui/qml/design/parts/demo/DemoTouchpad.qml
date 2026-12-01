@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: pad
 
     required property int fingers
@@ -19,7 +19,7 @@ Rectangle {
 
     implicitWidth: 176
     implicitHeight: 112
-    radius: Tokens.inner
+    Concentric.minimum: Tokens.control
     color: Theme.alpha(Theme.fg, Tokens.hover)
     border.width: 1
     border.color: Theme.alpha(Theme.fg, Tokens.divider)
@@ -57,7 +57,7 @@ Rectangle {
             readonly property real nowY: cy.value * pad.height + dy
             opacity: Math.max(0, shown.value)
 
-            Rectangle {
+            RoundedBox {
                 id: tail
                 visible: !finger.pinching
                 readonly property bool across: Math.abs(finger.nowX - finger.fromX) >= Math.abs(finger.nowY - finger.fromY)
@@ -72,7 +72,7 @@ Rectangle {
                     GradientStop { position: 1; color: Theme.alpha(Theme.fg, finger.nowX >= finger.fromX && finger.nowY >= finger.fromY ? pad.tailAlpha : 0) }
                 }
             }
-            Rectangle {
+            RoundedBox {
                 x: finger.nowX - width / 2
                 y: finger.nowY - height / 2
                 width: pad.halo
@@ -81,7 +81,7 @@ Rectangle {
                 color: Theme.alpha(Theme.fg, Tokens.fill)
                 scale: pad.landFrom + (1 - pad.landFrom) * contact.value
             }
-            Rectangle {
+            RoundedBox {
                 x: finger.nowX - width / 2
                 y: finger.nowY - height / 2
                 width: pad.dot

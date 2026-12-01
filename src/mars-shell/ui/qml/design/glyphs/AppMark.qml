@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: mark
     property string glyph
     property string tint: ""

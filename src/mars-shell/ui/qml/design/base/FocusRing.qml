@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: ring
 
     required property Item around

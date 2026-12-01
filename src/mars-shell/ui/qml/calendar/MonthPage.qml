@@ -69,7 +69,7 @@ Page {
                         text: "Today"
                         onClicked: page.calendar.select(page.calendar.today, null)
                     }
-                    Item { width: Tokens.small; height: 1; visible: todayPill.visible }
+                    Item { width: Tokens.relatedGap; height: 1; visible: todayPill.visible }
                     Button { objectName: "calendar.prev"; kind: "icon"; glyph: Tokens.glyphBack; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(-1) }
                     Button { objectName: "calendar.next"; kind: "icon"; glyph: Tokens.glyphNext; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(1) }
                 }

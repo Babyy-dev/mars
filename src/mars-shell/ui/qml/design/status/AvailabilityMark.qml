@@ -35,12 +35,12 @@ Nudge {
         _shown = kind
     }
 
-    Rectangle {
+    RoundedBox {
         width: mark.outer
         height: mark.outer
         radius: width / 2
         color: Theme.bg
-        Rectangle {
+        RoundedBox {
             visible: !mark.paused && !mark.huddle
             x: mark.ring
             y: mark.ring

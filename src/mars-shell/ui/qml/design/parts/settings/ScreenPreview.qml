@@ -105,9 +105,9 @@ Item {
             after: preview.after
         }
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
         color: "transparent"
         border.width: 1
         border.color: Theme.alpha(Theme.fg, Tokens.divider)

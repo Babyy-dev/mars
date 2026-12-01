@@ -66,7 +66,7 @@ Appear {
             Item {
                 width: parent.width
                 height: sheet.grabberAbove + sheet.grabberHeight + sheet.grabberBelow
-                Rectangle {
+                RoundedBox {
                     y: sheet.grabberAbove
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: sheet.grabberWidth
@@ -76,7 +76,7 @@ Appear {
                 }
             }
 
-            Rectangle {
+            RoundedBox {
                 width: parent.width
                 height: Tokens.heroHeight + 2 * sheet.fieldPad
                 radius: height / 2

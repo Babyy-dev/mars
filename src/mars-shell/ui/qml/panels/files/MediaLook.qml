@@ -18,7 +18,7 @@ Column {
         player.play()
     }
 
-    spacing: Tokens.inner
+    spacing: Tokens.groupGap
 
     Item {
         anchors.horizontalCenter: parent.horizontalCenter

@@ -45,7 +45,7 @@ Item {
         _shown = glyph
     }
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: Tokens.small
         color: module.dropReady ? Theme.alpha(Theme.accent, Tokens.dropTintHot)

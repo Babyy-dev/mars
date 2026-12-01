@@ -12,7 +12,7 @@ Column {
 
     height: following && fresh.length > 0 ? implicitHeight : 0
     visible: height > 0
-    leftPadding: Tokens.inner
+    leftPadding: Tokens.groupGap
     bottomPadding: Tokens.pad
 
     Topic { id: recent; name: strip.following ? `files.recent/${strip.browser.filter}` : "" }
@@ -25,7 +25,7 @@ Column {
                 id: tile
                 required property var modelData
                 width: strip.tileWidth
-                height: column.implicitHeight + 2 * Tokens.small
+                height: column.implicitHeight + 2 * Tokens.relatedGap
                 ChoiceTint {
                     anchors.fill: parent
                     chosen: strip.browser.isChosen(tile.modelData.path)
@@ -33,10 +33,10 @@ Column {
                 }
                 Column {
                     id: column
-                    y: Tokens.small
-                    x: Tokens.small
-                    width: tile.width - 2 * Tokens.small
-                    spacing: Tokens.small
+                    y: Tokens.relatedGap
+                    x: Tokens.relatedGap
+                    width: tile.width - 2 * Tokens.relatedGap
+                    spacing: Tokens.relatedGap
                     FilePicture {
                         anchors.horizontalCenter: parent.horizontalCenter
                         size: strip.browser.zoomed(Tokens.pickerJustNowPicture)

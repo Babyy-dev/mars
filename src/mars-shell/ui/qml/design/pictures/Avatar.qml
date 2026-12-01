@@ -25,7 +25,7 @@ Item {
         return String(firsts[0] + (firsts[1] ?? "")).toUpperCase()
     }
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: width / 2
         visible: photo.status !== Image.Ready

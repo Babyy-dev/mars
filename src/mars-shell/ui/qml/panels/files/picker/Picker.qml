@@ -325,8 +325,8 @@ AppWindow {
 
             ResizeGrip {
                 visible: picker.grown && !card.resizing
-                x: content.width - width - Tokens.small
-                y: content.height - height - Tokens.small
+                x: content.width - width - Tokens.relatedGap
+                y: content.height - height - Tokens.relatedGap
             }
         }
     }

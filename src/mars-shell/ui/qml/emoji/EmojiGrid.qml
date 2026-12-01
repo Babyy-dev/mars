@@ -64,7 +64,7 @@ Item {
             }
         }
     }
-    Rectangle {
+    RoundedBox {
         id: sticky
         readonly property int topRow: list.indexAt(0, list.contentY + 0.5)
         visible: emojiGrid.panel.flat.length > 0 && list.contentY - list.originY > 0.5

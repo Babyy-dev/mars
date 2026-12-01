@@ -73,7 +73,7 @@ Item {
 
         Repeater {
             model: screen.occupied.length > 0 ? Math.max(...screen.occupied) + 1 : 1
-            Rectangle {
+            RoundedBox {
                 required property int index
                 x: index * screen.pitch
                 width: screen.width
@@ -133,7 +133,7 @@ Item {
         opacity: lensOn.value * screen.dimAlpha
         Spring { id: lensOn; feel: Feels.fade; target: screen.scene.lens ? 1 : 0 }
     }
-    Rectangle {
+    RoundedBox {
         readonly property point centre: screen.spot(screen.scene.pointer ?? [0.5, 0.5])
         x: centre.x - width / 2
         y: centre.y - height / 2

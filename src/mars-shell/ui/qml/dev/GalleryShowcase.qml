@@ -64,10 +64,10 @@ Glass {
             width: parent.width
             collapse: true
             function letGoDemo(): void { follow(160); letGo() }
-            Rectangle {
+            RoundedBox {
                 width: parent.width
                 height: 40
-                radius: Tokens.inner
+                Concentric.minimum: Tokens.control
                 color: Theme.alpha(Theme.fg, Tokens.fill)
                 Txt { anchors.centerIn: parent; text: "Swipe me away" }
             }
@@ -85,7 +85,7 @@ Glass {
                 delegate: Txt { required property int index; text: "Row " + (index + 1); height: 22 }
             }
         }
-        Rectangle {
+        RoundedBox {
             id: qr
             width: 48
             height: 48

@@ -89,7 +89,7 @@ Item {
                     id: suggestion
                     required property var modelData
                     required property int index
-                    padX: Tokens.small
+                    padX: Tokens.relatedGap
                     held: jump.current === index
                     onClicked: {
                         jump.current = index

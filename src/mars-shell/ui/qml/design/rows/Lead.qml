@@ -22,7 +22,7 @@ Item {
         name: slot.lead && slot.lead.path ? slot.lead.path : ""
         names: slot.lead && !slot.lead.path && slot.lead.icons ? slot.lead.icons : null
     }
-    Rectangle {
+    RoundedBox {
         visible: slot.hasIcon && !!slot.lead.running
         width: slot.runningDot
         height: slot.runningDot
@@ -31,7 +31,7 @@ Item {
         y: slot.size + slot.runningGap
         color: Theme.accent
     }
-    Rectangle {
+    RoundedBox {
         visible: !slot.hasIcon && !!(slot.lead && slot.lead.swatch)
         anchors.centerIn: parent
         width: slot.swatchSize

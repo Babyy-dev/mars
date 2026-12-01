@@ -156,7 +156,7 @@ Popover {
         id: lightbox
         bright: false
         hero: big
-        Rectangle { id: big; width: 360; height: 360; radius: Tokens.inner; color: Theme.fg }
+        RoundedBox { id: big; Concentric.minimum: Tokens.control; width: 360; height: 360; color: Theme.fg }
         Txt { text: "Point a phone at it"; anchors.horizontalCenter: parent.horizontalCenter }
     }
 }

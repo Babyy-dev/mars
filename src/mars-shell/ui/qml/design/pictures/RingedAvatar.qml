@@ -16,7 +16,7 @@ Item {
     implicitWidth: size + 2 * edge
     implicitHeight: size + 2 * edge
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: width / 2
         color: "transparent"

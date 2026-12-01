@@ -61,7 +61,7 @@ FocusScope {
 
             Repeater {
                 model: typed
-                delegate: Rectangle {
+                delegate: RoundedBox {
                     required property int index
                     x: field.width / 2 - field.dot / 2 + (index - middle.value) * field.step
                     width: field.dot

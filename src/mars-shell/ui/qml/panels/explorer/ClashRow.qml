@@ -29,8 +29,8 @@ Column {
                  image: side.image }
     }
 
-    spacing: Tokens.small
-    topPadding: Tokens.small
+    spacing: Tokens.relatedGap
+    topPadding: Tokens.relatedGap
 
     Row {
         spacing: Tokens.gap

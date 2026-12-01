@@ -9,7 +9,7 @@ Item {
     property string name
     property real corner: Tokens.control
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: tile.corner
         color: "black"

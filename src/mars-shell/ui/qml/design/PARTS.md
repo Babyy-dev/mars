@@ -185,8 +185,8 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   fading in over its BlurHash once decoded, a gradient from the art under the words). `ListCard`
   is a title over `AppRow`s. Rows and cards emit `aimed(source, parts, corner, id)` on press (the page is made
   then, for `Expand.prepare`; `parts` is icon, name, summary, button, the order `AppHeader.parts`
-  keeps), `picked(...)` on release or Enter (card corner for cards, inner
-  for rows) and `installAsked(id)`; Open and Cancel they do themselves. `BrandArt` is the one
+  keeps), `picked(...)` on release or Enter (card corner for cards, the
+  row tint's concentric corner for rows) and `installAsked(id)`; Open and Cancel they do themselves. `BrandArt` is the one
   brand colour to art and ink rule (cards, the app header).
 - The app page's parts: `AppHeader` (band in the brand colour when there is one, the large
   `AppIcon` at a fixed place so Expand can measure it before the data arrives, the header-size

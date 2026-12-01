@@ -26,9 +26,9 @@ void main()
     vec4 page = texture(source, (p - floor(pageShift + 0.5)) / size);
     vec2 ghostHalf = ghostSize * 0.5;
     vec2 ghostCentre = boxCentre - boxHalf + ghostHalf;
-    float ghostCover = edgeCover(circularBox(p, ghostCentre, ghostHalf, 0.0)) * ghostOpacity;
+    float ghostCover = edgeCover(roundedBox(p, ghostCentre, ghostHalf, 0.0)) * ghostOpacity;
     vec2 ghostAt = (p - (boxCentre - boxHalf)) / max(ghostSize, vec2(1.0));
     vec4 picture = texture(ghost, ghostAt) * ghostCover;
     vec4 drawn = picture + page * (1.0 - picture.a);
-    fragColor = drawn * edgeCover(circularBox(p, boxCentre, boxHalf, boxCorner)) * qt_Opacity;
+    fragColor = drawn * edgeCover(roundedBox(p, boxCentre, boxHalf, boxCorner)) * qt_Opacity;
 }

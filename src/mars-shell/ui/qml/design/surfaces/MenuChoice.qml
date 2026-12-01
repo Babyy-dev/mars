@@ -38,17 +38,18 @@ Item {
         height: 1
         color: Theme.alpha(Theme.fg, Tokens.divider)
     }
-    Rectangle {
+    RoundedBox {
+        id: hoverFill
         visible: !entry.line && !entry.focused
         anchors.fill: parent
-        radius: Tokens.inner - Tokens.menuPad
+        Concentric.minimum: Tokens.small
         color: Theme.alpha(Theme.fg, hover.hovered && entry.owner.arrangement.from < 0 ? Tokens.selected : 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
-    Rectangle {
+    RoundedBox {
         visible: !entry.line && entry.focused
         anchors.fill: parent
-        radius: Tokens.inner - Tokens.menuPad
+        Concentric.minimum: Tokens.small
         color: Theme.alpha(Theme.fg, Tokens.selected)
     }
     Item {
@@ -140,7 +141,7 @@ Item {
                     row: entry
                     index: entry.place
                     count: entry.owner.movables
-                    corner: Tokens.inner - Tokens.menuPad
+                    corner: hoverFill.Concentric.largest
                 }
             }
         }

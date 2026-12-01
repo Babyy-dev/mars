@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     radius: Tokens.small
     color: Theme.alpha(Theme.surface, Tokens.glassAlpha)
     border.width: 1

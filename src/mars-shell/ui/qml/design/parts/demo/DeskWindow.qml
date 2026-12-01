@@ -17,7 +17,7 @@ Item {
         layers: [[14, 40, 0.38], [0, 0, 0]]
         room: [40, 26, 56]
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: frame.corner
         color: Theme.alpha(Theme.surface, 0.9)
@@ -29,7 +29,7 @@ Item {
             GradientStop { position: 1; color: Theme.accentAlt }
         }
     }
-    Rectangle {
+    RoundedBox {
         id: inner
         x: frame.border
         y: frame.border

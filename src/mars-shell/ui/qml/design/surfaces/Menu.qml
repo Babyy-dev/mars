@@ -215,6 +215,7 @@ Item {
             height: h
             opacity: Math.max(0, Math.min(1, alpha.value))
             enabled: !menu.leaving
+            Concentric.radius: Tokens.control
             Accessible.role: Accessible.PopupMenu
             Accessible.name: menu.heading
             transform: [
@@ -245,14 +246,14 @@ Item {
             }
             Shadow {
                 card: bg
-                radius: Tokens.inner
+                radius: card.Concentric.radius
                 layers: Tokens.shadowMenu
                 room: Tokens.shadowMenuRoom
             }
             GlassFace {
                 id: bg
                 anchors.fill: parent
-                radius: Tokens.inner
+                radius: card.Concentric.radius
                 ground: 1
                 edgeAlpha: Tokens.divider
             }

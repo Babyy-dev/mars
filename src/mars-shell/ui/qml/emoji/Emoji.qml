@@ -369,7 +369,8 @@ Popover {
                 objectName: "emoji.search"
                 width: parent.width
                 kind: "search"
-                radius: Tokens.inner
+                Concentric.minimum: Tokens.control
+                radius: Concentric.largest
                 placeholder: "Search"
                 onEdited: text => {
                     const q = text.trim()

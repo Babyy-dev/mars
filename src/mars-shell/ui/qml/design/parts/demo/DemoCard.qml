@@ -79,7 +79,7 @@ Appear {
             }
             Repeater {
                 model: card.launcherRows
-                Rectangle {
+                RoundedBox {
                     id: result
                     required property real modelData
                     required property int index
@@ -186,7 +186,7 @@ Appear {
         id: lens
         Row {
             spacing: card.inset
-            Rectangle {
+            RoundedBox {
                 width: parent.height
                 height: parent.height
                 radius: card.gap + 1

@@ -50,6 +50,21 @@ never changes how it is used. New parts go in the folder whose first line fits t
   `switchColorMs` 200 is the track.
 - `releaseMs` and `warmAfterMs` come from "Memory (PanelSlot)". `beatMs` 600 is the recording dot.
 
+## Corners
+
+Every rounded box is a `RoundedBox` (the card shaders' superellipse); `Rectangle` is only a square
+fill. The knobs are `Tokens.window`, `card`, `control`, `small`, set live by core's `corners`.
+- Containers declare `Concentric.radius` on the item whose bounds are the drawn card: Glass's
+  `cardFace` (its content lives inside it, so nested items find it), `GlassFace`, the Menu card
+  (`control`), `RoundedLayer`, and an AppWindow's content item (`window`, through a `Binding`:
+  AppSurface is not an Item). `Group`, `InsetCard` and `RoundedLayer` nest as well
+  (`Concentric.minimum: Tokens.control`, `Concentric.radius: Concentric.largest`).
+- Nested items take `Concentric.minimum` (`control` for cards, tiles, pictures and list-row tints
+  such as `ChoiceTint`; `small` for menu rows) and read `Concentric.largest` where one radius is
+  needed (a FocusRing, a Shadow, `SettingsRow.groupCorner` through `Group.radius`).
+- Controls (`control`, `small`, capsules) stay plain knobs; a SettingsRow's fill rounds only its
+  group's outer corners, so the rows between stay square.
+
 ## Reduced motion
 
 `Tokens.reducedMotion` is the one switch, and only design components read it. Nothing sets it
@@ -116,7 +131,7 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
 
 ## Controls
 
-- `Tint` is a rectangle filled with the foreground: `level` (hover, resting fill) follows on
+- `Tint` is a `RoundedBox` filled with the foreground: `level` (hover, resting fill) follows on
   `stateMs`, `firm` (pressed, chosen, active, keyboard cursor) is drawn at once; the higher wins.
   A theme change snaps every Tint: only `level` eases. Text colour fades stay `Behavior`s.
   `ChoiceTint` is the one chosen/hover/cursor look of a row, tile or cell (neutral, never

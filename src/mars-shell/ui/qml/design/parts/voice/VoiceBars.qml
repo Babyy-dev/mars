@@ -75,7 +75,7 @@ Item {
 
     Repeater {
         model: bars.list
-        Rectangle {
+        RoundedBox {
             required property var modelData
             x: modelData.x
             y: (bars.rowHeight - modelData.h) / 2

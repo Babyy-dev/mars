@@ -12,14 +12,15 @@ Item {
 
     DarkStage {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
     }
     VideoFeed {
         id: feed
         anchors.fill: parent
         source: compare.source
         fill: true
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
+        radius: Concentric.largest
         split: divider.width > 0 ? divider.splitX / divider.width : divider.split
     }
     CompareDivider {
@@ -29,9 +30,9 @@ Item {
         before: compare.before
         after: compare.after
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
         color: "transparent"
         border.width: 1
         border.color: Theme.alpha(Theme.fg, Tokens.divider)

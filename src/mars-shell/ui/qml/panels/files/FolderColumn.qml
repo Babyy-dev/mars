@@ -20,8 +20,8 @@ Item {
 
     ScrollList {
         id: scroller
-        x: Tokens.small
-        width: column.width - 2 * Tokens.small - 1
+        x: Tokens.relatedGap
+        width: column.width - 2 * Tokens.relatedGap - 1
         height: column.height
         model: listing.rows
         delegate: FileRow {
@@ -37,7 +37,7 @@ Item {
         }
     }
     FolderState {
-        x: Tokens.small
+        x: Tokens.relatedGap
         width: scroller.width
         visible: column.current && listing.rows.count === 0 && due
         browser: column.browser

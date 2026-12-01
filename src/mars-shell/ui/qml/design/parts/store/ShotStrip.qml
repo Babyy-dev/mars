@@ -53,10 +53,10 @@ Flickable {
                 width: Math.round(strip.shotHeight * strip.aspectOf(modelData))
                 height: strip.shotHeight
 
-                Rectangle {
+                RoundedBox {
                     anchors.fill: parent
                     visible: !picture.arrived
-                    radius: Tokens.inner
+                    Concentric.minimum: Tokens.control
                     color: strip.ground
                 }
 

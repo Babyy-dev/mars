@@ -211,7 +211,7 @@ Item {
     readonly property var geometry: { frame; return layout(false) }
     readonly property real cx: width / 2
 
-    Rectangle {
+    RoundedBox {
         readonly property var r: strip.hover !== "" && strip.hover !== strip.active ? strip.rectOf(strip.hover, false) : null
         visible: r !== null
         x: r ? strip.cx + r.x0 - Tokens.workspaceHoverReach : 0

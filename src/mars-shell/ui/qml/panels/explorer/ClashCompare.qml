@@ -54,7 +54,7 @@ Column {
     }
 
     onJobChanged: picks = ({})
-    spacing: Tokens.small
+    spacing: Tokens.relatedGap
 
     Row {
         visible: compare.clashing.length > 0

@@ -14,14 +14,14 @@ Row {
 
     Repeater {
         model: bars.count
-        Rectangle {
+        RoundedBox {
             id: track
             required property int index
             width: (bars.width - (bars.count - 1) * bars.spacing) / Math.max(1, bars.count)
             height: bars.barHeight
             radius: height / 2
             color: Qt.rgba(bars.ink.r, bars.ink.g, bars.ink.b, bars.trackAlpha)
-            Rectangle {
+            RoundedBox {
                 height: parent.height
                 radius: parent.radius
                 color: bars.ink

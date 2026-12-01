@@ -64,7 +64,7 @@ Item {
         x: Tokens.cardPad
         y: Tokens.cardPad
         width: pane.width - 2 * Tokens.cardPad
-        spacing: Tokens.inner
+        spacing: Tokens.groupGap
 
         Item {
             width: parent.width
@@ -76,7 +76,7 @@ Item {
                     required property int index
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: (index - 1) * Tokens.pad
-                    anchors.verticalCenterOffset: (1 - index) * Tokens.small
+                    anchors.verticalCenterOffset: (1 - index) * Tokens.relatedGap
                     rotation: (index - 1) * Tokens.pickerFanDegrees
                     size: Tokens.pickerFanned
                     large: true
@@ -102,7 +102,7 @@ Item {
         x: (pane.width - width) / 2
         y: Tokens.cardPad
         width: pane.contentWidth
-        spacing: Tokens.inner
+        spacing: Tokens.groupGap
 
         FileShow {
             width: parent.width
@@ -141,7 +141,7 @@ Item {
         }
         Txt {
             width: parent.width
-            topPadding: Tokens.inner
+            topPadding: Tokens.groupGap
             visible: pane.details !== null
             role: "header"
             text: "Information"

@@ -61,12 +61,12 @@ Item {
         y: option.padTop + Math.max(check.height, label.implicitHeight) + option.barAbove
         width: option.width - option.barIndent
         height: option.barHeight
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
             radius: height / 2
             color: Theme.alpha(Theme.fg, option.trackAlpha)
         }
-        Rectangle {
+        RoundedBox {
             visible: bar.value > 0.001
             width: Math.max(height, parent.width * Math.min(1, bar.value))
             height: parent.height

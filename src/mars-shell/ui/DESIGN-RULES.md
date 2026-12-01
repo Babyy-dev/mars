@@ -217,10 +217,17 @@ Where feels.json's `means` and a rule here disagree, `means` wins and this file 
 - Colours only from `Theme` roles, and fg/bg with a token alpha (`Theme.alpha(Theme.fg,
   Tokens.selected)`). No hex and no raw alpha in a panel. A new colour need becomes a role or
   token first.
-- Corners nest: inner = card − pad (`card`, `inner`, `control`, `small`, `pill`). Spacing is
-  `pad`, `cardPad`, `gap`, `textIndent`, `leadIcon`. A new kind of space becomes a token.
+- Corners are knobs: `window`, `card`, `control`, `small` (and `pill`, a capsule). Every rounded
+  box is a `RoundedBox`, the same curve as the card shaders; `Rectangle` only fills square.
+- Corners nest concentrically. A container declares `Concentric.radius` (Glass, menus, groups,
+  inset cards, an app window); an item inside it takes `Concentric.minimum` (its knob) and gets,
+  per corner, the container's radius minus its distance from that corner, never below the knob.
+  An item with one radius (a picture, a shadow, a focus ring) reads `Concentric.largest`. Never
+  write `card - pad` by hand. Spacing is `pad`, `cardPad`, `gap`, `textIndent`, `leadIcon`. A
+  new kind of space becomes a token.
 - Every floating surface is `Glass` (ground, hairline, shadow, blur). Nested cards use
-  `corner: Tokens.inner` and a nearly opaque `ground`. Shadows only from `Tokens.shadow*`.
+  `Concentric.minimum: Tokens.control` with `corner: Concentric.largest` and a nearly opaque
+  `ground`. Shadows only from `Tokens.shadow*`.
 - Text on glass stays at full role strength; never fade text below `tertiaryAlpha` to look
   quiet.
 

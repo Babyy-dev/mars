@@ -72,7 +72,7 @@ ListView {
             y: Tokens.pad
             width: Tokens.viewerStripThumb
             height: Tokens.viewerStripThumb
-            Rectangle {
+            RoundedBox {
                 anchors.fill: parent
                 radius: Tokens.small
                 color: Qt.rgba(1, 1, 1, Tokens.viewerStripBlank)

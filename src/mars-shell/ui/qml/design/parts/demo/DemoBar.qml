@@ -89,7 +89,7 @@ Item {
             Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
         }
     }
-    Rectangle {
+    RoundedBox {
         id: pill
         readonly property real startX: Math.min(leftEnd.value, rightEnd.value) - bar.margin
         readonly property real endX: Math.max(leftEnd.value, rightEnd.value) + bar.margin

@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: tile
     property var rows: []
     property int times: 1
@@ -16,7 +16,7 @@ Rectangle {
     signal clicked()
     width: box > 0 ? box : code.width + 2 * quiet
     height: width
-    radius: Tokens.inner * times
+    radius: Tokens.control * times
     color: paper ? "white" : Theme.fg
     QrCode {
         id: code

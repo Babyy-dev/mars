@@ -32,7 +32,7 @@ Flow {
 
     Repeater {
         model: pills.reactions
-        delegate: Rectangle {
+        delegate: RoundedBox {
             id: pill
             required property var modelData
             readonly property bool mine: !!modelData.mine

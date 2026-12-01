@@ -34,7 +34,7 @@ Item {
         onValueChanged: tick.requestPaint()
     }
 
-    Rectangle {
+    RoundedBox {
         anchors.centerIn: parent
         width: check.side - check.ringWidth
         height: width
@@ -43,7 +43,7 @@ Item {
         border.width: check.ringWidth
         border.color: Theme.alpha(Theme.fg, check.ringAlpha)
     }
-    Rectangle {
+    RoundedBox {
         readonly property real share: Math.max(0, Math.min(check.overgrow, fill.value))
         visible: fill.value > 0.001
         anchors.centerIn: parent

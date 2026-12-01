@@ -83,7 +83,7 @@ Item {
 
     Repeater {
         model: 3
-        delegate: Rectangle {
+        delegate: RoundedBox {
             required property int index
             readonly property Spring s: index === 0 ? h0 : index === 1 ? h1 : h2
             readonly property real lift: -s.value / loader.hop

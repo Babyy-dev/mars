@@ -35,7 +35,7 @@ Item {
                 color: Theme.fgBright
                 text: "For you"
             }
-            Rectangle {
+            RoundedBox {
                 x: 4
                 width: parent.width - 8
                 height: 28
@@ -48,7 +48,7 @@ Item {
                 spacing: 5
                 Repeater {
                     model: ["For you 9", "All 31", "Unread"]
-                    Rectangle {
+                    RoundedBox {
                         id: chip
                         required property string modelData
                         required property int index
@@ -69,7 +69,7 @@ Item {
             }
             Repeater {
                 model: inbox.chats
-                Rectangle {
+                RoundedBox {
                     id: chat
                     required property var modelData
                     width: parent.width
@@ -119,7 +119,7 @@ Item {
                                 color: Theme.alpha(Theme.fg, 0.6)
                                 text: chat.modelData[5]
                             }
-                            Rectangle {
+                            RoundedBox {
                                 id: count
                                 visible: chat.modelData[6] > 0
                                 anchors.right: parent.right
@@ -157,7 +157,7 @@ Item {
                 DeskText { font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.fgBright; text: "Mom" }
                 DeskText { font.pixelSize: 12; color: Theme.green; text: "online" }
             }
-            Rectangle {
+            RoundedBox {
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
@@ -174,7 +174,7 @@ Item {
             y: head.height + 12
             width: parent.width - 28
             spacing: 6
-            Rectangle {
+            RoundedBox {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: day.implicitWidth + 18
                 height: 20
@@ -189,7 +189,7 @@ Item {
                     required property var modelData
                     width: parent.width
                     height: body.height
-                    Rectangle {
+                    RoundedBox {
                         id: body
                         x: bubble.modelData[0] ? parent.width - width : 0
                         width: Math.min(parent.width * 0.72, words.implicitWidth + stamp.implicitWidth + 30)
@@ -223,14 +223,14 @@ Item {
             x: 12
             y: inbox.height - 34 - 12
             spacing: 6
-            Rectangle {
+            RoundedBox {
                 width: inbox.width - list.width - 24 - 40
                 height: 34
                 radius: 10
                 color: Theme.alpha(Theme.fg, 0.07)
                 DeskText { x: 12; height: parent.height; font.pixelSize: 12; color: Theme.alpha(Theme.fg, 0.45); text: "Message" }
             }
-            Rectangle {
+            RoundedBox {
                 width: 34
                 height: 34
                 radius: 17

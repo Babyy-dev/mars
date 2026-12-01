@@ -141,7 +141,7 @@ Item {
             y: (held ? heldAt.y : slideY.value) - height / 2
             width: graph.markHit
             height: graph.markHit
-            Rectangle {
+            RoundedBox {
                 anchors.centerIn: parent
                 width: graph.markSize
                 height: width

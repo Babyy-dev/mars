@@ -15,7 +15,7 @@ Item {
         visible: page.title !== ""
         width: page.width
         height: page.title !== "" ? 28 : 0
-        Rectangle {
+        RoundedBox {
             id: backButton
             height: 28
             width: backRow.implicitWidth + 12

@@ -39,7 +39,8 @@ Item {
     }
     RingEdge {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
+        radius: Concentric.largest
         color: Theme.alpha(Theme.fg, Tokens.divider)
     }
 }

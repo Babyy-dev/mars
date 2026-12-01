@@ -9,7 +9,7 @@ Item {
     readonly property real grown: 1 + 2 * Tokens.lookRingReach / Math.max(1, width, height)
     readonly property bool mapped: OnScreen.shown
 
-    component Ring: Rectangle {
+    component Ring: RoundedBox {
         width: rings.width
         height: rings.height
         topLeftRadius: rings.corners[0]

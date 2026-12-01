@@ -17,7 +17,7 @@ Reveal {
     Item {
         width: recPill.width + 2 * reveal.sideMargin
         height: Tokens.barModuleHeight
-        Rectangle {
+        RoundedBox {
             id: recPill
             x: reveal.sideMargin
             width: recRow.implicitWidth + 2 * reveal.inset

@@ -25,14 +25,14 @@ Nudge {
 
     Spring { id: stopping; feel: Feels.snap; target: shutter.recording ? 1 : 0 }
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: width / 2
         color: "transparent"
         border.width: Tokens.shutterRing
         border.color: shutter.ink
     }
-    Rectangle {
+    RoundedBox {
         anchors.centerIn: parent
         width: shutter.disc
         height: shutter.disc
@@ -42,7 +42,7 @@ Nudge {
         scale: 1 - (1 - Tokens.shutterStopFrom) * shutter.stopped
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
-    Rectangle {
+    RoundedBox {
         anchors.centerIn: parent
         width: Tokens.shutterStop
         height: Tokens.shutterStop

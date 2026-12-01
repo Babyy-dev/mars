@@ -17,7 +17,7 @@ Item {
 
     implicitHeight: above + Math.max(inner.childrenRect.height, close.height) + 2 * padY
 
-    Rectangle {
+    RoundedBox {
         y: strip.above
         width: strip.width
         height: strip.height - strip.above

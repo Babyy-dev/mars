@@ -61,7 +61,8 @@ DarkStage {
 
     width: Math.round(wide.value)
     height: Math.round(tall.value)
-    radius: Tokens.callStageCorner
+    Concentric.minimum: Tokens.control
+    radius: Concentric.largest
 
     Spring { id: wide; feel: Tokens.springy(Feels.fit); target: stage.targetWidth }
     Spring { id: tall; feel: Tokens.springy(Feels.fit); target: stage.targetHeight }
@@ -83,7 +84,7 @@ DarkStage {
         tiles: stage.video && stage.group
         tilesTop: stage.card.collapsed ? Tokens.callTileGap : head.y + head.height + Tokens.callStagePad
         tilesBottom: stage.card.collapsed ? stage.height - Tokens.callTileGap : stage.controlsTop - Tokens.callStagePad
-        tilesSide: Tokens.callStageCorner - Tokens.control
+        tilesSide: stage.radius - Tokens.control
     }
     Scrim {
         anchors.left: parent.left

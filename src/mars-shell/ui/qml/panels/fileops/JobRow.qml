@@ -81,7 +81,7 @@ SettingsRow {
     Component {
         id: progress
         Column {
-            spacing: Tokens.small
+            spacing: Tokens.relatedGap
             ProgressLine {
                 width: parent.width
                 progress: row.job.fraction ?? 0
@@ -121,7 +121,7 @@ SettingsRow {
         id: jobActions
         Row {
             id: actionRow
-            spacing: Tokens.small
+            spacing: Tokens.relatedGap
             Repeater {
                 model: row.job.actions ?? []
                 Button {

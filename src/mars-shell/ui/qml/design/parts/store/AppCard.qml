@@ -55,7 +55,7 @@ Nudge {
     Accessible.name: card.name
     Accessible.onPressAction: appCard.pick()
 
-    Rectangle {
+    RoundedBox {
         id: ground
         width: appCard.width
         height: appCard.height
@@ -73,7 +73,7 @@ Nudge {
         blurhash: appCard.card.shot?.blurhash ?? ""
     }
 
-    Rectangle {
+    RoundedBox {
         width: appCard.width
         height: appCard.height
         radius: Tokens.card

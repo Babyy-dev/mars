@@ -45,7 +45,8 @@ Swipe {
             Tint {
                 visible: !card.glass
                 anchors.fill: parent
-                radius: Tokens.inner
+                Concentric.minimum: Tokens.control
+                radius: Concentric.largest
                 level: Tokens.fill + (hover.hovered ? Tokens.hover : 0)
             }
 

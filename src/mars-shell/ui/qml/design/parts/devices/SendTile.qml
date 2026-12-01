@@ -48,9 +48,9 @@ Item {
             Translate { y: -tile.hotRise * lifted.value }
         ]
 
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
-            radius: Tokens.inner
+            Concentric.minimum: Tokens.control
             color: Theme.alpha(Theme.fg, tile.hot ? Tokens.hoverBare : 0)
             Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
         }

@@ -19,7 +19,7 @@ FolderView {
         width: folderGrid.width - 2 * Tokens.pad
         height: folderGrid.height
         cellWidth: Math.max(folderGrid.cell, width / Math.max(1, Math.floor(width / folderGrid.cell)))
-        cellHeight: folderGrid.pictureSize + 2 * Tokens.pad + folderGrid.nameLines * folderGrid.browser.zoomed(Tokens.title) + Tokens.small
+        cellHeight: folderGrid.pictureSize + 2 * Tokens.pad + folderGrid.nameLines * folderGrid.browser.zoomed(Tokens.title) + Tokens.relatedGap
         model: folderGrid.browser.rows
         delegate: FileItem {
             id: cell
@@ -30,7 +30,7 @@ FolderView {
             file: row
             visible: row.id !== ""
             tintInset: Tokens.menuPad / 2
-            tickReach: Qt.size(Tokens.inner + tick, Tokens.pad + tick)
+            tickReach: Qt.size(Tokens.groupGap + tick, Tokens.pad + tick)
             arrivingBox: Qt.rect((width - width * Tokens.arrivingCellLine) / 2, cellName.y + cellName.height,
                                  width * Tokens.arrivingCellLine, 0)
             nameSlot: renameSlot
@@ -46,7 +46,7 @@ FolderView {
                 opacity: cell.arriving ? Tokens.disabledAlpha : 1
             }
             RoundCheck {
-                x: Tokens.inner
+                x: Tokens.groupGap
                 y: Tokens.pad
                 width: cell.tick
                 height: cell.tick
@@ -57,9 +57,9 @@ FolderView {
             WrappedName {
                 id: cellName
                 anchors.top: picture.bottom
-                anchors.topMargin: Tokens.small
-                x: Tokens.small
-                width: cell.width - 2 * Tokens.small
+                anchors.topMargin: Tokens.relatedGap
+                x: Tokens.relatedGap
+                width: cell.width - 2 * Tokens.relatedGap
                 horizontalAlignment: Text.AlignHCenter
                 size: Tokens.secondary
                 lines: folderGrid.nameLines

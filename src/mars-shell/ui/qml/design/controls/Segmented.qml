@@ -67,13 +67,13 @@ Item {
         interactive: contentWidth > width
         clip: interactive
 
-        Rectangle {
+        RoundedBox {
             width: strip.contentWidth
             height: strip.height
             radius: Tokens.control
             color: segmented.onStage ? Qt.rgba(1, 1, 1, segmented.stageTrackAlpha) : Theme.alpha(Theme.fg, Tokens.fill)
         }
-        Rectangle {
+        RoundedBox {
             id: thumb
             visible: segmented.chosenItem !== null
             x: leftEdge.value

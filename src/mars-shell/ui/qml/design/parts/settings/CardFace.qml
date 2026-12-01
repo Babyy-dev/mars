@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: face
 
     property bool chosen: false
@@ -11,7 +11,7 @@ Rectangle {
     border.width: chosen ? Tokens.chosenRing : 1
     border.color: chosen ? Theme.accent : Theme.alpha(Theme.fg, Tokens.divider)
 
-    Rectangle {
+    RoundedBox {
         visible: face.chosen
         x: -Tokens.chosenRingGap
         y: -Tokens.chosenRingGap

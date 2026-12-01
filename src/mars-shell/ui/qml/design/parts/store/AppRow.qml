@@ -15,10 +15,10 @@ Nudge {
     readonly property list<Item> parts: [lockup.iconItem, lockup.nameItem, lockup.summaryItem, button]
 
     function aim(): void {
-        aimed(appRow, parts, Tokens.inner, row.id)
+        aimed(appRow, parts, ground.radius, row.id)
     }
     function pick(): void {
-        picked(appRow, parts, Tokens.inner, row.id)
+        picked(appRow, parts, ground.radius, row.id)
     }
 
     pressed: tap.pressed
@@ -41,7 +41,8 @@ Nudge {
         id: ground
         width: appRow.width
         height: appRow.height
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
+        radius: Concentric.largest
         level: hover.hovered ? Tokens.hover : 0
         firm: tap.pressed || appRow.selected || appRow.held ? Tokens.selected : 0
     }
@@ -82,6 +83,6 @@ Nudge {
     FocusRing {
         visible: appRow.activeFocus
         around: ground
-        cornerRadius: Tokens.inner
+        cornerRadius: ground.radius
     }
 }

@@ -51,7 +51,7 @@ Item {
         font.weight: Font.DemiBold
         color: Theme.alpha(Theme.fg, 0.9)
     }
-    Rectangle {
+    RoundedBox {
         objectName: "dictate.chip"
         visible: row.hasChip
         width: row.chipWidth

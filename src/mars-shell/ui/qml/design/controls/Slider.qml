@@ -55,7 +55,7 @@ Item {
         return from + Math.max(0, Math.min(1, (x - troughX) / troughWidth)) * (to - from)
     }
 
-    Rectangle {
+    RoundedBox {
         x: slider.troughX
         y: slider.troughY
         width: slider.troughWidth
@@ -63,7 +63,7 @@ Item {
         radius: height / 2
         color: Theme.alpha(Theme.fg, Tokens.trackAlpha)
     }
-    Rectangle {
+    RoundedBox {
         x: slider.troughX
         y: slider.troughY
         width: Math.max(height, slider.knobX - slider.troughX)
@@ -71,7 +71,7 @@ Item {
         radius: height / 2
         color: Theme.fg
     }
-    Rectangle {
+    RoundedBox {
         x: slider.knobX - width / 2
         y: slider.troughY + Tokens.sliderTrack / 2 - height / 2
         width: Tokens.sliderKnob

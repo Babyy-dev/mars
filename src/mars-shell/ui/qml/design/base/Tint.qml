@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     property real level: 0
     property real firm: 0
     property real easedLevel: level

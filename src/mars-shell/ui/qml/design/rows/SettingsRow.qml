@@ -111,7 +111,7 @@ Item {
         color: Theme.alpha(Theme.fg, Tokens.divider)
     }
 
-    Rectangle {
+    RoundedBox {
         y: row.sep
         width: row.width
         height: row.bodyHeight
@@ -176,7 +176,7 @@ Item {
             symbolic: false
             size: Tokens.leadIcon
         }
-        Rectangle {
+        RoundedBox {
             visible: row.hasMark
             readonly property bool dot: row.markShape === "dot"
             readonly property int dotSize: 10

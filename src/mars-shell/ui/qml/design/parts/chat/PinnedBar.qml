@@ -18,7 +18,7 @@ Item {
 
     implicitHeight: above + Math.max(words.implicitHeight, mark.implicitHeight) + 2 * padY + below
 
-    Rectangle {
+    RoundedBox {
         y: bar.above
         width: bar.width
         height: bar.height - bar.above - bar.below

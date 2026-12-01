@@ -36,7 +36,7 @@ Nudge {
     function pop(): void { mark.pop(popFrom) }
     function settleGlyph(): void { mark.settle() }
 
-    Rectangle {
+    RoundedBox {
         id: body
         width: button.width
         height: button.height

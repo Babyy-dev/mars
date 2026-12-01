@@ -19,7 +19,7 @@ Item {
     implicitWidth: Tokens.batteryMarkWidth
     implicitHeight: Tokens.batteryMarkHeight
 
-    Rectangle {
+    RoundedBox {
         id: body
         width: mark.width - Tokens.batteryMarkNub - mark.edge
         height: mark.height
@@ -28,7 +28,7 @@ Item {
         border.width: mark.edge
         border.color: mark.outline
 
-        Rectangle {
+        RoundedBox {
             readonly property real room: body.width - 2 * mark.inset
             visible: mark.level > 0
             x: mark.inset
@@ -50,7 +50,7 @@ Item {
         }
     }
 
-    Rectangle {
+    RoundedBox {
         x: body.width + mark.edge
         width: Tokens.batteryMarkNub
         height: body.height / 3

@@ -29,7 +29,7 @@ Item {
 
     implicitHeight: above + words.implicitHeight + 2 * padY + below
 
-    Rectangle {
+    RoundedBox {
         visible: line.kind !== "day" && !line.count
         x: line.unread ? 0 : (line.width - width) / 2
         y: line.above

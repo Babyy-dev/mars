@@ -74,6 +74,7 @@ Item {
         y: (glass.height - height) * glass.holdAt.y
         width: glass.shownWidth
         height: glass.shownHeight
+        Concentric.radius: glass.radius
 
         Shadow {
             card: cardFace
@@ -99,23 +100,23 @@ Item {
             id: backdropHolder
             anchors.fill: parent
         }
-    }
-
-    Item {
-        id: view
-        readonly property real edge: glass.hairline + glass.inset
-        x: cardFace.x + edge
-        y: cardFace.y + edge
-        width: Math.max(0, cardFace.width - 2 * edge)
-        height: Math.max(0, cardFace.height - 2 * edge)
-        clip: glass.resizing
 
         Item {
-            id: inner
-            x: -cardFace.x
-            y: -cardFace.y
-            width: glass.width - 2 * view.edge
-            height: glass.height - 2 * view.edge
+            id: view
+            readonly property real edge: glass.hairline + glass.inset
+            x: edge
+            y: edge
+            width: Math.max(0, cardFace.width - 2 * edge)
+            height: Math.max(0, cardFace.height - 2 * edge)
+            clip: glass.resizing
+
+            Item {
+                id: inner
+                x: -cardFace.x
+                y: -cardFace.y
+                width: glass.width - 2 * view.edge
+                height: glass.height - 2 * view.edge
+            }
         }
     }
 }

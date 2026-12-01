@@ -2012,7 +2012,7 @@ placeholder. Nothing runs while the list is empty.
   `theme/corners.toml` (found as the schemes are, theme/CONTEXT.md), each replaced by
   settings.toml's `[corners]`. Its `power` is the corners' shape, not a radius: the ui is built
   with it and mars-theme gives it to Hyprland, so it is never in the state or the settings.
-- State `corners {window, card, inner, control, small}`: `i` each, the radii in effect; `{}` when
+- State `corners {window, card, control, small}`: `i` each, the radii in effect; `{}` when
   the repo's file can't be read.
 - Command `corners.set {NAME: i|null, ...}` → `{}` once settings.toml has them and the state
   shows them. `null` puts that corner back to the repo's default. A name the file doesn't list,

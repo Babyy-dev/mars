@@ -21,7 +21,7 @@ Item {
     readonly property size shown: fit || coverScale <= 0 ? Qt.size(1, 1)
         : Qt.size(width / (natural.width * coverScale), height / (natural.height * coverScale))
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: picture.radius
         visible: !picture.bare && image.status !== Image.Ready

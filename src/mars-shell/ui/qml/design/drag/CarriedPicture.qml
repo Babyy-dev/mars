@@ -19,7 +19,7 @@ Item {
     readonly property int side: 64
     readonly property int room: 24
     readonly property int gap: 6
-    readonly property int corner: 5
+    readonly property int corner: Tokens.small
     readonly property real seeThrough: 0.7
     readonly property var fan: [[0, 0, 0, 0], [9, -2, 7, 0.1], [-8, 3, -8, 0.18]]
     readonly property var shadow: [[6, 12, 0.22], [1, 2, 0.4]]
@@ -99,7 +99,7 @@ Item {
                 color: Qt.rgba(0, 0, 0, card.place[3])
             }
         }
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
             visible: picture.shown
             radius: carried.corner
@@ -150,7 +150,7 @@ Item {
                     }
                 }
             }
-            Rectangle {
+            RoundedBox {
                 visible: carried.count > 1
                 x: stack.x + stack.width + carried.badgeOutX - width
                 y: stack.y - carried.badgeOutY
@@ -170,7 +170,7 @@ Item {
                     text: Format.count(carried.count, carried.noun, carried.noun + "s")
                 }
             }
-            Rectangle {
+            RoundedBox {
                 id: pill
                 x: (whole.width - width) / 2
                 y: stack.y + stack.height + carried.gap

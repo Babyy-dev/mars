@@ -62,7 +62,7 @@ RowGroup {
                         visible: section.modelData.title !== "" && (section.modelData.places.length > 0 || section.hintShown)
                         height: visible ? implicitHeight : 0
                         first: section.index === 0
-                        inset: Tokens.small
+                        inset: Tokens.relatedGap
                         text: section.modelData.title
                     }
                     Repeater {
@@ -80,8 +80,8 @@ RowGroup {
                     Txt {
                         visible: section.hintShown
                         width: section.width
-                        leftPadding: Tokens.small
-                        rightPadding: Tokens.small
+                        leftPadding: Tokens.relatedGap
+                        rightPadding: Tokens.relatedGap
                         horizontalAlignment: Text.AlignLeft
                         wrapMode: Text.Wrap
                         role: "caption"

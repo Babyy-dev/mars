@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+RoundedBox {
     id: portrait
 
     property var screen: null
@@ -12,7 +12,7 @@ Rectangle {
     readonly property bool done: mark === "done"
     readonly property bool refused: mark === "declined" || mark === "failed"
 
-    radius: Tokens.inner
+    Concentric.minimum: Tokens.control
     color: Theme.alpha(Theme.fg, Tokens.fill)
 
     onMarkChanged: {

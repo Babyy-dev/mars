@@ -34,17 +34,18 @@ Nudge {
     implicitWidth: Math.max(minSide, col.implicitWidth + 2 * padX)
     implicitHeight: col.implicitHeight + padTop + padBottom
 
-    Rectangle {
+    RoundedBox {
         id: ground
         width: tile.width
         height: tile.height
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
+        radius: Concentric.largest
         color: Theme.alpha(Theme.fg, Tokens.hover * (hover.hovered && tile.usable ? 2 : 1))
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
-            radius: Tokens.inner
+            Concentric.minimum: Tokens.control
             visible: tile.chosen
             color: Theme.fg
         }
@@ -82,6 +83,6 @@ Nudge {
     FocusRing {
         visible: tile.activeFocus
         around: ground
-        cornerRadius: Tokens.inner
+        cornerRadius: ground.radius
     }
 }

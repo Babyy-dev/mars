@@ -7,7 +7,7 @@ Item {
     property var parts: []
 
     readonly property real thick: 22
-    readonly property real corner: 7
+    readonly property real corner: Tokens.small
     readonly property real gap: 2
     readonly property real least: 3
     readonly property real textPad: 8
@@ -62,7 +62,7 @@ Item {
             clip: true
             Spring { id: start; feel: Feels.glide; target: part.place.x }
             Spring { id: end; feel: Feels.glide; target: part.place.x + part.place.width }
-            Rectangle {
+            RoundedBox {
                 width: part.width
                 height: parent.height
                 visible: part.about.look !== "hatched"
@@ -109,7 +109,7 @@ Item {
                     width: bar.swatch
                     height: bar.swatch
                     anchors.verticalCenter: parent.verticalCenter
-                    Rectangle {
+                    RoundedBox {
                         anchors.fill: parent
                         visible: entry.about.look !== "hatched"
                         radius: bar.swatchCorner

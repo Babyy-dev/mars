@@ -25,7 +25,7 @@ FocusScope {
 
     FontMetrics { id: metrics; font: edit.font }
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: Tokens.control
         color: Theme.alpha(Theme.fg, field.focused ? Tokens.fillFocus : Tokens.fill)

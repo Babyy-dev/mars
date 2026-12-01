@@ -191,7 +191,7 @@ Item {
                 thick: content.addressThick
                 color: Theme.alpha(Theme.fg, Tokens.selected)
             }
-            Rectangle {
+            RoundedBox {
                 width: parent.width
                 height: content.heroHeight
                 radius: content.bit

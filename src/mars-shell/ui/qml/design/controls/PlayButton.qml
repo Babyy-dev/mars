@@ -37,7 +37,7 @@ Nudge {
         }
     }
 
-    Rectangle {
+    RoundedBox {
         id: disc
         visible: button.shown
         width: button.width

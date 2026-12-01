@@ -10,8 +10,6 @@ Item {
     property real openAmount: 0
     property real spin: 0
     readonly property real cardScale: 0.965
-    readonly property int cardRadius: 26
-    readonly property int selectionRadius: 16
     readonly property int codeRoom: 6
     readonly property real shadeAlpha: 0.62
     readonly property real dimAlpha: 0.22
@@ -121,7 +119,7 @@ Item {
             anchors.fill: parent
             visible: shaded.value > canvas.hidden
             hole: canvas.choice.boxShown
-            radius: canvas.selectionRadius
+            radius: Tokens.control
             shade: Theme.alpha("black", canvas.shadeAlpha * shaded.value)
             aura: shaded.value
             spin: canvas.spin
@@ -155,7 +153,7 @@ Item {
         Spotlight {
             anchors.fill: parent
             hole: Qt.rect(0, 0, width, height)
-            radius: canvas.cardRadius * canvas.openAmount / canvas.k
+            radius: Tokens.card * canvas.openAmount / canvas.k
             shade: canvas.backdrop
         }
 

@@ -20,9 +20,11 @@ Item {
 
     implicitHeight: bare ? 0 : column.implicitHeight + 2 * padY
 
-    Rectangle {
+    RoundedBox {
+        id: ground
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
+        radius: Concentric.largest
         color: zone.lit ? Theme.alpha(Theme.fg, Tokens.hover) : Theme.alpha(Theme.fg, 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
@@ -41,7 +43,7 @@ Item {
                 y: zone.line / 2
                 width: zone.width - zone.line
                 height: zone.height - zone.line
-                radius: Tokens.inner
+                radius: ground.radius
             }
         }
     }

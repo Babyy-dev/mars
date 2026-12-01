@@ -16,7 +16,8 @@ Glass {
 
     visible: forCell !== null && lineItem !== null
     packed: true
-    corner: Tokens.inner
+    Concentric.minimum: Tokens.control
+    corner: Concentric.largest
     ground: 0.98
     width: toneCount * panel.cell + 2 * (edge + 1)
     height: panel.cell + 2 * (edge + 1)
@@ -35,7 +36,7 @@ Glass {
                 objectName: "emoji.tone." + index
                 width: strip.panel.cell
                 height: strip.panel.cell
-                Rectangle {
+                RoundedBox {
                     anchors.fill: parent
                     radius: Tokens.control
                     color: strip.panel.stripPos === toneCell.index ? Theme.alpha(Theme.fg, Tokens.selected) : Theme.alpha(Theme.fg, 0)

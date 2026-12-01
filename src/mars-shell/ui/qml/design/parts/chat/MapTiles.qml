@@ -11,7 +11,7 @@ Item {
     readonly property real creditSize: 9
     readonly property real creditPadX: 4
     readonly property real creditMargin: 3
-    readonly property real creditRadius: 3
+    readonly property real creditRadius: Tokens.small
     readonly property real creditInk: 0.7
     readonly property real creditGround: 0.65
 
@@ -42,7 +42,7 @@ Item {
         color: Theme.accent
         font.pixelSize: map.pinSize
     }
-    Rectangle {
+    RoundedBox {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: map.creditMargin

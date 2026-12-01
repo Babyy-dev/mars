@@ -129,7 +129,7 @@ Item {
             }
         }
 
-        Rectangle {
+        RoundedBox {
             x: bar.box.x
             y: bar.box.y
             width: bar.box.width
@@ -206,12 +206,12 @@ Item {
                 elide: Text.ElideRight
                 renderType: Text.NativeRendering
             }
-            Rectangle {
+            RoundedBox {
                 x: bar.lyricsButton.x - 24
                 y: bar.lyricsButton.y - 22
                 width: 48
                 height: 44
-                radius: 13
+                Concentric.minimum: Tokens.control
                 color: Qt.rgba(1, 1, 1, 0.22 * bar.flipped)
             }
             Text {

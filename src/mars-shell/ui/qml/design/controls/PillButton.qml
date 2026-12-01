@@ -21,7 +21,7 @@ Nudge {
     implicitWidth: box.width
     implicitHeight: box.height
 
-    Rectangle {
+    RoundedBox {
         id: box
         readonly property color filled: pill.kind === "go" ? Theme.accent : pill.kind === "stop" ? Theme.red : Theme.fg
         width: inner.implicitWidth + (pill.large || pill.action ? 24 : 20) + 2

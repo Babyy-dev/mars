@@ -36,16 +36,19 @@ QtObject {
     readonly property real tertiaryAlpha: 0.45
 
     readonly property int card: corners.card ?? 0
+    readonly property int window: corners.window ?? 0
     readonly property int pad: 10
     readonly property int menuPad: 6
     readonly property int cardPad: 16
+    readonly property int relatedGap: 6
+    readonly property int trailGap: 10
+    readonly property int gripInset: 6
     readonly property int cardFrame: 2 * (pad + 1)
     readonly property int rowInset: 10
     readonly property int headerAbove: 14
     readonly property int headerBelow: 6
     readonly property int headerBox: 24
     readonly property int footerAbove: 6
-    readonly property int inner: corners.inner ?? 0
     readonly property int control: corners.control ?? 0
     readonly property int small: corners.small ?? 0
     readonly property int pill: 999
@@ -441,7 +444,6 @@ QtObject {
     readonly property int callFaceGap: 12
     readonly property int callPicked: 40
     readonly property int callInset: 6
-    readonly property int callStageCorner: card - callInset - 1
     readonly property int callStagePad: 14
     readonly property int callNameGap: 2
     readonly property int callControlGap: 12
@@ -624,7 +626,6 @@ QtObject {
     readonly property real lyricsPlainAlpha: 0.8
 
     readonly property int overviewLabel: 40
-    readonly property int overviewCorner: 14
     readonly property int overviewOpenMs: 260
     readonly property int overviewCloseMs: 240
     readonly property int overviewShortestMs: 120

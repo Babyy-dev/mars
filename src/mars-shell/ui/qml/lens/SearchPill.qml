@@ -24,7 +24,7 @@ Appear {
         Row {
             spacing: bottomPill.gap
 
-            Rectangle {
+            RoundedBox {
                 width: bottomPill.fieldWidth
                 height: bottomPill.fieldHeight
                 radius: height / 2

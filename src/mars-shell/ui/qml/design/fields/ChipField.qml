@@ -98,7 +98,7 @@ FocusScope {
 
     FontMetrics { id: metrics; font: textInput.font }
 
-    Rectangle {
+    RoundedBox {
         id: ground
         width: field.width
         height: Math.max(Tokens.fieldHeight, field.inputPlace.y + field.lineHeight + 2 * field.padY)

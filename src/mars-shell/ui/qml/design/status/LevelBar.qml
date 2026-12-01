@@ -26,13 +26,13 @@ Item {
             width: bar._seg
             height: bar.thick
             y: (bar.height - bar.thick) / 2
-            Rectangle {
+            RoundedBox {
                 width: Math.max(parent.width, bar.thick)
                 height: parent.height
                 radius: height / 2
                 color: Theme.alpha(bar.color, Tokens.trackAlpha)
             }
-            Rectangle {
+            RoundedBox {
                 visible: seg.fillW > 0
                 width: Math.max(seg.fillW, bar.thick)
                 height: parent.height

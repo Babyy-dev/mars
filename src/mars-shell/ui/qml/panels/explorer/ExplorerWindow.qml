@@ -168,8 +168,8 @@ AppWindow {
                     id: statusLine
                     width: parent.width - 2 * statusLine.inset - (trashActions.visible ? trashActions.width : 0)
                     anchors.verticalCenter: parent.verticalCenter
-                    bottomPadding: Tokens.small
-                    topPadding: Tokens.small
+                    bottomPadding: Tokens.relatedGap
+                    topPadding: Tokens.relatedGap
                     wrapMode: Text.NoWrap
                     elide: Text.ElideRight
                     text: explorerWindow.status()

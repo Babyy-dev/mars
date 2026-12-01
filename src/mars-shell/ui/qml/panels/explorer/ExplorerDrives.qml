@@ -57,7 +57,7 @@ Column {
             visible: modelData.drives.length > 0
 
             Header {
-                inset: Tokens.small
+                inset: Tokens.relatedGap
                 text: group.modelData.heading
             }
             Repeater {

@@ -9,11 +9,11 @@ Item {
     property color ink
     property real size: Tokens.body
     readonly property int bleed: 3
-    readonly property int corner: 4
+    readonly property real corner: Tokens.small
     readonly property real overflow: 1.1
     readonly property int smallest: 7
 
-    Rectangle {
+    RoundedBox {
         x: -over.bleed
         y: -over.bleed
         width: over.width + 2 * over.bleed

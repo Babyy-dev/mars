@@ -6,7 +6,8 @@ Tint {
     property bool hovered: false
     property bool cursor: false
 
-    radius: Tokens.inner
+    Concentric.minimum: Tokens.control
+    radius: Concentric.largest
     level: hovered ? Tokens.hover : 0
     firm: chosen ? Tokens.selected : cursor ? Tokens.hover : 0
 }

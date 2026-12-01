@@ -24,12 +24,14 @@ Item {
     readonly property real wordsPadX: 10
     readonly property real pageAlpha: 1
 
+    Concentric.minimum: Tokens.control
+    Concentric.radius: Concentric.largest
     implicitWidth: inner.childrenRect.width + 2 * pad
     implicitHeight: inner.childrenRect.height + 2 * pad
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
-        radius: Tokens.control
+        radius: card.Concentric.largest
         color: hover.hovered && card.clickable ? Theme.alpha(Theme.fg, card.hoverAlpha)
              : card.mine ? Theme.alpha(Theme.bg, card.mineAlpha) : Theme.alpha(Theme.fg, card.groundAlpha)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }

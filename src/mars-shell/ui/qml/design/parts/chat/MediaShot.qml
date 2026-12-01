@@ -33,7 +33,7 @@ Item {
     readonly property real moreText: 26
     readonly property bool shown: full.status === Image.Ready
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: Tokens.control
         visible: !shot.sticker && !shot.shown
@@ -77,7 +77,7 @@ Item {
         fill: true
         radius: Tokens.control
     }
-    Rectangle {
+    RoundedBox {
         visible: shot.playMark || shot.progress !== ""
         anchors.centerIn: parent
         width: shot.markSize
@@ -101,7 +101,7 @@ Item {
             font.weight: Font.DemiBold
         }
     }
-    Rectangle {
+    RoundedBox {
         visible: shot.badge !== ""
         x: shot.badgeMargin
         y: shot.height - height - shot.badgeMargin
@@ -118,7 +118,7 @@ Item {
             color: "white"
         }
     }
-    Rectangle {
+    RoundedBox {
         visible: shot.more !== ""
         anchors.fill: parent
         radius: Tokens.control

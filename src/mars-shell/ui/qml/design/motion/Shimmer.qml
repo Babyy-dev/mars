@@ -10,7 +10,7 @@ Item {
 
     clip: true
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: shimmer.radius
         color: Theme.alpha(Theme.fg, Tokens.fill)

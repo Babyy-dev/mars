@@ -19,9 +19,9 @@ Item {
         spacing: 2
         Repeater {
             model: 2
-            Rectangle {
+            RoundedBox {
                 width: 1
-                height: grip.height - Tokens.small
+                height: grip.height - Tokens.gripInset
                 radius: width / 2
                 color: Theme.alpha(Theme.fg, grip.active ? Tokens.focusAlpha : Tokens.quietAlpha)
                 Behavior on color { ColorAnimation { duration: Tokens.stateMs } }

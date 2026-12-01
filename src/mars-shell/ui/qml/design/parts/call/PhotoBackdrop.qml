@@ -5,7 +5,8 @@ Item {
     id: backdrop
 
     property string picture
-    property real corner: Tokens.inner
+    Concentric.minimum: Tokens.control
+    property real corner: Concentric.largest
     readonly property real dimAlpha: 0.5
     readonly property real photoScale: 1.2
 
@@ -38,7 +39,7 @@ Item {
         property real radius: backdrop.corner
         fragmentShader: "qrc:/shaders/round.frag.qsb"
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
         radius: backdrop.corner
         color: Qt.rgba(0, 0, 0, backdrop.dimAlpha)

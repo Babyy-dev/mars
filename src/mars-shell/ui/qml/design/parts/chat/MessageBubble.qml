@@ -27,16 +27,16 @@ Item {
     implicitWidth: contentWidth + 2 * side
     implicitHeight: column.implicitHeight + insetTop + insetBottom
 
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
         visible: !bubble.bare && !bubble.flush
         color: bubble.mine ? Theme.alpha(Theme.accent, bubble.mineAlpha) : Theme.alpha(Theme.fg, Tokens.fill + (bubble.hovered ? Tokens.hover : 0))
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
-    Rectangle {
+    RoundedBox {
         anchors.fill: parent
-        radius: Tokens.inner
+        Concentric.minimum: Tokens.control
         color: "transparent"
         border.width: bubble.ringWidth
         border.color: Theme.alpha(Theme.accent, bubble.ringAlpha)

@@ -9,16 +9,16 @@ FileItem {
     readonly property int lead: browser.zoomed(Tokens.pickerLead)
 
     height: browser.zoomed(compact ? Tokens.pickerColumnRow : Tokens.pickerRow)
-    tickReach: Qt.size(Tokens.small + lead, height)
+    tickReach: Qt.size(Tokens.relatedGap + lead, height)
     arrivingBox: Qt.rect(cells.x + nameText.x, (height + nameText.height) / 2, Math.min(nameText.width, Tokens.arrivingLineMost), 0)
     nameSlot: renameSlot
 
     Row {
         id: cells
-        x: Tokens.small
-        width: line.width - 2 * Tokens.small
+        x: Tokens.relatedGap
+        width: line.width - 2 * Tokens.relatedGap
         height: line.height
-        spacing: Tokens.control
+        spacing: Tokens.trailGap
         opacity: line.arriving ? Tokens.disabledAlpha : 1
 
         Item {

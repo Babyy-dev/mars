@@ -23,7 +23,7 @@ Item {
 
     property bool searchOpen: false
     readonly property real homeRoom: (probes.itemAt(0)?.width ?? 0) + Tokens.iconSize
-    readonly property real fullTrail: width - trail.x - 4 * Tokens.pad - Tokens.pickerTool - buttons.width - Tokens.small - Tokens.pickerSearchWidth
+    readonly property real fullTrail: width - trail.x - 4 * Tokens.pad - Tokens.pickerTool - buttons.width - Tokens.relatedGap - Tokens.pickerSearchWidth
     readonly property bool compact: fullTrail < homeRoom + Tokens.pickerCurrentLeast
     readonly property bool searchShown: !compact || searchOpen || search.text !== ""
     property bool homeBare: false
@@ -88,7 +88,7 @@ Item {
     Row {
         x: Tokens.pad
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Tokens.small
+        spacing: Tokens.relatedGap
 
         GlyphButton {
             glyph: Tokens.glyphParent
@@ -141,11 +141,11 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: Tokens.pad
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Tokens.small
+        spacing: Tokens.relatedGap
 
         Row {
             id: buttons
-            spacing: Tokens.small
+            spacing: Tokens.relatedGap
             Row {
                 Repeater {
                     model: bar.views

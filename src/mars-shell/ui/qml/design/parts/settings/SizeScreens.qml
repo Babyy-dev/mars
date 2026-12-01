@@ -52,7 +52,7 @@ Item {
                         wallpaper: screens.wallpaper
                         radius: Tokens.small
                     }
-                    Rectangle {
+                    RoundedBox {
                         anchors.fill: parent
                         radius: Tokens.small
                         color: Theme.alpha(Theme.bg, Tokens.tileDim)

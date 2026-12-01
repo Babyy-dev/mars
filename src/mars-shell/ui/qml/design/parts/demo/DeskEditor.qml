@@ -59,7 +59,7 @@ Item {
                 }
             }
         }
-        Rectangle {
+        RoundedBox {
             anchors.centerIn: parent
             width: 340
             height: 22
@@ -149,7 +149,7 @@ Item {
                             color: Theme.alpha(Theme.fg, 0.5)
                             text: file.modelData[1]
                         }
-                        Rectangle {
+                        RoundedBox {
                             visible: file.modelData[1] === ""
                             anchors.verticalCenter: parent.verticalCenter
                             width: 8
@@ -206,7 +206,7 @@ Item {
                             x: 16
                             height: parent.height
                             spacing: 7
-                            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 2; color: tab.modelData[1] }
+                            RoundedBox { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 2; color: tab.modelData[1] }
                             DeskText {
                                 height: parent.height
                                 font.pixelSize: 12

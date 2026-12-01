@@ -12,19 +12,19 @@ FolderView {
     ]
     readonly property bool grouped: browser.folder === "" && !browser.searching
     readonly property list<int> detailWidths: [browser.zoomed(Tokens.pickerModifiedColumn), browser.zoomed(Tokens.pickerSizeColumn), browser.zoomed(Tokens.pickerKindColumn)]
-    readonly property real cellsWidth: width - 2 * Tokens.pad - 2 * Tokens.small
+    readonly property real cellsWidth: width - 2 * Tokens.pad - 2 * Tokens.relatedGap
     readonly property int details: {
         let room = cellsWidth - browser.zoomed(Tokens.pickerColumnLeast)
         let fitting = 0
-        while (fitting < detailWidths.length && room >= detailWidths[fitting] + Tokens.control) {
-            room -= detailWidths[fitting] + Tokens.control
+        while (fitting < detailWidths.length && room >= detailWidths[fitting] + Tokens.trailGap) {
+            room -= detailWidths[fitting] + Tokens.trailGap
             fitting++
         }
         return fitting
     }
     readonly property list<real> widths: {
         const shown = detailWidths.slice(0, details)
-        return [shown.reduce((rest, detail) => rest - detail - Tokens.control, cellsWidth)].concat(shown)
+        return [shown.reduce((rest, detail) => rest - detail - Tokens.trailGap, cellsWidth)].concat(shown)
     }
 
     function reveal(index: int): void { scroller.reveal(index) }
@@ -36,9 +36,9 @@ FolderView {
 
     Row {
         id: heading
-        x: Tokens.pad + Tokens.small
+        x: Tokens.pad + Tokens.relatedGap
         height: folderList.browser.zoomed(Tokens.pickerRow)
-        spacing: Tokens.control
+        spacing: Tokens.trailGap
         visible: !folderList.grouped
         Repeater {
             model: folderList.heads.slice(0, folderList.widths.length)

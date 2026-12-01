@@ -26,7 +26,7 @@ Nudge {
     implicitWidth: labelled ? label.implicitWidth + 2 * padX : Tokens.swatch
     implicitHeight: Tokens.swatch
 
-    Rectangle {
+    RoundedBox {
         id: disc
         width: swatch.width
         height: swatch.height

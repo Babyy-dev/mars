@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 ShaderEffect {
+    id: face
     property real radius: Tokens.card
     property real ground: Tokens.glassAlpha
     property real edgeAlpha: Tokens.hairlineAlpha
@@ -18,5 +19,6 @@ ShaderEffect {
     property real sheenDepth: Tokens.glassSheenDepth
     property real shade: Theme.dark ? Tokens.glassShadeDark : Tokens.glassShadeLight
     property real shadeWidth: Tokens.glassShadeWidth
+    Concentric.radius: face.radius
     fragmentShader: "qrc:/shaders/glass.frag.qsb"
 }

@@ -11,7 +11,7 @@ Item {
     property real strength: 1
     readonly property real fillAlpha: 0.45
     readonly property int pad: 3
-    readonly property int corner: 4
+    readonly property real corner: Tokens.small
     readonly property int handle: 7
     readonly property bool picked: first >= 0 && last >= first && last < words.length
 
@@ -33,7 +33,7 @@ Item {
 
     Repeater {
         model: marks.spans()
-        Rectangle {
+        RoundedBox {
             required property var modelData
             x: modelData.left - marks.pad
             y: modelData.top - marks.pad
@@ -44,7 +44,7 @@ Item {
         }
     }
 
-    Rectangle {
+    RoundedBox {
         readonly property var word: marks.picked ? marks.words[marks.first] : null
         visible: word !== null
         x: word ? word.x - 2 * marks.handle : 0
@@ -56,7 +56,7 @@ Item {
         color: Theme.alpha(marks.color, marks.strength)
     }
 
-    Rectangle {
+    RoundedBox {
         readonly property var word: marks.picked ? marks.words[marks.last] : null
         visible: word !== null
         x: word ? word.x + word.w : 0

@@ -9,7 +9,8 @@ ShaderEffect {
     property string sub
     readonly property real textInset: 14
     property real time: 0
-    property real radius: Tokens.inner
+    Concentric.minimum: Tokens.control
+    property real radius: Concentric.largest
     property size size: Qt.size(width, height)
     property color accent: Theme.accent
     property color green: Theme.green

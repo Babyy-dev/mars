@@ -21,14 +21,14 @@ Item {
     Spring { id: press; feel: Feels.press; target: key.down ? 1 : 0 }
     Spring { id: lit; feel: Feels.fade; target: key.down ? 1 : 0 }
 
-    Rectangle {
+    RoundedBox {
         y: key.travel
         width: key.width
         height: key.size
         radius: key.corner
         color: Theme.alpha(Theme.fg, Tokens.selected)
     }
-    Rectangle {
+    RoundedBox {
         y: key.travel * press.value
         width: key.width
         height: key.size

@@ -60,7 +60,7 @@ Nudge {
         opacity: hover.hovered || tile.activeFocus ? 1 : 0
         visible: opacity > 0 && tile.name !== ""
         Behavior on opacity { NumberAnimation { duration: Tokens.stateMs } }
-        Rectangle {
+        RoundedBox {
             width: tile.width
             height: name.implicitHeight + tile.labelAbove + tile.labelBelow
             anchors.bottom: parent.bottom
@@ -81,7 +81,7 @@ Nudge {
             }
         }
     }
-    Rectangle {
+    RoundedBox {
         anchors.centerIn: parent
         visible: waiting.shown
         width: Tokens.iconButton
@@ -105,7 +105,7 @@ Nudge {
         width: Tokens.iconButton
         height: Tokens.iconButton
         visible: tile.favourable && (tile.favourite || hover.hovered)
-        Rectangle {
+        RoundedBox {
             anchors.fill: parent
             radius: width / 2
             color: Qt.rgba(0, 0, 0, Tokens.pictureLabelAlpha)

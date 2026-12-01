@@ -9,7 +9,7 @@ Item {
     required property int index
     required property int count
     property var spans: null
-    property real corner: Tokens.inner
+    property real corner: Tokens.control
     property string tip: "Drag to reorder"
     readonly property bool held: order.held(index)
 
@@ -43,7 +43,7 @@ Item {
             layers: Tokens.shadowPacked
             room: Tokens.shadowPackedRoom
         }
-        Rectangle {
+        RoundedBox {
             id: face
             anchors.fill: parent
             radius: handle.corner
