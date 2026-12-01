@@ -410,7 +410,7 @@ Glyphs are sent as Nerd Font code points.
   List `core.modules {id, status: "starting"|"running"|"restarting"|"crashed"|"off"|"observe",
   restarts: i, error: s?}`. List `prompts` (2.9). State `ui.prefs {key: value}`.
 - Commands: `core.ping`, `ui.shown {surfaces}`, `ui.pref.set {key, value}`, `prompt.answer {id,
-  text?, ok?}`, `prompt.cancel {id}`, `spawn.app {desktop_id, action?, token?}`,
+  text?, ok?}`, `prompt.cancel {id}`, `spawn.app {desktop_id, action?, parameter?, token?}`,
   `spawn.open {uri, token?}` (its default app), `spawn.cmd {argv: [s], terminal?: b, cwd?: path}`.
   The ui never forks.
   **As built (core small items):** the spawn commands are a module `spawn` of their own (so `--allow
@@ -449,7 +449,9 @@ Glyphs are sent as Nerd Font code points.
   An entry with `DBusActivatable=true` whose bus name has a session service file or an owner
   is called on the session bus instead, as the Desktop Entry spec says:
   `org.freedesktop.Application` `ActivateAction` (action), `Open` (files, as URIs) or `Activate`,
-  with the `token` in `platform_data` (`activation-token`, `desktop-startup-id`). Reply `{}` once
+  with the `token` in `platform_data` (`activation-token`, `desktop-startup-id`). `parameter` (a
+  string, only with `action`, else `bad_request`) is the action's one parameter on the bus; an
+  Exec line has no place for it, so a start that runs the Exec line drops it. Reply `{}` once
   the app answered; `failed` for an error or no answer within 15 s; a name nobody can take runs
   the Exec line as above. An action with files runs the Exec line.
   `spawn.adopt {pid, desktop_file: absolute path}` moves a running process that is

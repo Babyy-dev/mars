@@ -73,6 +73,7 @@ enum Program {
     Entry {
         id: String,
         action: Option<String>,
+        parameter: Option<String>,
         files: Vec<String>,
     },
 }
@@ -203,9 +204,17 @@ fn plan(verb: &str, args: &Value, env: &dyn Fn(&str) -> Option<String>) -> Resul
             let id = args
                 .non_empty_text("desktop_id")?
                 .ok_or_else(|| CmdError::bad_request("desktop_id: a string".into()))?;
+            let action = args.non_empty_text("action")?;
+            let parameter = args.text("parameter")?;
+            if parameter.is_some() && action.is_none() {
+                return Err(CmdError::bad_request(
+                    "parameter: only with an action".into(),
+                ));
+            }
             Program::Entry {
                 id,
-                action: args.non_empty_text("action")?,
+                action,
+                parameter,
                 files: args.absolute_paths("files")?,
             }
         }
@@ -303,7 +312,9 @@ fn launches(
                 intent: None,
             }]);
         }
-        Program::Entry { id, action, files } => (id, action, files),
+        Program::Entry {
+            id, action, files, ..
+        } => (id, action, files),
     };
     let entry = apps
         .entry(&id)
@@ -337,7 +348,13 @@ fn launches(
 }
 
 fn bus_launch_of(request: &Request, apps: &AppIndex) -> Option<BusLaunch> {
-    let Program::Entry { id, action, files } = &request.program else {
+    let Program::Entry {
+        id,
+        action,
+        parameter,
+        files,
+    } = &request.program
+    else {
         return None;
     };
     let entry = apps.entry(id)?;
@@ -350,7 +367,7 @@ fn bus_launch_of(request: &Request, apps: &AppIndex) -> Option<BusLaunch> {
     Some(BusLaunch {
         desktop_id: id.clone(),
         app,
-        activation: Activation::of(action.as_deref(), files)?,
+        activation: Activation::of(action.as_deref(), parameter.as_deref(), files)?,
         intent: intent_of_action(action.as_deref()),
     })
 }
@@ -435,6 +452,7 @@ fn opening_program(
         return Ok(Program::Entry {
             id: app,
             action: None,
+            parameter: None,
             files: vec![argument],
         });
     }
@@ -566,6 +584,7 @@ pub(super) async fn start_app_with_files(
         program: Program::Entry {
             id: desktop_id.to_string(),
             action: None,
+            parameter: None,
             files: files.to_vec(),
         },
         cwd: None,
@@ -717,7 +736,9 @@ mod goldens {
                 started: Started::AsItIs,
             } => argv.clone(),
             Program::Command { argv, .. } => through_uwsm.into_iter().chain(argv.clone()).collect(),
-            Program::Entry { id, action, files } => {
+            Program::Entry {
+                id, action, files, ..
+            } => {
                 let id = match action {
                     Some(action) => format!("{id}:{action}"),
                     None => id.clone(),
@@ -884,6 +905,7 @@ mod goldens {
             Program::Entry {
                 id: "zen.desktop".into(),
                 action: None,
+                parameter: None,
                 files: vec!["https://example.org/".into()],
             }
         );
@@ -1111,8 +1133,27 @@ mod goldens {
         )
         .unwrap();
         assert_eq!(launch.desktop_id, "org.example.Term.desktop");
-        assert_eq!(launch.activation, Activation::Action("new-window".into()));
+        assert_eq!(
+            launch.activation,
+            Activation::Action {
+                name: "new-window".into(),
+                parameter: None
+            }
+        );
         assert_eq!(launch.intent, Some(Intent::NewWindow));
+        let with_parameter = bus_launch_for(&json!({
+            "desktop_id": "org.example.Term.desktop",
+            "action": "new-window",
+            "parameter": "2+2",
+        }))
+        .unwrap();
+        assert_eq!(
+            with_parameter.activation,
+            Activation::Action {
+                name: "new-window".into(),
+                parameter: Some("2+2".into())
+            }
+        );
         let plain = bus_launch_for(&json!({"desktop_id": "org.example.Term.desktop"})).unwrap();
         assert_eq!((plain.activation, plain.intent), (Activation::Plain, None));
         for args in [
@@ -1136,6 +1177,10 @@ mod goldens {
         assert_eq!(
             code(json!({"desktop_id": "btop.desktop", "files": ["/a"]})),
             "failed"
+        );
+        assert_eq!(
+            code(json!({"desktop_id": "btop.desktop", "parameter": "2+2"})),
+            "bad_request"
         );
     }
 }

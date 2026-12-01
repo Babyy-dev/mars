@@ -39,7 +39,10 @@ pub(crate) struct ActivatableApp {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Activation {
-    Action(String),
+    Action {
+        name: String,
+        parameter: Option<String>,
+    },
     Open(Vec<String>),
     Plain,
 }
@@ -54,10 +57,17 @@ pub(crate) enum ActivationError {
 
 impl Activation {
     #[must_use]
-    pub(crate) fn of(action: Option<&str>, files: &[String]) -> Option<Activation> {
+    pub(crate) fn of(
+        action: Option<&str>,
+        parameter: Option<&str>,
+        files: &[String],
+    ) -> Option<Activation> {
         match (action, files) {
             (Some(_), [_, ..]) => None,
-            (Some(action), []) => Some(Activation::Action(action.to_string())),
+            (Some(action), []) => Some(Activation::Action {
+                name: action.to_string(),
+                parameter: parameter.map(String::from),
+            }),
             (None, [_, ..]) => Some(Activation::Open(
                 files.iter().map(|file| exec_line::uri_of(file)).collect(),
             )),
@@ -68,7 +78,7 @@ impl Activation {
     #[must_use]
     pub(crate) fn method(&self) -> &'static str {
         match self {
-            Activation::Action(_) => "ActivateAction",
+            Activation::Action { .. } => "ActivateAction",
             Activation::Open(_) => "Open",
             Activation::Plain => "Activate",
         }
@@ -78,7 +88,7 @@ impl Activation {
 impl fmt::Display for Activation {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Activation::Action(action) => write!(out, "{} {action}", self.method()),
+            Activation::Action { name, .. } => write!(out, "{} {name}", self.method()),
             Activation::Open(uris) => write!(out, "{} {}", self.method(), uris.join(" ")),
             Activation::Plain => write!(out, "{}", self.method()),
         }
@@ -145,9 +155,12 @@ impl ActivatableApp {
         let platform_data = platform_data(token);
         let method = activation.method();
         let answered = match activation {
-            Activation::Action(action) => {
-                let no_parameter: Vec<Value<'_>> = Vec::new();
-                let body = (action.as_str(), no_parameter, platform_data);
+            Activation::Action { name, parameter } => {
+                let parameter: Vec<Value<'_>> = parameter
+                    .iter()
+                    .map(|text| Value::from(text.as_str()))
+                    .collect();
+                let body = (name.as_str(), parameter, platform_data);
                 bus_call::call_starting_service(session, &target, method, &body, ANSWER_WITHIN)
                     .await
             }
@@ -262,10 +275,24 @@ mod tests {
     #[test]
     fn an_action_activates_it_files_open_and_neither_activates_the_app() {
         let files = ["/t/a b.txt".to_string(), "https://example.org/".to_string()];
-        let action = Activation::of(Some("new-window"), &[]).unwrap();
-        assert_eq!(action, Activation::Action("new-window".into()));
+        let action = Activation::of(Some("new-window"), None, &[]).unwrap();
+        assert_eq!(
+            action,
+            Activation::Action {
+                name: "new-window".into(),
+                parameter: None
+            }
+        );
         assert_eq!(action.method(), "ActivateAction");
-        let open = Activation::of(None, &files).unwrap();
+        let with_parameter = Activation::of(Some("open-expression"), Some("2+2"), &[]).unwrap();
+        assert_eq!(
+            with_parameter,
+            Activation::Action {
+                name: "open-expression".into(),
+                parameter: Some("2+2".into())
+            }
+        );
+        let open = Activation::of(None, None, &files).unwrap();
         assert_eq!(
             open,
             Activation::Open(vec![
@@ -274,9 +301,9 @@ mod tests {
             ])
         );
         assert_eq!(open.method(), "Open");
-        let plain = Activation::of(None, &[]).unwrap();
+        let plain = Activation::of(None, None, &[]).unwrap();
         assert_eq!(plain.method(), "Activate");
-        assert_eq!(Activation::of(Some("new-window"), &files), None);
+        assert_eq!(Activation::of(Some("new-window"), None, &files), None);
     }
 
     #[test]
