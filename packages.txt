@@ -96,6 +96,8 @@ sccache mold
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with; SQLite, to read Zen's history and bookmarks
 libqalculate sound-theme-freedesktop sqlite
+# the Calculator: JKQTMathText (in jkqtplotter) draws the line that shows what was read
+jkqtplotter
 # key-press and click sounds (mars-shell's clicks module) play through ALSA's default
 # device, which pipewire-alsa hands to PipeWire
 pipewire-alsa

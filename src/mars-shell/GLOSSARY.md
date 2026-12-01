@@ -84,6 +84,52 @@ The share of Arch computers that report having a package (pkgstats). It only ord
 pages and breaks ties in search; the Store never shows it.
 _Avoid_: downloads, installs, rank
 
+## Calculator
+
+**Calculator**:
+The Mars app for arithmetic, scientific functions, units, matrices and equations, on the
+libqalculate engine.
+
+**Keypad**:
+The set of keys the Calculator shows: the Simple keypad or the Scientific keypad. One switch
+flips between them.
+_Avoid_: mode, layout
+
+**Stacked**:
+The Calculator's arrangement for a tall window: the display on top and one block of keys under
+it; second functions sit behind Shift.
+_Avoid_: shape, layout, orientation, portrait
+
+**Side by side**:
+The Calculator's arrangement for a wide window: function keys on the left, the number pad on
+the right.
+_Avoid_: shape, layout, orientation, landscape
+
+**Full board**:
+The Calculator's arrangement for a large window: every function shown in labelled groups, no
+Shift, history in a side column.
+_Avoid_: expanded, shape, layout
+
+**Echo line**:
+The line above the input that draws the expression as the engine read it, as real math.
+_Avoid_: reading, interpretation, preview
+
+**Live result**:
+The greyed result shown while typing, before `=`. Empty while the input is incomplete or wrong.
+
+**Blank**:
+A ▢ inside an inserted function (∫, Σ, lim) that Tab moves between.
+_Avoid_: slot, placeholder
+
+**Second function**:
+What a key does with Shift, labelled above the key.
+_Avoid_: 2nd, alt
+
+**Variable**:
+A name holding a number, a complex number or a matrix, saved across restarts. M, the memory
+behind M+ and M−, is one variable.
+_Avoid_: memory, named matrix
+
 ## Overview
 
 **Pinch**:
