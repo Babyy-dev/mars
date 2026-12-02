@@ -90,8 +90,10 @@ counters of what the last layout found.
 A feature row's `detail` comes from the topics core already holds (`Hub::get` each tick), never
 from asking a service: devices from `link` (linked devices, the noun from `link.bar`'s glyph),
 VPN from `vpn.kind`, camera from `camera.on`, dictation from `dictate.pill.mode`, inbox from
-the `inbox.services` rows. A topic no module publishes (a dev core running only `activity`)
-leaves it null.
+the `inbox.services` rows, Depth effects from `depth.model` ("Connection needed" while
+`offline`, nothing while it downloads: that ends on its own). A topic no module publishes (a dev
+core running only `activity`) leaves it null. The page shows `detail` ahead of "Counted in Mars
+core", so a feature without a slice (Depth effects) can still say it.
 
 ## Switching features
 

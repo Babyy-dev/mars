@@ -1221,7 +1221,8 @@ comes from.
   line from other topics core holds, else null: devices "1 phone connected" / "1 tablet
   connected" / "N devices connected" (null with none linked), vpn "Connected" / "Not
   connected", camera "In use" / "Not in use", dictation "Listening" / "Transcribing" (null
-  otherwise), inbox "N accounts" ("1 account").
+  otherwise), inbox "N accounts" ("1 account"), depth "Connection needed" (`depth.model`
+  `offline`, null otherwise).
   CPU: mean of the last 3 s, exactly 0 on a tick with no work. GPU (also `summary.gpu`):
   read every 3 s, the mean over those 3 s, held between reads, 0 once a read finds no work.
   Memory: private memory (anon + kernel), not file cache, read every 3 s. Ids: a feature's catalog id, `core`, `shell`,

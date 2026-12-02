@@ -46,10 +46,10 @@ QtObject {
             return "Off"
         if (needsOff !== "")
             return `Needs ${needsOff}, which is off`
-        if ((row.counted_in ?? null) !== null)
-            return countedWords[row.counted_in] ?? ""
         if ((row.detail ?? "") !== "")
             return row.detail
+        if ((row.counted_in ?? null) !== null)
+            return countedWords[row.counted_in] ?? ""
         const children = row.children ?? []
         const accounts = children.filter(child => child.kind === "account")
         if (accounts.length > 0) {

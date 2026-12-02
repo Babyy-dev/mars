@@ -9,6 +9,7 @@ const TABLET_GLYPH: &str = "tablet";
 const VPN_CONNECTED: &str = "on";
 const LISTENING_MODES: [&str; 2] = ["listening", "hands-free"];
 const TRANSCRIBING_MODE: &str = "working";
+const MODEL_OFFLINE: &str = "offline";
 
 #[must_use]
 pub(super) fn feature_details(hub: &Hub) -> HashMap<&'static str, String> {
@@ -19,6 +20,7 @@ pub(super) fn feature_details(hub: &Hub) -> HashMap<&'static str, String> {
         ("camera", camera(&topic("camera"))),
         ("dictation", dictation(&topic("dictate.pill"))),
         ("inbox", inbox(&topic("inbox.services"))),
+        ("depth", depth(&topic("depth"))),
     ];
     details
         .into_iter()
@@ -80,6 +82,11 @@ fn inbox(services: &Value) -> Option<String> {
     }
 }
 
+fn depth(depth: &Value) -> Option<String> {
+    let model = depth.get("model")?.as_str()?;
+    (model == MODEL_OFFLINE).then(|| "Connection needed".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -128,5 +135,11 @@ mod tests {
         assert_eq!(dictation(&json!({"mode": null})), None);
         assert_eq!(inbox(&json!([{}, {}, {}])).as_deref(), Some("3 accounts"));
         assert_eq!(inbox(&json!([])), None);
+        assert_eq!(
+            depth(&json!({"model": "offline"})).as_deref(),
+            Some("Connection needed")
+        );
+        assert_eq!(depth(&json!({"model": "downloading"})), None);
+        assert_eq!(depth(&Value::Null), None);
     }
 }
