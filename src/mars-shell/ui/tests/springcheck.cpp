@@ -5,10 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace motion {
-bool step(double &value, double &speed, double target, double k, double c, double dt);
-void stiffness(double response, double damping, double &k, double &c);
-}
+#include "../src/motion/springmath.h"
 
 int main(int argc, char **argv)
 {

@@ -91,7 +91,8 @@ qt_add_qml_module(mars-ui
         src/shell/framepacer.h src/shell/framepacer.cpp
         src/shell/sessionlock.h src/shell/sessionlock.cpp
         src/shell/locksurface.h src/shell/locksurface.cpp
-        src/motion/spring.h src/motion/spring.cpp src/motion/springmath.cpp
+        src/motion/spring.h src/motion/spring.cpp
+        src/motion/springmath.h src/motion/springmath.cpp
         src/motion/throw.h src/motion/throw.cpp
         src/design/theme.h src/design/theme.cpp
         src/design/wallclock.h src/design/wallclock.cpp

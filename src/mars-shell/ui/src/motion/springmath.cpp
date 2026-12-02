@@ -1,3 +1,5 @@
+#include "springmath.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -6,8 +8,7 @@ namespace motion {
 namespace {
 
 constexpr double kMaxSubStepSeconds = 0.004;
-constexpr double kSettledDistance = 1e-3;
-constexpr double kSettledSpeed = 1e-2;
+constexpr double kSettledSpeedPerDistance = 10;
 
 }
 
@@ -18,7 +19,8 @@ void stiffness(double response, double damping, double &k, double &c)
     c = 2 * damping * angularFrequency;
 }
 
-bool step(double &value, double &speed, double target, double k, double c, double dt)
+bool step(double &value, double &speed, double target, double k, double c, double dt,
+          double settledDistance)
 {
     const int subSteps = std::max(1, int(dt / kMaxSubStepSeconds));
     const double h = dt / subSteps;
@@ -26,7 +28,8 @@ bool step(double &value, double &speed, double target, double k, double c, doubl
         speed += (k * (target - value) - c * speed) * h;
         value += speed * h;
     }
-    if (std::abs(target - value) < kSettledDistance && std::abs(speed) < kSettledSpeed) {
+    if (std::abs(target - value) < settledDistance
+        && std::abs(speed) < settledDistance * kSettledSpeedPerDistance) {
         value = target;
         speed = 0;
         return false;

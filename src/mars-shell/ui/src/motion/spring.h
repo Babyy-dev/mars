@@ -1,5 +1,7 @@
 #pragma once
 
+#include "springmath.h"
+
 #include <QObject>
 #include <QPointF>
 #include <QPointer>
@@ -10,13 +12,6 @@
 #include <vector>
 
 class QQuickWindow;
-
-namespace motion {
-
-bool step(double &value, double &speed, double target, double k, double c, double dt);
-void stiffness(double response, double damping, double &k, double &c);
-
-}
 
 class Animated
 {
@@ -66,7 +61,7 @@ class Spring : public QObject, public QQmlParserStatus, public Animated
     Q_PROPERTY(double target READ target WRITE setTarget NOTIFY targetChanged)
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY valueChanged)
     Q_PROPERTY(QPointF feel READ feel WRITE setFeel NOTIFY feelChanged)
-    Q_PROPERTY(double k READ k NOTIFY feelChanged)
+    Q_PROPERTY(double precision READ precision WRITE setPrecision NOTIFY precisionChanged)
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
 public:
     explicit Spring(QObject *parent = nullptr);
@@ -76,14 +71,16 @@ public:
     double target() const { return m_target; }
     double speed() const { return m_speed; }
     QPointF feel() const { return m_feel; }
-    double k() const { return m_k; }
+    double precision() const { return m_precision; }
     bool running() const { return m_running; }
     void setValue(double value);
     void setTarget(double target);
     void setSpeed(double speed);
     void setFeel(QPointF feel);
+    void setPrecision(double precision);
     Q_INVOKABLE void jump(double value);
     Q_INVOKABLE void stop();
+    Q_INVOKABLE double speedPeakingAt(double distance) const;
 
     void classBegin() override {}
     void componentComplete() override;
@@ -94,6 +91,7 @@ Q_SIGNALS:
     void valueChanged();
     void targetChanged();
     void feelChanged();
+    void precisionChanged();
     void runningChanged();
     void settled();
 
@@ -102,6 +100,7 @@ private:
     bool atRest() const { return m_value == m_target && m_speed == 0; }
 
     double m_value = 0, m_speed = 0, m_target = 0, m_k = 0, m_c = 0;
+    double m_precision = motion::kSettledDistance;
     QPointF m_feel;
     bool m_running = false, m_complete = false, m_valueSet = false;
     QPointer<FrameClock> m_clock;
@@ -201,6 +200,7 @@ private:
     MARS_FEEL(trail, "TRAIL")
     MARS_FEEL(reveal, "REVEAL")
     MARS_FEEL(thrown, "THROW")
+    MARS_FEEL(slide, "SLIDE")
 #undef MARS_FEEL
 #define MARS_ENVELOPE(name, key)                                                                   \
     Q_PROPERTY(QPointF name READ name CONSTANT)                                                    \

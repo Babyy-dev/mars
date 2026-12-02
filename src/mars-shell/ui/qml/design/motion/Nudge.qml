@@ -24,7 +24,7 @@ Item {
         side.speed = side.speed + speed
     }
     function dart(direction: int, px: real): void {
-        shove(direction * px * Math.sqrt(side.k) * Math.E)
+        shove(direction * side.speedPeakingAt(px))
     }
     function setScale(s: real, animate: bool, feel: point): void {
         if (!animate) {

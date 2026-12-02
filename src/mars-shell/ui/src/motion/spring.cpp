@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <numbers>
 
 namespace {
 
@@ -180,6 +181,19 @@ void Spring::setFeel(QPointF feel)
     Q_EMIT feelChanged();
 }
 
+void Spring::setPrecision(double precision)
+{
+    if (precision == m_precision)
+        return;
+    m_precision = precision;
+    Q_EMIT precisionChanged();
+}
+
+double Spring::speedPeakingAt(double distance) const
+{
+    return distance * std::sqrt(m_k) * std::numbers::e;
+}
+
 void Spring::setValue(double value)
 {
     m_valueSet = true;
@@ -271,7 +285,7 @@ void Spring::start()
 
 bool Spring::advance(double dt)
 {
-    const bool moving = motion::step(m_value, m_speed, m_target, m_k, m_c, dt);
+    const bool moving = motion::step(m_value, m_speed, m_target, m_k, m_c, dt, m_precision);
     Q_EMIT valueChanged();
     if (moving)
         return true;

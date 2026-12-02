@@ -28,7 +28,8 @@ what `main.panels[name]` holds.
 
 Resistance is d * (1 - 1 / (x * 0.55 / d + 1)). A fling into an end bounces, capped at 6% of the
 height; a wheel just stops. On a critically damped spring a kick of speed v peaks at v / (w e),
-so Nudge and Elastic kick with v = px * sqrt(k) * e.
+so Nudge, Elastic and Reorder size a kick with `Spring.speedPeakingAt(px)`, v = px * w * e
+(w = sqrt(k)).
 
 A Nudge scales its content, and a pointer handler inside it would shrink with it: a press near the
 edge then ends outside the shrunken bounds and `ReleaseWithinBounds` drops the click. So a Nudge's

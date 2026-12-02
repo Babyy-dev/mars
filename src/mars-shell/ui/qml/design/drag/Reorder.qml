@@ -69,7 +69,7 @@ QtObject {
         const lifted = worn[from]
         if (!lifted || settling)
             return
-        const most = span(from) * flingShare * Math.sqrt(lifted.slide.k) * Math.E
+        const most = lifted.slide.speedPeakingAt(span(from) * flingShare)
         lifted.slide.value = offset
         lifted.slide.speed = Math.max(-most, Math.min(most, speed()))
     }

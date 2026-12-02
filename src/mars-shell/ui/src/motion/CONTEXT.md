@@ -5,11 +5,13 @@ reference stepper, curve by curve.
 
 ## Spring maths (must stay exact)
 
-- `springmath.cpp` has no Qt, so tests/springcheck builds it alone.
+- `springmath.h`/`.cpp` have no Qt, so tests/springcheck builds them alone.
 - Unit mass; `(response, damping)` become `k = (2π / response)²` and `c = 2 · damping · 2π /
   response` (`stiffness()`).
 - Semi-implicit Euler in `int(dt / 0.004)` sub-steps (at least one).
-- Settled at `|target - value| < 1e-3` and `|speed| < 1e-2`; then value is target, speed 0.
+- Settled at `|target - value| < precision` and `|speed| < 10 x precision`; then value is
+  target, speed 0. `precision` is 1e-3 unless a `Spring` sets its own, in its value's units
+  (the wallpaper's parallax: half a pixel).
 - `Envelope` is one-pole, rising with time constant `attack` and sinking
   with `release` (a feel's x and y), settled within 1e-3.
 

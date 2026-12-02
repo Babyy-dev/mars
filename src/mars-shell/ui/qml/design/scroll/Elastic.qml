@@ -143,7 +143,7 @@ Item {
         kick(speed)
     }
     function kick(speed: real): void {
-        const cap = bounceMax * height * Math.sqrt(offset.k) * Math.E
+        const cap = offset.speedPeakingAt(bounceMax * height)
         offset.speed = -Math.max(-cap, Math.min(cap, speed))
         offset.target = 0
     }
