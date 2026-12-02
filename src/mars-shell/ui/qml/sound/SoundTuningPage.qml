@@ -58,7 +58,7 @@ Page {
             choices: page.presetKeys.map(key => ({ key: key, name: page.presetName(key) }))
             chosen: page.tuning ? page.tuning.preset : null
             reorderable: true
-            onPicked: key => presetRows.pick(key, null)
+            act: (key, done) => presetRows.pick(key, done)
             onMoved: (from, to) => presetRows.arrange(from, to)
         }
         Footer {

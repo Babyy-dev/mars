@@ -17,17 +17,13 @@ SettingsPage {
 
     Topic { id: appsTopic; name: "apps" }
 
-    Txt {
-        x: page.inset + Tokens.pad
-        width: page.contentWidth - 2 * Tokens.pad
+    PageNote {
         visible: appsTopic.ready && !page.hasBrowser
         role: "empty"
         text: "No apps"
     }
-    Header { x: page.inset; width: page.contentWidth; text: "Browser"; first: true; visible: page.hasBrowser }
+    Header { text: "Browser"; first: true; visible: page.hasBrowser }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.hasBrowser
         SettingsRow {
             title: "Follow theme"
@@ -79,5 +75,4 @@ SettingsPage {
             }
         }
     }
-    Gap { height: Tokens.settingsPaneBottom }
 }

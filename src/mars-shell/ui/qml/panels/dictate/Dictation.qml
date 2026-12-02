@@ -90,7 +90,7 @@ AppWindow {
             PillRow {
                 choices: choiceRow.options.map(option => ({ key: option[0], name: option[1] }))
                 chosen: win.settings[choiceRow.key] ?? null
-                onPicked: key => win.setSetting(choiceRow.key, key, null)
+                act: (key, done) => win.setSetting(choiceRow.key, key, done)
             }
         }
     }

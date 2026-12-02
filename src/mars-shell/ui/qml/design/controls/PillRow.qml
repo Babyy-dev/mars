@@ -5,13 +5,13 @@ Flickable {
     id: pills
     property var choices: []
     property var chosen: null
-    property var held: undefined
+    property var act: null
     property bool reorderable: false
     property var laid: []
     property real pressedAt: 0
     property real pointerAt: 0
     readonly property int edgePx: 24
-    readonly property var asked: held !== undefined ? held : chosen
+    readonly property var asked: hold.shown
     readonly property var shown: !choices.length || choices.some(c => c.key === asked) ? asked : choices[0].key
     signal picked(var key)
     signal moved(int from, int to)
@@ -24,8 +24,10 @@ Flickable {
     clip: true
 
     onChoicesChanged: lay()
-    onChosenChanged: held = undefined
-    function pick(key: var): void { held = key; picked(key) }
+    function pick(key: var): void {
+        picked(key)
+        hold.choose(key, act)
+    }
     function choose(key: var): void { chosen = key }
 
     function movedAsAsked(): bool {
@@ -62,6 +64,7 @@ Flickable {
         reorder.release()
     }
 
+    HeldPick { id: hold; inEffect: pills.chosen }
     WheelSideways { flickable: pills }
     Reorder {
         id: reorder

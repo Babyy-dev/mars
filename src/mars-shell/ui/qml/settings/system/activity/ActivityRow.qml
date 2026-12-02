@@ -11,12 +11,14 @@ SettingsRow {
     readonly property var sample: page.order.rowsOf(groupId).find(row => row.id === key) ?? ({})
     readonly property bool off: sample.state === "off"
     readonly property list<string> dependents: page.dependentsOn(key)
+    readonly property bool offTakesOthers: !off && dependents.length > 0
     readonly property string needsOff: page.offNeedOf(sample)
     readonly property string working: sample.pending ?? ""
     readonly property bool quitting: working === "quitting"
     property bool restarting: false
     readonly property bool restartShown: restarting || working === "restarting"
     property bool restarted: false
+    property bool flipTakesOthers: false
 
     title: sample.name ?? ""
     lead: page.format.glyphOf(sample)
@@ -30,6 +32,13 @@ SettingsRow {
     onClicked: expanded = !expanded
     transform: Resorted { item: entry; index: entry.index }
 
+    function askFlip(on: bool, control: Switch, answered: var): void {
+        flipTakesOthers = !on && offTakesOthers
+        if (flipTakesOthers)
+            page.askOff(sample.name, dependents, control, answered)
+        else
+            answered(true)
+    }
     function restart(): void {
         restarting = true
         restarted = false
@@ -59,12 +68,8 @@ SettingsRow {
         Switch {
             id: control
             checked: !entry.off
-            holdFlip: checked && entry.dependents.length > 0
-            act: (on, done) => entry.page.setFeature(entry.key, on, done)
-            onToggled: on => {
-                if (!on && holdFlip)
-                    entry.page.askOff(entry.sample.name, entry.key, entry.dependents, control)
-            }
+            asks: (on, answered) => entry.askFlip(on, control, answered)
+            act: (on, done) => entry.page.setFeature(entry.key, on, entry.flipTakesOthers, done)
         }
     }
     detail: Component {

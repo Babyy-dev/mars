@@ -7,29 +7,21 @@ SettingsPage {
     readonly property var offered: promptsTopic.data
     readonly property var prompts: offered.prompts ?? []
     readonly property string inEffect: terminalTopic.data.prompt ?? ""
-    readonly property string shown: pending !== "" ? pending : inEffect
-    readonly property var shownPrompt: prompts.find(prompt => prompt.id === shown) ?? null
-    property string pending
+    readonly property var shownPrompt: prompts.find(prompt => prompt.id === promptPick.shown) ?? null
 
     function choose(id: string): void {
-        if (id === shown || pending !== "")
-            return
-        pending = id
-        run("terminal.prompt", { id: id, try: true }, () => page.pending = "")
+        promptPick.choose(id, (prompt, done) => page.run("terminal.prompt", { id: prompt, try: true }, done))
     }
+
+    HeldPick { id: promptPick; inEffect: page.inEffect; oneAtATime: true }
 
     Topic { id: promptsTopic; name: "terminal.prompts" }
     Topic { id: terminalTopic; name: "terminal" }
 
     head: Column {
-        x: page.inset
-        width: page.contentWidth
+        width: parent.width
         Header { width: parent.width; text: "Prompt"; first: true }
-        Txt {
-            x: Tokens.pad
-            width: parent.width - 2 * Tokens.pad
-            role: "sub"
-            wrapMode: Text.Wrap
+        PageNote {
             text: "Powered by Oh My Zsh. New terminals start with the one you save."
         }
         Gap {}
@@ -55,8 +47,6 @@ SettingsPage {
 
     Gap { height: Tokens.groupGap }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.prompts.length > 0
         Repeater {
             model: page.prompts
@@ -67,17 +57,15 @@ SettingsPage {
                 value: modelData.id === page.offered.default ? "Default" : ""
                 lines: modelData.lines.slice(modelData.last ?? 0)
                 columns: page.offered.columns ?? 0
-                chosen: modelData.id === page.shown
-                applying: modelData.id === page.pending
+                chosen: modelData.id === promptPick.shown
+                applying: promptPick.holds(modelData.id)
                 onClicked: page.choose(modelData.id)
             }
         }
     }
-    Txt {
-        x: page.inset + Tokens.pad
+    PageNote {
         visible: promptsTopic.ready && page.prompts.length === 0
         role: "empty"
         text: "None yet"
     }
-    Gap { height: Tokens.settingsPaneBottom + Tokens.saveBarRoom }
 }

@@ -7,33 +7,12 @@ SettingsPage {
     readonly property var catalog: catalogTopic.data
     readonly property var sounds: soundsTopic.data
     readonly property var themes: catalog.themes ?? []
-    readonly property list<string> events: catalog.events ?? []
-    readonly property list<string> typingEvents: ["x-mars-key", "x-mars-click"]
-    readonly property list<string> alertEvents: events.filter(event => !typingEvents.includes(event))
-    readonly property list<string> typedEvents: events.filter(event => typingEvents.includes(event))
-    readonly property var themeCards: themes.filter(theme => theme.sounds.some(event => !typingEvents.includes(event)))
+    readonly property var events: catalog.events ?? []
+    readonly property var alertEvents: events.filter(event => event.kind === "alert")
+    readonly property var typedEvents: events.filter(event => event.kind === "typing")
+    readonly property list<string> typingIds: typedEvents.map(event => event.id)
+    readonly property var themeCards: themes.filter(theme => theme.sounds.some(id => !typingIds.includes(id)))
     readonly property string themeId: sounds.theme ?? ""
-    readonly property var labels: ({
-        "message": "Notification",
-        "message-new-instant": "Message",
-        "dialog-warning": "Urgent",
-        "phone-incoming-call": "Call",
-        "alarm-clock-elapsed": "Timer",
-        "audio-volume-change": "Volume",
-        "screen-capture": "Screenshot",
-        "power-plug": "Plugged in",
-        "power-unplug": "Unplugged",
-        "battery-low": "Low battery",
-        "device-added": "Connected",
-        "device-removed": "Removed",
-        "complete": "Done",
-        "bell": "Bell",
-        "desktop-login": "Login",
-        "x-mars-key": "Keys",
-        "x-mars-click": "Clicks"
-    })
-    property string pendingTheme
-    property var previewing: ({})
 
     function themeName(id: string): string {
         if (id === "none")
@@ -44,25 +23,18 @@ SettingsPage {
         return themes.filter(theme => theme.sounds.includes(event))
     }
     function chooseTheme(id: string): void {
-        if (id === themeId)
-            return
-        pendingTheme = id
-        run("sounds.theme", { id: id }, () => page.pendingTheme = "")
-    }
-    function pick(row: SoundEventRow, event: string, id: string): void {
-        run("sounds.pick", { event: event, id: id === "" ? null : id }, () => row.settled())
+        themePick.choose(id, (theme, done) => page.run("sounds.theme", { id: theme }, done))
     }
     function preview(event: string, id: string): void {
         const asked = { event: event, id: id }
-        previewing = asked
-        run("sounds.preview", asked, () => {
-            if (page.previewing === asked)
-                page.previewing = {}
-        })
+        playing.run(asked, done => page.run("sounds.preview", asked, done))
     }
     function previewingFor(event: string): string {
-        return previewing.event === event ? previewing.id : ""
+        return playing.running && playing.about.event === event ? playing.about.id : ""
     }
+
+    HeldPick { id: themePick; inEffect: page.themeId }
+    InFlight { id: playing }
 
     Topic { id: catalogTopic; name: "sounds.catalog" }
     Topic { id: soundsTopic; name: "sounds" }
@@ -75,28 +47,27 @@ SettingsPage {
     component EventRows: Repeater {
         SoundEventRow {
             id: row
-            required property string modelData
-            title: page.labels[modelData] ?? modelData
-            source: page.sounds.effective?.[modelData] ?? ""
+            required property var modelData
+            readonly property string eventId: modelData.id
+            title: modelData.label
+            source: page.sounds.effective?.[eventId] ?? ""
             sourceName: source !== "" ? page.themeName(source) : ""
-            picked: page.sounds.picks?.[modelData] ?? ""
-            fallback: page.sounds.defaults?.[modelData] ?? ""
+            picked: page.sounds.picks?.[eventId] ?? ""
+            fallback: page.sounds.defaults?.[eventId] ?? ""
             fallbackName: fallback !== "" ? page.themeName(fallback) : ""
-            themes: page.themesWith(modelData)
-            fetching: (page.sounds.busy ?? []).includes(modelData)
-            followsTheme: !page.typingEvents.includes(modelData)
-            previewing: page.previewingFor(modelData)
-            expanded: accordion.opened === modelData
-            onClicked: accordion.toggle(row, modelData)
-            onChose: id => page.pick(row, modelData, id)
-            onPlayed: id => page.preview(modelData, id)
+            themes: page.themesWith(eventId)
+            fetching: (page.sounds.busy ?? []).includes(eventId)
+            followsTheme: modelData.follows_theme
+            previewing: page.previewingFor(eventId)
+            expanded: accordion.opened === eventId
+            onClicked: accordion.toggle(row, eventId)
+            act: (id, done) => page.run("sounds.pick", { event: eventId, id: id === "" ? null : id }, done)
+            onPlayed: id => page.preview(eventId, id)
         }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Themes"; first: true }
+    Header { text: "Themes"; first: true }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         ChoiceGrid {
             id: grid
             x: Tokens.settingsCardPad
@@ -110,8 +81,8 @@ SettingsPage {
                     required property var modelData
                     width: grid.cardWidth
                     name: modelData.name
-                    chosen: modelData.id === (page.pendingTheme !== "" ? page.pendingTheme : page.themeId)
-                    busy: modelData.id === page.pendingTheme
+                    chosen: modelData.id === themePick.shown
+                    busy: themePick.holds(modelData.id)
                     playable: modelData.sounds.includes("message")
                     previewing: page.previewingFor("message") === modelData.id
                     onPicked: page.chooseTheme(modelData.id)
@@ -129,20 +100,15 @@ SettingsPage {
         }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Alerts"; above: Tokens.groupGap; visible: page.alertEvents.length > 0 }
+    Header { text: "Alerts"; above: Tokens.groupGap; visible: page.alertEvents.length > 0 }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.alertEvents.length > 0
         EventRows { model: page.alertEvents }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Typing"; above: Tokens.groupGap; visible: page.typedEvents.length > 0 }
+    Header { text: "Typing"; above: Tokens.groupGap; visible: page.typedEvents.length > 0 }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.typedEvents.length > 0
         EventRows { model: page.typedEvents }
     }
-    Gap { height: Tokens.settingsPaneBottom }
 }

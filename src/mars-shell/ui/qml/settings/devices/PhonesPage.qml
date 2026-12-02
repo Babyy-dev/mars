@@ -9,11 +9,15 @@ SettingsPage {
     readonly property bool present: !!link.present
     readonly property var devices: link.devices ?? []
     readonly property var pairing: link.pairing ?? null
+    readonly property bool paired: pairing !== null && pairing.ended === "paired"
+    property bool pairedFolded: false
+    readonly property var livePairing: paired && pairedFolded ? null : pairing
     readonly property var setup: link.setup ?? null
+    readonly property bool settingUp: setup !== null && setup.state !== "off"
     readonly property bool groupDead: present && link.group?.state === "error"
-    readonly property bool cardOpen: pairing !== null && ((pairing.rows ?? []).length > 0 || pairing.asking !== null || pairing.ended !== "")
+    readonly property bool pairingShown: livePairing !== null
+    readonly property bool cardOpen: livePairing !== null && ((livePairing.rows ?? []).length > 0 || livePairing.asking !== null || livePairing.ended !== "")
     property var shownPairing: ({})
-    property bool askedForSetup: false
 
     function call(verb: string, args: var): void {
         run(verb, args, null)
@@ -22,24 +26,32 @@ SettingsPage {
         menu.confirm(item, "Remove", `Remove “${device.name}”? It has to be paired again to connect.`, () => page.call("link.forget", { key: device.key }))
     }
     function wantSetup(): void {
-        askedForSetup = true
-        run("link.setup", {}, ok => {
-            if (!ok)
-                page.askedForSetup = false
-        })
+        setupAsk.choose(true, (wanted, done) => page.run("link.setup", {}, done))
     }
 
-    onPairingChanged: if (pairing !== null) shownPairing = pairing
-    onSetupChanged: if (setup !== null && setup.state !== "off") askedForSetup = false
-    onVisibleChanged: if (!visible && pairing !== null) call("link.cancel", {})
+    onLivePairingChanged: if (livePairing !== null) shownPairing = livePairing
+    onPairedChanged: {
+        pairedFolded = false
+        if (paired)
+            pairedHold.restart()
+        else
+            pairedHold.stop()
+    }
+    onVisibleChanged: {
+        if (visible)
+            return
+        if (pairing !== null)
+            call("link.cancel", {})
+    }
 
     Topic { id: linkTopic; name: "link" }
+    HeldPick { id: setupAsk; inEffect: page.settingUp }
     aside: Menu { id: menu }
-    Pending { id: opening; active: page.pairing !== null && !page.cardOpen }
+    Pending { id: opening; active: page.livePairing !== null && !page.cardOpen }
     Timer {
+        id: pairedHold
         interval: Tokens.pairedHoldMs
-        running: page.pairing !== null && page.pairing.ended === "paired"
-        onTriggered: page.call("link.cancel", {})
+        onTriggered: page.pairedFolded = true
     }
 
     component PhoneRow: SettingsRow {
@@ -82,15 +94,11 @@ SettingsPage {
 
     Gap {}
     EmptyState {
-        x: page.inset
-        width: page.contentWidth
         visible: !page.present
         glyph: Tokens.glyphPhones
         text: "mars-link isn't running, so phones and tablets can't connect."
     }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.present && page.devices.length > 0
         Repeater {
             model: page.devices
@@ -98,8 +106,7 @@ SettingsPage {
         }
     }
     Txt {
-        x: page.inset
-        width: page.contentWidth
+        width: parent.width
         visible: page.present && page.devices.length === 0
         horizontalAlignment: Text.AlignHCenter
         role: "empty"
@@ -107,8 +114,6 @@ SettingsPage {
     }
     Gap { visible: page.groupDead }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.groupDead
         SettingsRow {
             objectName: "link.group"
@@ -120,14 +125,12 @@ SettingsPage {
     }
     Gap { visible: page.present }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.present
         SettingsRow {
             objectName: "link.pair"
             title: "Pair a Phone or Tablet…"
-            titleColor: page.pairing === null ? Theme.accent : Theme.alpha(Theme.accent, Tokens.disabledAlpha)
-            clickable: page.pairing === null
+            titleColor: page.pairingShown ? Theme.alpha(Theme.accent, Tokens.disabledAlpha) : Theme.accent
+            clickable: !page.pairingShown
             busy: opening.shown
             onClicked: page.call("link.pair", {})
             detail: pairingCard
@@ -135,14 +138,14 @@ SettingsPage {
             expanded: page.cardOpen
         }
     }
-    Gap { height: Tokens.settingsPaneBottom }
 
     Component {
         id: pairingCard
         PhonePairing {
             pairing: page.shownPairing
             setup: page.setup
-            askedForSetup: page.askedForSetup
+            settingUp: page.settingUp
+            askedForSetup: setupAsk.holding
             onAnswered: accept => page.call("link.answer", { accept: accept })
             onCancelled: page.call("link.cancel", {})
             onNewCode: page.call("link.pair", {})

@@ -10,11 +10,19 @@ Elastic {
     default property alias rows: column.data
     readonly property real contentHeight: column.implicitHeight
     readonly property real indicatorRoom: indicator.room
+    readonly property real viewTop: scroller.contentY
+    readonly property real viewBottom: scroller.contentY + scroller.height
 
     implicitWidth: column.implicitWidth
     implicitHeight: Math.min(column.implicitHeight, maxHeight)
     flickable: scroller
 
+    function topOf(item: Item): real {
+        let top = 0
+        for (let at = item; at !== null && at !== column; at = at.parent)
+            top += at.y
+        return top
+    }
     function intoView(y0: real, y1: real, animate: bool): void {
         const top = glide.running ? glide.destination : scroller.contentY
         const bottom = top + scroller.height

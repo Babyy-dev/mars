@@ -18,11 +18,13 @@ never changes how it is used. New parts go in the folder whose first line fits t
 - `surfaces/`: glass, shadows, popovers, panel cards, sheets, dialogs, windows, menus.
 - `pages/`: a page's frame: pages, headers, footers, groups of settings, empty states.
 - `rows/`: one line of a list or a form, and sortable columns.
-- `scroll/`: scrolling, elastic edges, wheels, paging, zoom.
+- `scroll/`: scrolling, elastic edges, wheels, paging, zoom, what is near view.
 - `drag/`: swipes (`WorkspaceSwipe`: an output's three-finger workspace swipe), reordering, drops (`DropZone`; `bare` keeps only its drop and light), moving and detaching cards.
 - `motion/`: things arriving, leaving, growing and moving.
 - `status/`: spinners, progress, gauges, badges, counts, state dots, curves.
 - `pictures/`: avatars, rounded and recoloured pictures, wallpapers, QR codes.
+- `calls/`: no pixels; what a control or page asked core, what is out and what came back
+  (`HeldPick`, `NewestCall`, `InFlight`, `CoreReplies`): `calls/CONTEXT.md`.
 - `parts/<surface>/`: the parts only one big surface draws (media, chat, call, voice, lock,
   lens, overview, devices, settings, demo); PARTS.md has their notes. A part a second surface
   starts using moves up to the shared folder it fits.
@@ -108,9 +110,12 @@ room on its side, the choices scroll (a ScrollBox); it opens on the side with mo
 `overChoices` / `underChoices` are components over / under the choices (a message's reactions;
 the status popover); `over()` opens above a thing. The part over the choices holds the card's
 focus, so a field in it with `focus: true` takes the keyboard when the menu opens.
-`confirm(item, verb, heading, fn)` is the one way to ask before a destructive action: a single red
-choice under `item`, and a row with a `held` property stays highlighted while it is open (the menu
-clears `held` when it closes).
+`confirmWithAnswer(item, verb, heading, answered)` is the one way to ask before a destructive
+action: a single red choice under `item`; `answered(true)` on the choice, `answered(false)` once the
+menu closes, another menu replaces it or it can't open (no window), so a held switch never waits
+on a question nobody sees. `popupWithAnswer` takes the answer in, after the one it replaces is
+settled. `confirm(item, verb, heading, fn)` is that with `fn` run
+on yes. A row with a `held` property stays highlighted while it is open.
 
 ## Status tones
 
@@ -154,6 +159,15 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   (`translateY(0.5px)`); the hero's images keep 6 px to their right.
 - Slider: laid out 6 px above, 2 at the sides, trough 9 px down. A press on the trough warps
   the knob there. Not focusable: the keys belong to the OSD.
+- SliderRow owns how a drag reaches core; a page only names the command. Values it hands out
+  are snapped to `step` from `from` (`snappedValue` is the shown position snapped), and the knob
+  holds the asked value through a HeldPick on the snapped `position`. `mode` names the way,
+  from the callbacks set (`act` wins): `"live"`, `act: (value, done) => ...` runs while
+  dragging through `NewestCall`; `"settle"`, `settle: (value, done) => ...` runs once when the
+  drag is let go (a wheel move: once it rests), only for a changed value, for commands too
+  costly per move. `SliderRest` times it, and `preview: value => ...` (only with `settle`) fires
+  once the drag rests for `sliderRestMs`, and again on an unchanged let-go after a preview, so
+  what the preview shows always ends where the knob was let go. `"still"` only emits `slid`.
 - ColourPicker: a `Swatch` that opens `ColourMixer` (saturation-value plane, hue strip, hex
   field) in the window's `Menu` (`overChoices`), so it opens and closes as every menu does.
   `picked(colour)` fires only when a pick settles (a drag let go, a full hex entered), never per
@@ -162,19 +176,28 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
 - ListKeys (singleton): `step(event)` is +1 for Down, Tab, Ctrl+J, Ctrl+N and -1 for Up, Backtab,
   Ctrl+K, Ctrl+P, else 0 (Launcher, Clipboard). `activates` is Space/Enter, `asksMenu` the Menu
   key or Shift+F10; `leaveBack(scope)` sends Shift+Tab to before a scope that is one Tab stop.
-- Switch: `toggled` fires only when the user flips it. It is controlled: it never writes
-  `checked`, so the caller's binding stays the truth. A flip shows at once. A command-backed
-  switch sets `act: (on, done) => ...` and hands `done` to its own Core.call as the reply (or
-  as `then` of `run()`/a wrapper). A failed reply re-syncs it to `checked` (the topic is the
-  truth); after a success the flip stays until `checked` changes (core doesn't promise the
-  topic changes before the reply). Replies of an older flip and other commands are ignored. An `act` that bails without calling Core must call `done(false)`.
-  `holdFlip` keeps the flip until the caller calls `snapBack()` (a confirm dialog in between).
+- Switch: `toggled` fires only when a user's flip goes ahead (after a yes, when it `asks`). It
+  is controlled: it never writes `checked`, so the caller's binding stays the truth; a flip holds
+  through a HeldPick on `checked`. A command-backed switch sets `act: (on, done) => ...` and hands
+  `done` to its Core call; an `act` that bails without calling Core must call `done(false, null)`.
+  `asks: (on, answered) => ...` (always with an `act`) puts a question between the flip and
+  `act`: `answered(confirmed)` runs `act` or springs back. It hands `answered` to
+  `ConfirmDialog.askWithAnswer` or `Menu.confirmWithAnswer`; a null `asks` acts at once.
   A switch with no state elsewhere keeps its own: `onToggled: on => checked = on`.
+- PillRow is controlled the same way: a pick holds through a HeldPick on `chosen`. A
+  command-backed row sets `act: (key, done) => ...` and hands `done` to its Core call. `picked`
+  still fires on every pick.
 - SettingsPage: the skeleton of a Settings page. SettingsApp sets its `title` and `glyph` from the section list and the page draws the one `PageTitle` above `head` (`titled: false` for Theme, whose preview carries it). It owns `contentWidth`/`inset`, `error` with the
-  one red banner (under `head`, above the list), `run(verb, args, then)` (clears the error, calls
-  core, `then(ok, reply)`, shows `failure(reply)` when refused), the top margin and the scroll box
-  (`scroller`, `reach`, `endReached`, `listShown`). Children are the list's rows; `head` is the
-  fixed top (preview, title, search); `aside` takes menus and dialogs, which are not rows.
+  one red banner (under `head`, above the list), `run(verb, args, then)`, `runFor(thing, verb,
+  args, then)` for rows that share a verb, and `launch(...)` (the same through `Launch.call`):
+  `then(ok, reply)` on every reply, `Format.failure(reply)` in the banner only from the latest
+  call on that thing (the verb, for `run`). The banner stays until the next call on its thing or
+  another failure (`showFailure(thing, text)`). Rows sit in a column `contentWidth` wide at
+  `inset` and fill it (`SettingsGroup`, `Header` by themselves; a text line is a `PageNote`);
+  `head` (preview, title, search) is that wide; `aside` takes
+  menus and dialogs. Below the rows: `settingsPaneBottom`, plus `saveBarRoom` while
+  `saveBarShown` (SettingsApp binds it). Also the top margin and the scroll box (`scroller`,
+  `reach`, `endReached`, `listShown`).
 - MultilineField: no scrollbar. It draws its own caret blink; the input's own is hidden.
 - SettingsRow: its hover fill rounds at a Group's
   ends; an inline-edited title keeps at most half the row. Disabled, only its
@@ -190,7 +213,9 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   emptying the Trash): Cancel takes focus, so Enter keeps things, and the action is red.
   A question asked while another is open waits until that one closes (answered, dismissed or
   withdrawn), never replacing it, and keeps the text it was asked with (a count may be stale);
-  the dialog is modal, so only window shortcuts can queue one.
+  the dialog is modal, so only window shortcuts can queue one. Every question answers through
+  one channel, `askWithAnswer(heading, words, action, answered)`: `answered(false)` on Cancel,
+  Escape, a scrim press or a withdraw; `ask` and `askBeforeDestroying` run `then` only on yes.
   `InlineConfirm` is the third case: a yes/no taking over a footer or bar in place (the picker's
   permanent delete and save-over). It owns the question, as ConfirmDialog does: `ask(words,
   action, then, back)`, `answer(confirmed)`, `withdraw()`, `forget()`, `asking`; `back` puts the
@@ -308,7 +333,8 @@ differs from the drawn card.
   BlurArea, and Hyprland blurs only those (AppSurface `blurAreasOnly`). Such a window never
   changes its own size after mapping: its card grows inside the fixed box (the file picker),
   because Hyprland's resize stretches the old buffer and a min/max change re-centres it.
-- Pictures (`FilePicture`, `ZoomablePicture`): `pictures/CONTEXT.md`.
+- Pictures (`FilePicture`, `ZoomablePicture`): `pictures/CONTEXT.md`. Asked from core near view
+  (`CoreReplies`, `scroll/`'s `AskWhenNear` and `NearView`): `calls/CONTEXT.md`.
 - `PlayControls`: play/pause, a `SeekBar` and the time left, for any player (seconds).
   `ResizeGrip` starts the compositor's interactive resize on press. `ColumnGrip` sits at the
   foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),

@@ -5,12 +5,15 @@ FocusScope {
     id: page
 
     property string error
+    property string failedThing
     property string title
     property string glyph
     property bool titled: true
     property bool listShown: true
+    property bool saveBarShown: false
     property real reach: 0
-    default property alias rows: list.rows
+    property var lastSent: ({})
+    default property alias rows: content.data
     property alias head: headBox.data
     property alias aside: asideBox.data
     readonly property ScrollBox scroller: list
@@ -20,17 +23,30 @@ FocusScope {
     readonly property real inset: Math.round((width - contentWidth) / 2)
     signal endReached()
 
-    function failure(reply: var): string {
-        return reply.msg ?? reply.code ?? ""
-    }
     function run(verb: string, args: var, then: var): void {
-        error = ""
-        Core.call(verb, args, (ok, reply) => {
+        runFor(verb, verb, args, then)
+    }
+    function runFor(thing: string, verb: string, args: var, then: var): void {
+        Core.call(verb, args, replyCallback(thing, then))
+    }
+    function launch(verb: string, args: var, then: var): void {
+        Launch.call(verb, args, replyCallback(verb, then))
+    }
+    function replyCallback(thing: string, then: var): var {
+        if (failedThing === thing)
+            showFailure("", "")
+        const sent = (lastSent[thing] ?? 0) + 1
+        lastSent[thing] = sent
+        return (ok, reply) => {
             if (then)
                 then(ok, reply)
-            if (!ok)
-                page.error = page.failure(reply)
-        })
+            if (!ok && page.lastSent[thing] === sent)
+                page.showFailure(thing, Format.failure(reply))
+        }
+    }
+    function showFailure(thing: string, failure: string): void {
+        failedThing = thing
+        error = failure
     }
 
     PageTitle {
@@ -43,8 +59,9 @@ FocusScope {
     }
     Item {
         id: headBox
+        x: page.inset
         y: pageTitle.visible ? pageTitle.y + pageTitle.height + (height > 0 ? Tokens.groupGap : 0) : Tokens.settingsPaneX
-        width: page.width
+        width: page.contentWidth
         height: childrenRect.y + childrenRect.height
     }
     Txt {
@@ -72,10 +89,12 @@ FocusScope {
             visible: page.listShown
             reach: page.reach
             onEndReached: page.endReached()
-            Item {
-                visible: pageTitle.visible
-                width: 1
-                height: visible ? Tokens.groupGap : 0
+            Column {
+                id: content
+                x: page.inset
+                width: page.contentWidth
+                topPadding: pageTitle.visible ? Tokens.groupGap : 0
+                bottomPadding: Tokens.settingsPaneBottom + (page.saveBarShown ? Tokens.saveBarRoom : 0)
             }
         }
     }
@@ -88,8 +107,9 @@ FocusScope {
         hoverEnabled: true
         Item {
             id: pinBox
+            x: page.inset
             y: edges.fade
-            width: parent.width
+            width: page.contentWidth
             height: childrenRect.height
         }
     }

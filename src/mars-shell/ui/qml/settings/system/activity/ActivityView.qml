@@ -6,7 +6,6 @@ SettingsPage {
 
     property var activity: ({})
     property bool live: true
-    property Switch asking: null
     property string sortKey
     readonly property var summary: activity.summary ?? ({})
     readonly property var energy: activity.energy ?? ({})
@@ -78,20 +77,13 @@ SettingsPage {
         const off = (row.requires ?? []).map(id => marsRows.find(other => other.id === id))
         return off.filter(other => other && other.state === "off").map(other => other.name).join(" and ")
     }
-    function setFeature(id: string, on: bool, done: var): void {
-        run("activity.feature", { id: id, on: on }, done)
+    function setFeature(id: string, on: bool, withDependents: bool, done: var): void {
+        runFor(`activity.feature.${id}`, "activity.feature", { id: id, on: on, with_dependents: withDependents }, done)
     }
-    function askOff(name: string, id: string, dependents: list<string>, control: Switch): void {
-        asking = control
+    function askOff(name: string, dependents: list<string>, control: Switch, answered: var): void {
         const others = dependents.join(" and ")
-        menu.confirm(control, dependents.length === 1 ? "Turn Off Both" : "Turn Off All",
-                     `${others} ${dependents.length === 1 ? "needs" : "need"} ${name} and turn${dependents.length === 1 ? "s" : ""} off with it.`, () => {
-            view.asking = null
-            view.run("activity.feature", { id: id, on: false, with_dependents: true }, ok => {
-                if (!ok)
-                    control.snapBack()
-            })
-        })
+        menu.confirmWithAnswer(control, dependents.length === 1 ? "Turn Off Both" : "Turn Off All",
+                               `${others} ${dependents.length === 1 ? "needs" : "need"} ${name} and turn${dependents.length === 1 ? "s" : ""} off with it.`, answered)
     }
     function askForceQuit(row: var, button: Item): void {
         menu.confirm(button, "Force Quit", `Force quit ${row.name}? Unsaved work is lost.`,
@@ -139,27 +131,17 @@ SettingsPage {
         ].filter(line => line[1] !== "")
     }
 
-    readonly property Connections menuClosing: Connections {
-        target: menu
-        function onClosed(): void {
-            if (view.asking)
-                view.asking.snapBack()
-            view.asking = null
-        }
-    }
     readonly property Component energyInfo: Component {
         ActivityEnergyInfo { page: view }
     }
 
     ActivitySummary {
-        x: view.inset
-        width: view.contentWidth
+        width: parent.width
         page: view
     }
     Gap {}
     SortHeads {
-        x: view.inset
-        width: view.contentWidth
+        width: parent.width
         within: view.scroller.flick
         pin: view.pin
         pinLine: view.pinLine
@@ -171,21 +153,16 @@ SettingsPage {
         model: view.groupNames
         ActivityGroup {
             required property var modelData
-            x: view.inset
-            width: view.contentWidth
+            width: parent.width
             groupId: modelData[0]
             name: modelData[1]
             page: view
         }
     }
-    Txt {
-        x: view.inset + Tokens.pad
-        width: view.contentWidth - 2 * Tokens.pad
+    PageNote {
         topPadding: Tokens.pad
         role: "caption"
-        wrapMode: Text.Wrap
         text: "Numbers are averages over the last few seconds. Rows re-sort every 3 seconds at most, so nothing jumps under the pointer."
     }
-    Gap { height: Tokens.settingsPaneBottom }
     aside: Menu { id: menu }
 }

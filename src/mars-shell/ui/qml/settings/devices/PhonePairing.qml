@@ -6,11 +6,11 @@ Item {
 
     required property var pairing
     required property var setup
+    required property bool settingUp
     property bool askedForSetup: false
     property real now: Date.now() / 1000
     readonly property var asking: pairing.asking ?? null
     readonly property string ended: pairing.ended ?? ""
-    readonly property bool settingUp: setup !== null && setup.state !== "off"
     readonly property bool appArrived: settingUp && (setup.downloads ?? 0) > 0
     readonly property bool gettingApp: (settingUp || askedForSetup) && !appArrived && asking === null && ended === ""
     readonly property bool phoneJoined: gettingApp && (setup?.phones ?? 0) > 0

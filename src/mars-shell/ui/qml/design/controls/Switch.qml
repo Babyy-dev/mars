@@ -5,17 +5,17 @@ Item {
     id: sw
 
     property bool checked: false
-    property bool holdFlip: false
     property var act: null
+    property var asks: null
     signal toggled(bool on)
 
     implicitWidth: 2 * (Tokens.switchKnob + 2 * knobInset)
     implicitHeight: Tokens.switchKnob + 2 * knobInset
     Accessible.role: Accessible.CheckBox
     Accessible.checkable: true
-    Accessible.checked: sw.checked
-    Accessible.onToggleAction: sw.flip(!sw.checked)
-    Accessible.onPressAction: sw.flip(!sw.checked)
+    Accessible.checked: sw.shownOn
+    Accessible.onToggleAction: sw.flip(!sw.shownOn)
+    Accessible.onPressAction: sw.flip(!sw.shownOn)
     opacity: enabled ? 1 : 0.5
     layer.enabled: !enabled
     PixelSnap.active: layer.enabled
@@ -27,35 +27,38 @@ Item {
     readonly property real squish: press.value * Tokens.switchSquish
     property bool dragging: false
     readonly property bool lit: slide.target >= 0.5
-    property bool awaiting: false
-    property int flipId: 0
-    onCheckedChanged: {
-        awaiting = false
-        if (!dragging)
-            slide.target = checked ? 1 : 0
-    }
-    Component.onCompleted: slide.jump(checked ? 1 : 0)
+    readonly property bool shownOn: hold.shown === true
+    onShownOnChanged: snapBack()
+    Component.onCompleted: slide.jump(shownOn ? 1 : 0)
 
     function snapBack(): void {
-        awaiting = false
         if (!dragging)
-            slide.target = checked ? 1 : 0
+            slide.target = shownOn ? 1 : 0
     }
     function flip(on: bool): void {
         slide.target = on ? 1 : 0
-        if (on === checked)
+        if (on === shownOn)
             return
+        if (asks) {
+            hold.choose(on, (asked, done) => sw.ask(asked, done))
+            return
+        }
         toggled(on)
-        if (!act || holdFlip)
+        hold.choose(on, act)
+    }
+    function ask(on: bool, done: var): void {
+        asks(on, confirmed => sw.answered(on, confirmed, done))
+    }
+    function answered(on: bool, confirmed: bool, done: var): void {
+        if (!confirmed) {
+            done(false, null)
             return
-        awaiting = true
-        const mine = ++flipId
-        act(on, (ok, reply) => {
-            if (!ok && mine === sw.flipId && sw.awaiting)
-                sw.snapBack()
-        })
+        }
+        toggled(on)
+        act(on, done)
     }
 
+    HeldPick { id: hold; inEffect: sw.checked }
     Spring { id: slide; feel: Tokens.springy(Feels.snap) }
     Spring { id: press; feel: Feels.press }
 

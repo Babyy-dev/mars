@@ -722,7 +722,7 @@ QtObject {
     readonly property int wallpaperSeenAhead: 240
     readonly property int fontSeenAhead: 240
     readonly property int pointerSeenAhead: 240
-    readonly property int pointerSizeRestMs: 100
+    readonly property int sliderRestMs: 100
     readonly property real faceLineHeight: 1.3
     readonly property int compareMaxHeight: 380
     readonly property int compareKnob: 28

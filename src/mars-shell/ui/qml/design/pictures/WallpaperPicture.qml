@@ -16,7 +16,7 @@ Item {
     readonly property OutputPixels outputPixels: OutputPixels { output: picture.output }
     readonly property bool sized: output === "" || outputPixels.known
     readonly property bool ready: shownUrl.toString() !== ""
-    readonly property bool settled: ready && !fading && incoming.source.toString() === ""
+    readonly property bool settled: !fading && incoming.source.toString() === ""
 
     property url shownUrl
     property bool fading: false

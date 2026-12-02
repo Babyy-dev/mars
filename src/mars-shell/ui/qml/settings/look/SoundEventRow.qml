@@ -11,22 +11,15 @@ SettingsRow {
     required property string fallbackName
     required property var themes
     required property bool fetching
-    property bool followsTheme: true
+    required property bool followsTheme
+    required property var act
     property string previewing
-    signal chose(string id)
     signal played(string id)
 
-    property string waitingFor: "-"
-    readonly property string shownPick: waitingFor !== "-" ? waitingFor : picked
+    readonly property string shownPick: soundPick.shown
 
     function choose(id: string): void {
-        if (id === shownPick)
-            return
-        waitingFor = id
-        chose(id)
-    }
-    function settled(): void {
-        waitingFor = "-"
+        soundPick.choose(id, row.act)
     }
     function playable(id: string): bool {
         return id !== "" && id !== "none"
@@ -97,5 +90,6 @@ SettingsRow {
         }
     }
 
-    Pending { id: waiting; active: row.fetching || row.waitingFor !== "-" }
+    HeldPick { id: soundPick; inEffect: row.picked }
+    Pending { id: waiting; active: row.fetching || soundPick.holding }
 }

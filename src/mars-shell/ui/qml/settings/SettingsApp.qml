@@ -13,6 +13,8 @@ AppWindow {
     property string current: "theme"
     property SettingsPage shownPage: null
     property bool saving: false
+    property real pageOpens: 0
+    property string pageSession: ""
     readonly property bool trying: themeTopic.data.trying === true
     readonly property var sections: [
         { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, heading: "Look & Feel", page: themePage },
@@ -47,6 +49,11 @@ AppWindow {
     Topic {
         name: "settings.page"
         onChanged: {
+            const opens = data.opens ?? 0
+            if (opens === app.pageOpens && Core.session === app.pageSession)
+                return
+            app.pageOpens = opens
+            app.pageSession = Core.session
             const key = data.page ?? ""
             if (app.sections.some(section => section.key === key))
                 app.current = key
@@ -66,7 +73,10 @@ AppWindow {
         id: themePage
         ThemePage {
             theme: themeTopic.data
+            trying: app.trying
             schemes: app.schemes
+            schemeId: app.schemeId
+            scheme: app.scheme
             recolourCollections: schemesTopic.data.recolour ?? []
         }
     }
@@ -185,6 +195,12 @@ AppWindow {
                     }
                     Component.onCompleted: visited = current
                     anchors.fill: parent
+                    Binding {
+                        target: section.page
+                        property: "saveBarShown"
+                        value: app.trying
+                        when: section.page !== null
+                    }
                     Loader {
                         id: pageLoader
                         anchors.fill: parent

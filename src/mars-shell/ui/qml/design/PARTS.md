@@ -101,6 +101,16 @@ caption never moves the row.
 
 The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, the arrangement's
 `ScreenStage`/`ScreenTile`, `PromptRow`): qml/settings/CONTEXT.md.
+- `PageNote` is a page's line of words between groups: `Tokens.pad` in from the column, wrapping,
+  `sub` (or `empty`/`caption`). `ListOrSegmented` shows `choices` as a `ChoiceList` under a
+  `Header` (`label`) while `listed`, else as a `Segmented` strip; it fills `room` as a list and
+  fits its strip within it.
+- `ChoiceCard` is every card picked in a `ChoiceGrid` (`SchemeCard`, `SoundThemeCard`,
+  `PointerCard`'s card): the press nudge, Tab and Space/Enter, the `CardFace` with its chosen
+  ring, the focus ring, hover and `ReleaseWithinBounds` tap, and `busy` as a spinner (after
+  `Pending`'s wait) at the end of `nameLine`, whose words end at `nameEnd`. A card is only its
+  content (children go on the face) and its `ground`. Picture tiles with a `ChosenRing`
+  (`WallpaperTile`, `Swatch`) and filled `Tile`s are other kinds and keep their own.
 - `DeviceOutline` is the one painter of a phone or tablet, on every surface (Arrangement tile,
   Devices panel head, shelf tile, the shelf's folded `mark`, pairing). Its caller gives a box
   and core's device `screen` record (`{width, height, rotation, shape}`, as the device is held
@@ -147,7 +157,8 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
 - Raw codepoints live only in `Tokens` as `glyph*`; one codepoint has one name.
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
   `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside
-  an interactive Flickable scrolls the list instead. `SliderRow` never rounds, the owner snaps.
+  an interactive Flickable scrolls the list instead. `SliderRow` sends through `act` or
+  `settle`/`preview` (CONTEXT.md, "Controls"); its `slid` stays raw, for owners that map it.
 - Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip` or a
   `ReorderHandle` (⠿) at their end; a `PillRow` by `reorderable`; a Menu's choices styled
   `"movable"`, whose order comes back through `moved` and `rearranged(list)`): the owner's model

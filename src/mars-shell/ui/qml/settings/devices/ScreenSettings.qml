@@ -77,7 +77,6 @@ Column {
     Gap {}
 
     SettingsGroup {
-        width: parent.width
         visible: screen.showsUse || screen.showsSize || screen.showsBrightness
         SettingsRow {
             title: "Use as"
@@ -107,14 +106,13 @@ Column {
             title: "Brightness"
             visible: screen.showsBrightness
             position: screen.backlight ? screen.backlight.level : 0
-            value: `${Math.round(brightness.shownPosition * 100)}%`
-            onSlid: level => Core.send("display.brightness", { set: level })
+            value: `${Math.round(brightness.snappedValue * 100)}%`
+            act: (level, done) => screen.act("display.brightness", { set: level }, done)
         }
     }
     Gap { visible: screen.showsResolution || screen.showsRate || screen.showsRotation || screen.showsSmooth }
 
     SettingsGroup {
-        width: parent.width
         visible: screen.showsResolution || screen.showsRate || screen.showsRotation || screen.showsSmooth
         SettingsRow {
             title: "Resolution"
@@ -156,7 +154,6 @@ Column {
     Gap {}
 
     SettingsGroup {
-        width: parent.width
         SettingsRow {
             title: "Colour"
             pickMenu: screen.menu
@@ -194,7 +191,6 @@ Column {
     Gap { visible: screen.showsWorkspaces }
 
     SettingsGroup {
-        width: parent.width
         visible: screen.showsWorkspaces
         SettingsRow {
             title: "Workspaces that open here"

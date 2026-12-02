@@ -7,37 +7,29 @@ SettingsPage {
     readonly property var pointer: pointerTopic.data
     readonly property var themes: pointer.themes ?? []
     readonly property var inEffect: pointer.in_effect ?? ({})
-    readonly property var shown: asked ?? inEffect
+    readonly property var shown: lookPick.shown
     readonly property var shownTheme: themes.find(theme => theme.id === shown.theme) ?? null
     readonly property list<string> firstDot: shownTheme ? shownTheme.colours[0].dot : []
     readonly property bool customShown: shown.colour === "custom" && shownTheme !== null
-    readonly property int smallest: 24
-    readonly property int largest: 96
-    readonly property int sizeShown: sizeAsked > 0 ? sizeAsked : (inEffect.size ?? smallest)
+    readonly property bool sizesKnown: pointer.sizes !== undefined
+    readonly property var sizes: pointer.sizes ?? ({})
+    readonly property int smallest: sizes.smallest ?? 0
+    readonly property int largest: sizes.largest ?? 0
+    readonly property int sizeInEffect: inEffect.size ?? smallest
     readonly property var shake: windowsTopic.data.shake ?? ({})
     readonly property bool shakeInstalled: !!shake.installed
     readonly property var press: windowsTopic.data.press ?? ({})
     readonly property bool pressInstalled: !!press.installed
-    property var asked: null
-    property int sizeAsked: 0
-    property real sizeHeld: 0
-    property int tries: 0
 
     function attempt(change: var, settled: var): void {
-        const mine = ++tries
-        error = ""
-        Core.call("pointer.try", change, (ok, reply) => {
-            settled()
-            if (!ok && mine === page.tries)
-                page.error = page.failure(reply)
-        })
+        run("pointer.try", change, settled)
+    }
+    function sameLook(look: var, effect: var): bool {
+        return look.theme === effect.theme && look.colour === effect.colour
+               && (look.colour !== "custom" || (look.fill === effect.fill && look.outline === effect.outline))
     }
     function tryLook(look: var): void {
-        asked = look
-        attempt(look, () => {
-            if (page.asked === look)
-                page.asked = null
-        })
+        lookPick.choose(look, (asked, done) => page.attempt(asked, done))
     }
     function tryColour(theme: string, colour: string): void {
         if (theme === shown.theme && colour === shown.colour)
@@ -58,49 +50,26 @@ SettingsPage {
     function hexOf(picked: color): string {
         return picked.toString().toUpperCase()
     }
-    function previewSize(size: real): void {
-        sizeHeld = size
-        sizeRest.restart()
-    }
-    function trySize(): void {
-        sizeRest.stop()
-        const size = Math.round(sizeHeld)
-        sizeHeld = 0
-        if (size === 0 || size === sizeShown)
-            return
-        sizeAsked = size
-        attempt({ size: size }, () => {
-            if (page.sizeAsked === size)
-                page.sizeAsked = 0
-        })
-    }
     function openRepo(repo: string): void {
-        Launch.call("spawn.open", { uri: "https://github.com/" + repo }, (ok, reply) => {
-            if (!ok)
-                page.error = page.failure(reply)
-        })
+        launch("spawn.open", { uri: "https://github.com/" + repo }, null)
     }
 
+    HeldPick { id: lookPick; inEffect: page.inEffect; matches: (look, effect) => page.sameLook(look, effect) }
     Topic { id: pointerTopic; name: "pointer" }
     Topic { id: windowsTopic; name: "windows" }
     aside: Menu { id: pageMenu }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Themes"; first: true }
+    Header { text: "Themes"; first: true }
     PointerThemes {
-        x: page.inset
-        width: page.contentWidth
         themes: page.themes
         shown: page.shown
         building: page.pointer.busy ?? ({})
-        viewTop: page.scroller.flick.contentY - y
-        viewBottom: page.scroller.flick.contentY + page.scroller.flick.height - y
+        box: page.scroller
         onPicked: (theme, colour) => page.tryColour(theme, colour)
         onOpened: repo => page.openRepo(repo)
     }
 
     Header {
-        x: page.inset
-        width: page.contentWidth
         text: "Custom colours"
         above: Tokens.groupGap
         visible: page.customShown
@@ -113,8 +82,6 @@ SettingsPage {
         }
     }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: page.customShown
         SettingsRow {
             title: "Fill"
@@ -141,24 +108,18 @@ SettingsPage {
     }
 
     Gap {}
-    Timer {
-        id: sizeRest
-        interval: Tokens.pointerSizeRestMs
-        onTriggered: Core.send("pointer.preview", { size: Math.round(page.sizeHeld) })
-    }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         SliderRow {
             id: sizeRow
+            visible: page.sizesKnown
             title: "Size"
             from: page.smallest
             to: page.largest
             step: 1
-            position: page.sizeShown
-            value: `${Math.round(sizeRow.dragging ? sizeRow.shownPosition : page.sizeShown)} px`
-            onSlid: size => page.previewSize(size)
-            onReleased: page.trySize()
+            position: page.sizeInEffect
+            value: `${sizeRow.snappedValue} px`
+            preview: size => Core.send("pointer.preview", { size: size })
+            settle: (size, done) => page.attempt({ size: size }, done)
         }
         SettingsRow {
             title: "Shake pointer to find it"
@@ -187,5 +148,4 @@ SettingsPage {
             }
         }
     }
-    Gap { height: Tokens.settingsPaneBottom + Tokens.saveBarRoom }
 }

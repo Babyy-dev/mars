@@ -31,8 +31,7 @@ SettingsPage {
 
     head: Field {
         id: query
-        x: searched.inset
-        width: searched.contentWidth
+        width: parent.width
         kind: "search"
         placeholder: "Search"
         onKeyPressed: event => {
@@ -55,8 +54,7 @@ SettingsPage {
             id: group
             required property var modelData
             required property int index
-            x: searched.inset
-            width: searched.contentWidth
+            width: parent.width
             visible: searched.shows(modelData)
             Header {
                 text: group.modelData.name
@@ -69,5 +67,4 @@ SettingsPage {
             }
         }
     }
-    Gap { height: Tokens.settingsPaneBottom + Tokens.saveBarRoom }
 }

@@ -9,26 +9,27 @@ Column {
     required property real strength
     required property string schemeName
     required property string editing
+    required property var run
     signal opened(string path)
     signal cancelled()
     signal used(string path, real strength)
 
-    property bool choosing: false
     readonly property string origin: wallpaper.origin ?? ""
     readonly property bool mineInUse: origin.startsWith("file:")
 
     function choose(): void {
-        choosing = true
-        Core.call("wallpaper.choose", {}, (ok, reply) => {
-            yours.choosing = false
+        fileChoice.run("", done => yours.run("wallpaper.choose", {}, (ok, reply) => {
+            done(ok, reply)
             if (ok && reply.path)
                 yours.opened(reply.path)
-        })
+        }))
     }
 
     topPadding: Tokens.settingsCardPad
     bottomPadding: Tokens.settingsCardPad
     spacing: Tokens.settingsCardPad
+
+    InFlight { id: fileChoice }
 
     WallpaperTile {
         x: Tokens.settingsCardPad
@@ -45,8 +46,8 @@ Column {
         visible: yours.editing === ""
         glyph: Tokens.glyphImage
         text: "Choose a picture"
-        busy: yours.choosing
-        onClicked: if (!yours.choosing) yours.choose()
+        busy: fileChoice.running
+        onClicked: yours.choose()
         onDropped: path => yours.opened(path)
     }
     WallpaperEditor {

@@ -38,7 +38,6 @@ Column {
     Gap {}
 
     SettingsGroup {
-        width: parent.width
         SettingsRow {
             visible: !!device.display.able
             title: "Use as display"

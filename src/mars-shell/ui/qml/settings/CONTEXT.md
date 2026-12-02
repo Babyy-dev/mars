@@ -3,14 +3,29 @@
 The Settings app (`mars-ui --app settings`; core side: modules/theme/CONTEXT.md, INTERFACE.md 3.1a). Each page sits in the folder of its sidebar heading (`look/`, `devices/`, `system/`, `learn/`).
 Facts the code can't show:
 
-- Every page is a `SettingsPage` (design/CONTEXT.md): width, the error banner and `run()` are its,
-  not the page's. A page's own state or call goes through `run()`.
+- Every page is a `SettingsPage` (design/CONTEXT.md): width, the room at the bottom (and above
+  the Save bar), the error banner and `run()` are its, not the page's. A page's own state or call
+  goes through `run()` (`launch()` for `spawn.*`), and a part a page hands it to takes it as
+  `run` (PresetRows, WallpaperSection, YoursBody). Rows that share a verb (Camera's `camera.set`,
+  Activity's `activity.feature`) name their own thing through `runFor`, so one row's failure
+  isn't dropped by another's call. Calls left elsewhere: the wallpaper catalogs are a
+  `CoreReplies` (their failure shows in the grid, not the banner) and Commands' copy (logged).
+- A Switch or PillRow that sends a command does it in `act`, with `done` as `run()`'s reply, so a
+  refused change shows the saved value again; a question before it is the Switch's `asks`.
+  Any other pick that shows as chosen until the topic has it is a `HeldPick`; a call with no
+  chosen value (a file chooser, a preview, a wallpaper being tried) is an `InFlight`.
 - A section's page is made the first time it is shown and kept until the window closes, so a
   theme being tried keeps its page (and the Save bar) while another section shows.
 - The window opens on the page named by the `settings.page` topic (`{page, opens}`, set by every
   `settings.open`) and follows it while open, so "open on Activity" works for a window that
   doesn't exist yet and for one that does. An unknown key is ignored. A topic, not an event: the
-  window isn't subscribed yet when core starts it, and events are not replayed.
+  window isn't subscribed yet when core starts it, and events are not replayed. Only an `opens`
+  unlike the last one seen moves the window: the topic also changes when core restarts (stale,
+  then a fresh core's empty snapshot), and that must not take the user back to an old page. Core
+  counts `opens` from 0 again when it restarts, so the last one seen is kept with the core
+  session it came from (`Core.session`, new with each core) and forgotten with it. Not
+  `Topic.ready`: it only drops after the link has been down a second, and a core restart can be
+  quicker.
 - Shortcuts lists `hypr.bindings` (hypr/CONTEXT.md, "Bindings"), read once when the page is made.
   Search filters by every word in the description or the key names; every row stays made and only
   hides, so typing never remakes the list. Escape clears a search first.
@@ -35,29 +50,39 @@ Facts the code can't show:
   They read `Theme` and live topics, so they look as the shell does; the scene is disabled, so
   nothing in it reaches a module or sends a command. A card's topics are followed only while
   its panel shows in the preview.
-- The compare: the first try of a trial waits until the preview's picture is settled (loaded,
-  not fading), grabs the preview as an image, and only then sends the try, so the "Saved" side
-  is the saved desktop and the "Now" side follows the tried one.
+- The compare: a try while nothing is being tried waits until the preview's picture is settled
+  (nothing on its way: no load and no fade; a missing or broken file is settled too, so a try
+  never waits on a picture), grabs the preview as an image, and only then sends the try, so the
+  "Saved" side is the saved desktop and the "Now" side follows the tried one. Every pick made
+  before the grab lands joins it and is sent after it in the order picked (a scheme then an
+  accent), so no pick's reply is lost and each pick's spinner stops on its own reply.
 - The desk's windows tile as Hyprland would: gaps and border from `hyprGapsIn`, `hyprGapsOut`,
   `hyprBorder`, `hyprRounding`. The gaps follow the `windows` topic's `spacing` (Hyprland's own
   values, so Settings > Windows reaches the preview); the other two are looknfeel.lua's values.
 - Layout: the preview sits flush with the column's left edge with the title and the View and
   Panel lists beside it; when the window is too narrow for two lists beside it, the title, the
-  switches and then the preview stack, still on the column's left edge.
+  switches and then the preview stack, still on the column's left edge. Each of View and Panel is
+  one `ListOrSegmented`: a list beside the preview, a `Segmented` strip when stacked. The title is the page's own (`title`, `glyph` from the section list), drawn by
+  the preview section since the page is `titled: false`.
 - Wallpaper rows live in a ListModel that each page is appended to (cleared on a tab or
   collection change); a JS array model would remake every tile per page, which stalled the
-  coast and made it leap. A thumbnail lands on its own row (`setProperty`). Thumbnails are
-  `wallpaper.thumb` files, asked for once a tile comes within `wallpaperSeenAhead` of view; the
-  page asks for more through ScrollBox's `reach`/`endReached`. Settings is its own process and
-  outlives core's restarts, which fail every call in flight: a failed thumbnail is asked for
-  again when its tile is next seen, a catalog lost to `disconnected` is not shown as an error,
-  and on reconnect the catalogs are fetched and the tiles in view without a thumbnail ask again.
-  Core deletes a thumbnail unused for 10 minutes while Settings keeps its path, so a tile whose
-  file fails to load asks core again (once until it loads, so a broken file can't loop).
+  coast and made it leap. A row holds only the picture's URL; its tile reads the picture from the
+  grid's `rows`, a copy of `pictures` taken right after the model is cleared (so a new
+  `pictures` never reaches a tile about to go), and the thumbnail from the grid's
+  `CoreReplies` by URL, so a reply rebinds tiles and never remakes a row. Thumbnails are
+  `wallpaper.thumb` files, asked for by each tile's `AskWhenNear` once it comes within
+  `wallpaperSeenAhead` of view (design/calls/CONTEXT.md: retries, reconnect, a lost file);
+  the page asks for more through ScrollBox's `reach`/`endReached`. A catalog lost to
+  `disconnected` is not shown as an error, and on reconnect the catalogs are fetched again.
+  Core deletes a thumbnail unused for 10 minutes while Settings keeps its path: that is the lost
+  file a tile asks for once more.
 - Favourites are kept by core per scheme as picture URLs only. A toggle shows at once and is
   undone if core refuses; core publishes the list before it replies, so the reply ends the
-  override either way. A favourite from another collection is recoloured like any picture not
-  made for the scheme.
+  override either way.
+- What is made for which scheme, and whether a pick is recoloured, are core's: each picture row
+  carries `origin` and `made_for`, a tile shows recoloured as the `wallpaper` topic's
+  `recolours` says for its kind, and a pick sends only the picture (core decides the recolour).
+  The colours the preview and the tiles are recoloured to are the `theme` topic's `palette`.
 - Every failed call shows its message in one line pinned under the preview, so it is in view
   wherever the pick was made; a core without a command answers `unknown`, which shows too.
 - There is no current-wallpaper card: the preview shows it. Follow and strength stay as saved;
@@ -66,7 +91,7 @@ Facts the code can't show:
 ## Apps
 
 - A switch saves and applies at once (`apps.browser`), as Sounds' picks do; no trial, no Save bar.
-  Core publishes before it replies, so the switch follows the topic again on the reply.
+  The switch holds the flip until the topic has it (`HeldPick`).
 - Translucent's words say the window changes fully only at the browser's next start: Zen makes
   its see-through window when it starts; its colours follow at once.
 - Websites and its per-site rows come from core's list (`apps.browser.sites`); the page names no
@@ -80,14 +105,14 @@ Facts the code can't show:
   shows and Cancel or closing puts the saved one back; mars-theme writes the pick where
   `.zshrc` reads it, so only terminals opened afterwards show it. The Save bar, Save and Cancel
   are SettingsApp's (`theme.trying`, any page), sent through the page in view so a failure
-  shows in its banner.
+  shows in its banner. One prompt is tried at a time: a pick while one is out is ignored.
 - The preview is the page's `head`, so it stays put while the list scrolls, as Theme's does.
 - Laid out as Fonts is: rows of name + sample. A row shows only the theme's final prompt (from
   the prompt's `last` line); the whole recorded session shows once, in the preview above the
   list, for the pick. The preview is a fixed `promptPreviewRows` tall and shows a recording's
   last rows, as a terminal scrolls, so picking never moves the list (reserving the tallest
   recording's 13 rows left most themes floating in empty space). The pick is the chosen ring
-  around its row's preview (`CardFace`, as scheme and sound-theme cards show theirs), not the
+  around its row's preview (`CardFace`, as every `ChoiceCard` shows its own), not the
   row tick: next to a picture the tick read as detached from it. Both draw at a fixed text size (`promptPreviewPixels`, `promptRowPixels`), not
   fitted to the width, so they read like the terminal itself.
 - The previews are `theme/prompts/prompts.json`, recorded from real terminals by
@@ -138,8 +163,9 @@ Facts the code can't show:
   and close on `FIT` (`growFeel`, the group's `Grow.feel`), the spring their chevrons turn on.
 - Turning off a feature an on feature `requires`, and Force Quit, both ask with `Menu.confirm`
   under the control (DESIGN-RULES 8: something that can't be undone asks in a menu, no dialog).
-  The switch holds its flip (`holdFlip`) and springs back if the menu closes without the choice;
-  the choice sends `with_dependents: true`.
+  The switch asks (`Switch.asks`, `Menu.confirmWithAnswer`), holds its flip meanwhile and springs
+  back if the menu closes without the choice; the choice sends `with_dependents: true`, as
+  decided when it asked.
 - The energy info is the page's Menu with `overChoices` (`ActivityEnergyInfo`), its numbers live.
 
 ## Play (the game page)
@@ -152,7 +178,8 @@ Facts the code can't show:
 - Upscale and the overlay only reach games whose Steam launch options are `mars-game %command%`;
   "Use for every game" sets that for all installed games (`gamemode.launch_options`), hidden when
   the topic's `steam` is null. Steam must close for it, so the switch asks first in a
-  `ConfirmDialog` and springs back (`holdFlip`, `snapBack()`) on Cancel, Escape or a press outside. The page calls `gamemode.recount` on open, as
+  `ConfirmDialog` (`Switch.asks`, `askWithAnswer`) and springs back on Cancel, Escape or a press
+  outside; after that the flip holds until the topic has it. The page calls `gamemode.recount` on open, as
   games installed since then have no launch options yet.
 - Its sidebar name is "Play", under the "System" heading after Activity.
 
@@ -160,13 +187,14 @@ Facts the code can't show:
 
 - A theme or pick applies and saves at once through core (`sounds.theme`, `sounds.pick`); no trial
   and no Save bar. A dev core answers `denied`, which shows in the error line.
-- Key and click packs (catalog themes whose only events are `x-mars-key`/`x-mars-click`) are no
-  theme cards; they are offered only in the Keys and Clicks rows. The catalog doesn't mark those
-  two events, so the page names them (`typingEvents`).
-- Keys and Clicks never follow the theme, so they offer no "Default"; their "None" is the unset pick.
+- Rows, their titles and sections come from `sounds.catalog`'s events (`label`, `kind`): "alert"
+  rows under Alerts, "typing" under Typing. Key and click packs (catalog themes whose only
+  events are typing ones) are no theme cards; they are offered only in the Keys and Clicks rows.
+- An event with `follows_theme` false (Login, Keys, Clicks) offers no "Default"; its "None" is
+  the unset pick.
 - "Default" names and plays what following the theme gives, from `sounds.defaults`
   (INTERFACE.md 3.1c); without it, that choice has no name and no play button.
-- One preview is followed at a time (`previewing`, event and id): every play button for that sound
+- One preview is followed at a time (`playing`, event and id): every play button for that sound
   spins until core answers, and a newer preview takes over (core plays only the latest).
 - The system sounds' two volumes (Notifications, System) live in the Sound panel, not here.
 
@@ -174,10 +202,10 @@ Facts the code can't show:
 
 - A pick applies and saves at once through core (`fonts.set`, `fonts.choose`), as Sounds' do; a dev
   core answers `denied`. The header spins when `fonts.busy` is that kind and the pick came from
-  elsewhere.
+  elsewhere. One call per kind at a time: a pick or a file choice while one is out is ignored.
 - A row (`FontRow`) loads its catalog `preview` URL with `FontLoader` straight from the network
   into the Settings process's memory (no disk cache is set, nothing is written), only once the row
-  comes within `fontSeenAhead` of view. Settings exits when its window closes, so the fonts go with
+  comes within `fontSeenAhead` of view (`NearView`). Settings exits when its window closes, so the fonts go with
   it. This is the one place the UI fetches from the network: the bytes are only for display, and a
   fetch in core would have to write a file to hand them over.
 - `Tokens.fontText` / `fontMono` follow the `fonts` topic; an applied `file` is loaded with a
@@ -195,15 +223,17 @@ Facts the code can't show:
   Save bar is SettingsApp's; Shake and Press in where you click save and apply at once
   (`windows.set`), as Windows' switches do, each greyed with its sub line saying why while
   `windows.shake.installed` / `windows.press.installed` is false.
+- The size slider's range is the `pointer` topic's `sizes`.
 - A try can rebuild the pointer files, so the size slider and the colour pickers try only when
-  a pick settles (let go, a full hex entered). While the size slider is dragged it sends
-  `pointer.preview` (fire-and-forget) once the drag rests for `pointerSizeRestMs`, never per
-  move: each `setcursor` makes Hyprland reload the theme and draw every shape (~53 ms at 1.6x,
-  the compositor frozen meanwhile), so a preview per move stuttered.
+  a pick settles (let go, a full hex entered): the size row is a `SliderRow` with `settle`
+  (`pointer.try`) and `preview` (`pointer.preview`, fire-and-forget, once the drag rests for
+  `sliderRestMs`). Never a preview per move: each `setcursor` makes Hyprland reload the theme
+  and draw every shape (~53 ms at 1.6x, the compositor frozen meanwhile), so it stuttered.
 - A card's pictures are `pointer.pictures` files (SVG or PNG; core recolours them for the dot),
-  asked once the card comes within `pointerSeenAhead` of view, per look: the dot in effect on
-  the card in effect, the theme's first dot on the others. A failed ask is asked again when the
-  card is next seen and on reconnect; a file that fails to load is asked for again once.
+  asked by the card's `AskWhenNear` once it comes within `pointerSeenAhead` of view, per look:
+  the dot in effect on the card in effect, the theme's first dot on the others. Retries,
+  reconnect and a lost file are the shared part's (design/calls/CONTEXT.md); a card has
+  loaded once all three shapes have. The Size row shows only once `pointer.sizes` has come.
 - The Custom dot shows only when the pictures reply says `custom` (core finds the stand-in
   colours in the drawings; the catalog doesn't list them). Picking it keeps the Custom colours
   in effect, else starts from the theme's first dot; Reset goes back to that dot.
@@ -222,9 +252,9 @@ Facts the code can't show:
 - Presets use `design/PresetRows` (Save as Preset row, Forget row, `pick`, `arrange`) as Sound's tuning presets do: built-ins and own ones in one reorderable `PillRow`
   (`camera.arrange`), "Save as Preset…" names the current values (`camera.save`, an `InlineEdit`
   that waits for core's answer: a built-in's name is refused), "Forget" asks in a Menu heading.
-- Sliders send `camera.set` while dragging, one call in flight at a time: moves made meanwhile go
-  out together when it answers. Until the last answer the rows show what was sent, so the knob
-  doesn't jump back to the topic's older value on release. Values snap to the range's `step`.
+- Sliders send `camera.set` while dragging through `SliderRow`'s `act` (one call in flight per
+  row, the newest move next, the knob held until the topic has the newest value, values snapped
+  to the range's `step`).
 - Mirror is no preset's: core keeps it apart (`camera.set {mirror}`), so picking a preset never
   flips the picture back. The stream turns it live, on both sides of the split.
 - Groups follow where a setting runs: Camera (Intel's processing and the stream's noise
@@ -235,8 +265,7 @@ Facts the code can't show:
 ## Arrangement
 
 - Everything follows core's `arrangement` topic (core/INTERFACE.md). Core publishes before it
-  replies, so the page keeps no copy of its own; a switch springs back to the topic on the reply,
-  as Game mode's do. The one exception is a dropped screen: it keeps the place it was dropped on
+  replies, so the page keeps no copy of its own; a switch holds its flip until the topic has it. The one exception is a dropped screen: it keeps the place it was dropped on
   until `arrangement.place` answers, then follows the topic like the rest.
 - The picture is `ScreenStage` (qml/design) on a `Group`; the page passes `things` and hears
   `placed` and `madeMain`. Its scale fits the group of lit, unmirrored screens plus
@@ -257,12 +286,12 @@ Facts the code can't show:
 - "Keep these settings?" is `ConfirmDialog`, opened when `trying` appears, its words following
   `left`; core ending the trial (Keep, the countdown) `withdraw()`s it, and once answered it stays
   shut until `trying` is gone (a countdown publish can still be on its way). Go back, Escape and a
-  press outside send `arrangement.revert`. Advanced is a `WindowDialog` behind the cog.
+  press outside answer it with `arrangement.revert` (`askWithAnswer`; an answer after the trial
+  ended sends nothing). Advanced is a `WindowDialog` behind the cog.
 - Brightness is the `display` topic's backlight, shown only for a thing with `backlight: true`.
-  Its slider sends `display.brightness` with `Core.send` (no reply), as the OSD does: core keeps
-  only the newest unanswered-for value. Sent through the page's `call`, every step of a drag
-  queued behind a backlight write, the level played the drag back after it ended, and the 65th
-  step failed with `busy`.
+  Its slider sends `display.brightness` through `SliderRow`'s `act`, one call in flight: a call
+  per move once queued every step of a drag behind a backlight write, so the level played the
+  drag back after it ended and the 65th step failed with `busy`.
 - The picked screen is kept by id; gone or turned off, the first lit external screen is picked,
   else the main one. One screen alone shows no ring and no hint.
 - Phones and tablets are core's `devices` (every linked one nearby, with or without a pointer
@@ -308,16 +337,19 @@ Facts the code can't show:
   and `setup` (a network up with no finished download is step 1, "A phone joined" once one is
   on it, with the download's progress; after a download the pairing code is step 2). Only the
   moment between pressing "The phone doesn't have mars-link yet" and core's answer is the
-  page's own (`askedForSetup`). The countdown counts to `closes_at` once a second while shown.
+  page's own (`setupAsk`, held until `setup` is up or the call fails). The countdown counts to
+  `closes_at` once a second while shown.
 - A device that scanned the code is named with Decline and Pair; nothing takes focus then, so a
-  key pressed by habit never pairs a stranger. Paired holds `pairedHoldMs`, then the page sends
-  `link.cancel` and the card folds; the device is already at the top of the list (core lists
+  key pressed by habit never pairs a stranger. Core keeps a "paired" pairing published (it
+  stops only the pairing window and setup network); the page folds the card `pairedHoldMs`
+  after it reads "paired" (`pairedHold`, `livePairing` null from then) and sends nothing, so
+  the "Pair a Phone or Tablet…" row is free again; the device is already at the top of the list (core lists
   the newest first). The row doesn't arrive with motion yet: `Arrive` around a `SettingsRow`
   breaks its group corners and dividers (they read the Column's `Positioner`).
 - The row spins only after `pendingShownAfterMs`: making the code can take ~10 s (mars-link
   raises a Wi-Fi Direct group first), often it is quick.
 - Leaving the page (another section) sends `link.cancel`; closing Settings needs nothing: core's
-  settings module calls it off when the window goes.
+  link module calls it off when `settings.window` turns closed.
 - Remove… asks in a Menu heading, as Camera's presets do. A row's dot is on while linked.
 
 ## Its parts in qml/design
@@ -331,8 +363,9 @@ settle back when it stops, so hover costs uniforms only),
 scene the size of the real output in a box of the output's shape, under a camera that glides
 between framings, fitting the framed window whole and clamped to the scene (never a cut window). The scene is one layer at the output's
 logical size, mipmapped, so native text is drawn once and scaled down as a picture; the box is
-rounded by a second layer. Everything in the scene is disabled. `freeze()` copies the box into a
-ShaderEffectSource that is never live again: the "Saved" side of the compare. `WallpaperPicture`: qml/wallpaper/CONTEXT.md. `DeskWindow`,
+rounded by a second layer. Everything in the scene is disabled. `freeze(then)` grabs the box as
+an image, the "Saved" side of the compare, and runs every `then` queued until the grab lands;
+a grab that can't start (window unmapped) or whose window hides mid-grab (no callback comes) runs them at once with no saved picture. `WallpaperPicture`: qml/wallpaper/CONTEXT.md. `DeskWindow`,
 `DeskEditor`, `DeskTerminal` and `DeskInbox` are the preview's app windows (QtRendering text,
 `DeskText`): the shell has no editor, terminal or inbox window of its own to show there.
 

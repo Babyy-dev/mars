@@ -12,6 +12,8 @@ Item {
     required property real strength
 
     required property real previewHeight
+    required property string title
+    required property string glyph
     property string view: "desk"
     property string panel: "none"
     property bool comparing: false
@@ -24,7 +26,7 @@ Item {
     readonly property bool beside: width - sideBoxWidth - Tokens.groupGap >= 2 * Tokens.choiceListMin + Tokens.groupGap
     readonly property real boxWidth: beside ? sideBoxWidth : Math.min(width, sideBoxWidth)
     readonly property real boxHeight: Math.round(boxWidth / aspect)
-    readonly property real boxY: beside ? 0 : stacked.height + Tokens.groupGap
+    readonly property real boxY: beside ? 0 : heading.height + Tokens.groupGap
     readonly property real panelMargin: Tokens.cardPad * 2
     readonly property real panelFrameWidth: desk.panelRect.width + 2 * panelMargin
     readonly property rect panelFrame: Qt.rect(Math.max(0, Math.min(desk.panelRect.x - panelMargin, sceneWidth - panelFrameWidth)), 0,
@@ -50,65 +52,34 @@ Item {
     implicitHeight: beside ? boxHeight : boxY + boxHeight
 
     Column {
-        id: sideColumn
-        visible: section.beside
-        x: section.boxWidth + Tokens.groupGap
+        id: heading
+        x: section.beside ? section.boxWidth + Tokens.groupGap : 0
         width: section.width - x
         spacing: Tokens.groupGap
         PageTitle {
             x: Tokens.pad
-            glyph: Tokens.glyphPalette
-            text: "Theme"
-        }
-        Row {
-            width: parent.width
-            spacing: Tokens.groupGap
-            Column {
-                width: (parent.width - Tokens.groupGap) / 2
-                Header { text: "View"; first: true }
-                ChoiceList {
-                    width: parent.width
-                    choices: section.views
-                    chosen: section.view === "panel" ? "" : section.view
-                    onPicked: key => section.view = key
-                }
-            }
-            Column {
-                width: (parent.width - Tokens.groupGap) / 2
-                Header { text: "Panel"; first: true }
-                ChoiceList {
-                    width: parent.width
-                    choices: section.panels
-                    chosen: section.panel
-                    onPicked: key => section.pickPanel(key)
-                }
-            }
-        }
-    }
-
-    Column {
-        id: stacked
-        visible: !section.beside
-        width: section.width
-        spacing: Tokens.groupGap
-        PageTitle {
-            x: Tokens.pad
-            glyph: Tokens.glyphPalette
-            text: "Theme"
+            glyph: section.glyph
+            text: section.title
         }
         Flow {
+            id: pickers
+            readonly property real pickerRoom: section.beside ? Math.floor((width - Tokens.groupGap) / 2) : width
             width: parent.width
-            spacing: Tokens.gap
-            Segmented {
-                width: Math.min(implicitWidth, section.width)
+            spacing: section.beside ? Tokens.groupGap : Tokens.gap
+            ListOrSegmented {
+                label: "View"
                 choices: section.views
                 chosen: section.view === "panel" ? "" : section.view
+                listed: section.beside
+                room: pickers.pickerRoom
                 onPicked: key => section.view = key
             }
-            Segmented {
-                width: Math.min(implicitWidth, section.width)
+            ListOrSegmented {
+                label: "Panel"
                 choices: section.panels
                 chosen: section.panel
+                listed: section.beside
+                room: pickers.pickerRoom
                 onPicked: key => section.pickPanel(key)
             }
         }

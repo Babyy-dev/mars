@@ -20,6 +20,11 @@ SettingsPage {
     function setEveryGame(on: bool, settled: var): void {
         run("gamemode.launch_options", { on: on }, settled)
     }
+    function everyGameWords(on: bool): string {
+        return (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it, and Windows games run on GE-Proton unless a game's Properties pick another Proton. Options a game already has are kept."
+                   : "mars-game %command% comes out of every game's launch options, and Steam's own Proton is the default again. The rest of each game's options are kept.")
+               + " Steam closes while this happens and opens again afterwards."
+    }
     function upscaledSize(): string {
         const ratio = fsrRatios[String(choices.render_scale ?? 0.67)] ?? 1.5
         const pixels = Shell.devicePixelRatio(page)
@@ -39,7 +44,7 @@ SettingsPage {
     }
 
     Topic { id: gameTopic; name: "gamemode" }
-    Component.onCompleted: Core.call("gamemode.recount", {}, () => {})
+    Component.onCompleted: run("gamemode.recount", {}, null)
 
     component ChoiceSwitch: SettingsRow {
         id: choiceRow
@@ -56,17 +61,11 @@ SettingsPage {
         }
     }
 
-    Txt {
-        x: page.inset + Tokens.pad
-        width: page.contentWidth - 2 * Tokens.pad
-        role: "sub"
-        wrapMode: Text.Wrap
+    PageNote {
         text: "While a game started from Steam is the window in focus."
     }
     Gap {}
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         ChoiceSwitch {
             key: "hold_notifications"
             title: "Hold notifications"
@@ -87,21 +86,13 @@ SettingsPage {
             sub: "On the charger it is already on."
         }
     }
-    Header { x: page.inset; width: page.contentWidth; text: "Picture" }
-    Txt {
-        x: page.inset + Tokens.pad
-        width: page.contentWidth - 2 * Tokens.pad
-        role: "sub"
-        wrapMode: Text.Wrap
+    Header { text: "Picture" }
+    PageNote {
         text: "Upscaling and the overlay need mars-game %command% in a game's Steam launch options."
     }
     Gap {}
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         SettingsRow {
-            id: everyGameRow
-            property bool asking: false
             visible: page.steam !== null
             title: "Use for every game"
             sub: page.steamCount()
@@ -109,31 +100,10 @@ SettingsPage {
             enabled: !!page.steam && page.steam.games > 0 && !page.steam.busy
             trail: Component {
                 Switch {
-                    id: everyGameSwitch
                     checked: page.everyGameUsesIt
-                    holdFlip: true
-                    function settle(): void {
-                        everyGameRow.asking = false
-                        snapBack()
-                    }
-                    onToggled: on => {
-                        everyGameRow.asking = true
-                        confirmDialog.ask(on ? "Use mars-game for every game?" : "Stop using mars-game?",
-                                          (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it, and Windows games run on GE-Proton unless a game's Properties pick another Proton. Options a game already has are kept."
-                                              : "mars-game %command% comes out of every game's launch options, and Steam's own Proton is the default again. The rest of each game's options are kept.")
-                                          + " Steam closes while this happens and opens again afterwards.",
-                                          "Close Steam and continue", () => {
-                            everyGameRow.asking = false
-                            page.setEveryGame(on, () => everyGameSwitch.settle())
-                        })
-                    }
-                    Connections {
-                        target: confirmDialog
-                        function onCancelled(): void {
-                            if (everyGameRow.asking)
-                                everyGameSwitch.settle()
-                        }
-                    }
+                    asks: (on, answered) => confirmDialog.askWithAnswer(on ? "Use mars-game for every game?" : "Stop using mars-game?",
+                                                                        page.everyGameWords(on), "Close Steam and continue", answered)
+                    act: (on, done) => page.setEveryGame(on, done)
                 }
             }
         }
@@ -152,7 +122,7 @@ SettingsPage {
                 PillRow {
                     choices: [{ key: 0.5, name: "Performance" }, { key: 0.67, name: "Balanced" }, { key: 0.77, name: "Quality" }]
                     chosen: page.choices.render_scale ?? null
-                    onPicked: key => page.set({ render_scale: key }, null)
+                    act: (key, done) => page.set({ render_scale: key }, done)
                 }
             }
         }
@@ -163,6 +133,5 @@ SettingsPage {
             enabled: page.overlayInstalled
         }
     }
-    Gap { height: Tokens.settingsPaneBottom }
     aside: ConfirmDialog { id: confirmDialog }
 }

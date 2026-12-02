@@ -7,18 +7,23 @@ WindowDialog {
     property string text
     property string action
     property string cancelText: "Cancel"
-    property var whenConfirmed: null
+    property var whenAnswered: null
     property bool destroys: false
     property var waiting: []
-    signal cancelled()
 
     readonly property int askWidth: 380
 
     function ask(heading: string, words: string, actionName: string, then: var): void {
-        put({ heading: heading, words: words, actionName: actionName, then: then, destroying: false })
+        put({ heading: heading, words: words, actionName: actionName, answered: ifConfirmed(then), destroying: false })
     }
     function askBeforeDestroying(heading: string, words: string, actionName: string, then: var): void {
-        put({ heading: heading, words: words, actionName: actionName, then: then, destroying: true })
+        put({ heading: heading, words: words, actionName: actionName, answered: ifConfirmed(then), destroying: true })
+    }
+    function ifConfirmed(then: var): var {
+        return confirmed => { if (confirmed) then() }
+    }
+    function askWithAnswer(heading: string, words: string, actionName: string, answered: var): void {
+        put({ heading: heading, words: words, actionName: actionName, answered: answered, destroying: false })
     }
     function put(question: var): void {
         if (isOpen)
@@ -31,7 +36,7 @@ WindowDialog {
         title = question.heading
         text = question.words
         action = question.actionName
-        whenConfirmed = question.then
+        whenAnswered = question.answered
         open()
     }
     function showNext(): void {
@@ -41,31 +46,25 @@ WindowDialog {
         waiting = waiting.slice(1)
         show(next)
     }
-    function withdraw(): void {
-        whenConfirmed = null
+    function settle(confirmed: bool): void {
+        const answered = whenAnswered
+        whenAnswered = null
         close()
+        if (answered)
+            answered(confirmed)
         showNext()
     }
+    function withdraw(): void {
+        settle(false)
+    }
     function finish(confirmed: bool): void {
-        if (!isOpen)
-            return
-        const then = whenConfirmed
-        whenConfirmed = null
-        close()
-        if (confirmed && then)
-            then()
-        else
-            cancelled()
-        showNext()
+        if (isOpen)
+            settle(confirmed)
     }
 
     cardWidth: askWidth
     firstFocus: destroys ? cancelButton : confirmButton
-    onDismissed: {
-        whenConfirmed = null
-        cancelled()
-        showNext()
-    }
+    onDismissed: settle(false)
 
     Txt {
         width: parent.width

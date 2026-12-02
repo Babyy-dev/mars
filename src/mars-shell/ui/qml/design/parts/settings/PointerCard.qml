@@ -16,116 +16,99 @@ Column {
     signal colourPicked(string id)
     signal opened()
     signal lost()
+    signal loaded()
 
     readonly property list<string> shapes: ["arrow", "hand", "text"]
     readonly property real picture: 30
-    readonly property real padX: 10
     readonly property real padTop: 12
     readonly property real padBottom: 8
     readonly property real pictureGap: 10
     readonly property real nameGap: 8
 
+    function allDrawn(): bool {
+        for (let i = 0; i < drawnShapes.count; ++i) {
+            const status = (drawnShapes.itemAt(i) as Image).status
+            if (status === Image.Loading || status === Image.Error)
+                return false
+        }
+        return true
+    }
+
     spacing: Tokens.fieldGap
 
-    Nudge {
+    ChoiceCard {
         id: face
         width: card.width
-        height: card.padTop + card.picture + card.nameGap + nameLine.implicitHeight + byLine.height + card.padBottom
-        pressed: tap.pressed
-        activeFocusOnTab: true
-        Keys.onPressed: event => {
-            if (ListKeys.activates(event)) {
-                event.accepted = true
-                card.picked()
-            }
-        }
+        height: card.padTop + card.picture + card.nameGap + nameText.implicitHeight + byLine.height + card.padBottom
+        nameLine: nameText
+        chosen: card.chosen
+        busy: card.busy
+        onPicked: card.picked()
 
-        CardFace {
-            id: ground
-            width: face.width
-            height: face.height
-            color: Theme.alpha(Theme.fg, Tokens.fill)
-            chosen: card.chosen
-
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: card.padTop
-                spacing: card.pictureGap
-                Repeater {
-                    model: card.shapes
-                    Item {
-                        id: slot
-                        required property string modelData
-                        width: card.picture
-                        height: card.picture
-                        Image {
-                            id: image
-                            anchors.fill: parent
-                            source: card.pictures[slot.modelData] ? "file://" + card.pictures[slot.modelData] : ""
-                            sourceSize.width: card.picture
-                            sourceSize.height: card.picture
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            opacity: arrival.value
-                            onStatusChanged: if (image.status === Image.Error) card.lost()
-                        }
-                        Spring {
-                            id: arrival
-                            feel: Feels.fade
-                            target: image.status === Image.Ready ? 1 : 0
-                        }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: card.padTop
+            spacing: card.pictureGap
+            Repeater {
+                id: drawnShapes
+                model: card.shapes
+                Image {
+                    id: image
+                    required property string modelData
+                    width: card.picture
+                    height: card.picture
+                    source: card.pictures[image.modelData] ? "file://" + card.pictures[image.modelData] : ""
+                    sourceSize.width: card.picture
+                    sourceSize.height: card.picture
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    opacity: arrival.value
+                    onStatusChanged: {
+                        if (image.status === Image.Error)
+                            card.lost()
+                        else if (image.status === Image.Ready && card.allDrawn())
+                            card.loaded()
+                    }
+                    Spring {
+                        id: arrival
+                        feel: Feels.fade
+                        target: image.status === Image.Ready ? 1 : 0
                     }
                 }
             }
+        }
+        Txt {
+            id: nameText
+            x: face.padX
+            y: card.padTop + card.picture + card.nameGap
+            width: face.nameEnd - x
+            role: "strong"
+            elide: Text.ElideRight
+            text: card.name
+        }
+        Item {
+            id: byLine
+            x: face.padX
+            y: nameText.y + nameText.height
+            width: parent.width - face.padX - Tokens.controlGap
+            height: Math.max(byText.implicitHeight, link.implicitHeight)
             Txt {
-                id: nameLine
-                x: card.padX
-                y: card.padTop + card.picture + card.nameGap
-                width: (waiting.shown ? spinner.x - Tokens.controlGap : parent.width - card.padX) - x
-                role: "strong"
+                id: byText
+                width: link.x - Tokens.controlGap
+                height: parent.height
+                role: "sub"
                 elide: Text.ElideRight
-                text: card.name
+                text: `by ${card.author}`
             }
-            Spinner {
-                id: spinner
-                x: parent.width - width - card.padX
-                y: nameLine.y + (nameLine.height - height) / 2
-                visible: waiting.shown
-                spinning: waiting.shown
-            }
-            Item {
-                id: byLine
-                x: card.padX
-                y: nameLine.y + nameLine.height
-                width: parent.width - card.padX - Tokens.controlGap
-                height: Math.max(byText.implicitHeight, link.implicitHeight)
-                Txt {
-                    id: byText
-                    width: link.x - Tokens.controlGap
-                    height: parent.height
-                    role: "sub"
-                    elide: Text.ElideRight
-                    text: `by ${card.author}`
-                }
-                Button {
-                    id: link
-                    x: parent.width - width
-                    kind: "icon"
-                    glyph: Tokens.glyphGitHub
-                    tip: "Open on GitHub"
-                    onClicked: card.opened()
-                }
+            Button {
+                id: link
+                x: parent.width - width
+                kind: "icon"
+                glyph: Tokens.glyphGitHub
+                tip: "Open on GitHub"
+                onClicked: card.opened()
             }
         }
-        FocusRing {
-            visible: face.activeFocus && !card.chosen
-            around: ground
-            cornerRadius: ground.radius
-        }
-
-        Pending { id: waiting; active: card.busy }
-        HoverHandler { parent: face.hits; cursorShape: Qt.PointingHandCursor }
-        TapHandler { id: tap; parent: face.hits; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.picked() }
     }
 
     Flow {

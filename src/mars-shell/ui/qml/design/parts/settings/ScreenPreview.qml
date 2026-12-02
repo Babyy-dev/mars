@@ -10,8 +10,8 @@ Item {
     property string caption
     property bool comparing: false
     property bool settled: true
-    property var frozen: null
-    property bool freezing: false
+    property var waiting: []
+    property bool grabbing: false
     property string before
     property string after
     default property alias scene: screen.data
@@ -21,27 +21,36 @@ Item {
     readonly property real zoom: framed.width > 0 && framed.height > 0 ? Math.max(fullZoom, framedZoom) : fullZoom
     readonly property real shiftX: Math.max(width - sceneWidth * zoom, Math.min(0, width / 2 - (framed.x + framed.width / 2) * zoom))
     readonly property real shiftY: Math.max(height - sceneHeight * zoom, Math.min(0, height / 2 - (framed.y + framed.height / 2) * zoom))
-    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    readonly property bool windowShown: Window.window !== null && Window.window.visible
+    readonly property bool mapped: visible && windowShown
 
     function freeze(then: var): void {
-        frozen = then
-        freezing = true
-        if (settled)
+        waiting = waiting.concat([then])
+        if (settled && !grabbing)
             capture()
     }
     function capture(): void {
-        const then = frozen
-        frozen = null
-        freezing = false
+        grabbing = true
         const ratio = Shell.devicePixelRatio(view)
-        view.grabToImage(result => {
-            saved.source = result.url
-            divider.split = 0.5
-            if (then)
-                then()
-        }, Qt.size(Math.ceil(view.width * ratio), Math.ceil(view.height * ratio)))
+        const started = view.grabToImage(result => preview.grabbed(result.url), Qt.size(Math.ceil(view.width * ratio), Math.ceil(view.height * ratio)))
+        if (!started)
+            release("")
     }
-    onSettledChanged: if (settled && freezing) capture()
+    function grabbed(picture: url): void {
+        if (grabbing)
+            release(picture)
+    }
+    function release(picture: url): void {
+        saved.source = picture
+        divider.split = 0.5
+        const frozen = waiting
+        waiting = []
+        grabbing = false
+        for (const then of frozen)
+            then()
+    }
+    onWindowShownChanged: if (!windowShown && grabbing) release("")
+    onSettledChanged: if (settled && waiting.length > 0 && !grabbing) capture()
     onComparingChanged: if (!comparing) saved.source = ""
     function frame(): void {
         if (!mapped || width <= 0) {

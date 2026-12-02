@@ -5,8 +5,7 @@ SettingsGroup {
     id: section
 
     required property var schemes
-    required property string chosen
-    required property string pending
+    required property HeldPick pick
     signal picked(string id)
 
     ChoiceGrid {
@@ -23,8 +22,8 @@ SettingsGroup {
                 width: grid.cardWidth
                 name: modelData.name
                 colors: modelData.colors
-                chosen: modelData.id === section.chosen
-                busy: modelData.id === section.pending
+                chosen: modelData.id === section.pick.shown
+                busy: section.pick.holds(modelData.id)
                 onPicked: section.picked(modelData.id)
             }
         }

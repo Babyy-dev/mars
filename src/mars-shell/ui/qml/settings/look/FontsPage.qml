@@ -7,10 +7,6 @@ SettingsPage {
     readonly property var catalog: catalogTopic.data
     readonly property var fonts: fontsTopic.data
 
-    function act(verb: string, args: var, group: FontGroup): void {
-        run(verb, args, () => group.settled())
-    }
-
     Topic { id: catalogTopic; name: "fonts.catalog" }
     Topic { id: fontsTopic; name: "fonts" }
 
@@ -23,35 +19,22 @@ SettingsPage {
         readonly property var entries: page.catalog[kind] ?? []
         readonly property var applied: page.fonts[kind] ?? ({})
         readonly property string appliedId: applied.id ?? ""
-        readonly property string shownId: picking !== "" ? picking : appliedId
-        readonly property bool elsewhereBusy: page.fonts.busy === kind && picking === "" && !choosing
-        readonly property real viewTop: page.scroller.flick.contentY - y
-        readonly property real viewBottom: page.scroller.flick.contentY + page.scroller.flick.height - y
-        property string picking
-        property bool choosing: false
+        readonly property string shownId: fontPick.shown
+        readonly property bool elsewhereBusy: page.fonts.busy === kind && !fontPick.holding && !fileChoice.running
 
-        function nearView(top: real, bottom: real): bool {
-            return top < viewBottom + Tokens.fontSeenAhead && bottom > viewTop - Tokens.fontSeenAhead
-        }
         function pick(id: string): void {
-            if (id === shownId || picking !== "" || choosing)
+            if (fileChoice.running)
                 return
-            picking = id
-            page.act("fonts.set", { kind: kind, id: id }, group)
+            fontPick.choose(id, (font, done) => page.run("fonts.set", { kind: group.kind, id: font }, done))
         }
         function chooseFile(): void {
-            if (picking !== "" || choosing)
+            if (fontPick.holding)
                 return
-            choosing = true
-            page.act("fonts.choose", { kind: kind }, group)
-        }
-        function settled(): void {
-            picking = ""
-            choosing = false
+            fileChoice.run("", done => page.run("fonts.choose", { kind: group.kind }, done))
         }
 
-        x: page.inset
-        width: page.contentWidth
+        HeldPick { id: fontPick; inEffect: group.appliedId; oneAtATime: true }
+        InFlight { id: fileChoice }
 
         Repeater {
             model: group.entries
@@ -63,10 +46,16 @@ SettingsPage {
                 preview: modelData.preview ?? ""
                 sub: group.sample
                 value: index === 0 ? "Default" : ""
-                near: group.nearView(entry.y, entry.y + entry.height)
+                near: entryNear.near
                 check: group.shownId === modelData.id
-                applying: group.picking === modelData.id
+                applying: fontPick.holds(modelData.id)
                 onClicked: group.pick(modelData.id)
+                NearView {
+                    id: entryNear
+                    box: page.scroller
+                    item: entry
+                    ahead: Tokens.fontSeenAhead
+                }
             }
         }
         FontRow {
@@ -78,24 +67,23 @@ SettingsPage {
             value: inUse ? "Change" : ""
             near: false
             check: inUse
-            applying: group.choosing && page.fonts.busy === group.kind
+            applying: fileChoice.running && page.fonts.busy === group.kind
             onClicked: group.chooseFile()
         }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Text"; first: true; busy: textGroup.elsewhereBusy }
+    Header { text: "Text"; first: true; busy: textGroup.elsewhereBusy }
     FontGroup {
         id: textGroup
         kind: "text"
         sample: "Lunch moved to 12:30, so meet me by the window."
         fileFace: Tokens.fontText
     }
-    Header { x: page.inset; width: page.contentWidth; text: "Code"; above: Tokens.groupGap; busy: codeGroup.elsewhereBusy }
+    Header { text: "Code"; above: Tokens.groupGap; busy: codeGroup.elsewhereBusy }
     FontGroup {
         id: codeGroup
         kind: "code"
         sample: "\u{E0A0} main  if (count >= 10) return items[0];"
         fileFace: Tokens.fontMono
     }
-    Gap { height: Tokens.settingsPaneBottom }
 }

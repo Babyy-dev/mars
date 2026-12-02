@@ -15,9 +15,6 @@ Column {
 
     width: parent ? parent.width : 0
 
-    function failure(reply: var): string {
-        return reply.msg ?? reply.code ?? ""
-    }
     function pick(name: string, then: var): void {
         run(`${prefix}.preset`, { name: name }, then)
     }
@@ -42,7 +39,7 @@ Column {
             const name = text.trim()
             if (name === "")
                 return "Give it a name."
-            rows.run(`${rows.prefix}.save`, { name: name }, (ok, reply) => nameEdit.resolve(ok ? "" : rows.failure(reply)))
+            rows.run(`${rows.prefix}.save`, { name: name }, (ok, reply) => nameEdit.resolve(ok ? "" : Format.failure(reply)))
             return null
         }
         onFailed: why => rows.failed(why)

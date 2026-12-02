@@ -26,34 +26,7 @@ SettingsPage {
     })
     readonly property var fpsNames: ({ "30": "Smooth · 30", "15": "Less grain · 15" })
     readonly property var warmths: [{ key: -100, name: "Cool" }, { key: 0, name: "Auto" }, { key: 50, name: "Warm" }, { key: 100, name: "Extra warm" }]
-    property var held: ({})
-    property var unsent: ({})
-    property bool sending: false
 
-    function slide(key: string, value: real): void {
-        const change = {}
-        change[key] = value
-        held = Object.assign({}, held, change)
-        unsent = Object.assign(unsent, change)
-        if (!sending)
-            sendValues()
-    }
-    function sendValues(): void {
-        const values = unsent
-        unsent = {}
-        sending = true
-        run("camera.set", { values: values }, () => {
-            page.sending = false
-            if (Object.keys(page.unsent).length > 0)
-                page.sendValues()
-            else
-                page.held = {}
-        })
-    }
-    function snapped(key: string, value: real): real {
-        const step = ranges[key]?.step ?? 1
-        return Math.round(value / step) * step
-    }
     function shown(key: string, value: real): string {
         const whole = Math.round(value)
         if (percentKeys.includes(key))
@@ -85,28 +58,24 @@ SettingsPage {
         from: range.min ?? 0
         to: range.max ?? 1
         step: range.step ?? 1
-        position: page.held[modelData] ?? page.values[modelData] ?? range.neutral ?? 0
-        value: page.shown(modelData, dragging ? page.snapped(modelData, shownPosition) : position)
-        onSlid: share => page.slide(valueRow.modelData, page.snapped(valueRow.modelData, share))
+        position: page.values[modelData] ?? range.neutral ?? 0
+        value: page.shown(modelData, snappedValue)
+        act: (amount, done) => page.runFor(`camera.${valueRow.modelData}`, "camera.set", { values: { [valueRow.modelData]: amount } }, done)
     }
 
     head: [
         VideoCompare {
             id: preview
-            width: Math.min(page.contentWidth, Math.round(page.height * Tokens.previewShare * Tokens.cameraAspect))
+            width: Math.min(parent.width, Math.round(page.height * Tokens.previewShare * Tokens.cameraAspect))
             height: Math.round(width / Tokens.cameraAspect)
-            x: page.inset + Math.round((page.contentWidth - width) / 2)
+            x: Math.round((parent.width - width) / 2)
             source: "camera"
             before: "Camera"
             after: "With your look"
         },
-        Txt {
-            x: page.inset + Tokens.pad
+        PageNote {
             y: preview.y + preview.height
-            width: page.contentWidth - 2 * Tokens.pad
             topPadding: Tokens.pad
-            role: "sub"
-            wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             text: page.status()
         }
@@ -116,18 +85,15 @@ SettingsPage {
 
     Gap {}
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         SettingsRow {
             title: "Preset"
             sub: page.camera.edited ? `Edited from ${page.preset}. Pick it again to go back.` : ""
             below: Component {
                 PillRow {
-                    id: presetPills
                     choices: page.presets.map(entry => ({ key: entry.name, name: entry.name }))
                     chosen: page.preset !== "" ? page.preset : null
                     reorderable: true
-                    onPicked: name => presetRows.pick(name, () => presetPills.held = undefined)
+                    act: (name, done) => presetRows.pick(name, done)
                     onMoved: (from, to) => presetRows.arrange(from, to)
                 }
             }
@@ -140,38 +106,33 @@ SettingsPage {
             names: page.presets.map(entry => entry.name)
             chosen: page.preset
             own: page.presets.some(entry => entry.own && entry.name === page.preset)
-            onFailed: why => page.error = why
+            onFailed: why => page.showFailure("camera.save", why)
         }
     }
     Gap {}
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         SettingsRow {
             title: "Frame rate"
             sub: "Fewer frames let each one take in more light. Saves little power."
             below: Component {
                 PillRow {
-                    id: fpsPills
                     choices: (page.camera.fps_choices ?? []).map(fps => ({ key: fps, name: page.fpsNames[fps] ?? `${fps} fps` }))
                     chosen: page.camera.fps ?? null
-                    onPicked: fps => page.run("camera.set", { fps: fps }, () => fpsPills.held = undefined)
+                    act: (fps, done) => page.runFor("camera.fps", "camera.set", { fps: fps }, done)
                 }
             }
         }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Camera"; above: Tokens.groupGap }
+    Header { text: "Camera"; above: Tokens.groupGap }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         SettingsRow {
             title: "Mirror"
             sub: "Flips the picture left to right, for every app"
             trail: Component {
                 Switch {
                     checked: !!page.camera.mirror
-                    act: (on, done) => page.run("camera.set", { mirror: on }, done)
+                    act: (on, done) => page.runFor("camera.mirror", "camera.set", { mirror: on }, done)
                 }
             }
         }
@@ -180,10 +141,9 @@ SettingsPage {
             sub: "Auto follows the room's light. The others settle in a second or two."
             below: Component {
                 PillRow {
-                    id: warmthPills
                     choices: page.warmths
                     chosen: page.warmths.some(entry => entry.key === page.values.warmth) ? page.values.warmth : null
-                    onPicked: warmth => page.run("camera.set", { values: { warmth: warmth } }, () => warmthPills.held = undefined)
+                    act: (warmth, done) => page.runFor("camera.warmth", "camera.set", { values: { warmth: warmth } }, done)
                 }
             }
         }
@@ -193,20 +153,16 @@ SettingsPage {
         }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Look"; above: Tokens.groupGap }
+    Header { text: "Look"; above: Tokens.groupGap }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         Repeater {
             model: page.lookKeys
             ValueRow {}
         }
     }
 
-    Header { x: page.inset; width: page.contentWidth; text: "Usage"; above: Tokens.groupGap; visible: !!page.camera.usage }
+    Header { text: "Usage"; above: Tokens.groupGap; visible: !!page.camera.usage }
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         visible: !!page.camera.usage
         SettingsRow {
             title: "Processor"
@@ -225,14 +181,9 @@ SettingsPage {
             valueNum: true
         }
     }
-    Txt {
-        x: page.inset + Tokens.pad
-        width: page.contentWidth - 2 * Tokens.pad
+    PageNote {
         topPadding: Tokens.pad
         visible: !!page.camera.usage
-        role: "sub"
-        wrapMode: Text.Wrap
         text: "Noise reduction runs on the processor. The rest of your look runs on the graphics chip and adds no processor time you can measure."
     }
-    Gap { height: Tokens.settingsPaneBottom }
 }

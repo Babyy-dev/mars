@@ -6,22 +6,16 @@ Grid {
 
     required property var pictures
     required property int shownCount
-    required property var thumbs
     required property list<string> colours
     required property var recolours
     required property list<string> favourites
     required property real strength
     required property string current
-    required property string pending
-    required property real viewTop
-    required property real viewBottom
-    required property var originOf
-    signal seen(string url)
-    signal lost(string url)
-    signal loaded(string url)
+    required property InFlight pictureTry
+    required property ScrollBox box
+    property var listed: []
     signal picked(var picture)
     signal favourited(var picture, bool on)
-    signal seeAgain()
 
     columns: Math.max(1, Math.floor((width + Tokens.wallpaperGap) / (Tokens.wallpaperThumbMin + Tokens.wallpaperGap)))
     spacing: Tokens.wallpaperGap
@@ -31,58 +25,50 @@ Grid {
     readonly property real tileHeight: Math.round(tileWidth / Tokens.wallpaperAspect)
 
     function fill(): void {
-        const end = Math.min(shownCount, pictures.length)
+        const end = Math.min(shownCount, listed.length)
         for (let i = shown.count; i < end; ++i)
-            shown.append({ pictureUrl: pictures[i].url, pictureName: pictures[i].name ?? "",
-                           thumb: thumbs[pictures[i].url] ?? "" })
-    }
-    function showThumb(url: string, path: string): void {
-        for (let i = 0; i < shown.count; ++i) {
-            if (shown.get(i).pictureUrl === url)
-                shown.setProperty(i, "thumb", path)
-        }
+            shown.append({ pictureUrl: listed[i].url })
     }
     function refill(): void {
         shown.clear()
+        listed = pictures
         fill()
     }
     onPicturesChanged: refill()
     onShownCountChanged: shownCount < shown.count ? refill() : fill()
 
     ListModel { id: shown }
+    CoreReplies { id: thumbs; verb: "wallpaper.thumb" }
 
     Repeater {
         model: shown
         WallpaperTile {
             id: tile
+            required property int index
             required property string pictureUrl
-            required property string pictureName
-            readonly property var picture: ({ url: pictureUrl, name: pictureName })
-            readonly property bool inView: y < grid.viewBottom + Tokens.wallpaperSeenAhead && y + height > grid.viewTop - Tokens.wallpaperSeenAhead
-            required property string thumb
-            onInViewChanged: if (inView) grid.seen(pictureUrl)
-            onLostChanged: if (lost) grid.lost(pictureUrl)
-            onReadyChanged: if (ready) grid.loaded(pictureUrl)
-            Component.onCompleted: if (inView) grid.seen(pictureUrl)
-            Connections {
-                target: grid
-                function onSeeAgain() {
-                    if (tile.inView && tile.thumb === "")
-                        grid.seen(tile.pictureUrl)
-                }
+            readonly property var picture: grid.listed[index]
+            AskWhenNear {
+                id: thumb
+                box: grid.box
+                item: tile
+                ahead: Tokens.wallpaperSeenAhead
+                from: thumbs
+                args: ({ url: tile.pictureUrl })
             }
+            onLostChanged: if (lost) thumb.lost()
+            onReadyChanged: if (ready) thumb.loaded()
             width: grid.tileWidth
             height: grid.tileHeight
-            source: thumb === "" ? "" : "file://" + thumb
+            source: thumb.reply ? "file://" + thumb.reply.path : ""
             colours: grid.colours
             recolour: grid.recolours(picture)
             favourable: true
             favourite: grid.favourites.indexOf(pictureUrl) >= 0
             onFavourited: on => grid.favourited(picture, on)
             strength: grid.strength
-            name: pictureName
-            chosen: grid.originOf(picture) === grid.current
-            busy: pictureUrl === grid.pending
+            name: picture.name
+            chosen: picture.origin === grid.current
+            busy: grid.pictureTry.runsFor(pictureUrl)
             onPicked: grid.picked(picture)
         }
     }

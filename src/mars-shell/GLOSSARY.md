@@ -169,6 +169,15 @@ _Avoid_: own colours, user colours
 
 ## Wallpaper
 
+**Collection**:
+A GitHub repo, or a folder in one, whose pictures Settings offers as wallpapers for a theme.
+_Avoid_: catalog (that is the Store's file)
+
+**Made for** (a scheme):
+A picture inside one of that scheme's collections. It keeps its own colours when picked, unless
+the wallpaper follows a chosen accent; every other picture is recoloured.
+_Avoid_: native, matching
+
 **Depth map**:
 The stored picture beside a wallpaper that says how near each point of it is: bright is near.
 Worked out once per wallpaper by a small model, on the machine.
@@ -214,3 +223,16 @@ _Avoid_: snap back, return
 The desktop while the overview or the lock screen is over it. A workspace switch made while it
 is covered doesn't nudge the wallpaper; it settles when the cover goes.
 _Avoid_: hidden, obscured, cue
+
+## Settings
+
+**In effect**:
+What core's topic says is set now: the scheme, prompt, font or pointer look the system uses. A
+tried one is in effect until it is saved or put back.
+_Avoid_: current, settled (that is a slider let go)
+
+**Held pick**:
+What the user just picked, shown as chosen (with a spinner) from the click until it is in effect,
+the call fails, or core publishes a different value after the call succeeds. A newer pick takes
+its place.
+_Avoid_: pending, asked, waiting

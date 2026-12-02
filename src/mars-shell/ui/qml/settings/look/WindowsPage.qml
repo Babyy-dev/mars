@@ -20,8 +20,6 @@ SettingsPage {
     Topic { id: windowsTopic; name: "windows" }
 
     SettingsGroup {
-        x: page.inset
-        width: page.contentWidth
         SettingsRow {
             title: "Spacing"
             sub: "Room around and between windows"
@@ -29,7 +27,7 @@ SettingsPage {
                 PillRow {
                     choices: [{ key: "none", name: "None" }, { key: "compact", name: "Compact" }, { key: "roomy", name: "Roomy" }]
                     chosen: page.spacing
-                    onPicked: key => page.set({ spacing: key }, null)
+                    act: (key, done) => page.set({ spacing: key }, done)
                 }
             }
         }
@@ -64,13 +62,12 @@ SettingsPage {
                 PillRow {
                     choices: [{ key: "short", name: "Short" }, { key: "medium", name: "Medium" }, { key: "far", name: "Far" }]
                     chosen: page.throwCarry
-                    onPicked: key => page.set({ throw_carry: key }, null)
+                    act: (key, done) => page.set({ throw_carry: key }, done)
                 }
             }
             below: page.throwShown ? throwDemo : null
         }
     }
-    Gap { height: Tokens.settingsPaneBottom }
 
     Component {
         id: throwDemo

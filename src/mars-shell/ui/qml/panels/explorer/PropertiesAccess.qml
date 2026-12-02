@@ -91,7 +91,7 @@ Column {
                     PillRow {
                         choices: access.levels
                         chosen: access.levelOf(person.who)
-                        onPicked: key => access.change({ set: { who: person.who, level: key } }, null)
+                        act: (key, done) => access.change({ set: { who: person.who, level: key } }, done)
                     }
                 }
             }

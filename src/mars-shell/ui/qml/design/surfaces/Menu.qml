@@ -10,6 +10,7 @@ Item {
     property bool open: false
     property bool leaving: false
     property Item held: null
+    property var whenAnswered: null
     property Item returnTo: null
     property Component overChoices: null
     property Component underChoices: null
@@ -39,18 +40,35 @@ Item {
         popup(item, item.width / 2, item.height, list, head)
     }
     function confirm(item: Item, verb: string, heading: string, fn: var): void {
+        confirmWithAnswer(item, verb, heading, confirmed => { if (confirmed) fn() })
+    }
+    function confirmWithAnswer(item: Item, verb: string, heading: string, answered: var): void {
         held = item && item.held !== undefined ? item : null
-        under(item, [[verb, fn, "danger"]], heading)
+        popupWithAnswer(item, item.width / 2, item.height, [[verb, () => menu.settle(true), "danger"]], heading, answered)
+    }
+    function settle(confirmed: bool): void {
+        const answered = whenAnswered
+        whenAnswered = null
+        if (answered)
+            answered(confirmed)
     }
     function over(item: Item, list: var, head: string): void {
         upward = true
         popup(item, item.width / 2, 0, list, head)
     }
     function popup(item: Item, x: real, y: real, list: var, head: string): void {
+        popupWithAnswer(item, x, y, list, head, null)
+    }
+    function popupWithAnswer(item: Item, x: real, y: real, list: var, head: string, answered: var): void {
+        settle(false)
+        whenAnswered = answered
         arrangement.clear()
         const root = item.Window.window ? item.Window.window.contentItem : null
-        if (!root || ((!list || !list.length) && !overChoices && !underChoices))
+        if (!root || ((!list || !list.length) && !overChoices && !underChoices)) {
+            if (!open) held = null
+            settle(false)
             return
+        }
         const had = item.Window.window.activeFocusItem
         if (!open && had && !_inside(had))
             returnTo = had
@@ -91,6 +109,7 @@ Item {
         if (hadKeys && returnTo)
             returnTo.forceActiveFocus()
         closed()
+        settle(false)
     }
 
     function _checkable(choice: var): bool {

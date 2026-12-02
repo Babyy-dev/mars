@@ -27,7 +27,7 @@ SettingsRow {
         Switch {
             enabled: !child.parentOff
             checked: child.sample.state !== "off"
-            act: (on, done) => child.page.setFeature(child.sample.id, on, done)
+            act: (on, done) => child.page.setFeature(child.sample.id, on, false, done)
         }
     }
     Component {

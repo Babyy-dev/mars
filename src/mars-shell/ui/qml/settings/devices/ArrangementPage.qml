@@ -30,11 +30,14 @@ SettingsPage {
         if (answered)
             return
         if (!keep.isOpen)
-            keep.ask("Keep these settings?", goingBack(), "Keep", () => {
-                page.answered = true
-                page.run("arrangement.keep", {}, null)
-            })
+            keep.askWithAnswer("Keep these settings?", goingBack(), "Keep", confirmed => page.answerTrial(confirmed))
         keep.text = goingBack()
+    }
+    function answerTrial(keeps: bool): void {
+        if (trying === null)
+            return
+        answered = true
+        run(keeps ? "arrangement.keep" : "arrangement.revert", {}, null)
     }
     onTryingChanged: followTrial()
 
@@ -45,8 +48,7 @@ SettingsPage {
     head: [
         ArrangementPicture {
             id: picture
-            x: page.inset
-            width: page.contentWidth
+            width: parent.width
             height: Tokens.arrangementPicture
             visible: page.things.length > 0
             things: page.things
@@ -69,16 +71,14 @@ SettingsPage {
 
     Gap {}
     DeviceSettings {
-        x: page.inset
-        width: page.contentWidth
+        width: parent.width
         visible: page.device !== null
         thing: page.device ?? ({})
         act: page.run
     }
     ScreenSettings {
         visible: page.device === null
-        x: page.inset
-        width: page.contentWidth
+        width: parent.width
         thing: page.thing ?? ({})
         things: page.things
         backlight: page.backlight
@@ -86,7 +86,6 @@ SettingsPage {
         menu: rowMenu
         act: page.run
     }
-    Gap { height: Tokens.settingsPaneBottom }
 
     aside: [
         Menu { id: rowMenu },
@@ -101,7 +100,6 @@ SettingsPage {
                 onClicked: advancedDialog.close()
             }
             SettingsGroup {
-                width: parent.width
                 SettingsRow {
                     title: "When the lid closes with a screen connected"
                     pickMenu: rowMenu
@@ -140,10 +138,6 @@ SettingsPage {
         ConfirmDialog {
             id: keep
             cancelText: "Go back"
-            onCancelled: {
-                page.answered = true
-                page.run("arrangement.revert", {}, null)
-            }
         }
     ]
 }
