@@ -1,3 +1,4 @@
+mod cover;
 mod picture;
 mod resize;
 mod size;

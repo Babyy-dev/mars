@@ -1,4 +1,5 @@
-use mars_picture::{Picture, Size};
+use crate::picture::Picture;
+use crate::size::Size;
 
 #[expect(
     clippy::cast_possible_truncation,
@@ -19,18 +20,20 @@ fn covering_size(picture: &Picture, size: Size) -> Option<Size> {
     })
 }
 
-#[must_use]
-pub(crate) fn covering(picture: Picture, size: Size) -> Picture {
-    match covering_size(&picture, size) {
-        Some(out) => picture.resized(out),
-        None => picture,
+impl Picture {
+    #[must_use]
+    pub fn covering(self, size: Size) -> Picture {
+        match covering_size(&self, size) {
+            Some(out) => self.resized(out),
+            None => self,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mars_picture::Channels;
+    use crate::picture::Channels;
 
     fn flat(width: usize, height: usize, value: u8) -> Picture {
         Picture {
@@ -43,26 +46,20 @@ mod tests {
 
     #[test]
     fn a_large_picture_shrinks_to_cover_the_box_keeping_its_shape() {
-        let small = covering(
-            flat(4000, 2000, 90),
-            Size {
-                width: 800,
-                height: 500,
-            },
-        );
+        let small = flat(4000, 2000, 90).covering(Size {
+            width: 800,
+            height: 500,
+        });
         assert_eq!((small.width, small.height), (1000, 500));
         assert!(small.samples.iter().all(|sample| *sample == 90));
     }
 
     #[test]
     fn a_small_picture_is_never_enlarged() {
-        let same = covering(
-            flat(600, 300, 7),
-            Size {
-                width: 800,
-                height: 500,
-            },
-        );
+        let same = flat(600, 300, 7).covering(Size {
+            width: 800,
+            height: 500,
+        });
         assert_eq!((same.width, same.height), (600, 300));
     }
 }

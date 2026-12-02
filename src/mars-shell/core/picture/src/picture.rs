@@ -12,6 +12,7 @@ use zune_jpeg::zune_core::options::DecoderOptions;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const JPEG_SIGNATURE: &[u8] = b"\xff\xd8\xff";
 const JPEG_QUALITY: u8 = 92;
+const MOST_PIXELS: usize = 16_384 * 8_192;
 
 #[derive(Debug, Error)]
 pub enum PictureError {
@@ -31,6 +32,8 @@ pub enum PictureError {
     Layout(String),
     #[error("{0}x{1} is too large for a JPEG")]
     TooLarge(usize, usize),
+    #[error("{width}x{height} is over {most} pixels", most = MOST_PIXELS)]
+    TooManyPixels { width: usize, height: usize },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,15 +132,28 @@ impl Picture {
     }
 }
 
+fn pixel_count_allowed(width: usize, height: usize) -> Result<(), PictureError> {
+    if width.saturating_mul(height) > MOST_PIXELS {
+        return Err(PictureError::TooManyPixels { width, height });
+    }
+    Ok(())
+}
+
+#[must_use]
+fn png_side(length: u32) -> usize {
+    usize::try_from(length).unwrap_or(usize::MAX)
+}
+
 fn png_picture(data: &[u8]) -> Result<Picture, PictureError> {
     let mut decoder = png::Decoder::new(Cursor::new(data));
     decoder.set_transformations(Transformations::normalize_to_color8());
     let mut reader = decoder.read_info()?;
-    let size = reader.output_buffer_size().ok_or_else(|| {
-        let info = reader.info();
-        let side = |length: u32| usize::try_from(length).unwrap_or(usize::MAX);
-        PictureError::TooLarge(side(info.width), side(info.height))
-    })?;
+    let info = reader.info();
+    let (header_width, header_height) = (png_side(info.width), png_side(info.height));
+    pixel_count_allowed(header_width, header_height)?;
+    let size = reader
+        .output_buffer_size()
+        .ok_or(PictureError::TooLarge(header_width, header_height))?;
     let mut samples = vec![0; size];
     let frame = reader.next_frame(&mut samples)?;
     let width = usize::try_from(frame.width).expect("a PNG's width fits usize");
@@ -167,10 +183,14 @@ fn jpeg_picture(data: &[u8]) -> Result<Picture, PictureError> {
         .set_max_width(usize::from(u16::MAX))
         .set_max_height(usize::from(u16::MAX));
     let mut decoder = JpegDecoder::new_with_options(data, options);
-    let samples = decoder.decode().map_err(PictureError::JpegDecoding)?;
+    decoder
+        .decode_headers()
+        .map_err(PictureError::JpegDecoding)?;
     let (width, height) = decoder
         .dimensions()
         .ok_or_else(|| PictureError::Layout("a JPEG with no size".into()))?;
+    pixel_count_allowed(width, height)?;
+    let samples = decoder.decode().map_err(PictureError::JpegDecoding)?;
     let (channels, samples) = match decoder.get_output_colorspace() {
         Some(ColorSpace::RGB) => (Channels::Rgb, samples),
         Some(ColorSpace::RGBA) => (Channels::Rgba, samples),
@@ -184,4 +204,57 @@ fn jpeg_picture(data: &[u8]) -> Result<Picture, PictureError> {
         channels,
         samples,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const START_OF_FRAME: [u8; 2] = [0xff, 0xc0];
+    const OVERSIZED_SIDE: u16 = 60_000;
+
+    fn png_claiming(width: u32, height: u32) -> Vec<u8> {
+        let mut data = Vec::new();
+        let mut encoder = png::Encoder::new(&mut data, width, height);
+        encoder.set_color(ColorType::Grayscale);
+        encoder.set_depth(BitDepth::Eight);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_chunk(png::chunk::IDAT, &[0; 8]).unwrap();
+        drop(writer);
+        data
+    }
+
+    fn jpeg_claiming(width: u16, height: u16) -> Vec<u8> {
+        let mut data = Vec::new();
+        JpegEncoder::new(&mut data, JPEG_QUALITY)
+            .encode(&[0; 8 * 8 * 3], 8, 8, JpegColour::Rgb)
+            .unwrap();
+        let frame = data
+            .windows(START_OF_FRAME.len())
+            .position(|marker| marker == START_OF_FRAME)
+            .unwrap();
+        data[frame + 5..frame + 7].copy_from_slice(&height.to_be_bytes());
+        data[frame + 7..frame + 9].copy_from_slice(&width.to_be_bytes());
+        data
+    }
+
+    #[test]
+    fn a_png_describing_too_many_pixels_is_refused_before_decoding() {
+        assert!(matches!(
+            Picture::decoded(&png_claiming(20_000, 20_000)),
+            Err(PictureError::TooManyPixels {
+                width: 20_000,
+                height: 20_000
+            })
+        ));
+    }
+
+    #[test]
+    fn a_jpeg_describing_too_many_pixels_is_refused_before_decoding() {
+        let data = jpeg_claiming(OVERSIZED_SIDE, OVERSIZED_SIDE);
+        assert!(matches!(
+            Picture::decoded(&data),
+            Err(PictureError::TooManyPixels { .. })
+        ));
+    }
 }

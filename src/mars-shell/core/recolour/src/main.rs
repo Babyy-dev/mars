@@ -1,5 +1,4 @@
 mod arguments;
-mod cover;
 mod recolour;
 
 use std::fs;
@@ -43,7 +42,7 @@ fn recoloured_file(arguments: &Arguments) -> anyhow::Result<()> {
         .with_context(|| format!("decoding {}", arguments.input.display()))?;
     drop(data);
     if let Some(size) = arguments.cover {
-        picture = cover::covering(picture, size);
+        picture = picture.covering(size);
     }
     if let Some(palette) = &arguments.palette {
         recolour::recolour_in_place(&mut picture, palette, arguments.strength);
