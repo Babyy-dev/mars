@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 pragma Singleton
 import QtQuick
+import QtCore
 
 QtObject {
     id: tokens
@@ -1043,6 +1044,17 @@ QtObject {
 
     function fileUrl(path: var): url {
         return Shell.fileUrl(path ?? "")
+    }
+
+    function wallpaperUrl(wallpaper: var): url {
+        if ((wallpaper.file ?? "") !== "")
+            return fileUrl(wallpaper.file)
+        const link = StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mars/theme/wallpaper"
+        return `${link}?${encodeURIComponent(wallpaper.origin ?? "")}&${wallpaper.bytes ?? 0}&${wallpaper.strength ?? 0}`
+    }
+
+    function depthMapUrl(wallpaper: var): url {
+        return wallpaper.depth?.verdict === "ready" ? fileUrl(wallpaper.depth.file) : ""
     }
 
     function appliedFont(applied: var, face: FontLoader, installed: string): string {

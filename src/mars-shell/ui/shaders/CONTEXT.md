@@ -95,6 +95,20 @@ batch's z order, so a material's vertex shader uses locations 0-6 only.
   texture (`paletteStrip`, from `image://palette/...`, src/design/paletteimage.cpp) read at texel centres: legacy GLSL
   ES has no texelFetch. The texel is unpremultiplied before mapping. Pixels left of `from` (uv x)
   are left alone, which is the before/after compare. `radius` rounds the corners in the same pass.
+  The wallpaper's parallax is in the same pass, a shift of where each pixel samples from: with
+  `parallaxShift` and `parallaxPush` 0 it samples exactly where it always did, so the lock faces
+  and every other picture stay the identity. Otherwise it zooms about the centre by 1 + 2.2 x the
+  larger axis of the sideways shift and adds `parallaxPush` x (the pixel's distance from the
+  centre), so near things also spread outward (a step back), then walks planes from near (1) to far (0) along the shift and takes the first plane
+  the depth map (`depthMap`) reaches, interpolated between the last two: far is the still plane,
+  near things move the full shift, and the far plane always reaches the map, so the walk ends
+  there. One plane per 1.5 map pixels of shift (`depthMapSize` is the map's size: legacy GLSL
+  has no textureSize), at most 32, the loop bound a constant with a break for GLSL ES 1.0. The
+  shift is in picture widths on both axes (y is scaled by the aspect). Depth reads use
+  `textureLod` at level 0: they sit in a loop that breaks early. The picture is read with
+  `textureGrad` and the unshifted coordinate's derivatives: a mipmapped picture (the overview's
+  cards) would otherwise pick a blurry mip along every depth edge, where the shifted coordinate
+  jumps between neighbouring pixels.
 - `flow.frag`: the Settings hero tile: two sine fields mixing bg, accent and green, and a white
   glow orbiting once per `time` cycle of 6 s; every term is periodic in it, so time can run on.
 - `glassdigits.frag`: the lock clock's glass (`GlassClock`): `mask` is the digits' stencil,

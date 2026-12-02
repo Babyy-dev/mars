@@ -167,3 +167,33 @@ _Avoid_: bowl, gated, the gate, 2D
 The feature that works out depth maps and lets the wallpaper (and later the lock screen) use
 them. On by default; off means nothing runs, and the model is deleted after a day.
 _Avoid_: parallax (that is one effect), 3D wallpaper
+
+**Parallax**:
+The depth effect on the desktop wallpaper: for a moment after a workspace switch, a three-finger
+swipe, an unlock or while the overview zooms, near things in the picture move against far ones,
+then it rests as the plain picture.
+_Avoid_: tilt, 3D effect
+
+**Still plane**:
+The depth that doesn't move in the parallax: the far background. Nearer things move more.
+_Avoid_: focus, anchor plane
+
+**Nudge**:
+The parallax after a workspace switch: out the way the windows go and back.
+_Avoid_: bump, kick
+
+**Step back**:
+The parallax while something covers the desktop: near things spread out from the centre, as if
+the picture had come toward you. The lock steps it back at once, hidden; the overview's cards
+step back as they shrink into the grid and stay back while a picked one grows.
+_Avoid_: zoom (that is the overview's camera), figure-eight
+
+**Settle**:
+The stepped-back wallpaper coming forward to rest in one glide, when the lock or the overview
+goes.
+_Avoid_: snap back, return
+
+**Covered**:
+The desktop while the overview or the lock screen is over it. A workspace switch made while it
+is covered doesn't nudge the wallpaper; it settles when the cover goes.
+_Avoid_: hidden, obscured, cue

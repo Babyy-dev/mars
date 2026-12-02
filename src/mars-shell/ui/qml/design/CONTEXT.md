@@ -1,7 +1,7 @@
 # qml/design: what the code can't show
 
 Numbers here were measured from the original GTK shell unless the note says otherwise.
-Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable, Expand), PARTS.md
+Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable, Expand, Parallax), PARTS.md
 (Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts,
 Store, Keypad keys).
 
@@ -19,7 +19,7 @@ never changes how it is used. New parts go in the folder whose first line fits t
 - `pages/`: a page's frame: pages, headers, footers, groups of settings, empty states.
 - `rows/`: one line of a list or a form, and sortable columns.
 - `scroll/`: scrolling, elastic edges, wheels, paging, zoom.
-- `drag/`: swipes, reordering, drops (`DropZone`; `bare` keeps only its drop and light), moving and detaching cards.
+- `drag/`: swipes (`WorkspaceSwipe`: an output's three-finger workspace swipe), reordering, drops (`DropZone`; `bare` keeps only its drop and light), moving and detaching cards.
 - `motion/`: things arriving, leaving, growing and moving.
 - `status/`: spinners, progress, gauges, badges, counts, state dots, curves.
 - `pictures/`: avatars, rounded and recoloured pictures, wallpapers, QR codes.

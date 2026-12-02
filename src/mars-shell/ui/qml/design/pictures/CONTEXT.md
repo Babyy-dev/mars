@@ -26,3 +26,30 @@
   when the path changes. `ownsWheel` reads the wheel itself where no `Pager` is above it
   (Quick Look): Ctrl with the wheel or two fingers zooms, two fingers alone pan once zoomed and
   otherwise pass on, so a plain scroll never zooms. `zoomedByKey` is the shared + / − / 0.
+
+## Parallax
+
+- `WallpaperPicture`, `RecolouredPicture` and `RecolourEffect` take an optional `DepthPose`
+  (qml/design/motion): the desktop's wallpaper layer passes its `Parallax`, the overview's cards a
+  pose of their own; the lock faces, Settings previews and tiles pass none, so they never load a
+  depth map. `WallpaperPicture` gives each crossfade slot the map
+  of the wallpaper state it shows (`depthMapSource`, set with its source, and followed while the
+  topic still names the same picture). `RecolourEffect` swaps it and switches the effect on only
+  while the pose is plain (MOTION.md, "Parallax").
+- `pixelSize` decodes at a size in device pixels instead of the item's size times its window's
+  scale. `WallpaperPicture` with an `output` takes it from `OutputPixels` (the output's pixel mode
+  on `hypr.monitors`), and so do the overview's cards: one size per output for every picture of
+  the desktop, so one key in Qt's pixmap cache, the desktop layer's decode taken by the lock faces
+  and the cards instead of decoding the file again. A window's own scale is not used for it: a
+  window made before it is mapped on its output (the overview's cards, made before the window
+  moves there) has the app's scale, and Qt's rounded logical size times the scale can miss the
+  mode by a pixel.
+- The overview's cards are drawn at every size from the grid's to the screen's, each frame of the
+  zoom, so they mipmap (`resizes`): a card drawn at a quarter of the screen samples a smaller mip
+  instead of shimmering. The overview's window holds that texture (about 28 MB with mips on a
+  2880x1800 screen) only while it is open: its window is destroyed on close.
+- The depth map covers the whole original picture at the model's size (core/depth), squeezed if
+  the picture is wider than 3.2:1. The picture's `Image` is the whole original too: with both
+  sides of `sourceSize` and `PreserveAspectCrop`, Qt decodes it scaled to cover, not cropped, and
+  the shader picks the middle (`cropOrigin`, `cropSize`). So one texture coordinate reads both:
+  the map is sampled at the same `cropOrigin + uv * cropSize` as the picture.

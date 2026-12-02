@@ -182,3 +182,44 @@ never opens is dropped by `stepBack()`, which is also what Escape and the page's
   (the card's kick throws a one-line input too far). Under reduced motion it has no overshoot.
 - `Settle` is a result landing in place: `play()` drops it `drop` px and dims it, then it rises on
   `GLIDE` and fades in on `FADE`; `rises: false` is a fade in from nothing (a Keypad's new keys).
+
+## Parallax
+
+A picture's depth is posed by a `DepthPose`: `offset` sideways (in picture widths; the shader
+zooms 1 + 2.2 x |offset| per axis) and `back`, how far it has stepped back (0 the plain picture,
+1 all the way), which the shader gets as `push = back x stepBackGrowth` (0.03), back clamped to
+0..1 (the overview's zoom stretches past 1 under a pinch, and a push past 3 % runs out of the
+shader's 32 layers and tears): near things spread out from the centre by up to 3 % of the
+picture, as if it came toward you. `moves` is the one gate (a map whose verdict is `ready`,
+`Tokens.depthMapUrl`, and reduced motion off). At rest offset and back are exactly 0 (`plain`)
+and nothing redraws.
+- Each picture decodes its own map (`depthMapSource`, set with its source). A picture swaps its
+  map, and switches the depth effect on or off, only while its pose is `plain` (or the picture
+  isn't drawn), where map or no map draw the same: a map that lands mid-motion (a cold cache,
+  a new wallpaper under the open overview) waits for the next plain moment instead of popping
+  the push in, a crossfade's outgoing picture keeps its map, and a map worked out for the
+  picture already shown never flattens it mid-motion.
+
+`Parallax` is the desktop wallpaper's pose, one per output: two springs, `across` in units of the
+full reach (1.5 % of the picture's width) and `forward` (back). Content moves against the travel
+(a later workspace slides the near things left, as the windows go).
+
+One motion owns it at a time, by rank: fingers or a step back, then the settle, then a nudge.
+- Step back: `stepBack()` jumps it all the way back, hidden under what covers the desktop.
+  Settle: `settle()` brings it forward to rest in one glide, back = (1 - t)^3 (1 + 3t) over
+  1.2 s, which starts and ends with no speed.
+- Nudge: out against the travel and back, (t / p)^2 ((1 - t) / (1 - p))^4 with its peak at
+  p = 1/3, 0.6 of the reach, 1 s; also no speed at either end (a speed kick started it with a
+  jolt), and a new nudge starts its path again. A nudge landing while a swipe, a step back or a settle owns it is part of that motion,
+  so it never kicks a second time.
+- The paths steer the springs' targets (`TRACK`); a swipe retargets them (`TRACK`, the fingers'
+  `progress` toward `to`) and, let go, goes back to 0 on `SLIDE` (mars-swipe's spring) from the
+  speed it had. The owner is cleared only when both springs have settled, so a swipe's own
+  workspace change, which comes a few ms after `end`, is still its. They settle within half a
+  pixel (`Spring.precision` in their own units), not the default 1e-3, whose tail redrew the
+  wallpaper for most of a second more.
+- What starts each motion is the wallpaper layer's to decide (qml/wallpaper/CONTEXT.md).
+
+The overview's cards draw the wallpaper themselves, each with a pose whose back follows the
+camera's zoom, so the desktop steps back as it zooms out and comes forward only as a card is zoomed
+into, plain at exactly the frame the overview hands the screen back (qml/overview/CONTEXT.md).

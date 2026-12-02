@@ -1,18 +1,20 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtCore
 
 Item {
     id: picture
 
     required property var wallpaper
-    readonly property url link: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mars/theme/wallpaper"
-    readonly property url source: (wallpaper.file ?? "") !== "" ? "file://" + wallpaper.file
-        : `${link}?${encodeURIComponent(wallpaper.origin ?? "")}&${wallpaper.bytes ?? 0}&${wallpaper.strength ?? 0}`
+    readonly property url source: Tokens.wallpaperUrl(wallpaper)
+    readonly property url depthMapSource: Tokens.depthMapUrl(wallpaper)
     property list<string> colours: []
     property bool recolour: false
     property real strength: Tokens.recolourStrength
     property real radius: 0
+    property DepthPose parallax: null
+    property string output: ""
+    readonly property OutputPixels outputPixels: OutputPixels { output: picture.output }
+    readonly property bool sized: output === "" || outputPixels.known
     readonly property bool ready: shownUrl.toString() !== ""
     readonly property bool settled: ready && !fading && incoming.source.toString() === ""
 
@@ -25,19 +27,32 @@ Item {
     function load(): void {
         if (fading || source === shownUrl && incoming.source.toString() === "")
             return
-        incoming.source = source
+        show(incoming)
+    }
+    function show(slot: RecolouredPicture): void {
+        slot.source = source
+        slot.depthMapSource = depthMapSource
+    }
+    function empty(slot: RecolouredPicture): void {
+        slot.source = ""
+        slot.depthMapSource = ""
+    }
+    function followDepthMap(): void {
+        for (const slot of [slotA, slotB])
+            if (slot.source === source)
+                slot.depthMapSource = depthMapSource
     }
     function arrived(slot: RecolouredPicture): void {
         if (slot !== incoming)
             return
         if (slot.status === Image.Error) {
-            slot.source = ""
+            empty(slot)
             return
         }
         if (slot.status !== Image.Ready)
             return
         if (slot.source !== source) {
-            slot.source = source
+            show(slot)
             return
         }
         if (!ready) {
@@ -49,7 +64,7 @@ Item {
         blend.target = 1
     }
     function swap(): void {
-        current.source = ""
+        empty(current)
         frontIsA = !frontIsA
         shownUrl = current.source
         fading = false
@@ -58,6 +73,7 @@ Item {
     }
 
     onSourceChanged: load()
+    onDepthMapSourceChanged: followDepthMap()
     Component.onCompleted: load()
 
     Spring {
@@ -78,6 +94,9 @@ Item {
         colours: picture.colours
         recolour: picture.recolour
         strength: picture.strength
+        parallax: picture.parallax
+        pixelSize: picture.outputPixels.size
+        load: picture.sized
         onStatusChanged: picture.arrived(slotA)
     }
     RecolouredPicture {
@@ -92,6 +111,9 @@ Item {
         colours: picture.colours
         recolour: picture.recolour
         strength: picture.strength
+        parallax: picture.parallax
+        pixelSize: picture.outputPixels.size
+        load: picture.sized
         onStatusChanged: picture.arrived(slotB)
     }
 }
