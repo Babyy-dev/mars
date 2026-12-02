@@ -150,6 +150,7 @@ void LayerSurface::setShown(bool s)
     if (s == m_shown)
         return;
     m_shown = s;
+    contentItem()->setOpacity(s ? 1 : 0);
     Q_EMIT shownChanged();
     if (s) {
         sync();

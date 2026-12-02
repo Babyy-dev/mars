@@ -18,6 +18,13 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   window a changed `output` asks for: an `output` bound to a panel's state changes inside a
   frame (the overview's ends when its zoom arrives), and a window deleted there is used after
   free by the sync that follows afterAnimating.
+- So the content goes to opacity 0 the moment `shown` goes false, and the frame still committed
+  before the hide is empty. Panels clear their state beside `shown = false` (the overview drops
+  its captures and model, the lens its shot), and that frame used to draw what was left (their
+  full-screen dims and backdrops): a flash, seen whenever Hyprland repainted before the unmap,
+  which a busy CPU makes likely. Opacity, not `visible`: the frame is all that needs fixing,
+  and `visible` would run every panel's hide handlers a turn early. A BlurArea counts an
+  ancestor at opacity 0 as hidden, so the blur region empties in the same commit.
 - A layer surface can't move to another output: a new output means a new window.
 - `Shell.outputs` are the outputs the shell dresses (bar, wallpaper, lock faces, veils);
   `Shell.bareOutputs` the ones it leaves bare. The live profile leaves headless outputs bare
