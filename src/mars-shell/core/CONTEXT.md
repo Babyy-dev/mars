@@ -29,6 +29,11 @@ outside the repo: run cargo through the Makefile, or with
   the theme files. Not `toml`: a write must keep the tables, keys and comments core doesn't own.
 - `mars-picture` (our own, `picture/`): the PNG and JPEG decoding, box resize and encoding that
   `mars-recolour` and `mars-depth` share.
+- `ort`, exact pin (it is a release candidate), `load-dynamic` and no default features:
+  `mars-depth` runs its model on Arch's `onnxruntime-cpu` (ADR 0007). It opens
+  `libonnxruntime.so` when it runs, so the workspace builds on a machine without the package and
+  a missing package fails one depth run, not the shell's build. The default features would
+  download Microsoft's binaries at build time.
 - `jpeg-encoder` (std only, no dependencies): `mars-recolour` writes the recoloured wallpaper as
   a q92 JPEG, a few times smaller than a PNG of a photo.
 - The daemon's dev-dependency on tokio's multi-thread runtime: the notify tests talk D-Bus from

@@ -1,0 +1,20 @@
+[package]
+name = "mars-depth"
+description = "Works out a wallpaper's depth map, a short-lived child of mars-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+mars-picture.workspace = true
+ort.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+
+[lints]
+workspace = true

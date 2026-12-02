@@ -149,3 +149,16 @@ _Avoid_: takeover, switch-over
 **Pinch mode**:
 The overview while a pinch or spread drives it: its zoom, grip and the fingers' hold come from
 the plugin's shared state each frame instead of its own eases.
+
+## Wallpaper
+
+**Depth map**:
+The stored picture beside a wallpaper that says how near each point of it is: bright is near.
+Worked out once per wallpaper by a small model, on the machine.
+_Avoid_: depth (alone), heightmap, z-map
+
+**Flat**:
+A wallpaper whose depth map Mars doesn't trust, usually flat art the model reads as a bowl
+(edges near, middle far). No depth effect uses it. The rule that decides it is the **flat
+check**.
+_Avoid_: bowl, gated, the gate, 2D
