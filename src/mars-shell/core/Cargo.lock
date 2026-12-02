@@ -889,14 +889,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "mars-recolour"
+name = "mars-picture"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "jpeg-encoder",
  "png",
  "thiserror",
  "zune-jpeg",
+]
+
+[[package]]
+name = "mars-recolour"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "mars-picture",
+ "png",
+ "thiserror",
 ]
 
 [[package]]

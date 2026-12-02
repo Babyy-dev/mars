@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use mars_picture::Size;
+
 use crate::recolour::{Colour, Palette};
 
 pub(crate) const USAGE: &str = "usage: mars-recolour IN OUT --palette RRGGBB,... [--strength 0.85]";
@@ -34,12 +36,6 @@ pub(crate) struct Arguments {
     pub palette: Option<Palette>,
     pub strength: f32,
     pub cover: Option<Size>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Size {
-    pub width: usize,
-    pub height: usize,
 }
 
 impl Arguments {

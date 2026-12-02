@@ -288,7 +288,9 @@ export -f feature_off
 # it's built. A failed build is tried again next run.
 shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell/core/Cargo.lock
   src/mars-shell/core/proto src/mars-shell/core/daemon/src src/mars-shell/core/ctl
-  src/mars-shell/core/recolour src/mars-shell/core/cleanup src/mars-shell/core/store
+  src/mars-shell/core/picture src/mars-shell/core/recolour
+  src/mars-shell/core/cleanup
+  src/mars-shell/core/store
   src/mars-shell/core/storecat src/mars-shell/core/fetch src/mars-shell/core/textmatch
   src/mars-shell/ui/CMakeLists.txt src/mars-shell/ui/feels.json src/mars-shell/ui/src src/mars-shell/ui/calculator
   src/mars-shell/ui/qml src/mars-shell/ui/shaders)

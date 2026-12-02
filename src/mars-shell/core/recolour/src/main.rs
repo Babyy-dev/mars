@@ -1,6 +1,5 @@
 mod arguments;
 mod cover;
-mod picture;
 mod recolour;
 
 use std::fs;
@@ -9,7 +8,7 @@ use std::process::ExitCode;
 use anyhow::Context;
 
 use arguments::Arguments;
-use picture::Picture;
+use mars_picture::Picture;
 
 fn main() -> ExitCode {
     let arguments = match Arguments::from_args() {

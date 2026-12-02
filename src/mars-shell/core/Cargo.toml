@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "daemon", "ctl", "bench", "recolour", "cleanup", "textmatch", "fetch", "storecat", "storebuild", "store"]
+members = ["proto", "daemon", "ctl", "bench", "picture", "recolour", "cleanup", "textmatch", "fetch", "storecat", "storebuild", "store"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ mars-core-proto = { path = "proto" }
 mars-textmatch = { path = "textmatch" }
 mars-fetch = { path = "fetch" }
 mars-store-catalog = { path = "storecat" }
+mars-picture = { path = "picture" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 anyhow = "1.0.104"

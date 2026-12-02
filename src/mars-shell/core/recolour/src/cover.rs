@@ -1,5 +1,4 @@
-use crate::arguments::Size;
-use crate::picture::Picture;
+use mars_picture::{Picture, Size};
 
 #[expect(
     clippy::cast_possible_truncation,
@@ -20,58 +19,24 @@ fn covering_size(picture: &Picture, size: Size) -> Option<Size> {
     })
 }
 
-fn span(index: usize, from: usize, to: usize) -> (usize, usize) {
-    (index * from / to, (index + 1) * from / to)
-}
-
 #[must_use]
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "an average of u8 samples fits u8"
-)]
 pub(crate) fn covering(picture: Picture, size: Size) -> Picture {
-    let Some(out) = covering_size(&picture, size) else {
-        return picture;
-    };
-    let channels = picture.channels;
-    let row_bytes = picture.width * channels;
-    let mut samples = Vec::with_capacity(out.width * out.height * channels);
-    let mut sums = vec![0_u32; channels];
-    for out_y in 0..out.height {
-        let (top, bottom) = span(out_y, picture.height, out.height);
-        for out_x in 0..out.width {
-            let (left, right) = span(out_x, picture.width, out.width);
-            sums.fill(0);
-            for source_y in top..bottom {
-                let start = source_y * row_bytes;
-                let block = &picture.samples[start + left * channels..start + right * channels];
-                for pixel in block.chunks_exact(channels) {
-                    for (sum, sample) in sums.iter_mut().zip(pixel) {
-                        *sum += u32::from(*sample);
-                    }
-                }
-            }
-            let count = u32::try_from((bottom - top) * (right - left)).unwrap_or(u32::MAX);
-            samples.extend(sums.iter().map(|sum| ((sum + count / 2) / count) as u8));
-        }
-    }
-    Picture {
-        width: out.width,
-        height: out.height,
-        channels,
-        samples,
+    match covering_size(&picture, size) {
+        Some(out) => picture.resized(out),
+        None => picture,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mars_picture::Channels;
 
     fn flat(width: usize, height: usize, value: u8) -> Picture {
         Picture {
             width,
             height,
-            channels: 3,
+            channels: Channels::Rgb,
             samples: vec![value; width * height * 3],
         }
     }
@@ -99,23 +64,5 @@ mod tests {
             },
         );
         assert_eq!((same.width, same.height), (600, 300));
-    }
-
-    #[test]
-    fn halving_averages_each_block() {
-        let picture = Picture {
-            width: 2,
-            height: 2,
-            channels: 1,
-            samples: vec![0, 100, 200, 100],
-        };
-        let one = covering(
-            picture,
-            Size {
-                width: 1,
-                height: 1,
-            },
-        );
-        assert_eq!(one.samples, [100]);
     }
 }

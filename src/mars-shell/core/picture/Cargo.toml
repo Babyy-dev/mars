@@ -1,0 +1,15 @@
+[package]
+name = "mars-picture"
+description = "Decodes, resizes and encodes the stills core's child processes work on"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+png.workspace = true
+zune-jpeg.workspace = true
+jpeg-encoder.workspace = true
+
+[lints]
+workspace = true

@@ -27,6 +27,8 @@ outside the repo: run cargo through the Makefile, or with
   Pillow's; the resize and quantizer are ported from Pillow instead (media/CONTEXT.md).
 - `toml_edit` (parse + display, already in the lock as a build dependency): settings.toml and
   the theme files. Not `toml`: a write must keep the tables, keys and comments core doesn't own.
+- `mars-picture` (our own, `picture/`): the PNG and JPEG decoding, box resize and encoding that
+  `mars-recolour` and `mars-depth` share.
 - `jpeg-encoder` (std only, no dependencies): `mars-recolour` writes the recoloured wallpaper as
   a q92 JPEG, a few times smaller than a PNG of a photo.
 - The daemon's dev-dependency on tokio's multi-thread runtime: the notify tests talk D-Bus from

@@ -8,9 +8,10 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 thiserror.workspace = true
+mars-picture.workspace = true
+
+[dev-dependencies]
 png.workspace = true
-zune-jpeg.workspace = true
-jpeg-encoder.workspace = true
 
 [lints]
 workspace = true

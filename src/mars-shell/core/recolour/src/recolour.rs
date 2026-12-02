@@ -1,7 +1,7 @@
 use std::num::NonZero;
 use std::thread;
 
-use crate::picture::Picture;
+use mars_picture::Picture;
 
 const SIGMA: f32 = 42.0 / 255.0;
 const NEAREST_BOOST: f32 = 0.6;
@@ -140,9 +140,9 @@ fn recolour_rows(samples: &mut [u8], channels: usize, palette: &Palette, strengt
 
 pub(crate) fn recolour_in_place(picture: &mut Picture, palette: &Palette, strength: f32) {
     let threads = thread::available_parallelism().map_or(1, NonZero::get);
-    let row_bytes = picture.width * picture.channels;
+    let channels = picture.channels.count();
+    let row_bytes = picture.width * channels;
     let rows_per_thread = picture.height.div_ceil(threads).max(1);
-    let channels = picture.channels;
     thread::scope(|scope| {
         for band in picture.samples.chunks_mut(rows_per_thread * row_bytes) {
             scope.spawn(move || recolour_rows(band, channels, palette, strength));
