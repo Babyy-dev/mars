@@ -50,6 +50,11 @@ stub_resolv() {
   ! systemctl is-enabled -q systemd-resolved 2>/dev/null ||
     [ "$(readlink /etc/resolv.conf)" = /run/systemd/resolve/stub-resolv.conf ]
 }
+# mars-core reads keyboards, mice and the touchpad without grabbing them (key and click
+# sounds, the bar's swipe pill): that needs the input group. The repo's owner is the user,
+# whether check runs as them or apply through pkexec or sudo. It takes effect at next login.
+owner=$(stat -c %U .)
+in_input() { id -nG "$owner" | tr ' ' '\n' | grep -qx input; }
 # Hibernation, for mars-sleep's suspend-then-hibernate: a swap file of half the RAM (what
 # memory compresses to, typically; systemd falls back to suspend when it can't hold it). The
 # systemd initramfs resumes from the HibernateLocation EFI variable systemd writes when it
@@ -223,6 +228,7 @@ if [ "$mode" = check ]; then
   for f in root/etc/polkit-1/rules.d/*.rules root/etc/sudoers.d/*; do
     changed_hidden "$f" && pending+=("${f#root}")
   done
+  in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
   systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
@@ -383,6 +389,7 @@ if [ $hwdb = 1 ]; then
   udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
 fi
 
+in_input || gpasswd -a "$owner" input >/dev/null
 # keyd turns the Copilot key into F24, dictation's key (root/etc/keyd)
 keyd=0
 for src in root/etc/keyd/*.conf; do
