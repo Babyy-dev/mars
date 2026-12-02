@@ -1,6 +1,5 @@
 use std::fs;
 use std::io;
-use std::path::Path;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -13,10 +12,13 @@ use super::off_list::OffList;
 use super::off_list::instance_id;
 use super::off_list::split_instance;
 use super::user_units::UserUnits;
+use crate::hub::Hub;
 use crate::mailbox::CmdError;
 use crate::modules::spawn;
+use crate::util::remove_if_present;
 
 const MODULE_OFF_SUFFIX: &str = "-off";
+const SWITCHED_SUFFIX: &str = ".switched";
 const RUNTIME_FOLDER: &str = "mars";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,6 +137,7 @@ fn dependents(features: &[Feature], off: &OffList, id: &str) -> Vec<String> {
 pub(super) struct Switcher<'switch> {
     pub features: &'switch [Feature],
     pub units: &'switch UserUnits,
+    pub hub: &'switch Hub,
 }
 
 impl Switcher<'_> {
@@ -188,7 +191,11 @@ impl Switcher<'_> {
                 .map_err(|error| failed(&error))?;
         }
         for module in &feature.core_modules {
-            mark_module_off(module).map_err(|error| CmdError::new("failed", error.to_string()))?;
+            let changed = mark_module_off(module)
+                .map_err(|error| CmdError::new("failed", error.to_string()))?;
+            if changed {
+                self.tell_switched(module);
+            }
         }
         Ok(())
     }
@@ -231,9 +238,18 @@ impl Switcher<'_> {
             spawn::start_in_background(&argv, feature.slice.as_deref()).await?;
         }
         for module in &feature.core_modules {
-            mark_module_on(module).map_err(|error| CmdError::new("failed", error.to_string()))?;
+            let changed = mark_module_on(module)
+                .map_err(|error| CmdError::new("failed", error.to_string()))?;
+            if changed {
+                self.tell_switched(module);
+            }
         }
         Ok(())
+    }
+
+    fn tell_switched(&self, module: &str) {
+        self.hub
+            .tell(module, &format!("{module}{SWITCHED_SUFFIX}"), json!({}));
     }
 }
 
@@ -248,23 +264,23 @@ pub(super) fn module_off_file(module: &str) -> PathBuf {
         .join(format!("{module}{MODULE_OFF_SUFFIX}"))
 }
 
-pub(super) fn mark_module_off(module: &str) -> io::Result<()> {
+pub(super) fn mark_module_off(module: &str) -> io::Result<bool> {
     let file = module_off_file(module);
+    if file.exists() {
+        return Ok(false);
+    }
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }
-    fs::write(file, "")
+    fs::write(file, "").map(|()| true)
 }
 
-fn mark_module_on(module: &str) -> io::Result<()> {
-    remove_if_there(&module_off_file(module))
-}
-
-fn remove_if_there(file: &Path) -> io::Result<()> {
-    match fs::remove_file(file) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+fn mark_module_on(module: &str) -> io::Result<bool> {
+    let file = module_off_file(module);
+    if !file.exists() {
+        return Ok(false);
     }
+    remove_if_present(&file).map(|()| true)
 }
 
 #[cfg(test)]

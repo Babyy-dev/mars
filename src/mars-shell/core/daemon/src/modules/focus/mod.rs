@@ -9,6 +9,7 @@ use std::future;
 use std::time::Duration;
 use std::time::Instant;
 
+use serde_json::json;
 use tokio::time;
 
 use crate::mailbox::Cmd;
@@ -21,6 +22,7 @@ use focusing::Focusing;
 pub(super) use focusing::put_back_before_exit;
 
 const ACTIVE_WINDOW: &str = "hypr.active";
+const SWITCHED: &str = "focus.switched";
 const LOOK_AGAIN_EVERY: Duration = Duration::from_secs(5);
 
 pub(super) struct Focus;
@@ -51,7 +53,14 @@ impl Module for Focus {
                     }
                     _ = look_again.tick() => focusing.settle().await?,
                     () = sleep_until(linger_end) => focusing.settle().await?,
-                    cmd = ctx.cmd() => answer_unknown(cmd),
+                    cmd = ctx.cmd() => {
+                        if cmd.verb == SWITCHED {
+                            cmd.reply.send(Ok(json!({})));
+                            focusing.settle().await?;
+                        } else {
+                            answer_unknown(cmd);
+                        }
+                    }
                 }
             }
         })

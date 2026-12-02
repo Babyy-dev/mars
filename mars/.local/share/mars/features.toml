@@ -157,3 +157,14 @@ start = []
 core_modules = []
 requires = []
 switch = false
+
+[[feature]]
+id = "depth"
+name = "Depth effects"
+glyph = "image"
+units = []
+system_units = []
+start = []
+core_modules = ["depth"]
+requires = []
+switch = true

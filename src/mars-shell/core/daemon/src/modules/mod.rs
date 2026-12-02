@@ -10,6 +10,7 @@ mod clicks;
 mod clipboard;
 mod core;
 mod corners;
+mod depth;
 mod dictate;
 mod display;
 mod drives;
@@ -63,6 +64,12 @@ use crate::util::trash_news::TrashNews;
 use files::archive::unlocked::Unlocked;
 pub(super) use notify::Quieters;
 
+pub(super) fn mark_modules_of_off_features(opts: &Options) {
+    if opts.wants("activity") && opts.may_act("activity") {
+        activity::mark_modules_of_off_features();
+    }
+}
+
 pub(super) async fn put_back_before_exit(opts: &Options) {
     if opts.wants("focus") && opts.may_act("focus") {
         focus::put_back_before_exit().await;
@@ -77,6 +84,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(theme::Theme),
         Arc::new(portal::Portal),
         Arc::new(wallpaper::Wallpaper),
+        Arc::new(depth::Depth),
         Arc::new(settings::Settings),
         Arc::new(store::Store),
         Arc::new(hypr::Hypr),

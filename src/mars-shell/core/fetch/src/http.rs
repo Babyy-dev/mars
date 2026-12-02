@@ -44,6 +44,7 @@ const WEB_PROTOCOLS: &str = "=http,https";
 const SECURE_PROTOCOL: &str = "=https";
 const MAX_FILE_BYTES_EXIT: i32 = 63;
 const COULD_NOT_CONNECT: [i32; 3] = [6, 7, 28];
+const STALLED_BELOW_BYTES_PER_SECOND: u32 = 1024;
 const STATUS_FORMAT: &str = "%{http_code}";
 const STATUS_DIGITS: usize = 3;
 const OK: u16 = 200;
@@ -57,6 +58,7 @@ pub struct Request<'a> {
     protocols: &'a str,
     headers: &'a [&'a str],
     kept_copy: Option<&'a Path>,
+    stall_time: Option<Duration>,
 }
 
 impl<'a> Request<'a> {
@@ -70,6 +72,7 @@ impl<'a> Request<'a> {
             protocols: WEB_PROTOCOLS,
             headers: &[],
             kept_copy: None,
+            stall_time: None,
         }
     }
 
@@ -104,6 +107,14 @@ impl<'a> Request<'a> {
         }
     }
 
+    #[must_use]
+    pub fn given_up_when_stalled_for(self, stall_time: Duration) -> Request<'a> {
+        Request {
+            stall_time: Some(stall_time),
+            ..self
+        }
+    }
+
     fn command(&self, program: &Path, into: Option<&Path>) -> Command {
         let mut command = Command::new(program);
         command
@@ -115,6 +126,13 @@ impl<'a> Request<'a> {
             .arg("--max-filesize")
             .arg(self.max_bytes.to_string())
             .args(["-A", self.agent]);
+        if let Some(stall_time) = self.stall_time {
+            command
+                .arg("--speed-limit")
+                .arg(STALLED_BELOW_BYTES_PER_SECOND.to_string())
+                .arg("--speed-time")
+                .arg(stall_time.as_secs().to_string());
+        }
         if self.protocols == SECURE_PROTOCOL {
             command.args(["--proto-redir", SECURE_PROTOCOL]);
         }

@@ -112,6 +112,7 @@ async fn run(opts: Options, systemd: Systemd) -> anyhow::Result<()> {
         opts: Arc::clone(&opts),
         quieters: Quieters::default(),
     });
+    modules::mark_modules_of_off_features(&opts);
     for module in registry {
         supervisor::start(module, Arc::clone(&host));
     }

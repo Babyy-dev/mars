@@ -162,3 +162,8 @@ A wallpaper whose depth map Mars doesn't trust, usually flat art the model reads
 (edges near, middle far). No depth effect uses it. The rule that decides it is the **flat
 check**.
 _Avoid_: bowl, gated, the gate, 2D
+
+**Depth effects**:
+The feature that works out depth maps and lets the wallpaper (and later the lock screen) use
+them. On by default; off means nothing runs, and the model is deleted after a day.
+_Avoid_: parallax (that is one effect), 3D wallpaper

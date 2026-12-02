@@ -11,6 +11,7 @@ use tokio::time::Instant;
 use crate::module::Ctx;
 use crate::options::Profile;
 use crate::util::charge;
+use crate::util::remove_if_present;
 use crate::util::spawn_detached;
 use crate::util::sysfs;
 
@@ -162,13 +163,6 @@ fn replace_file(path: &Path, text: &str) -> io::Result<()> {
     let partial = path.with_extension("tmp");
     fs::write(&partial, text)?;
     fs::rename(partial, path)
-}
-
-fn remove_if_present(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 fn battery_low() -> bool {

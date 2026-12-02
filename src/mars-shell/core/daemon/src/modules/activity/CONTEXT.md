@@ -103,10 +103,14 @@ leaves it null.
   turning the feature on again knows which accounts to bring back (on enables every instance
   on the off list and clears them). A feature with `start` commands has its slice stopped. Each
   of its `core_modules` gets `$XDG_RUNTIME_DIR/mars/<module>-off`, the file focus already
-  follows; core puts those back at start from the off list (the runtime dir is gone after a
-  reboot).
+  follows; core puts those back from the off list before any module starts (the runtime dir is
+  gone after a reboot, and a module reading its file first would see the feature on).
 - On: `EnableUnitFiles` + `StartUnit`, `start` commands run as apps in `<slice>` (spawn's scope),
   module files removed. Features it `requires` that are off come on first.
+- Either way each of the feature's `core_modules` whose file really appeared or went is then
+  told `<module>.switched {}`, so one that must act at once (depth's model download, focus
+  putting boosts back) doesn't wait for its next look at the file. Switching a feature to the
+  state it is already in tells no one: a repeated "on" must not restart depth's download.
 - Off for a feature others `require` answers `required` with `detail.dependents` unless the
   request says `with_dependents` (the page asks the user first); then they go off first.
 

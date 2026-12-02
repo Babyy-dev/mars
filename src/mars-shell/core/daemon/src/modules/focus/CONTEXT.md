@@ -50,7 +50,8 @@ same executable) keep the boost. An executable replaced by an upgrade (`exe` end
 - An app keeps its boost for 10 s after it loses focus, so switching back and forth costs
   nothing. Focusing it again holds it without end.
 - `$XDG_RUNTIME_DIR/mars/focus-off` existing puts every boost back and stops moving programs,
-  until it goes away (an A/B trial switches it). Checked at each focus change and every 5 s.
+  until it goes away (an A/B trial switches it). Checked at each focus change, every 5 s, and
+  at once when Activity tells `focus.switched`.
 
 ## Putting back
 

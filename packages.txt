@@ -155,3 +155,5 @@ curl
 # after a kernel update (the Store's updates), the running kernel's modules stay until the
 # restart, so a USB stick or a new device still works (root/apply.sh enables its cleanup)
 kernel-modules-hook
+# wallpaper depth maps: mars-depth runs its model through onnxruntime, opened at run time
+onnxruntime-cpu

@@ -477,6 +477,14 @@ Glyphs are sent as Nerd Font code points.
   at once; mars-theme runs behind it, coalesced), `theme.preview {scheme?, accent?}` → `{colors, dark}`
   (nothing written), `theme.try`, `settings.save`, `settings.revert` (a tried choice lives in `<core dir>/trial-settings.toml` until `settings.save`). Schemes carry `tags`, `syntax`, `ansi`.
 
+### 3.1a2 `depth`
+- State `depth {model}`: `off` (Depth effects switched off), `downloading`, `offline` (curl
+  couldn't reach the host: Activity's row `detail` says "Connection needed"), `failed` (any other failure), `ready`, or
+  `missing` (a dev core, which never downloads). `offline` and a failed transfer are tried
+  again when the network comes online or after 1 min, doubling to 1 h; a wrong sha256 only
+  when the feature is switched on again or core restarts. Command `depth.switched {}`, sent by
+  `activity` when the feature really changes. Module notes: `daemon/src/modules/depth/CONTEXT.md`.
+
 ### 3.1b `portal`
 - Serves `org.freedesktop.impl.portal.Settings` for xdg-desktop-portal: `org.freedesktop.appearance reduced-motion`, pulsed 1 then 0 after each theme
   apply so GTK 4 apps re-read their colours. State `portal {name, owned}`. Command

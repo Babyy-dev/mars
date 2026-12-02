@@ -51,6 +51,7 @@ mod clock;
 mod detached;
 mod fd;
 mod random;
+mod remove_if_present;
 mod send_if_listening;
 mod which;
 
@@ -60,5 +61,6 @@ pub(super) use clock::{
 pub(super) use detached::{reaped_when_done, spawn_detached, spawn_in_own_session};
 pub(super) use fd::{process_exit, readable_fd};
 pub(super) use random::random_hex;
+pub(super) use remove_if_present::remove_if_present;
 pub(super) use send_if_listening::send_if_listening;
 pub(super) use which::{which, which_outside};

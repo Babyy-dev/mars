@@ -68,7 +68,6 @@ impl Module for Activity {
                 .subscribed(topic::TOPIC)
                 .expect("the module declares its topic before it runs");
             if ctx.acting().is_ok() {
-                mark_modules_of_off_features();
                 ctx.spawn(memory_kill::watch(ctx.hub.clone()));
             }
             let mut watching = None;
@@ -110,7 +109,11 @@ impl Module for Activity {
     }
 }
 
-fn mark_modules_of_off_features() {
+pub(super) fn module_switched_off(module: &str) -> bool {
+    switching::module_off_file(module).exists()
+}
+
+pub(super) fn mark_modules_of_off_features() {
     let off = OffList::read(&settings_path());
     let features = read_catalog(&catalog_path()).unwrap_or_else(|error| {
         log::warn!("{error}");
@@ -130,17 +133,17 @@ fn mark_modules_of_off_features() {
 async fn answer(ctx: &Ctx, cmd: Cmd) {
     let answer = match ctx.acting() {
         Err(denied) => Err(denied),
-        Ok(()) => act(&cmd).await,
+        Ok(()) => act(ctx, &cmd).await,
     };
     cmd.reply.send(answer);
 }
 
-async fn act(cmd: &Cmd) -> Result<Value, CmdError> {
+async fn act(ctx: &Ctx, cmd: &Cmd) -> Result<Value, CmdError> {
     let units = UserUnits::connect()
         .await
         .map_err(|error| CmdError::unavailable(format!("the user's service manager: {error}")))?;
     match cmd.verb.as_str() {
-        "activity.feature" => switch_feature(&units, &cmd.args).await,
+        "activity.feature" => switch_feature(ctx, &units, &cmd.args).await,
         "activity.close_window" => {
             actions::close_window(actions::address_arg(&cmd.args)?).await?;
             Ok(json!({}))
@@ -168,7 +171,7 @@ async fn act(cmd: &Cmd) -> Result<Value, CmdError> {
     }
 }
 
-async fn switch_feature(units: &UserUnits, args: &Value) -> Result<Value, CmdError> {
+async fn switch_feature(ctx: &Ctx, units: &UserUnits, args: &Value) -> Result<Value, CmdError> {
     let request = SwitchRequest::from_args(args)?;
     let features =
         read_catalog(&catalog_path()).map_err(|error| CmdError::unavailable(error.to_string()))?;
@@ -178,6 +181,7 @@ async fn switch_feature(units: &UserUnits, args: &Value) -> Result<Value, CmdErr
     let switcher = Switcher {
         features: &features,
         units,
+        hub: &ctx.hub,
     };
     let switched = switch_all(&switcher, &mut off, &plan).await;
     off.write(&settings)
