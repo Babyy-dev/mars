@@ -474,7 +474,10 @@ Glyphs are sent as Nerd Font code points.
 - No commands.
 - **As built (Settings):** `theme` also has `scheme`, `accent` (from
   `~/.config/mars/settings.toml`, or the trial) and `palette` (the 17 role colours in effect,
-  the chosen accent in the accent's place). State `theme.schemes {schemes: [{id, name, colors, palette,
+  the chosen accent in the accent's place). While a choice is tried (`trying`), `saved` is
+  `{dark, colors, scheme, accent, palette}` for the saved choice, worked out from the scheme
+  files as mars-theme would render them, so the Settings preview can draw the saved look beside
+  the tried one; null otherwise. State `theme.schemes {schemes: [{id, name, colors, palette,
   wallpapers}], recolour}` from the repo's `theme/schemes/*.toml` and `base.toml`. Command
   `theme.set {scheme?, accent?}` (acting; writes settings.toml and publishes the new colours
   at once; mars-theme runs behind it, coalesced), `theme.try`, `settings.save`, `settings.revert` (a tried choice lives in `<core dir>/trial-settings.toml` until `settings.save`). Schemes carry `tags`, `syntax`, `ansi`.
@@ -494,7 +497,8 @@ Glyphs are sent as Nerd Font code points.
 
 ### 3.1a `wallpaper` and `settings` (Settings app)
 - State `wallpaper {origin, name, recolour, follow, busy, bytes, depth, favourites,
-  recolours: {made_for_scheme, other}}`. `recolours` says whether a picture picked now is
+  recolours: {made_for_scheme, other}, saved}`. `saved` is the same shape (without `saved`, `busy`
+  false) for the saved choice while one is tried, else null. `recolours` says whether a picture picked now is
   recoloured: one made for the scheme in effect (inside one of its collections), or any other. `recolour` says whether the picture shown is a recolour (what is on screen, not the rule:
   the next apply brings it in line with the rule where the rule can be asked). `depth` is
   `{file, verdict}` for the wallpaper in effect: `verdict` is `ready` (effects may use `file`,
@@ -502,9 +506,9 @@ Glyphs are sent as Nerd Font code points.
   is there, but no effect uses it), `working` (the model is still coming, or the map is being
   worked out or waits for a set to finish) or `failed` (the model or the run failed; retried
   when `depth.model` changes or core restarts); the last two have no `file` (null, so absent)
-  and are given only for the saved wallpaper on a core that acts. `depth` is null (absent)
+  and are given only on a core that acts. `depth` is null (absent)
   while Depth effects are off (`depth {model: "off"}`, 3.1a2), for a wallpaper not set through
-  core, for a tried wallpaper (maps are made for saved ones only) and on a dev core, whenever
+  core and on a dev core, whenever
   no map is on disk.
   Commands `wallpaper.catalog
   {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes, origin,

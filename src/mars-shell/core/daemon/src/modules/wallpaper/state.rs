@@ -11,10 +11,9 @@ use super::depth_shown::DepthSeen;
 use super::fit::Fit;
 use super::names::{origin_of_url, picture_name};
 use super::scheme_collections::SchemeCollections;
-use super::setting::saved_original;
 use crate::module::Ctx;
-use crate::modules::depth;
-use crate::modules::theme::settings_file::{Settings, WallpaperSetting};
+use crate::modules::depth::{self, ModelState};
+use crate::modules::theme::settings_file::{self, Settings, WallpaperSetting};
 use crate::modules::theme::theme_dir;
 use crate::modules::theme::trial::SettingsFiles;
 use crate::util::xdg;
@@ -62,12 +61,12 @@ fn linked_wallpaper() -> Option<PathBuf> {
 }
 
 fn state_of(
-    in_effect: &Settings,
+    settings: &Settings,
     scheme_collections: &SchemeCollections,
     busy: Busy,
     depth: &Value,
 ) -> Value {
-    let setting = &in_effect.wallpaper;
+    let setting = &settings.wallpaper;
     json!({
         "file": setting.file.clone().or_else(linked_wallpaper),
         "origin": setting.origin,
@@ -77,8 +76,8 @@ fn state_of(
         "strength": setting.strength,
         "favourites": favourites_of(setting, scheme_collections),
         "recolours": {
-            "made_for_scheme": Fit::MadeForScheme.recoloured(in_effect),
-            "other": Fit::Other.recoloured(in_effect),
+            "made_for_scheme": Fit::MadeForScheme.recoloured(settings),
+            "other": Fit::Other.recoloured(settings),
         },
         "busy": busy == Busy::Working,
         "bytes": kept_bytes(setting),
@@ -142,28 +141,50 @@ impl Publisher {
         let failed_for = self.depth_failed_for.borrow().clone();
         let scheme_collections = self.scheme_collections();
         let read = tokio::task::spawn_blocking(move || {
-            let in_effect = files.in_effect_or_default();
-            let saved = saved_original(&files).unwrap_or_else(|error| {
-                log::warn!("{error}");
-                None
-            });
-            let depth = DepthSeen {
+            let shown = Shown {
                 model,
                 acting,
-                folder: &wallpaper_dir(),
-                model_file: &depth::model_file(),
-                in_effect: in_effect.wallpaper.original.as_deref(),
-                saved: saved.as_deref(),
-                failed_for: failed_for.as_deref(),
-            }
-            .shown();
-            state_of(&in_effect, &scheme_collections, busy, &depth)
+                failed_for,
+                scheme_collections,
+            };
+            let mut state = shown.state_of(&files.in_effect_or_default(), busy);
+            state["saved"] = if files.trying() {
+                shown.state_of(
+                    &settings_file::settings_or_default(&files.saved),
+                    Busy::Idle,
+                )
+            } else {
+                Value::Null
+            };
+            state
         })
         .await;
         match read {
             Ok(state) => self.ctx.state("wallpaper", state),
             Err(error) => log::warn!("reading the wallpaper's settings: {error}"),
         }
+    }
+}
+
+struct Shown {
+    model: Option<ModelState>,
+    acting: bool,
+    failed_for: Option<PathBuf>,
+    scheme_collections: Arc<SchemeCollections>,
+}
+
+impl Shown {
+    fn state_of(&self, settings: &Settings, busy: Busy) -> Value {
+        let depth = DepthSeen {
+            model: self.model,
+            acting: self.acting,
+            folder: &wallpaper_dir(),
+            model_file: &depth::model_file(),
+            original: settings.wallpaper.original.as_deref(),
+            failed_for: self.failed_for.as_deref(),
+        }
+        .shown();
+        state_of(settings, &self.scheme_collections, busy, &depth)
     }
 }
 

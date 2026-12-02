@@ -191,12 +191,8 @@ impl Shown {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             let mut state = colors::colors_state(&text, colors::file_mtime(&file));
             let settings = files.in_effect_or_default();
-            choosing::choice_shown(
-                &mut state,
-                source.as_deref(),
-                &settings.theme,
-                files.trying(),
-            );
+            choosing::choice_shown(&mut state, source.as_deref(), &settings.theme);
+            choosing::trial_shown(&mut state, source.as_deref(), &files);
             state
         })
         .await;

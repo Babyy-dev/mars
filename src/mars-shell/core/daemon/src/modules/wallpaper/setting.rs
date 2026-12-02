@@ -15,9 +15,7 @@ use super::state::{self, file_origin, wallpaper_dir};
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::modules::theme::schemes;
-use crate::modules::theme::settings_file::{
-    self, Entry, Settings, SettingsError, WallpaperSetting,
-};
+use crate::modules::theme::settings_file::{Entry, Settings, SettingsError, WallpaperSetting};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::now_ms;
 
@@ -213,10 +211,6 @@ pub(super) async fn current_setting(files: &SettingsFiles) -> Result<WallpaperSe
     in_effect_settings(files)
         .await
         .map(|settings| settings.wallpaper)
-}
-
-pub(super) fn saved_original(files: &SettingsFiles) -> Result<Option<PathBuf>, SettingsError> {
-    settings_file::read_settings(&files.saved).map(|settings| settings.wallpaper.original)
 }
 
 pub(super) fn text_entry(path: &Path) -> Entry {

@@ -434,8 +434,22 @@ fn saving_a_tried_choice_keeps_it() {
         .call("theme.try", json!({"scheme": "ember", "accent": "green"}))
         .unwrap()
         .unwrap();
+    let saved = snap(&socket, "theme")["saved"].clone();
+    assert_eq!(
+        (saved["scheme"].clone(), saved["accent"].clone()),
+        (json!("nord"), json!(""))
+    );
+    assert!(
+        saved["colors"]["bg"].is_string() && saved["palette"].is_array(),
+        "{saved}"
+    );
+    eventually(LONG_WAIT, || {
+        snap(&socket, "wallpaper")["saved"].is_object()
+    });
     client.call("settings.save", json!({})).unwrap().unwrap();
     assert_eq!(scheme_and_trying(&socket), (json!("ember"), json!(false)));
+    assert_eq!(snap(&socket, "theme")["saved"], Value::Null);
+    eventually(LONG_WAIT, || snap(&socket, "wallpaper")["saved"].is_null());
     let settings = home.settings();
     assert!(
         settings.contains("scheme = \"ember\"") && settings.contains("accent = \"green\""),

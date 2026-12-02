@@ -24,12 +24,19 @@ pub(super) fn file_mtime(file: &Path) -> i64 {
 
 #[must_use]
 pub(super) fn colors_state(text: &str, mtime: i64) -> Value {
+    let mut state = colours_shown(text);
+    state["mtime"] = json!(mtime);
+    state
+}
+
+#[must_use]
+pub(super) fn colours_shown(text: &str) -> Value {
     let colors = parse(&format!("{FALLBACK}{text}"));
     let dark = colors
         .get("bg")
         .and_then(|bg| Rgba::from_hex(bg))
         .is_none_or(|background| luminance(background) < DARK_BELOW);
-    json!({"mtime": mtime, "dark": dark, "colors": colors})
+    json!({"dark": dark, "colors": colors})
 }
 
 #[must_use]

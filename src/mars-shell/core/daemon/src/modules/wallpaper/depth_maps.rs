@@ -9,7 +9,7 @@ use tokio::task::JoinSet;
 
 use super::child_process::{self, ChildError, Placement};
 use super::depth_files::{DepthFacts, DepthFiles};
-use super::setting::{removed, saved_original};
+use super::setting::{current_setting, removed};
 use super::state::{Busy, wallpaper_dir};
 use crate::module::Ctx;
 use crate::modules::depth::{self, ModelState};
@@ -99,11 +99,9 @@ impl DepthMaps {
     }
 
     pub(super) async fn caught_up(&mut self, files: &SettingsFiles, queue: Busy) {
-        let files = files.clone();
-        match tokio::task::spawn_blocking(move || saved_original(&files)).await {
-            Ok(Ok(original)) => self.caught_up_to(original.as_deref(), queue).await,
-            Ok(Err(error)) => log::warn!("the wallpaper's depth map: {error}"),
-            Err(error) => log::warn!("the wallpaper's depth map: {error}"),
+        match current_setting(files).await {
+            Ok(setting) => self.caught_up_to(setting.original.as_deref(), queue).await,
+            Err(error) => log::warn!("the wallpaper's depth map: {}", error.msg),
         }
     }
 
@@ -485,6 +483,42 @@ exec "$(dirname "$0")/writes" "$@""#,
             ]
         );
         assert_eq!(failed_for(&maps), None);
+    }
+
+    #[tokio::test]
+    async fn the_run_follows_a_trial_and_goes_back_to_the_saved_picture_when_it_ends() {
+        let scratch = Scratch::new("trial");
+        let mut maps = scratch.depth_maps("hangs");
+        let saved = scratch.original("1");
+        let tried = scratch.original("2");
+        let files = SettingsFiles {
+            saved: scratch.0.join("settings.toml"),
+            trial: scratch.0.join("trial-settings.toml"),
+        };
+        let naming = |original: &Path| {
+            format!(
+                "[wallpaper]\noriginal = {:?}\n",
+                original.display().to_string()
+            )
+        };
+        fs::write(&files.saved, naming(&saved)).unwrap();
+        fs::write(&files.trial, naming(&tried)).unwrap();
+        maps.caught_up(&files, Busy::Idle).await;
+        assert!(appeared(&first_part_of(&scratch, &tried)).await);
+        maps.program = scratch.fake("writes");
+        fs::remove_file(&files.trial).unwrap();
+        maps.caught_up(&files, Busy::Idle).await;
+        finished(&mut maps).await;
+        finished(&mut maps).await;
+        assert_eq!(
+            scratch.left(),
+            [
+                "1-depth.json",
+                "1-depth.png",
+                "1-original.png",
+                "2-original.png"
+            ]
+        );
     }
 
     #[tokio::test]

@@ -25,15 +25,14 @@ pub(super) struct DepthSeen<'seen> {
     pub acting: bool,
     pub folder: &'seen Path,
     pub model_file: &'seen Path,
-    pub in_effect: Option<&'seen Path>,
-    pub saved: Option<&'seen Path>,
+    pub original: Option<&'seen Path>,
     pub failed_for: Option<&'seen Path>,
 }
 
 impl DepthSeen<'_> {
     #[must_use]
     pub(super) fn shown(&self) -> Value {
-        let Some(original) = self.in_effect else {
+        let Some(original) = self.original else {
             return Value::Null;
         };
         let (Some(coming), Some(files)) =
@@ -44,7 +43,7 @@ impl DepthSeen<'_> {
         if let Ok(Some(facts)) = files.found(self.model_file) {
             return shown(Some(&files.map), ShownVerdict::Made(facts.verdict));
         }
-        if !self.acting || self.saved != Some(original) {
+        if !self.acting {
             return Value::Null;
         }
         shown(None, ShownVerdict::Coming(coming))
@@ -99,8 +98,7 @@ mod tests {
             acting: true,
             folder,
             model_file: Path::new(MODEL_FILE),
-            in_effect: Some(original),
-            saved: Some(original),
+            original: Some(original),
             failed_for: None,
         }
     }
@@ -133,20 +131,14 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_shown_off_for_a_trial_picture_or_on_an_observing_core() {
+    fn nothing_is_shown_off_or_on_an_observing_core() {
         let scratch = scratch("nothing");
         let original = scratch.0.join("1700-original.png");
-        let saved = scratch.0.join("1600-original.png");
         let off = DepthSeen {
             model: Some(ModelState::Off),
             ..seen(&scratch.0, &original)
         };
         assert_eq!(off.shown(), Value::Null);
-        let trial = DepthSeen {
-            saved: Some(&saved),
-            ..seen(&scratch.0, &original)
-        };
-        assert_eq!(trial.shown(), Value::Null);
         let observing = DepthSeen {
             acting: false,
             model: Some(ModelState::Missing),

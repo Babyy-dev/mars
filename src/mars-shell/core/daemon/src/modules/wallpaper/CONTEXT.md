@@ -85,7 +85,7 @@ default); `ui/shaders/recolour.frag` must match it.
 ## Depth maps
 
 Words as in the glossary (Wallpaper). `mars-depth` (crate `core/depth`, its `CONTEXT.md`) works
-out the depth map of the saved wallpaper, in a child process for the same reason as the
+out the depth map of the wallpaper in effect (tried or saved), in a child process for the same reason as the
 recolour, with the model the depth module keeps.
 
 - It runs on core's own originals only (in the wallpaper folder), named by the stamp:
@@ -95,10 +95,11 @@ recolour, with the model the depth module keeps.
 - The module follows the `depth` topic rather than being told: `off` means Depth effects are
   off, `ready` that the model is there, anything else that it is coming. Whenever that topic,
   the settings files or the set queue change, the module catches up: with the feature on, the
-  model ready, the set queue drained and no facts for the saved original, it starts a run; a
+  model ready, the set queue drained and no facts for the original in effect, it starts a run; a
   run for any other picture, or any run once the feature goes off, is stopped: the child is
-  killed and reaped before its parts are removed, so no late write leaves one. A tried picture (`wallpaper.try`, `theme.try`) gets no run: saving the trial makes
-  it the saved original, and a revert brings back one that has its map or catches up. Waiting
+  killed and reaped before its parts are removed, so no late write leaves one. A tried picture (`wallpaper.try`, `theme.try`) gets its run like a saved one, so
+  depth effects show during the trial; trying another stops it, and a revert brings back the
+  saved original, which has its map or catches up. Waiting
   for the queue keeps a run from competing with an apply.
 - `mars-depth` runs in background.slice (`util::placed_in_background`, as helpers do, scope
   `mars-core-depth-PID`): it is never waited on, while a recolour is, so a recolour stays in
@@ -125,9 +126,9 @@ recolour, with the model the depth module keeps.
   a crash go there.
 - `depth` in the topic is worked out at each publish from the `depth` topic, the files on disk
   and the remembered failure (`depth_shown.rs`): `ready`/`flat` with `file` whenever this
-  model's facts and map are there; else, on a core that may run and for the saved original, `failed` (the model
+  model's facts and map are there; else, on a core that may run, `failed` (the model
   failed, or the run failed) or `working` (the model is coming, or a run is going or waits for
-  the queue). It is null while the feature is off, for a tried picture without a map, for a
+  the queue). It is null while the feature is off, for a
   picture core didn't place (the theme's own), and on a dev core with no map on disk: that
   core never runs, so `working` would never end. A run's seconds and peak resident memory come
   from its facts and are logged.

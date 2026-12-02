@@ -154,7 +154,9 @@ Trying and saving:
   through `MARS_THEME_SETTINGS` (a per-run snapshot); a plain `mars-theme` (setup.sh) still
   reads settings.toml.
 - `theme` gains `"trying": b` (true while a tried choice is in effect). `theme` and `wallpaper`
-  always show the choice in effect.
+  always show the choice in effect; while trying, each also carries `saved`, the same fields for
+  the saved choice (the theme's rendered from the scheme files with `rendering::colors_css`, not
+  read from mars-theme's output, which holds the trial), so Settings draws both looks at once.
 - `theme.try` and `theme.set` take `"wallpaper": true` (the UI sends it when a scheme card
   is picked). The colours publish at once as always; core then picks the scheme's wallpaper:
   its first favourite, else the first picture of its first collection in catalog order (cache,

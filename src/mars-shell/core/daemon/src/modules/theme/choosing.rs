@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
 use super::applying::Applier;
-use super::settings_file::{Entry, ThemeChoice};
+use super::settings_file::{self, Entry, ThemeChoice};
 use super::trial::{Mode, SettingsFiles};
 use super::{Shown, colors, rendering, schemes};
 use crate::args;
@@ -69,21 +69,39 @@ async fn written(files: &SettingsFiles, mode: Mode, choice: Choice) -> Result<()
         .map_err(|error| CmdError::new("failed", error.to_string()))
 }
 
-pub(super) fn choice_shown(
-    state: &mut Value,
-    source: Option<&Path>,
-    theme: &ThemeChoice,
-    trying: bool,
-) {
+pub(super) fn choice_shown(state: &mut Value, source: Option<&Path>, theme: &ThemeChoice) {
     let palette = source.and_then(|source| {
         schemes::palette_of(source, theme)
-            .inspect_err(|error| log::warn!("the palette in effect: {error}"))
+            .inspect_err(|error| log::warn!("a scheme's palette: {error}"))
             .ok()
     });
     state["scheme"] = json!(schemes::chosen_scheme(source, theme));
     state["accent"] = json!(schemes::shown_accent(theme));
     state["palette"] = json!(palette);
+}
+
+pub(super) fn trial_shown(state: &mut Value, source: Option<&Path>, files: &SettingsFiles) {
+    let trying = files.trying();
     state["trying"] = json!(trying);
+    state["saved"] = match source {
+        Some(source) if trying => saved_look(source, files),
+        _ => Value::Null,
+    };
+}
+
+fn saved_look(source: &Path, files: &SettingsFiles) -> Value {
+    let saved = settings_file::settings_or_default(&files.saved).theme;
+    match rendering::colors_css(source, &saved) {
+        Ok(text) => {
+            let mut look = colors::colours_shown(&text);
+            choice_shown(&mut look, Some(source), &saved);
+            look
+        }
+        Err(error) => {
+            log::warn!("the saved colours: {error}");
+            Value::Null
+        }
+    }
 }
 
 pub(super) async fn expected_state(source: &Path, files: &SettingsFiles) -> Option<Value> {
@@ -93,7 +111,8 @@ pub(super) async fn expected_state(source: &Path, files: &SettingsFiles) -> Opti
         let settings = files.in_effect_or_default();
         let text = rendering::colors_css(&source, &settings.theme)?;
         let mut state = colors::colors_state(&text, now_ms());
-        choice_shown(&mut state, Some(&source), &settings.theme, files.trying());
+        choice_shown(&mut state, Some(&source), &settings.theme);
+        trial_shown(&mut state, Some(&source), &files);
         Ok::<Value, schemes::SchemeError>(state)
     })
     .await;
