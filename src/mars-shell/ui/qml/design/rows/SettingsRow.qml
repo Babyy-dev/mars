@@ -66,6 +66,7 @@ Item {
     readonly property int subDotGap: 7
     readonly property int leadWidth: 28
     readonly property real evenRowNudge: 0.5
+    readonly property int valueLineDrop: 1
     readonly property real fadedOpacity: 0.5
     readonly property real wordsOpacity: enabled ? 1 : fadedOpacity
     readonly property real partsOpacity: faded && !fadeTrail ? fadedOpacity : 1
@@ -274,6 +275,7 @@ Item {
         y: row.sep
         height: row.bodyHeight
         Txt {
+            id: valueText
             visible: row.shownValue !== "" && !row.editing
             opacity: row.wordsOpacity
             height: parent.height
@@ -283,7 +285,7 @@ Item {
             elide: Text.ElideRight
             width: Math.min(implicitWidth, row.valueMaxChars * font.pixelSize * row.averageCharWidth + leftPadding)
             color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
-            topPadding: 1
+            topPadding: row.valueLineDrop
         }
         Glyph {
             visible: row.check || row.choice
@@ -305,6 +307,7 @@ Item {
             sourceComponent: row.extra
             active: row.extra !== null
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: valueText.visible ? row.valueLineDrop : 0
         }
         Item {
             visible: row.trail !== null
