@@ -42,6 +42,11 @@ singleton and the `Topic` element. Nothing here knows a topic by name.
   a counter. `Topic.rows` is for `ListView` models and per-row lookups:
   `RowModel.indexOf(id)` reads an id-to-index hash built on the first lookup after any change
   (first row wins on a repeated id), so a lookup per chosen row stays linear overall.
+- `Core` in QML is a `CoreHandle`, one per QML engine, over the one `CoreClient`, which knows no
+  engine (C++ hands it a `Reply` function). A reply becomes script values in the engine that
+  asked (`scriptReply`) and is dropped once that engine is gone; one client-wide engine pointer
+  would hand a second engine's callbacks the first engine's values, and dangle when it died.
+  `Launch` is per engine for the same reason.
 - `Core.logged(what)` is a reply callback that prints `what: code msg` for a failed call. Core's
   client already logs every failed command by verb; this adds the panel's own words.
 - The client says hello with the role main.cpp gives it: `ui` for the shell, `ctl` for the

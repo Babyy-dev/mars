@@ -11,12 +11,11 @@
 #include <unistd.h>
 
 #include "core/client.h"
-#include "design/blurhashimage.h"
 #include "design/icons.h"
-#include "design/paletteimage.h"
 #include "motion/spring.h"
 #include "shell/arguments.h"
 #include "shell/desktopapplication.h"
+#include "shell/enginesetup.h"
 #include "shell/instancelock.h"
 #include "shell/measurementswitches.h"
 #include "shell/qmlhotreload.h"
@@ -27,7 +26,6 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr int kExitUsage = 2;
-constexpr auto kInstalledQmlPlugins = u"/../lib/mars/qml";
 
 int signalPipe[2];
 
@@ -147,10 +145,7 @@ int main(int argc, char **argv)
 
     IconTheme::setup();
     QQmlApplicationEngine engine;
-    engine.addImportPath(QCoreApplication::applicationDirPath() + kInstalledQmlPlugins);
-    engine.addImageProvider(u"icon"_s, new IconProvider);
-    engine.addImageProvider(u"palette"_s, new PaletteImageProvider);
-    engine.addImageProvider(u"blurhash"_s, new BlurHashImageProvider);
+    setUpEngine(engine);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

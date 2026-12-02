@@ -12,7 +12,7 @@
 #include <chrono>
 #include <functional>
 
-#include "client.h"
+#include "corehandle.h"
 #include "qwayland-xdg-activation-v1.h"
 
 using namespace Qt::StringLiterals;
@@ -103,19 +103,19 @@ void activateWindow(QWindow *window, const QString &givenToken)
     withActivationToken([guard](const QString &token) { activateWithToken(guard, token); });
 }
 
-Launch *Launch::create(QQmlEngine *, QJSEngine *)
+Launch *Launch::create(QQmlEngine *, QJSEngine *engine)
 {
-    static Launch *launch = new Launch;
-    QJSEngine::setObjectOwnership(launch, QJSEngine::CppOwnership);
-    return launch;
+    return new Launch(engine);
 }
+
+Launch::Launch(QJSEngine *engine) : QObject(engine), m_engine(engine) {}
 
 void Launch::call(const QString &verb, const QVariantMap &args, const QJSValue &onReply)
 {
-    withActivationToken([verb, args, onReply](const QString &token) {
+    withActivationToken([verb, args, reply = scriptReply(m_engine, onReply)](const QString &token) {
         QVariantMap withToken = args;
         if (!token.isEmpty())
             withToken.insert(u"token"_s, token);
-        CoreClient::instance()->call(verb, withToken, onReply);
+        CoreClient::instance()->call(verb, withToken, reply);
     });
 }

@@ -2,6 +2,7 @@
 
 #include <QJSValue>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -24,5 +25,7 @@ public:
                           const QJSValue &onReply = QJSValue());
 
 private:
-    explicit Launch(QObject *parent = nullptr) : QObject(parent) {}
+    explicit Launch(QJSEngine *engine);
+
+    QPointer<QJSEngine> m_engine;
 };

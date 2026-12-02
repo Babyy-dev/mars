@@ -2,16 +2,12 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
-#include <QJSEngine>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QQmlEngine>
-#include <QUrl>
 #include <cstdio>
 #include <unistd.h>
 
 #include "patch.h"
-#include "replylog.h"
 
 using namespace Qt::StringLiterals;
 using std::chrono::milliseconds;
@@ -214,13 +210,6 @@ CoreClient *CoreClient::instance()
 {
     static CoreClient *client = new CoreClient(QCoreApplication::instance());
     return client;
-}
-
-CoreClient *CoreClient::create(QQmlEngine *, QJSEngine *engine)
-{
-    instance()->m_engine = engine;
-    QJSEngine::setObjectOwnership(instance(), QJSEngine::CppOwnership);
-    return instance();
 }
 
 CoreClient::CoreClient(QObject *parent)
@@ -638,21 +627,14 @@ void CoreClient::subscribePending()
     write({{u"t"_s, u"sub"_s}, {u"id"_s, id}, {u"topics"_s, names}});
 }
 
-void CoreClient::call(const QString &verb, const QVariantMap &args, const QJSValue &onReply)
+void CoreClient::call(const QString &verb, const QVariantMap &args, const Reply &onReply)
 {
     if (!m_welcomed) {
-        if (onReply.isCallable()) {
-            QJSValue callback = onReply;
+        if (onReply) {
             const QVariantMap error{{u"code"_s, u"disconnected"_s},
                                     {u"msg"_s, u"core is not connected"_s}};
             QMetaObject::invokeMethod(
-                this,
-                [this, callback, error]() mutable {
-                    if (m_engine)
-                        callback.call(
-                            QJSValueList{QJSValue(false), m_engine->toScriptValue(error)});
-                },
-                Qt::QueuedConnection);
+                this, [onReply, error] { onReply(false, error); }, Qt::QueuedConnection);
         }
         log(u"%1: not connected"_s.arg(verb));
         return;
@@ -670,32 +652,19 @@ void CoreClient::send(const QString &verb, const QVariantMap &args)
     write({{u"t"_s, u"cmd"_s}, {u"do"_s, verb}, {u"args"_s, args}});
 }
 
-QString CoreClient::segment(const QString &arg) const
-{
-    return QString::fromLatin1(QUrl::toPercentEncoding(arg));
-}
-
-QJSValue CoreClient::logged(const QString &what)
-{
-    ReplyLog *&entry = m_replyLogs[what];
-    if (!entry)
-        entry = new ReplyLog(what, this);
-    return m_engine->newQObject(entry).property(u"report"_s);
-}
-
 void CoreClient::reply(const QString &id, bool ok, const QVariant &data)
 {
     if (id.startsWith(u's'))
         return;
-    QJSValue callback = m_pending.take(id);
+    const Reply callback = m_pending.take(id);
     const QString verb = m_pendingVerb.take(id);
     if (!ok) {
         const QVariantMap error = data.toMap();
         log(u"%1: %2 (%3)"_s.arg(verb, error.value(u"code"_s).toString(),
                                  error.value(u"msg"_s).toString()));
     }
-    if (callback.isCallable() && m_engine)
-        callback.call(QJSValueList{QJSValue(ok), m_engine->toScriptValue(data)});
+    if (callback)
+        callback(ok, data);
 }
 
 void CoreClient::failPending(const QString &code, const QString &message)
@@ -703,9 +672,9 @@ void CoreClient::failPending(const QString &code, const QString &message)
     const auto pending = std::exchange(m_pending, {});
     m_pendingVerb.clear();
     const QVariantMap error{{u"code"_s, code}, {u"msg"_s, message}};
-    for (QJSValue callback : pending)
-        if (callback.isCallable() && m_engine)
-            callback.call(QJSValueList{QJSValue(false), m_engine->toScriptValue(error)});
+    for (const Reply &callback : pending)
+        if (callback)
+            callback(false, error);
 }
 
 void CoreClient::sendShown()

@@ -65,11 +65,13 @@ qt_add_qml_module(mars-ui
     VERSION 1.0
     SOURCES
         src/core/client.h src/core/client.cpp
+        src/core/corehandle.h src/core/corehandle.cpp
         src/core/patch.h src/core/patch.cpp
         src/core/topic.h src/core/topic.cpp
         src/core/replylog.h src/core/replylog.cpp
         src/shell/shell.h src/shell/shell.cpp
         src/shell/qmlhotreload.h src/shell/qmlhotreload.cpp
+        src/shell/enginesetup.h src/shell/enginesetup.cpp
         src/shell/arguments.h src/shell/arguments.cpp
         src/shell/instancelock.h src/shell/instancelock.cpp
         src/shell/hands.h src/shell/hands.cpp

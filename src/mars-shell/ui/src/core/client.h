@@ -2,7 +2,6 @@
 
 #include <QAbstractListModel>
 #include <QHash>
-#include <QJSValue>
 #include <QLocalSocket>
 #include <QObject>
 #include <QPointer>
@@ -11,11 +10,9 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 #include <chrono>
+#include <functional>
 #include <optional>
 
-class QJSEngine;
-class ReplyLog;
-class QQmlEngine;
 
 class RowModel : public QAbstractListModel
 {
@@ -80,16 +77,10 @@ Q_SIGNALS:
 class CoreClient : public QObject
 {
     Q_OBJECT
-    QML_NAMED_ELEMENT(Core)
-    QML_SINGLETON
-    Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
-    Q_PROPERTY(bool stale READ stale NOTIFY staleChanged)
-    Q_PROPERTY(QString session READ session NOTIFY connectedChanged)
-    Q_PROPERTY(QString profile READ profile NOTIFY connectedChanged)
-    Q_PROPERTY(QStringList catalog READ catalog NOTIFY connectedChanged)
 public:
+    using Reply = std::function<void(bool ok, const QVariant &data)>;
+
     static CoreClient *instance();
-    static CoreClient *create(QQmlEngine *, QJSEngine *);
 
     void start(const QString &socketPath, const QString &role);
 
@@ -100,11 +91,8 @@ public:
     QStringList catalog() const;
     bool knows(const QString &topic) const;
 
-    Q_INVOKABLE void call(const QString &verb, const QVariantMap &args = {},
-                          const QJSValue &onReply = QJSValue());
-    Q_INVOKABLE void send(const QString &verb, const QVariantMap &args = {});
-    Q_INVOKABLE QJSValue logged(const QString &what);
-    Q_INVOKABLE QString segment(const QString &arg) const;
+    void call(const QString &verb, const QVariantMap &args, const Reply &onReply);
+    void send(const QString &verb, const QVariantMap &args);
     void setShown(const QStringList &surfaces);
 
     TopicData *acquire(const QString &name);
@@ -149,11 +137,9 @@ private:
     QHash<QString, QString> m_kinds;
     QHash<QString, TopicData *> m_topics;
     QSet<QString> m_toSubscribe, m_toUnsubscribe;
-    QHash<QString, QJSValue> m_pending;
+    QHash<QString, Reply> m_pending;
     QHash<QString, QString> m_pendingVerb;
-    QHash<QString, ReplyLog *> m_replyLogs;
     quint64 m_nextId = 1;
     QStringList m_shown;
-    QJSEngine *m_engine = nullptr;
     bool m_shownSent = false;
 };
