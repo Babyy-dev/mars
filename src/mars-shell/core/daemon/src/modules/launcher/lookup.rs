@@ -215,6 +215,10 @@ mod tests {
                     |(_, said)| said.clone().map(|body| body.as_bytes().to_vec()),
                 )
         }
+
+        fn get_with_secret_header(&self, url: &str, _header: &str) -> Result<Vec<u8>, HttpErr> {
+            Err(HttpErr::Broken(format!("{url}: sent no secret header")))
+        }
     }
 
     #[test]

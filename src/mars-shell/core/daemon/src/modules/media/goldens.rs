@@ -300,6 +300,11 @@ impl<H: Http> Http for Logged<H> {
         self.asked.lock().unwrap().push(url.to_string());
         self.http.get(url)
     }
+
+    fn get_with_secret_header(&self, url: &str, header: &str) -> Result<Vec<u8>, HttpErr> {
+        self.asked.lock().unwrap().push(url.to_string());
+        self.http.get_with_secret_header(url, header)
+    }
 }
 
 fn cache_files(dir: &Path) -> Vec<String> {

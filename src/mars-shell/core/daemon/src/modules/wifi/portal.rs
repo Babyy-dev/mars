@@ -37,6 +37,10 @@ mod tests {
             assert_eq!(url, PORTAL_URL);
             self.0.lock().unwrap().remove(0)
         }
+
+        fn get_with_secret_header(&self, url: &str, _header: &str) -> Result<Vec<u8>, HttpErr> {
+            Err(HttpErr::Broken(format!("{url}: sent no secret header")))
+        }
     }
 
     fn captive_after(answer: Result<Vec<u8>, HttpErr>) -> Option<bool> {
