@@ -23,7 +23,15 @@ Painted items and the singletons QML styles itself with.
   window that opens before core answers (Settings is its own process) starts in the current
   scheme instead of blending over from the shipped palette, which stands in only when the file
   is missing. `#rrggbbaa` is CSS order; QColor's own parser would
-  read it as `#aarrggbb`, hence the hand parser.
+  read it as `#aarrggbb`, hence the hand parser. A `SavedLookEngine` gets a `Theme` of its own
+  that reads `theme.saved` (the saved look while a choice is tried); every other engine shares
+  the one instance.
+- `SavedLook`: a scene drawn in the saved look beside the live one (Settings > Theme's compare).
+  It builds `scene` from module Mars in a `SavedLookEngine` of its own while `active`, with
+  `properties` as its initial properties, and passes on only the ones that change. ADR 0009 has
+  why a second engine. Qt 6.12.1's compiled QML in that engine hands `WallpaperPicture.show` a
+  null slot once while the scene is created (two warnings; interpreted code doesn't), and the
+  picture still loads from its `Component.onCompleted`.
 - `IconTheme` / `image://icon/NAME`: icons found as GTK finds them (Gtk.IconTheme): the theme
   named by `gtk-icon-theme-name` in gtk-4.0/settings.ini, Adwaita when unset, then hicolor.
   NAME is an icon name or an absolute path. `first()` walks core's `icons: [...]` for the first one the theme has. Symbolic icons come as their shape; Icon.qml tints them.

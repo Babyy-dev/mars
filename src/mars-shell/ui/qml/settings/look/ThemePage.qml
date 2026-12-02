@@ -19,27 +19,20 @@ SettingsPage {
     readonly property list<string> colours: theme.palette ?? []
     readonly property bool shownRecoloured: wallpaper.busy === true && wallpaper.recolour === true && wallpaper.follow !== false
 
-    function attempt(verb: string, args: var, then: var): void {
-        const send = () => run(verb, args, then)
-        if (trying)
-            send()
-        else
-            preview.freeze(send)
-    }
     function tryScheme(id: string): void {
         const name = schemes.find(entry => entry.id === id)?.name ?? id
-        schemePick.choose(id, (scheme, done) => page.attempt("theme.try", { scheme: scheme, wallpaper: true }, (ok, reply) => {
+        schemePick.choose(id, (scheme, done) => page.run("theme.try", { scheme: scheme, wallpaper: true }, (ok, reply) => {
             done(ok, reply)
             if (reply.wallpaper === "unavailable")
                 page.showFailure("theme.try", `Wallpapers for ${name} are unavailable right now`)
         }))
     }
     function tryAccent(role: string): void {
-        accentPick.choose(role, (accent, done) => page.attempt("theme.try", { accent: accent }, done))
+        accentPick.choose(role, (accent, done) => page.run("theme.try", { accent: accent }, done))
     }
     function tryPicture(picture: var, strength: real): void {
         const key = picture.url ?? picture.path ?? ""
-        tryingPicture.run(key, done => page.attempt("wallpaper.try", Object.assign({ strength: strength }, picture), done))
+        tryingPicture.run(key, done => page.run("wallpaper.try", Object.assign({ strength: strength }, picture), done))
     }
 
     HeldPick { id: schemePick; inEffect: page.schemeId }
@@ -60,6 +53,9 @@ SettingsPage {
         recolour: page.shownRecoloured
         strength: page.strength
         comparing: page.trying
+        savedTheme: page.theme.saved ?? null
+        savedWallpaper: page.wallpaper.saved ?? null
+        savedScheme: page.schemes.find(entry => entry.id === page.theme.saved?.scheme) ?? null
     }
 
     reach: Tokens.wallpaperReach

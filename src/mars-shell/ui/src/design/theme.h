@@ -71,13 +71,14 @@ Q_SIGNALS:
     void changed();
 
 private:
-    explicit Theme(QObject *parent = nullptr);
+    Theme(const QString &part, QObject *parent);
     void reload();
     void show(const QHash<QString, QColor> &colors, bool dark);
     static QHash<QString, QColor> paletteFrom(const QVariantMap &given);
     void blendTo(const QHash<QString, QColor> &target);
     void blendStep();
 
+    QString m_part;
     QPointer<TopicData> m_topic;
     QHash<QString, QColor> m_colors;
     bool m_dark;

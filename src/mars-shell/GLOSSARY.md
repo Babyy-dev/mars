@@ -249,6 +249,11 @@ What core's topic says is set now: the scheme, prompt, font or pointer look the 
 tried one is in effect until it is saved or put back.
 _Avoid_: current, settled (that is a slider let go)
 
+**Saved look**:
+The scheme, accent and wallpaper settings.toml holds while another choice is tried: the "Saved"
+side of the Theme preview, drawn live beside the one in effect.
+_Avoid_: before, old theme, original (that is a wallpaper's kept picture)
+
 **Held pick**:
 What the user just picked, shown as chosen (with a spinner) from the click until it is in effect,
 the call fails, or core publishes a different value after the call succeeds. A newer pick takes

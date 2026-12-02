@@ -50,12 +50,10 @@ Facts the code can't show:
   They read `Theme` and live topics, so they look as the shell does; the scene is disabled, so
   nothing in it reaches a module or sends a command. A card's topics are followed only while
   its panel shows in the preview.
-- The compare: a try while nothing is being tried waits until the preview's picture is settled
-  (nothing on its way: no load and no fade; a missing or broken file is settled too, so a try
-  never waits on a picture), grabs the preview as an image, and only then sends the try, so the
-  "Saved" side is the saved desktop and the "Now" side follows the tried one. Every pick made
-  before the grab lands joins it and is sent after it in the order picked (a scheme then an
-  accent), so no pick's reply is lost and each pick's spinner stops on its own reply.
+- The compare: while a choice is tried, the "Saved" side is the same scene drawn live in the
+  saved look (`SavedLook`, src/design/CONTEXT.md) from `theme.saved` and `wallpaper.saved`, same
+  View, Panel and camera, so both sides line up through every reframing. Its engine lives only
+  while the preview is on screen (another page drops it; ~60 MB while drawn). A try is sent at once.
 - The desk's windows tile as Hyprland would: gaps and border from `hyprGapsIn`, `hyprGapsOut`,
   `hyprBorder`, `hyprRounding`. The gaps follow the `windows` topic's `spacing` (Hyprland's own
   values, so Settings > Windows reaches the preview); the other two are looknfeel.lua's values.
@@ -363,11 +361,11 @@ settle back when it stops, so hover costs uniforms only),
 `RecolourEffect` (an invisible Image is its own texture provider), `CompareDivider` +
 `PictureLabel` (shared by the picture compare and the screen preview) and `ScreenPreview`: a
 scene the size of the real output in a box of the output's shape, under a camera that glides
-between framings, fitting the framed window whole and clamped to the scene (never a cut window). The scene is one layer at the output's
-logical size, mipmapped, so native text is drawn once and scaled down as a picture; the box is
-rounded by a second layer. Everything in the scene is disabled. `freeze(then)` grabs the box as
-an image, the "Saved" side of the compare, and runs every `then` queued until the grab lands;
-a grab that can't start (window unmapped) or whose window hides mid-grab (no callback comes) runs them at once with no saved picture. `WallpaperPicture`: qml/wallpaper/CONTEXT.md. `DeskWindow`,
+between framings, fitting the framed window whole and clamped to the scene (never a cut window). Each side's scene
+is a `PreviewStage`: one layer drawn at the size it is shown (never below the output's logical
+size, kept at the larger size until a zoom out settles), mipmapped, so native text is drawn once
+and scaled down as a picture; the box is rounded by a second layer. Everything in the scene is
+disabled. `savedScene` is the "Saved" side, clipped at the divider. `WallpaperPicture`: qml/wallpaper/CONTEXT.md. `DeskWindow`,
 `DeskEditor`, `DeskTerminal` and `DeskInbox` are the preview's app windows (QtRendering text,
 `DeskText`): the shell has no editor, terminal or inbox window of its own to show there.
 

@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "core/client.h"
+#include "design/savedlook.h"
 #include "motion/spring.h"
 
 using namespace Qt::StringLiterals;
@@ -65,6 +66,7 @@ std::optional<QColor> fromCssRgbFunction(const QString &css)
 }
 
 constexpr std::chrono::milliseconds kBlendFrame{8};
+constexpr QStringView kSavedPart = u"saved";
 constexpr double kDarkBelowLuminance = 0.5;
 
 QVariantMap renderedColors()
@@ -92,18 +94,20 @@ bool isDarkBackground(const QColor &bg)
 
 Theme *Theme::instance()
 {
-    static Theme *t = new Theme(QCoreApplication::instance());
+    static Theme *t = new Theme({}, QCoreApplication::instance());
     return t;
 }
 
-Theme *Theme::create(QQmlEngine *, QJSEngine *)
+Theme *Theme::create(QQmlEngine *engine, QJSEngine *)
 {
+    if (qobject_cast<SavedLookEngine *>(engine))
+        return new Theme(kSavedPart.toString(), engine);
     QJSEngine::setObjectOwnership(instance(), QJSEngine::CppOwnership);
     return instance();
 }
 
-Theme::Theme(QObject *parent)
-    : QObject(parent), m_colors(paletteFrom(renderedColors())),
+Theme::Theme(const QString &part, QObject *parent)
+    : QObject(parent), m_part(part), m_colors(paletteFrom(renderedColors())),
       m_dark(isDarkBackground(m_colors.value(u"bg"_s)))
 {
     m_blendTimer.setTimerType(Qt::PreciseTimer);
@@ -127,10 +131,12 @@ QHash<QString, QColor> Theme::paletteFrom(const QVariantMap &given)
 
 void Theme::reload()
 {
-    if (!m_topic || !m_topic->ready || m_topic->state.isEmpty())
+    if (!m_topic || !m_topic->ready)
         return;
-    show(paletteFrom(m_topic->state.value(u"colors"_s).toMap()),
-         m_topic->state.value(u"dark"_s, true).toBool());
+    const QVariantMap look = m_part.isEmpty() ? m_topic->state : m_topic->state.value(m_part).toMap();
+    if (look.isEmpty())
+        return;
+    show(paletteFrom(look.value(u"colors"_s).toMap()), look.value(u"dark"_s, true).toBool());
 }
 
 void Theme::show(const QHash<QString, QColor> &colors, bool dark)

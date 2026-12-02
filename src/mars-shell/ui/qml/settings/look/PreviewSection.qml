@@ -10,6 +10,10 @@ Item {
     required property var wallpaper
     required property bool recolour
     required property real strength
+    required property var savedTheme
+    required property var savedWallpaper
+    required property var savedScheme
+    readonly property bool savedKnown: savedTheme !== null && savedWallpaper !== null
 
     required property real previewHeight
     required property string title
@@ -43,7 +47,6 @@ Item {
     readonly property var panels: [{ key: "none", name: "None" }, { key: "music", name: "Music" },
         { key: "notif", name: "Notifications" }, { key: "wifi", name: "Wi-Fi" }]
 
-    function freeze(then: var): void { preview.freeze(then) }
     function pickPanel(key: string): void {
         panel = key
         view = key === "none" ? "desk" : "panel"
@@ -90,7 +93,6 @@ Item {
         y: section.boxY
         width: section.boxWidth
         height: section.boxHeight
-        settled: desk.settled
         sceneWidth: section.sceneWidth
         sceneHeight: section.sceneHeight
         framed: section.framed
@@ -109,6 +111,23 @@ Item {
             strength: section.strength
             panel: section.panel
             scheme: section.scheme
+        }
+        savedScene: SavedLook {
+            width: section.sceneWidth
+            height: section.sceneHeight
+            active: section.comparing && section.savedKnown && preview.mapped
+            scene: "PreviewScreen"
+            properties: !section.savedKnown ? ({}) : {
+                width: section.sceneWidth,
+                height: section.sceneHeight,
+                connector: desk.connector,
+                wallpaper: section.savedWallpaper,
+                recolour: false,
+                colours: section.savedTheme.palette ?? [],
+                strength: section.savedWallpaper.strength ?? Tokens.recolourStrength,
+                panel: section.panel,
+                scheme: section.savedScheme
+            }
         }
     }
 }
