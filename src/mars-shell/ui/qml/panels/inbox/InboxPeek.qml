@@ -19,9 +19,9 @@ Popover {
         openChat = opens ? { service: chat.service, chat: opens.chat || chat.chat, name: chat.name ?? "" } : chat
         askedChat = null
         if (slide)
-            pages.go("thread", null)
+            pages.enter("thread")
         else
-            pages.jump("thread")
+            pages.startAt("thread")
         thread.focusField()
         if (opens?.parent)
             thread.openRepliesIn(openChat.chat, opens.parent)
@@ -39,7 +39,7 @@ Popover {
             return
         if (askedChatState.data.missing) {
             askedChat = null
-            toList()
+            pages.startAt("main")
             return
         }
         if (askedChatState.data.loading !== false)
@@ -48,16 +48,6 @@ Popover {
         pick(asked, false)
         if (asked.replies !== "")
             thread.openRepliesIn(asked.chat, asked.replies)
-    }
-    function back(): void {
-        pages.go("main", null)
-        openChat = null
-        thread.focus = false
-    }
-    function toList(): void {
-        pages.jump("main")
-        openChat = null
-        thread.focus = false
     }
     function showAsked(): void {
         if (chatsTopic.name === "" || chatsTopic.ready)
@@ -75,7 +65,7 @@ Popover {
     onOpening: words => {
         limit = Tokens.inboxPeekPage
         list.toTop()
-        toList()
+        pages.startAt("main")
         goAskedChat(words)
     }
     onAgain: words => goAskedChat(words)
@@ -85,7 +75,7 @@ Popover {
         if (pages.current === "thread") {
             if (event.key === Qt.Key_Escape) {
                 if (!thread.stepBack())
-                    back()
+                    pages.stepBack()
                 event.accepted = true
             }
             return
@@ -126,8 +116,13 @@ Popover {
         Pages {
             id: pages
             width: card.contentWidth
-            backLabel: "Inbox"
-            onBack: peek.back()
+            mainName: "Inbox"
+            onPageLeft: name => {
+                if (name !== "thread")
+                    return
+                peek.openChat = null
+                thread.focus = false
+            }
 
             Page {
                 name: "main"
@@ -184,7 +179,7 @@ Popover {
                     height: Tokens.inboxThreadHeight
                     service: peek.openChat ? peek.openChat.service : ""
                     chatId: peek.openChat ? peek.openChat.chat : ""
-                    onClosed: peek.back()
+                    onClosed: pages.stepBack()
                     onChatPicked: (service, chatId) => peek.pick({ service: service, chat: chatId }, false)
                     onMessagePicked: (service, chatId, messageId, ts) => {
                         peek.pick({ service: service, chat: chatId }, false)

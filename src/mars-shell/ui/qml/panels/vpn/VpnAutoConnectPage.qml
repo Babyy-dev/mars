@@ -5,8 +5,8 @@ Page {
     id: page
     required property Vpn panel
     required property Menu menu
-    name: "on-demand"
-    title: "Connect on Demand"
+    name: "auto-connect"
+    title: "Auto-Connect"
 
     ScrollBox {
         width: parent.width
@@ -15,7 +15,7 @@ Page {
         Group {
             width: parent.width
             SettingsRow {
-                title: "Connect on Demand"
+                title: "Connect on Untrusted Wi-Fi"
                 trail: Component {
                     Switch {
                         objectName: "vpn.auto"
@@ -24,8 +24,16 @@ Page {
                     }
                 }
             }
+            SettingsRow {
+                objectName: "vpn.row.auto.server"
+                title: "Server"
+                value: page.panel.s.auto_title ?? ""
+                chevron: true
+                clickable: true
+                onClicked: page.pages.enter("auto-server")
+            }
         }
-        Footer { text: "Turns the VPN on when you join Wi-Fi that isn't trusted, and off again on Wi-Fi that is." }
+        Footer { text: page.panel.s.auto_footer ?? "" }
         Header { text: "Trusted Networks" }
         Group {
             width: parent.width

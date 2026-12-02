@@ -10,6 +10,7 @@ Page {
 
     readonly property var tuning: panel.tuning
     readonly property bool mic: panel.tunedIsMic
+    backName: mic ? "Input" : "Output"
     readonly property var current: panel.audioState[mic ? "source" : "sink"] ?? null
     readonly property bool isDefault: !!current && current.name === panel.tuned
     readonly property var balanceRange: [-1, 1]

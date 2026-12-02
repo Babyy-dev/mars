@@ -42,7 +42,7 @@ Page {
                 check: true
                 chevron: true
                 clickable: true
-                onClicked: if (page.panel.current) page.panel.openDetails(page.panel.current.known || page.panel.current.id, "main")
+                onClicked: if (page.panel.current) page.panel.openDetails(page.panel.current.known || page.panel.current.id)
             }
             SettingsRow {
                 objectName: "wifi.signin"
@@ -117,14 +117,14 @@ Page {
                     valueNum: true
                     chevron: true
                     clickable: true
-                    onClicked: page.panel.go("hotspot")
+                    onClicked: page.pages.enter("hotspot")
                 }
                 SettingsRow {
                     objectName: "wifi.row.other"
                     title: "Other Network…"
                     chevron: true
                     clickable: true
-                    onClicked: page.panel.go("other")
+                    onClicked: page.panel.openOther()
                 }
                 SettingsRow {
                     objectName: "wifi.row.saved"
@@ -133,7 +133,7 @@ Page {
                     valueNum: true
                     chevron: true
                     clickable: true
-                    onClicked: page.panel.go("saved")
+                    onClicked: page.pages.enter("saved")
                 }
             }
         }

@@ -44,7 +44,7 @@ Page {
                 value: page.panel.s.server ? page.panel.s.server.value : ""
                 chevron: true
                 clickable: true
-                onClicked: page.panel.go("places")
+                onClicked: page.pages.enter("places")
             }
         }
         Header { text: "Options" }
@@ -62,12 +62,12 @@ Page {
                 }
             }
             SettingsRow {
-                objectName: "vpn.row.ondemand"
-                title: "Connect on Demand"
-                value: page.panel.s.on_demand ?? ""
+                objectName: "vpn.row.auto"
+                title: "Auto-Connect"
+                value: page.panel.s.auto_row ?? ""
                 chevron: true
                 clickable: true
-                onClicked: page.panel.go("on-demand")
+                onClicked: page.pages.enter("auto-connect")
             }
             SettingsRow {
                 objectName: "vpn.row.servers"
@@ -75,7 +75,7 @@ Page {
                 value: page.panel.s.manage ?? ""
                 chevron: true
                 clickable: true
-                onClicked: page.panel.go("servers")
+                onClicked: page.pages.enter("servers")
             }
         }
     }

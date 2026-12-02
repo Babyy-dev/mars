@@ -5,10 +5,11 @@ Item {
     id: page
     property string name: "main"
     property string title: ""
+    property string backName: title
+    property string backTo
     property Pages pages: null
     default property alias content: body.data
     implicitHeight: body.childrenRect.height
-    signal back()
 
     Item {
         id: navbar
@@ -28,10 +29,10 @@ Item {
                 height: parent.height
                 spacing: 2
                 Glyph { height: parent.height; text: Tokens.glyphBack; color: Theme.accent; font.pixelSize: Tokens.body }
-                Txt { height: parent.height; text: page.pages ? page.pages.backLabel : ""; color: Theme.accent }
+                Txt { height: parent.height; text: page.backTo === "" ? "" : page.pages.backNameOf(page); color: Theme.accent }
             }
             HoverHandler { id: backHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: { page.back(); if (page.pages) page.pages.back() } }
+            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: page.pages.stepBack() }
         }
         Txt {
             anchors.centerIn: parent

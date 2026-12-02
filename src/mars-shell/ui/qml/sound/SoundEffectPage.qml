@@ -105,7 +105,7 @@ Page {
     function removeStage(item: Item): void {
         const index = panel.stageIndex
         menu.confirm(item, "Remove", `Remove ${title}?`, () => {
-            page.panel.back()
+            page.pages.stepBack()
             page.panel.editEffects("audio.effects.remove", { path: `/${index}` }, null)
         })
     }

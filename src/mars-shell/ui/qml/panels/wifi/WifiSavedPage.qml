@@ -6,6 +6,7 @@ Page {
     required property WifiCard panel
     name: "saved"
     title: "Saved Networks"
+    backName: "Saved"
 
     ScrollBox {
         width: parent.width
@@ -22,7 +23,7 @@ Page {
                     sub: [Format.joined(modelData.joined_at), modelData.sub].filter(Boolean).join(" · ")
                     chevron: true
                     clickable: true
-                    onClicked: page.panel.openDetails(modelData.id, "saved")
+                    onClicked: page.panel.openDetails(modelData.id)
                 }
             }
             SettingsRow {

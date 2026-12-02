@@ -122,7 +122,7 @@ Page {
                 title: "Add Effect…"
                 titleColor: Theme.accent
                 clickable: true
-                onClicked: page.panel.go("add")
+                onClicked: page.pages.enter("add")
             }
         }
         Footer { visible: text !== ""; text: page.status() }

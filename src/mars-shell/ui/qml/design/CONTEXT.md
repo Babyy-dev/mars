@@ -369,9 +369,15 @@ differs from the drawn card.
 - `QuietLine` is a state the page still works through (offline, showing saved content): glyph
   and secondary text, no colour, `shown` grows it in on `GLIDE` and fades it on `FADE`; `above`
   is the gap it brings when the content below has its own top padding.
-- `Pages.stepBack()` is Escape-back for every multi-page panel: false on "main", otherwise it
-  emits `back()` as the back button does. A panel handles its own first steps (a pairing ask, a
-  search query) and then returns `pages.stepBack()`.
+- Every panel with `Pages` navigates the same way. `enter(name)` goes one page deeper and records
+  the page it came from as that page's `backTo`; `stepBack()` (Escape and the Back button) returns
+  there, false on "main"; `home()` goes to main; `startAt(name)` is what a panel does when it opens
+  (`backTo` is main). Pages only go deeper, so a page never sits twice on the way back. Each page
+  keeps its own `backTo`, so the Back label of a page sliding out doesn't change mid-slide. The
+  label is the `backName` of the page Back returns to (its `title` unless set, as Sound's "Input"),
+  or the panel's `mainName` for main. A panel handles its own first steps (a pairing ask, a search
+  query) and then returns `pages.stepBack()`. State a page shows is cleared on `pageLeft(name)`, once
+  that page is off screen, not when the move starts.
 
 ## Blocked tiles, disclosure lines, stacked glyphs
 

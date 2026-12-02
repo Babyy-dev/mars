@@ -3,10 +3,10 @@ import QtQuick
 
 Item {
     id: pages
-    property string backLabel
+    property string mainName
     property string current: "main"
     default property alias pageItems: holder.data
-    signal back()
+    signal pageLeft(string name)
 
     implicitWidth: holder.childrenRect.width
     implicitHeight: extentOf(currentPage)
@@ -24,6 +24,9 @@ Item {
     function extentOf(page: Page): real {
         return page ? page.implicitHeight + (page.title !== "" ? Tokens.navHeight : 0) : 0
     }
+    function backNameOf(page: Page): string {
+        return page.backTo === "main" ? mainName : find(page.backTo).backName
+    }
     function shownShare(x: real): real {
         return Tokens.unit(1 - Math.abs(x) / Tokens.pageShift)
     }
@@ -38,33 +41,52 @@ Item {
         return name === current || name === _from
     }
 
+    function enter(name: string): void {
+        if (name === current)
+            return
+        find(name).backTo = current
+        _go(name, true)
+    }
     function stepBack(): bool {
         if (current === "main")
             return false
-        back()
+        _go(currentPage.backTo, false)
         return true
     }
-    function go(name: string, forward: var): void {
+    function home(): void {
+        _go("main", false)
+    }
+    function startAt(name: string): void {
+        if (name !== "main")
+            find(name).backTo = "main"
+        _jump(name)
+    }
+    function _go(name: string, forward: bool): void {
         if (name === current)
             return
         const incoming = find(name)
         const outgoing = currentPage
-        _dir = (forward === null ? name !== "main" : forward) ? 1 : -1
+        _dir = forward ? 1 : -1
         _inFrom = incoming && _onScreen(name) ? incoming.x : _dir * Tokens.pageShift
         _outFrom = outgoing ? outgoing.x : 0
+        const passing = _from
         _from = current
         current = name
+        if (passing !== "" && passing !== name)
+            pageLeft(passing)
         if (Tokens.reducedMotion) {
-            jump(name)
+            _jump(name)
             return
         }
         slide.restart()
     }
-    function jump(name: string): void {
+    function _jump(name: string): void {
         slide.stop()
+        const gone = [_from, current].filter(page => page !== "" && page !== name)
         _from = ""
         _slide = 1
         current = name
+        gone.forEach(page => pageLeft(page))
     }
 
     NumberAnimation {
@@ -75,7 +97,11 @@ Item {
         to: 1
         duration: Tokens.slideMs
         easing.type: Easing.OutCubic
-        onFinished: pages._from = ""
+        onFinished: {
+            const gone = pages._from
+            pages._from = ""
+            pages.pageLeft(gone)
+        }
     }
 
     Item {

@@ -11,6 +11,7 @@ Popover {
     property bool ksBusy: false
     property bool ksWant: false
     property string error: ""
+    readonly property var places: placesTopic.list
     readonly property real mainHeight: mainPage.implicitHeight
     readonly property bool connecting: busy !== null && busy !== ""
 
@@ -52,8 +53,12 @@ Popover {
             act(s.here ?? "", "vpn.up", s.here ? { place: s.here } : {}, then)
     }
     function pick(key: string): void {
-        go("main")
+        pages.home()
         act(key, "vpn.pick", { place: key }, null)
+    }
+    function autoPlace(key: string): void {
+        pages.stepBack()
+        Core.call("vpn.auto_place", { place: key }, reply("auto_place", null))
     }
     function killswitch(on: bool, then: var): void {
         if (ksBusy || on === !!s.killswitch) {
@@ -74,19 +79,22 @@ Popover {
         close()
         Core.call(verb, args, reply(verb, () => vpn.open(["servers"])))
     }
-    function go(page: string): void {
-        pages.go(page, null)
+    function searchedList(): VpnPlaceList {
+        return pages.current === "places" ? placesPage.placeList : pages.current === "auto-server" ? autoServerPage.placeList : null
     }
 
     onOpening: words => {
-        pages.jump(["places", "servers", "on-demand"].indexOf(words[0]) >= 0 ? words[0] : "main")
-        placesPage.reset()
+        const first = ["places", "servers", "auto-connect"].indexOf(words[0]) >= 0 ? words[0] : "main"
+        pages.startAt(first)
+        placesPage.placeList.reset()
+        autoServerPage.placeList.reset()
         error = ""
     }
     onKeyPressed: event => {
         if (event.key !== Qt.Key_Escape)
             return
-        if (pages.current === "places" && placesPage.clearQuery()) {
+        const searched = searchedList()
+        if (searched !== null && searched.clearQuery()) {
             event.accepted = true
         } else
             event.accepted = pages.stepBack()
@@ -94,6 +102,7 @@ Popover {
 
     Timer { id: errorTimer; interval: Tokens.panelErrorMs; onTriggered: vpn.error = "" }
     Topic { id: info; name: "vpn" }
+    Topic { id: placesTopic; name: vpn.inUse ? "vpn.places" : "" }
 
     Menu { id: sharedMenu }
 
@@ -103,13 +112,14 @@ Popover {
         Pages {
             id: pages
             width: card.contentWidth
-            backLabel: "VPN"
-            onBack: vpn.go("main")
+            mainName: "VPN"
 
             VpnMainPage { id: mainPage; panel: vpn }
             VpnPlacesPage { id: placesPage; panel: vpn }
             VpnServersPage { panel: vpn; menu: sharedMenu }
-            VpnOnDemandPage { panel: vpn; menu: sharedMenu }
+            VpnAutoConnectPage { panel: vpn; menu: sharedMenu }
+            VpnAutoServerPage { id: autoServerPage; panel: vpn }
+            VpnWarpPage { panel: vpn }
         }
     }
 }

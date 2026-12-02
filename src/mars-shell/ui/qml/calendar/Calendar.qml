@@ -110,7 +110,7 @@ Popover {
                 return
             }
             listPage.adder.text = ""
-            pages.go("main", null)
+            pages.home()
         })
     }
     function clipboardLink(): string {
@@ -120,7 +120,7 @@ Popover {
     }
     function openCalendars(prefill: string): void {
         addError = ""
-        pages.go("calendars", null)
+        pages.enter("calendars")
         listPage.adder.focusField()
         if (prefill !== "")
             listPage.adder.text = prefill
@@ -134,7 +134,7 @@ Popover {
     }
 
     onOpening: {
-        pages.jump("main")
+        pages.startAt("main")
         if (today !== "")
             showToday()
         if (awaitingLink) {
@@ -190,8 +190,7 @@ Popover {
         Pages {
             id: pages
             width: card.contentWidth
-            backLabel: "Calendar"
-            onBack: go("main", null)
+            mainName: "Calendar"
 
             MonthPage { id: monthPage; calendar: cal }
             CalendarListPage { id: listPage; calendar: cal }

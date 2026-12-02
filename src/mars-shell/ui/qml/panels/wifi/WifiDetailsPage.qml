@@ -58,7 +58,7 @@ Page {
                 clickable: true
                 onClicked: {
                     const n = page.panel.detailNet
-                    page.panel.go("main")
+                    page.pages.home()
                     page.panel.join(n)
                 }
             }
@@ -70,7 +70,7 @@ Page {
                 clickable: true
                 onClicked: {
                     Core.call("wifi.disconnect", {}, page.panel.reply("disconnect", null))
-                    page.panel.go("main")
+                    page.pages.home()
                 }
             }
             SettingsRow {
@@ -83,7 +83,7 @@ Page {
                 onClicked: page.menu.confirm(forget, "Forget", "Forget this network?", () => {
                     if (page.panel.detailKnown)
                         Core.call("wifi.forget", { known: page.panel.detailKnown.id }, page.panel.reply("forget", null))
-                    page.panel.back()
+                    page.pages.stepBack()
                 })
             }
         }

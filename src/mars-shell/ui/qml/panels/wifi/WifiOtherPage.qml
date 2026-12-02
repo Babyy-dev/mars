@@ -35,7 +35,7 @@ Page {
                 page.reset()
                 page.message = ""
                 if (page.pages.current === "other")
-                    page.panel.go("main")
+                    page.pages.home()
                 return
             }
             Core.logged("wifi: join_hidden")(ok, r)
@@ -53,7 +53,7 @@ Page {
         Core.call("wifi.wps", { on: true }, (ok, r) => {
             page.wpsOn = false
             if (ok) {
-                page.panel.go("main")
+                page.pages.home()
                 return
             }
             Core.logged("wifi: wps")(ok, r)

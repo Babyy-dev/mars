@@ -16,7 +16,6 @@ Popover {
     readonly property bool systemSoundsShown: systemSounds.volumes !== undefined
     readonly property real mainHeight: mainPage.implicitHeight
     property string side: "output"
-    property var trail: ["main"]
     property string tuned: ""
     property int stageIndex: -1
     property var severalPicked: []
@@ -86,47 +85,26 @@ Popover {
     function pick(kind: string, name: string): void {
         Core.call("audio.default", { kind: kind, name: name }, Core.logged("sound: default"))
     }
-    function go(page: string): void {
-        trail = trail.concat([page])
-        pages.go(page, true)
-    }
-    function back(): void {
-        if (trail.length < 2)
-            return
-        trail = trail.slice(0, -1)
-        pages.go(trail[trail.length - 1], false)
-    }
     function openDevice(device: string): void {
         tuned = device
-        go("device")
+        pages.enter("device")
     }
     function openTuning(device: string): void {
         tuned = device
-        go("tuning")
+        pages.enter("tuning")
     }
     function openSeveral(): void {
         severalPicked = together ? together.sinks : []
-        go("several")
+        pages.enter("several")
     }
     function openStage(index: int): void {
         stageIndex = index
-        go("effect")
+        pages.enter("effect")
     }
     function openApp(node: int, recording: bool): void {
         appNode = node
         appRecording = recording
-        go("app")
-    }
-    function titleOf(page: string): string {
-        switch (page) {
-        case "main": return "Sound"
-        case "device": return tunedIsMic ? "Input" : "Output"
-        case "tuning": return tunedIsMic ? "Voice Effects" : "Tuning"
-        case "effect": return stage ? (soundNames.kinds[stage.kind] ?? "") : ""
-        case "add": return "Add Effect"
-        case "several": return "Play on Several"
-        }
-        return ""
+        pages.enter("app")
     }
     function setEffect(path: string, value: var): void {
         Core.send("audio.effects.set", { device: tuned, path: path, value: value })
@@ -141,8 +119,7 @@ Popover {
 
     onOpening: words => {
         side = words[0] === "input" ? "input" : "output"
-        trail = ["main"]
-        pages.jump("main")
+        pages.startAt("main")
     }
     onKeyPressed: event => {
         if (event.key === Qt.Key_Escape)
@@ -167,8 +144,7 @@ Popover {
         Pages {
             id: pages
             width: card.contentWidth
-            backLabel: sound.trail.length > 1 ? sound.titleOf(sound.trail[sound.trail.length - 2]) : ""
-            onBack: sound.back()
+            mainName: "Sound"
 
             SoundMainPage { id: mainPage; panel: sound; names: soundNames; sinks: sinkRows; sources: sourceRows; streams: streamRows; recordings: recordingRows }
             SoundDevicePage { panel: sound; names: soundNames }

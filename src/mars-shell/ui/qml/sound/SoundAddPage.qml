@@ -14,7 +14,7 @@ Page {
         const rack = panel.rack
         const limiterLast = rack.length > 0 && rack[rack.length - 1].kind === "limiter" && kind !== "limiter"
         panel.editEffects("audio.effects.insert", { path: limiterLast ? `/${rack.length - 1}` : "/-", value: { kind: kind } }, null)
-        panel.back()
+        page.pages.stepBack()
     }
 
     ScrollBox {

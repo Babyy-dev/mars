@@ -62,16 +62,12 @@ Popover {
     }
     function openDetails(d: var): void {
         detail = d.id
-        pages.go("details", null)
-    }
-    function back(): void {
-        pages.go("main", null)
-        detail = ""
+        pages.enter("details")
     }
 
     onClosing: cancelPairing()
     onOpening: {
-        pages.jump("main")
+        pages.startAt("main")
         detail = ""
     }
     onKeyPressed: event => {
@@ -83,7 +79,7 @@ Popover {
         } else
             event.accepted = pages.stepBack()
     }
-    onSelectedChanged: if (detail !== "" && (selected === null || !on)) back()
+    onSelectedChanged: if (detail !== "" && (selected === null || !on)) pages.stepBack()
 
     Topic { id: info; name: "bluetooth" }
     Topic { id: devices; name: bt.inUse ? "bluetooth.devices" : "" }
@@ -146,8 +142,7 @@ Popover {
         Pages {
             id: pages
             width: card.contentWidth
-            backLabel: "Bluetooth"
-            onBack: bt.back()
+            mainName: "Bluetooth"
 
             Page {
                 name: "main"
@@ -251,7 +246,7 @@ Popover {
                             onClicked: menu.confirm(forget, "Forget", "Forget this device?", () => {
                                 if (bt.selected)
                                     Core.call("bluetooth.forget", { device: bt.selected.id }, bt.reply("forget"))
-                                bt.back()
+                                pages.stepBack()
                             })
                         }
                     }

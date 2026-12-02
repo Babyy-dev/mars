@@ -29,7 +29,6 @@ PanelCard {
     readonly property var ask: prompts.list.find(p => p.kind === "wifi.passphrase") ?? null
 
     property string detail: ""
-    property string detailFrom: "main"
     readonly property var detailKnown: {
         if (detail === "")
             return null
@@ -70,7 +69,7 @@ PanelCard {
 
     function join(n: var): void {
         if (current && n.id === current.id && link.joined) {
-            openDetails(n.id, "main")
+            openDetails(n.id)
             return
         }
         if (ask && ask.network !== n.id)
@@ -104,28 +103,21 @@ PanelCard {
         }
         return null
     }
-    function openDetails(path: string, from: string): void {
+    function openDetails(path: string): void {
         if (!path)
             return
         detail = path
-        detailFrom = from
-        go("details")
+        pages.enter("details")
     }
-    function go(page: string): void {
-        const forward = page !== "main" && !(page === "saved" && pages.current === "details")
-        pages.go(page, forward)
-        if (page === "other")
-            otherPage.focusName()
-    }
-    function back(): void {
-        go(pages.current === "details" ? detailFrom : "main")
+    function openOther(): void {
+        pages.enter("other")
+        otherPage.focusName()
     }
     function reset(words: var): void {
         const page = ["other", "saved", "details", "hotspot"].indexOf(words[0]) >= 0 ? words[0] : "main"
         wantDetails = page === "details"
-        pages.jump(wantDetails ? "main" : page)
+        pages.startAt(wantDetails ? "main" : page)
         detail = ""
-        detailFrom = "main"
         joining = ""
         error = ""
         otherPage.reset()
@@ -144,7 +136,7 @@ PanelCard {
             return
         wantDetails = false
         if (current)
-            openDetails(current.known || current.id, "main")
+            openDetails(current.known || current.id)
     }
     onSChanged: showJoined()
 
@@ -179,7 +171,7 @@ PanelCard {
     onDetailKnownChanged: checkDetail()
     function checkDetail(): void {
         if (pages.current === "details" && detail !== "" && !detailNet && !detailKnown)
-            go(detailFrom)
+            pages.stepBack()
     }
 
     Timer { id: errorTimer; interval: Tokens.panelErrorMs; onTriggered: wifi.error = "" }
@@ -189,7 +181,7 @@ PanelCard {
     Topic { id: saved; name: wifi.following ? "wifi.saved" : "" }
     Topic { id: linkTopic; name: wifi.following ? "wifi.link" : "" }
     Topic { id: prompts; name: wifi.following ? "prompts" : "" }
-    onAskChanged: if (ask && pages.current !== "main") go("main")
+    onAskChanged: if (ask) pages.home()
     property Item asker: null
     function reveal(row: Item): void {
         asker = row
@@ -214,8 +206,7 @@ PanelCard {
     Pages {
         id: pages
         width: wifi.contentWidth
-        backLabel: current === "details" && wifi.detailFrom === "saved" ? "Saved" : "Wi-Fi"
-        onBack: wifi.back()
+        mainName: "Wi-Fi"
 
         WifiMainPage { id: mainPage; panel: wifi }
         WifiDetailsPage { panel: wifi; menu: wifi.forgetMenu }
