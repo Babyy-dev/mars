@@ -1,4 +1,4 @@
-use crate::survey::CachedFile;
+use crate::survey::SurveyedFile;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Totals {
@@ -8,7 +8,7 @@ pub(crate) struct Totals {
 
 impl Totals {
     #[must_use]
-    pub(crate) fn of(files: &[CachedFile]) -> Totals {
+    pub(crate) fn of(files: &[SurveyedFile]) -> Totals {
         let mut totals = Totals::default();
         for file in files {
             totals.add(file);
@@ -16,12 +16,12 @@ impl Totals {
         totals
     }
 
-    pub(crate) fn add(&mut self, file: &CachedFile) {
+    pub(crate) fn add(&mut self, file: &SurveyedFile) {
         self.bytes += file.bytes;
         self.files += 1;
     }
 
-    pub(crate) fn subtract(&mut self, file: &CachedFile) {
+    pub(crate) fn subtract(&mut self, file: &SurveyedFile) {
         self.bytes -= file.bytes;
         self.files -= 1;
     }

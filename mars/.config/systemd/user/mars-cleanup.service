@@ -1,5 +1,5 @@
 [Unit]
-Description=Cache cleanup: keeps each cache folder inside its budget (src/mars-shell/core/cleanup)
+Description=Cleanup: keeps each cache folder inside its budget, deletes files left unused (src/mars-shell/core/cleanup)
 ConditionFileIsExecutable=%h/.local/bin/mars-cleanup
 
 [Service]

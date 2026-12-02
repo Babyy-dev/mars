@@ -10,17 +10,18 @@ use thiserror::Error;
 const BLOCK_BYTES: u64 = 512;
 
 #[derive(Debug)]
-pub(crate) struct CachedFile {
+pub(crate) struct SurveyedFile {
     pub path: PathBuf,
     pub bytes: u64,
     pub last_used: SystemTime,
+    pub modified: SystemTime,
     pub device: u64,
     pub inode: u64,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Survey {
-    pub files_oldest_first: Vec<CachedFile>,
+    pub files_oldest_first: Vec<SurveyedFile>,
     pub subfolders_modified: BTreeMap<PathBuf, SystemTime>,
     pub failures: Vec<SurveyError>,
 }
@@ -42,6 +43,24 @@ struct Walk {
 }
 
 pub(crate) fn survey(root: &Path) -> Result<Option<Survey>, SurveyError> {
+    let Some(metadata) = real_folder(root)? else {
+        return Ok(None);
+    };
+    let mut walk = Walk {
+        device: metadata.dev(),
+        unread: vec![root.to_path_buf()],
+        survey: Survey::default(),
+    };
+    while let Some(folder) = walk.unread.pop() {
+        walk.read(&folder);
+    }
+    walk.survey
+        .files_oldest_first
+        .sort_by_key(|file| file.last_used);
+    Ok(Some(walk.survey))
+}
+
+pub(crate) fn real_folder(root: &Path) -> Result<Option<Metadata>, SurveyError> {
     let metadata = match fs::symlink_metadata(root) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -59,18 +78,18 @@ pub(crate) fn survey(root: &Path) -> Result<Option<Survey>, SurveyError> {
     if !metadata.is_dir() {
         return Err(SurveyError::NotAFolder { path });
     }
-    let mut walk = Walk {
+    Ok(Some(metadata))
+}
+
+pub(crate) fn surveyed_file(path: &Path, metadata: &Metadata) -> io::Result<SurveyedFile> {
+    Ok(SurveyedFile {
+        path: path.to_path_buf(),
+        bytes: metadata.blocks().saturating_mul(BLOCK_BYTES),
+        last_used: last_used(metadata)?,
+        modified: metadata.modified()?,
         device: metadata.dev(),
-        unread: vec![path],
-        survey: Survey::default(),
-    };
-    while let Some(folder) = walk.unread.pop() {
-        walk.read(&folder);
-    }
-    walk.survey
-        .files_oldest_first
-        .sort_by_key(|file| file.last_used);
-    Ok(Some(walk.survey))
+        inode: metadata.ino(),
+    })
 }
 
 pub(crate) fn last_used(metadata: &Metadata) -> io::Result<SystemTime> {
@@ -101,15 +120,9 @@ impl Walk {
                 }
                 self.unread.push(path);
             } else if metadata.is_file()
-                && let Some(last_used) = self.or_note_failure(&path, last_used(&metadata))
+                && let Some(file) = self.or_note_failure(&path, surveyed_file(&path, &metadata))
             {
-                self.survey.files_oldest_first.push(CachedFile {
-                    bytes: metadata.blocks().saturating_mul(BLOCK_BYTES),
-                    last_used,
-                    device: metadata.dev(),
-                    inode: metadata.ino(),
-                    path,
-                });
+                self.survey.files_oldest_first.push(file);
             }
         }
     }

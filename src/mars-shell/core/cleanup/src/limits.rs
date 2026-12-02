@@ -16,9 +16,8 @@ pub(crate) struct Limits {
 impl Limits {
     #[must_use]
     pub(crate) fn too_old(&self, unused_for: Duration) -> bool {
-        self.age_days.is_some_and(|days| {
-            unused_for > Duration::from_secs(days.get().saturating_mul(DAY.as_secs()))
-        })
+        self.age_days
+            .is_some_and(|age_days| unused_for > days(age_days))
     }
 
     #[must_use]
@@ -29,4 +28,9 @@ impl Limits {
         let too_many = self.files.is_some_and(|files| totals.files > files.get());
         too_big || too_many
     }
+}
+
+#[must_use]
+pub(crate) fn days(count: NonZeroU64) -> Duration {
+    Duration::from_secs(count.get().saturating_mul(DAY.as_secs()))
 }

@@ -8,7 +8,7 @@ pub(crate) struct RelativeFolder(PathBuf);
 
 #[derive(Debug, Error)]
 pub(crate) enum FolderError {
-    #[error("folder names no sub-folder of the cache")]
+    #[error("folder names no sub-folder")]
     Empty,
     #[error("folder {0:?} is absolute")]
     Absolute(String),

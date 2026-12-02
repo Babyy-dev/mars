@@ -18,6 +18,9 @@ const CONTENTS: &[u8] = b"cached";
 const PAGE_BYTES: usize = 900_000;
 const NO_ACCESS: u32 = 0o000;
 const OWNER_ONLY: u32 = 0o700;
+const MODEL: &str = "model.onnx";
+const UNUSED_SINCE: &str = "model.unused-since";
+const MODEL_LOCK: &str = "model.lock";
 
 struct Home {
     root: PathBuf,
@@ -50,6 +53,15 @@ impl Home {
         self.root.join("cache").join(relative)
     }
 
+    fn stated(&self, relative: &str) -> PathBuf {
+        self.root.join("state").join(relative)
+    }
+
+    fn state_file(&self, relative: &str, unused_for: Duration) -> PathBuf {
+        let last_used = SystemTime::now() - unused_for;
+        write_file(&self.stated(relative), CONTENTS, last_used, last_used)
+    }
+
     fn outside(&self, relative: &str) -> PathBuf {
         self.root.join("outside").join(relative)
     }
@@ -64,6 +76,7 @@ impl Home {
             .args(args)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_CACHE_HOME", self.root.join("cache"))
+            .env("XDG_STATE_HOME", self.root.join("state"))
             .output()
             .unwrap()
     }
@@ -77,6 +90,27 @@ impl Drop for Home {
 
 fn job(name: &str, folder: &str, limits: &str) -> String {
     format!("[[job]]\nname = \"{name}\"\nfolder = \"{folder}\"\n{limits}\n\n")
+}
+
+fn unused_model(name: &str, folder: &str) -> String {
+    unused_file(name, folder, MODEL, UNUSED_SINCE, "")
+}
+
+fn unused_file(name: &str, folder: &str, file: &str, marker: &str, more: &str) -> String {
+    format!(
+        "[[unused_file]]\nname = \"{name}\"\nfolder = \"{folder}\"\nfile = \"{file}\"\n\
+         marker = \"{marker}\"\nmax_age_days = 1\n{more}\n"
+    )
+}
+
+fn locked_model(name: &str, folder: &str) -> String {
+    unused_file(
+        name,
+        folder,
+        MODEL,
+        UNUSED_SINCE,
+        &format!("lock = \"{MODEL_LOCK}\"\n"),
+    )
 }
 
 fn write_file(path: &Path, contents: &[u8], accessed: SystemTime, modified: SystemTime) -> PathBuf {
@@ -377,4 +411,261 @@ fn an_override_with_a_bad_value_skips_only_that_job() {
     assert!(errors.contains("settings.toml, job clips"), "{errors}");
     assert!(clip.exists());
     assert!(!page.exists());
+}
+
+#[test]
+fn a_model_stays_while_its_unused_marker_is_younger_than_the_limit() {
+    let home = Home::with_jobs("young-marker", &[unused_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    let marker = home.state_file("models/model.unused-since", HOUR * 20);
+    stdout_of_success(home.cleanup(&[]));
+    assert!(model.exists());
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_model_unused_past_the_limit_goes_with_its_marker() {
+    let home = Home::with_jobs("old-marker", &[unused_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    let marker = home.state_file("models/model.unused-since", HOUR * 25);
+    let neighbour = home.state_file("models/model.onnx.part", DAY * 30);
+    let stdout = stdout_of_success(home.cleanup(&[]));
+    assert!(!model.exists());
+    assert!(!marker.exists());
+    assert!(neighbour.exists());
+    assert!(home.stated("models").is_dir());
+    assert!(stdout.starts_with("model: removed 2 files, "), "{stdout}");
+}
+
+#[test]
+fn a_model_without_an_unused_marker_stays() {
+    let home = Home::with_jobs("no-marker", &[unused_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    stdout_of_success(home.cleanup(&[]));
+    assert!(model.exists());
+}
+
+#[test]
+fn an_old_marker_left_without_its_model_is_removed() {
+    let home = Home::with_jobs("lone-marker", &[unused_model("model", "models")]);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    stdout_of_success(home.cleanup(&[]));
+    assert!(!marker.exists());
+}
+
+#[test]
+fn a_dry_run_names_the_unused_model_and_keeps_it() {
+    let home = Home::with_jobs("model-dry-run", &[unused_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    let stdout = stdout_of_success(home.cleanup(&["--dry-run"]));
+    assert!(model.exists());
+    assert!(marker.exists());
+    assert!(
+        stdout.contains(&format!("would remove {}", model.display())),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn a_symlinked_model_is_neither_removed_nor_followed_and_its_marker_stays() {
+    let home = Home::with_jobs("model-link", &[unused_model("model", "models")]);
+    let long_ago = SystemTime::now() - DAY * 30;
+    let target = write_file(&home.outside("model.onnx"), CONTENTS, long_ago, long_ago);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    let link = home.stated("models/model.onnx");
+    symlink(&target, &link).unwrap();
+    stdout_of_success(home.cleanup(&[]));
+    assert!(target.exists());
+    assert!(fs::symlink_metadata(&link).is_ok());
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_symlinked_model_folder_is_refused_and_its_target_untouched() {
+    let home = Home::with_jobs("models-link", &[unused_model("model", "models")]);
+    let long_ago = SystemTime::now() - DAY * 30;
+    let model = write_file(&home.outside("model.onnx"), CONTENTS, long_ago, long_ago);
+    let marker = write_file(
+        &home.outside("model.unused-since"),
+        CONTENTS,
+        long_ago,
+        long_ago,
+    );
+    fs::create_dir_all(home.stated("")).unwrap();
+    symlink(home.outside(""), home.stated("models")).unwrap();
+    let errors = stderr_of_failure(home.cleanup(&[]));
+    assert!(errors.contains("symlink"), "{errors}");
+    assert!(model.exists());
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_model_folder_outside_the_state_folder_is_rejected() {
+    let home = Home::with_jobs("model-climbs", &[unused_model("model", "../outside")]);
+    let long_ago = SystemTime::now() - DAY * 30;
+    let model = write_file(&home.outside("model.onnx"), CONTENTS, long_ago, long_ago);
+    write_file(
+        &home.outside("model.unused-since"),
+        CONTENTS,
+        long_ago,
+        long_ago,
+    );
+    let errors = stderr_of_failure(home.cleanup(&[]));
+    assert!(errors.contains("job model"), "{errors}");
+    assert!(model.exists());
+}
+
+#[test]
+fn a_settings_override_can_keep_an_unused_model_longer_but_takes_no_size_limit() {
+    let home = Home::with_jobs(
+        "model-override",
+        &[
+            unused_model("kept-longer", "longer"),
+            unused_model("sized", "sized"),
+        ],
+    );
+    home.settings(
+        "[cleanup.kept-longer]\nmax_age_days = 3\n\n[cleanup.sized]\nmax_megabytes = 50\n",
+    );
+    let kept_longer = home.state_file("longer/model.onnx", DAY * 30);
+    home.state_file("longer/model.unused-since", DAY * 2);
+    let sized = home.state_file("sized/model.onnx", DAY * 30);
+    home.state_file("sized/model.unused-since", DAY * 2);
+    let errors = stderr_of_failure(home.cleanup(&[]));
+    assert!(
+        errors.contains("job sized: unknown key max_megabytes"),
+        "{errors}"
+    );
+    assert!(kept_longer.exists());
+    assert!(sized.exists());
+}
+
+#[test]
+fn a_model_used_within_the_last_hour_stays_with_its_marker_and_a_dry_run_agrees() {
+    let home = Home::with_jobs("model-grace", &[unused_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", MINUTE * 10);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    let dry_run = stdout_of_success(home.cleanup(&["--dry-run"]));
+    assert!(
+        dry_run.starts_with("model: would remove 0 files, "),
+        "{dry_run}"
+    );
+    stdout_of_success(home.cleanup(&[]));
+    assert!(model.exists());
+    assert!(marker.exists());
+}
+
+#[test]
+fn reading_the_marker_does_not_postpone_the_delete() {
+    let home = Home::with_jobs("marker-read", &[unused_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    let now = SystemTime::now();
+    let marker = write_file(
+        &home.stated("models/model.unused-since"),
+        CONTENTS,
+        now - MINUTE * 5,
+        now - DAY * 2,
+    );
+    stdout_of_success(home.cleanup(&[]));
+    assert!(!model.exists());
+    assert!(!marker.exists());
+}
+
+#[test]
+fn a_marker_that_is_a_symlink_or_a_folder_counts_as_none() {
+    let home = Home::with_jobs(
+        "odd-markers",
+        &[
+            unused_model("linked", "linked"),
+            unused_model("folder", "folder"),
+        ],
+    );
+    let long_ago = SystemTime::now() - DAY * 30;
+    let target = write_file(&home.outside("unused-since"), CONTENTS, long_ago, long_ago);
+    let linked_model = home.state_file("linked/model.onnx", DAY * 30);
+    let link = home.stated("linked/model.unused-since");
+    symlink(&target, &link).unwrap();
+    let folder_model = home.state_file("folder/model.onnx", DAY * 30);
+    let folder_marker = home.stated("folder/model.unused-since");
+    fs::create_dir(&folder_marker).unwrap();
+    backdate(&folder_marker, DAY * 30);
+    stdout_of_success(home.cleanup(&[]));
+    assert!(linked_model.exists());
+    assert!(fs::symlink_metadata(&link).is_ok());
+    assert!(target.exists());
+    assert!(folder_model.exists());
+    assert!(folder_marker.is_dir());
+}
+
+#[test]
+fn a_model_that_is_a_folder_stays_with_its_marker() {
+    let home = Home::with_jobs("model-folder", &[unused_model("model", "models")]);
+    let inside = home.state_file("models/model.onnx/weights", DAY * 30);
+    backdate(&home.stated("models/model.onnx"), DAY * 30);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    stdout_of_success(home.cleanup(&[]));
+    assert!(inside.exists());
+    assert!(marker.exists());
+}
+
+#[test]
+fn names_that_clash_or_leave_the_folder_reject_the_job() {
+    let home = Home::with_jobs(
+        "clashing-names",
+        &[
+            unused_file("same", "same", MODEL, MODEL, ""),
+            unused_file(
+                "lock-on-marker",
+                "lock",
+                MODEL,
+                UNUSED_SINCE,
+                &format!("lock = \"{UNUSED_SINCE}\"\n"),
+            ),
+            unused_file("nested", "nested", MODEL, "sub/marker", ""),
+        ],
+    );
+    let model = home.state_file("same/model.onnx", DAY * 30);
+    let marker = home.state_file("lock/model.unused-since", DAY * 2);
+    let errors = stderr_of_failure(home.cleanup(&[]));
+    assert!(
+        errors.contains("job same: file and marker name the same file"),
+        "{errors}"
+    );
+    assert!(
+        errors.contains("job lock-on-marker: marker and lock name the same file"),
+        "{errors}"
+    );
+    assert!(
+        errors.contains("job nested: marker \"sub/marker\""),
+        "{errors}"
+    );
+    assert!(model.exists());
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_lock_held_elsewhere_keeps_the_model_and_its_marker() {
+    let home = Home::with_jobs("lock-held", &[locked_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    let lock = home.state_file("models/model.lock", DAY * 2);
+    let held = File::open(&lock).unwrap();
+    held.lock().unwrap();
+    let stdout = stdout_of_success(home.cleanup(&[]));
+    drop(held);
+    assert!(stdout.starts_with("model: removed 0 files, "), "{stdout}");
+    assert!(model.exists());
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_free_lock_lets_the_model_go_and_is_itself_kept() {
+    let home = Home::with_jobs("lock-free", &[locked_model("model", "models")]);
+    let model = home.state_file("models/model.onnx", DAY * 30);
+    let marker = home.state_file("models/model.unused-since", DAY * 2);
+    stdout_of_success(home.cleanup(&[]));
+    assert!(!model.exists());
+    assert!(!marker.exists());
+    assert!(home.stated("models/model.lock").is_file());
 }

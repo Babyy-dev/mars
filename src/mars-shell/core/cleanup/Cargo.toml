@@ -1,6 +1,6 @@
 [package]
 name = "mars-cleanup"
-description = "Keeps cache folders within their budgets, run once a day by a timer"
+description = "Keeps cache folders within their budgets and deletes files left unused, run once a day by a timer"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

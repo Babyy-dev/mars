@@ -1,20 +1,24 @@
 mod config;
+mod file_name;
 mod limits;
+mod lock;
 mod relative_folder;
+mod removal;
 mod run;
 mod summary;
 mod survey;
 mod totals;
+mod unused_file;
 mod xdg;
 
 use std::env;
 use std::ffi::OsString;
-use std::path::Path;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
 use config::Job;
 use run::Mode;
+use xdg::Roots;
 
 const USAGE: &str = "usage: mars-cleanup [--dry-run]";
 const DRY_RUN: &str = "--dry-run";
@@ -25,8 +29,8 @@ fn main() -> ExitCode {
         report(USAGE);
         return ExitCode::from(USAGE_ERROR);
     };
-    let (Some(config_dir), Some(cache)) = (xdg::config(), xdg::cache()) else {
-        report("HOME isn't set, so there is no config or cache folder to use");
+    let (Some(config_dir), Some(roots)) = (xdg::config(), xdg::roots()) else {
+        report("HOME isn't set, so there is no config, cache or state folder to use");
         return ExitCode::FAILURE;
     };
     let config = match config::read(&config_dir) {
@@ -47,7 +51,7 @@ fn main() -> ExitCode {
     let now = SystemTime::now();
     let mut all_succeeded = config.rejected.is_empty();
     for job in &config.jobs {
-        all_succeeded &= job_succeeded(job, &cache, mode, now);
+        all_succeeded &= job_succeeded(job, &roots, mode, now);
     }
     if all_succeeded {
         ExitCode::SUCCESS
@@ -65,8 +69,8 @@ fn mode_from_args() -> Option<Mode> {
     }
 }
 
-fn job_succeeded(job: &Job, cache: &Path, mode: Mode, now: SystemTime) -> bool {
-    let outcome = match run::run_job(job, cache, mode, now) {
+fn job_succeeded(job: &Job, roots: &Roots, mode: Mode, now: SystemTime) -> bool {
+    let outcome = match job.kind.run(roots, mode, now) {
         Ok(outcome) => outcome,
         Err(error) => {
             report(&format!("{}: {error}", job.name));

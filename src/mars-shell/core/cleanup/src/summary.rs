@@ -1,5 +1,5 @@
 use crate::run::{Mode, Outcome};
-use crate::survey::CachedFile;
+use crate::survey::SurveyedFile;
 use crate::totals::Totals;
 
 const UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
@@ -22,7 +22,7 @@ pub(crate) fn job_line(name: &str, mode: Mode, outcome: &Outcome) -> String {
 }
 
 #[must_use]
-pub(crate) fn would_remove_line(file: &CachedFile) -> String {
+pub(crate) fn would_remove_line(file: &SurveyedFile) -> String {
     format!(
         "would remove {} ({})",
         file.path.display(),

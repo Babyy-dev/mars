@@ -1,18 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use thiserror::Error;
 
-use crate::config::Job;
+use crate::config::{CacheJob, JobKind};
 use crate::limits::Limits;
-use crate::survey::{self, CachedFile, SurveyError};
+use crate::lock::LockError;
+use crate::removal::{self, Removal};
+use crate::survey::{self, SurveyError, SurveyedFile};
 use crate::totals::Totals;
-
-const GRACE_PERIOD: Duration = Duration::from_hours(1);
+use crate::xdg::Roots;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
@@ -22,7 +22,7 @@ pub(crate) enum Mode {
 
 #[derive(Debug, Default)]
 pub(crate) struct Outcome {
-    pub removed: Vec<CachedFile>,
+    pub removed: Vec<SurveyedFile>,
     pub left: Totals,
     pub failures: Vec<RunError>,
 }
@@ -31,24 +31,31 @@ pub(crate) struct Outcome {
 pub(crate) enum RunError {
     #[error(transparent)]
     Survey(#[from] SurveyError),
+    #[error(transparent)]
+    Lock(#[from] LockError),
+    #[error("checking {} again before removing: {source}", path.display())]
+    Rechecking { path: PathBuf, source: io::Error },
     #[error("removing file {}: {source}", path.display())]
     RemovingFile { path: PathBuf, source: io::Error },
     #[error("removing folder {}: {source}", path.display())]
     RemovingFolder { path: PathBuf, source: io::Error },
 }
 
-enum Removal {
-    Removed,
-    Gone,
-    Changed,
+impl JobKind {
+    pub(crate) fn run(
+        &self,
+        roots: &Roots,
+        mode: Mode,
+        now: SystemTime,
+    ) -> Result<Outcome, RunError> {
+        match self {
+            JobKind::Cache(job) => prune(job, &roots.cache, mode, now),
+            JobKind::UnusedFile(file) => file.run(&roots.state, mode, now),
+        }
+    }
 }
 
-pub(crate) fn run_job(
-    job: &Job,
-    cache: &Path,
-    mode: Mode,
-    now: SystemTime,
-) -> Result<Outcome, RunError> {
+fn prune(job: &CacheJob, cache: &Path, mode: Mode, now: SystemTime) -> Result<Outcome, RunError> {
     let Some(survey) = survey::survey(&job.folder.under(cache))? else {
         return Ok(Outcome::default());
     };
@@ -68,16 +75,16 @@ pub(crate) fn run_job(
 }
 
 fn removal_count(
-    files_oldest_first: &[CachedFile],
+    files_oldest_first: &[SurveyedFile],
     limits: &Limits,
     now: SystemTime,
     left: &mut Totals,
 ) -> usize {
     let mut count = 0;
     for file in files_oldest_first {
-        let unused_for = elapsed_since(file.last_used, now);
+        let unused_for = removal::elapsed_since(file.last_used, now);
         let over_limit = limits.too_old(unused_for) || limits.exceeded_by(*left);
-        if unused_for < GRACE_PERIOD || !over_limit {
+        if removal::in_grace(file.last_used, now) || !over_limit {
             break;
         }
         left.subtract(file);
@@ -86,19 +93,15 @@ fn removal_count(
     count
 }
 
-fn elapsed_since(time: SystemTime, now: SystemTime) -> Duration {
-    now.duration_since(time).unwrap_or_default()
-}
-
 fn remove(
-    files: Vec<CachedFile>,
+    files: Vec<SurveyedFile>,
     subfolders_modified: &BTreeMap<PathBuf, SystemTime>,
     now: SystemTime,
     outcome: &mut Outcome,
 ) {
     let mut emptied = BTreeSet::new();
     for file in files {
-        match remove_if_unchanged(&file, now) {
+        match removal::remove_if_unchanged(&file, now) {
             Ok(Removal::Removed) => {
                 emptied.extend(file.path.parent().map(Path::to_path_buf));
                 outcome.removed.push(file);
@@ -120,22 +123,6 @@ fn remove(
     }
 }
 
-fn remove_if_unchanged(file: &CachedFile, now: SystemTime) -> io::Result<Removal> {
-    let metadata = match fs::symlink_metadata(&file.path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Removal::Gone),
-        Err(error) => return Err(error),
-    };
-    let replaced = metadata.dev() != file.device || metadata.ino() != file.inode;
-    if replaced || elapsed_since(survey::last_used(&metadata)?, now) < GRACE_PERIOD {
-        return Ok(Removal::Changed);
-    }
-    match fs::remove_file(&file.path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Removal::Gone),
-        result => result.map(|()| Removal::Removed),
-    }
-}
-
 fn remove_emptied(
     start: &Path,
     subfolders_modified: &BTreeMap<PathBuf, SystemTime>,
@@ -144,7 +131,7 @@ fn remove_emptied(
 ) {
     let mut folder = start;
     while let Some(modified) = subfolders_modified.get(folder) {
-        if elapsed_since(*modified, now) < GRACE_PERIOD {
+        if removal::in_grace(*modified, now) {
             return;
         }
         if let Err(source) = fs::remove_dir(folder) {

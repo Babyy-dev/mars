@@ -40,3 +40,11 @@ max_files = 40
 name = "store-images"
 folder = "mars/store/images"
 max_megabytes = 250
+
+[[unused_file]]
+name = "depth-model"
+folder = "mars/models"
+file = "depth-anything-v2-small-fp32.onnx"
+marker = "depth-anything-v2-small-fp32.unused-since"
+lock = "depth-anything-v2-small-fp32.lock"
+max_age_days = 1
