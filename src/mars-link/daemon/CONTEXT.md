@@ -87,13 +87,20 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
   start and stop their own). It runs `/etc/mars/hotspot link USER`: the hotspot's access point
   on `ap0` with the group's name and a Wi-Fi Direct element, no NAT, nothing forwarded. Never
   started while the user's hotspot runs (the card has one access point slot); the units
-  conflict too.
+  conflict too. What the person asks for (the hotspot, setup) starts in `replace` mode and wins;
+  the group, started on its own, uses `fail` (`start_without_cancelling_jobs`) so it never
+  cancels a queued job: while the hotspot's start waits for the group to stop, the hotspot is
+  still inactive, and a `replace` start would cancel it. That refusal (`TransactionIsDestructive`)
+  means "not now": the group counts as down, and the stop that blocked it wakes the next check.
 - `marker.rs`: a BlueZ `LEAdvertisement1` (non-connectable, 200-400 ms) carrying the laptop's
   presence id as its one service UUID. Registered again on every check (BlueZ answers
   AlreadyExists when it already is), so a BlueZ restart heals itself. The adapter lookup and the
   repeat-tolerant call come from the bluetooth crate (`adapter_with`, `tolerate_repeats`).
 - `reach.rs`: both are wanted while a pairing is open or a paired device has no network link;
-  checked on every `DevicesChanged`, at pairing's end, and every 30 s. Never the group while the
+  checked on every `DevicesChanged`, at pairing's end, whenever the hotspot's or the group's unit
+  becomes inactive or failed (`ap0_released`: systemd `Subscribe` plus the units'
+  `PropertiesChanged`, so the group is back as soon as `ap0` is free), and every 30 s, which also
+  sets that watch up again if it failed. Never the group while the
   setup network runs: the flag and the group's start or stop share one lock, so a check can't
   start the group (whose unit would stop setup's) in the moment setup takes the card.
   `StartPairing` answers at once and only wakes the check: the code goes out without the group's

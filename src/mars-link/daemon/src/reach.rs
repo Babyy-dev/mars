@@ -4,6 +4,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use futures_lite::Stream;
+use futures_lite::StreamExt;
 use mars_link_core::LinkKind;
 use mars_link_core::NodeHandle;
 use mars_link_core::Via;
@@ -104,7 +106,11 @@ pub(crate) async fn follow(
     marker: Option<Marker>,
     mut woken: mpsc::Receiver<()>,
 ) {
+    let mut released = None;
     loop {
+        if released.is_none() {
+            released = ap0_released(&reach).await;
+        }
         let Ok(devices) = node.devices().await else {
             return;
         };
@@ -137,7 +143,27 @@ pub(crate) async fn follow(
         }
         tokio::select! {
             woke = woken.recv() => if woke.is_none() { return },
+            freed = next_release(&mut released) => if freed.is_none() { released = None },
             () = time::sleep(RECHECK) => {}
         }
+    }
+}
+
+async fn ap0_released(reach: &Reach) -> Option<impl Stream<Item = ()> + Unpin + use<>> {
+    reach
+        .group
+        .as_ref()?
+        .ap0_released()
+        .await
+        .inspect_err(|error| {
+            log::warn!("can't follow ap0's units, so checks wait for the timer: {error}");
+        })
+        .ok()
+}
+
+async fn next_release(released: &mut Option<impl Stream<Item = ()> + Unpin>) -> Option<()> {
+    match released {
+        Some(stops) => stops.next().await,
+        None => std::future::pending().await,
     }
 }
