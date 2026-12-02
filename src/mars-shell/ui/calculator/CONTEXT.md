@@ -3,6 +3,20 @@
 The Calculator's engine and the window's behaviour: the QML module `Mars.Calculator`, a plugin
 `.so` linked to libqalculate and JKQTMathText. Words: GLOSSARY.md "Calculator". Why a plugin: docs/adr/0004.
 
+## Why libqalculate, and what v1 leaves out
+
+- The pure-Rust engines each cover one part: fend-core (units, fractions, bases; no matrices or
+  calculus), kalk (calculus, complex; no units), numbat (units only). Stitched together they
+  give less than libqalculate, which the launcher's `qalc` already installs.
+- Left out of v1 on purpose: RPN (later, behind a setting), graphing (later, drawn in Qt,
+  JKQTPlotter being the candidate, never through libqalculate's gnuplot), a standalone build for
+  other distros (needs a default theme without mars-core), themes, custom key layouts, sounds,
+  and solving from a photo.
+- Raising an open Calculator: Hyprland erases an input serial once an activation token is minted
+  from it (`SeatManager::serialValid` with `erase = true`), so a token mars-ui mints works once
+  per shell input. The XF86Calculator bind focuses an open window itself in Lua instead; the
+  real fix is exec children getting a token in Hyprland (issue #1350).
+
 ## Where the plugin lives
 
 - mars-ui never links it. The plugin is built into `<build>/Mars/Calculator/`, next to the `Mars`
