@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use super::depth_files::DepthFiles;
 use super::recolouring::{self, Recipe};
 use super::setting::{current_setting, removed, text_entry};
 use super::state::wallpaper_dir;
@@ -59,13 +60,18 @@ pub(in crate::modules) async fn recoloured_to_scheme(
 }
 
 pub(in crate::modules) async fn removed_if_unused(files: &SettingsFiles, file: &Path) {
-    if file.parent() != Some(wallpaper_dir().as_path()) {
+    let folder = wallpaper_dir();
+    if file.parent() != Some(folder.as_path()) {
         return;
     }
     let files = files.clone();
     let checked = file.to_path_buf();
     let in_use = tokio::task::spawn_blocking(move || files.uses(&checked)).await;
-    if matches!(in_use, Ok(false)) {
-        removed(file).await;
+    if !matches!(in_use, Ok(false)) {
+        return;
+    }
+    removed(file).await;
+    if let Some(depth) = DepthFiles::of(file, &folder) {
+        depth.removed().await;
     }
 }

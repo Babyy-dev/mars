@@ -44,6 +44,56 @@ after the work. The child returns it to the system as it exits. The formula is
 `core/recolour/src/recolour.rs` (σ 42/255, nearest boost 0.6, luma kept 0.55, strength 0.85 by
 default); `ui/shaders/recolour.frag` must match it.
 
+## Depth maps
+
+Words as in the glossary (Wallpaper). `mars-depth` (crate `core/depth`, its `CONTEXT.md`) works
+out the depth map of the saved wallpaper, in a child process for the same reason as the
+recolour, with the model the depth module keeps.
+
+- It runs on core's own originals only (in the wallpaper folder), named by the stamp:
+  `STAMP-depth.png` (the map) and `STAMP-depth.json` (the facts). A follow or recolour keeps
+  the original, so it keeps the map. Only a core where both `wallpaper` and `depth` may act
+  runs it (`depth_maps::may_run`): with `depth` observing, nothing would keep the model.
+- The module follows the `depth` topic rather than being told: `off` means Depth effects are
+  off, `ready` that the model is there, anything else that it is coming. Whenever that topic,
+  the settings files or the set queue change, the module catches up: with the feature on, the
+  model ready, the set queue drained and no facts for the saved original, it starts a run; a
+  run for any other picture, or any run once the feature goes off, is stopped: the child is
+  killed and reaped before its parts are removed, so no late write leaves one. A tried picture (`wallpaper.try`, `theme.try`) gets no run: saving the trial makes
+  it the saved original, and a revert brings back one that has its map or catches up. Waiting
+  for the queue keeps a run from competing with an apply.
+- `mars-depth` runs in background.slice (`util::placed_in_background`, as helpers do, scope
+  `mars-core-depth-PID`): it is never waited on, while a recolour is, so a recolour stays in
+  core's cgroup. Both get the parent-death signal (`mars_fetch::stop_with_core`, which also
+  ends a child whose core died before the signal was set): core's unit has
+  `KillMode=process`, so a restart would leave them.
+- Each run writes parts named by its run number (`STAMP-depth.png.N.part`), so a stopped run
+  removing its own parts never touches a newer run's. The map and then the facts are renamed
+  into place only after it succeeded and its facts parsed; if the facts' rename fails the map
+  goes too. Facts that can't be read, facts whose map is missing, and facts made by another
+  model count as missing: both are removed and the picture runs again. The facts name the
+  model by its file's stem (`mars-depth` takes it from `--model`), so the model store's file
+  name is the one source of the id.
+- A failed run (a non-zero exit, or output that can't be read) is remembered in memory, not on
+  disk, until the next `depth` topic event: each is a change, even when an off and on were
+  coalesced into one `ready`, so switching off and on retries it, and so does a core start. A
+  child killed by a signal (oomd on background.slice) is not remembered: it counts as stopped
+  and runs again at the next catch-up.
+- The files go with their original (`following::removed_if_unused`, the original first). The
+  theme module calls that outside the set queue, so a run can finish after its original is
+  gone: a run checks the original after renaming its files into place and removes them if it
+  is gone. Either the run sees it gone or the removal comes later and takes the files. The
+  start-up sweep keeps only the depth files of a picture in use, so parts and orphans left by
+  a crash go there.
+- `depth` in the topic is worked out at each publish from the `depth` topic, the files on disk
+  and the remembered failure (`depth_shown.rs`): `ready`/`flat` with `file` whenever this
+  model's facts and map are there; else, on a core that may run and for the saved original, `failed` (the model
+  failed, or the run failed) or `working` (the model is coming, or a run is going or waits for
+  the queue). It is null while the feature is off, for a tried picture without a map, for a
+  picture core didn't place (the theme's own), and on a dev core with no map on disk: that
+  core never runs, so `working` would never end. A run's seconds and peak resident memory come
+  from its facts and are logged.
+
 ## Order
 
 `wallpaper.set` runs one at a time in arrival order; catalog, choose, follow and thumbs answer

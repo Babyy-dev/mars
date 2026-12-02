@@ -18,10 +18,10 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use super::lines::read_line;
-use super::user_manager::UserManager;
+use super::placed_in_background;
 
 pub(crate) const SUBCOMMAND: &str = "helper";
-const SLICE: &str = "background.slice";
+const SCOPE_PREFIX: &str = "mars-core-helper";
 
 #[derive(Debug)]
 pub(crate) enum Reply {
@@ -353,7 +353,7 @@ struct Running {
 
 impl Running {
     async fn run(mut self, pid: u32) {
-        let mut placing = std::pin::pin!(placed_in_background(pid));
+        let mut placing = std::pin::pin!(placed_in_background(SCOPE_PREFIX, pid));
         let mut placed = false;
         let mut asked = false;
         let mut line = Vec::new();
@@ -475,19 +475,6 @@ async fn rested(idle: Option<Duration>) {
 fn opened_pidfd(pid: u32) -> io::Result<OwnedFd> {
     let pid = Pid::from_raw(pid.cast_signed()).ok_or(io::ErrorKind::InvalidInput)?;
     Ok(rustix::process::pidfd_open(pid, PidfdFlags::empty())?)
-}
-
-async fn placed_in_background(pid: u32) {
-    if cfg!(test) {
-        return;
-    }
-    let Ok(manager) = UserManager::shared().await else {
-        return;
-    };
-    let unit = format!("mars-core-helper-{pid}.scope");
-    if let Err(error) = manager.start_scope(&unit, SLICE, &[pid]).await {
-        log::debug!("helper {pid} stays in the core's cgroup: {error}");
-    }
 }
 
 #[cfg(not(test))]

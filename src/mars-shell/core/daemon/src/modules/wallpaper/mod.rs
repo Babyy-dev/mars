@@ -1,5 +1,9 @@
 mod catalog;
+mod child_process;
 mod choosing;
+mod depth_files;
+mod depth_maps;
+mod depth_shown;
 mod download;
 pub(in crate::modules) mod following;
 mod moving;
@@ -20,11 +24,13 @@ use tokio::task::JoinSet;
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use crate::modules::depth;
 use crate::modules::theme::schemes;
 use crate::modules::theme::trial::{Mode, SettingsFiles, TRIAL_FILE};
 use crate::util::inotify::{Event, Inotify, dir_changes};
+use depth_maps::DepthMaps;
 use setting::{Change, Picked, Request};
-use state::Busy;
+use state::{Busy, Publisher};
 use thumbs::Thumbs;
 
 const SET_TIMEOUT: Duration = Duration::from_mins(3);
@@ -51,71 +57,116 @@ impl Module for Wallpaper {
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
-        Box::pin(async move {
-            let source: Option<Arc<Path>> = schemes::source_dir().map(Arc::from);
-            if ctx.acting().is_ok() {
-                let files = SettingsFiles::of(&ctx.opts.dir);
-                if moving::moved_out_of_the_repo(&files).await {
-                    ctx.hub.tell("theme", "theme.apply", json!({}));
-                }
-                setting::unused_swept(&files).await;
-            }
-            state::publish(&ctx, Busy::Idle).await;
-            let watched = SettingsWatch::added(&ctx)?;
-            let mut changes = Changes::default();
-            let mut answers = JoinSet::new();
-            let mut thumbs = Thumbs::default();
-            loop {
-                tokio::select! {
-                    Some(_) = changes.running.join_next(), if !changes.running.is_empty() => {
-                        changes.start_next(&ctx, source.as_ref()).await;
-                    }
-                    Some(_) = answers.join_next(), if !answers.is_empty() => {}
-                    Some(made) = thumbs.running.join_next(), if !thumbs.running.is_empty() => {
-                        match made {
-                            Ok(made) => thumbs.finished(made),
-                            Err(error) => log::warn!("a thumbnail's task: {error}"),
-                        }
-                    }
-                    events = watched.inotify.events() => {
-                        if watched.see_change(&events?) {
-                            let busy = if changes.running.is_empty() { Busy::Idle } else { Busy::Working };
-                            state::publish(&ctx, busy).await;
-                        }
-                    }
-                    cmd = ctx.cmd() => {
-                        let busy = if changes.running.is_empty() { Busy::Idle } else { Busy::Working };
-                        if cmd.verb == "wallpaper.thumb" {
-                            thumbs.ask(cmd);
-                            continue;
-                        }
-                        let Some(change) = routed(&ctx, cmd, busy, &mut answers).await else { continue };
-                        changes.waiting.push_back(change);
-                        if changes.running.is_empty() {
-                            changes.start_next(&ctx, source.as_ref()).await;
-                        }
-                    }
-                }
-            }
-        })
+        Box::pin(served(ctx))
     }
 }
 
-#[derive(Default)]
+async fn served(ctx: Ctx) -> anyhow::Result<()> {
+    let source: Option<Arc<Path>> = schemes::source_dir().map(Arc::from);
+    let files = SettingsFiles::of(&ctx.opts.dir);
+    folder_tidied(&ctx, &files).await;
+    let watched = SettingsWatch::added(&ctx)?;
+    let mut depth_model = ctx.hub.follow(&[depth::TOPIC]);
+    let mut depth_maps = DepthMaps::new(depth_maps::may_run(&ctx).then(depth::model_file));
+    let publisher = Publisher::new(&ctx, depth_maps.failed_for());
+    depth_maps.model_seen(depth::published_model_state(&ctx.hub));
+    depth_maps.caught_up(&files, Busy::Idle).await;
+    publisher.publish(Busy::Idle).await;
+    let mut changes = Changes::new(publisher.clone());
+    let mut answers = JoinSet::new();
+    let mut thumbs = Thumbs::default();
+    loop {
+        tokio::select! {
+            Some(_) = changes.running.join_next(), if !changes.running.is_empty() => {
+                changes.start_next(&ctx, source.as_ref()).await;
+                depth_maps.caught_up(&files, changes.busy()).await;
+            }
+            Some(_) = answers.join_next(), if !answers.is_empty() => {}
+            Some(made) = thumbs.running.join_next(), if !thumbs.running.is_empty() => {
+                match made {
+                    Ok(made) => thumbs.finished(made),
+                    Err(error) => log::warn!("a thumbnail's task: {error}"),
+                }
+            }
+            () = depth_maps.next_finished() => publisher.publish(changes.busy()).await,
+            _ = depth_model.changed_topics() => {
+                depth_maps.model_seen(depth::published_model_state(&ctx.hub));
+                depth_maps.caught_up(&files, changes.busy()).await;
+                publisher.publish(changes.busy()).await;
+            }
+            events = watched.inotify.events() => {
+                if watched.see_change(&events?) {
+                    depth_maps.caught_up(&files, changes.busy()).await;
+                    publisher.publish(changes.busy()).await;
+                }
+            }
+            cmd = ctx.cmd() => {
+                if cmd.verb == "wallpaper.thumb" {
+                    thumbs.ask(cmd);
+                    continue;
+                }
+                match routed(&ctx, cmd, &mut answers).await {
+                    Routed::Queued(cmd) => changes.added(&ctx, source.as_ref(), cmd).await,
+                    Routed::Changed { cmd, answer } => {
+                        publisher.publish(changes.busy()).await;
+                        cmd.reply.send(answer);
+                    }
+                    Routed::Answered => {}
+                }
+            }
+        }
+    }
+}
+
+async fn folder_tidied(ctx: &Ctx, files: &SettingsFiles) {
+    if ctx.acting().is_err() {
+        return;
+    }
+    if moving::moved_out_of_the_repo(files).await {
+        ctx.hub.tell("theme", "theme.apply", json!({}));
+    }
+    setting::unused_swept(files).await;
+}
+
 struct Changes {
     waiting: VecDeque<Cmd>,
     running: JoinSet<()>,
+    publisher: Publisher,
 }
 
 impl Changes {
+    fn new(publisher: Publisher) -> Changes {
+        Changes {
+            waiting: VecDeque::new(),
+            running: JoinSet::new(),
+            publisher,
+        }
+    }
+
+    fn busy(&self) -> Busy {
+        if self.running.is_empty() {
+            Busy::Idle
+        } else {
+            Busy::Working
+        }
+    }
+
+    async fn added(&mut self, ctx: &Ctx, source: Option<&Arc<Path>>, cmd: Cmd) {
+        self.waiting.push_back(cmd);
+        if self.running.is_empty() {
+            self.start_next(ctx, source).await;
+        }
+    }
+
     async fn start_next(&mut self, ctx: &Ctx, source: Option<&Arc<Path>>) {
         let Some(cmd) = self.waiting.pop_front() else {
-            state::publish(ctx, Busy::Idle).await;
+            self.publisher.publish(Busy::Idle).await;
             return;
         };
-        state::publish(ctx, Busy::Working).await;
+        self.publisher.publish(Busy::Working).await;
         let ctx = ctx.clone();
         let source = source.map(Arc::clone);
+        let publisher = self.publisher.clone();
         self.running.spawn(async move {
             let files = SettingsFiles::of(&ctx.opts.dir);
             let change = Change {
@@ -152,113 +203,86 @@ impl Changes {
             if let Err(error) = &answer {
                 log::info!("{}: {}", cmd.verb, error.msg);
             }
-            state::publish(&ctx, Busy::Idle).await;
+            publisher.publish(Busy::Idle).await;
             cmd.reply.send(answer);
         });
     }
 }
 
-async fn routed(ctx: &Ctx, cmd: Cmd, busy: Busy, answers: &mut JoinSet<()>) -> Option<Cmd> {
-    match cmd.verb.as_str() {
+enum Routed {
+    Queued(Cmd),
+    Changed {
+        cmd: Cmd,
+        answer: Result<Value, CmdError>,
+    },
+    Answered,
+}
+
+async fn routed(ctx: &Ctx, cmd: Cmd, answers: &mut JoinSet<()>) -> Routed {
+    let answer = match cmd.verb.as_str() {
         "wallpaper.catalog" => {
             answers.spawn(catalog::answer(cmd));
-            None
+            return Routed::Answered;
         }
         "wallpaper.choose" => {
             answers.spawn(choosing::answer(ctx.hub.clone(), cmd));
-            None
+            return Routed::Answered;
         }
-        "wallpaper.follow" => {
-            followed(ctx, cmd, busy).await;
-            None
-        }
-        "wallpaper.favourite" => {
-            favourite_changed(ctx, cmd, busy).await;
-            None
-        }
-        "wallpaper.strength" => {
-            strength_changed(ctx, cmd, busy).await;
-            None
-        }
-        "wallpaper.reread" => {
-            state::publish(ctx, busy).await;
-            cmd.reply.ok(json!({}));
-            None
-        }
-        "wallpaper.set" | "wallpaper.try" => queued(ctx, cmd),
-        "wallpaper.for_scheme" if cmd.from.role.is_none() => queued(ctx, cmd),
+        "wallpaper.follow" => followed(ctx, &cmd.args).await,
+        "wallpaper.favourite" => favourite_changed(ctx, &cmd.args).await,
+        "wallpaper.strength" => strength_changed(ctx, &cmd.args).await,
+        "wallpaper.reread" => Ok(json!({})),
+        "wallpaper.set" | "wallpaper.try" => return queued(ctx, cmd),
+        "wallpaper.for_scheme" if cmd.from.role.is_none() => return queued(ctx, cmd),
         "wallpaper.for_scheme" => {
             cmd.reply.err(CmdError::denied(
                 "wallpaper.for_scheme is core's own (theme.try asks it)".into(),
             ));
-            None
+            return Routed::Answered;
         }
         verb => {
             let error = CmdError::unknown(format!("no command {verb}"));
             cmd.reply.err(error);
-            None
+            return Routed::Answered;
         }
-    }
+    };
+    Routed::Changed { cmd, answer }
 }
 
-fn queued(ctx: &Ctx, cmd: Cmd) -> Option<Cmd> {
+fn queued(ctx: &Ctx, cmd: Cmd) -> Routed {
     if let Err(error) = ctx.acting() {
         cmd.reply.err(error);
-        return None;
+        return Routed::Answered;
     }
     if cmd.verb != "wallpaper.for_scheme"
         && let Err(error) = Request::from_args(&cmd.args)
     {
         cmd.reply.err(error);
-        return None;
+        return Routed::Answered;
     }
-    Some(cmd)
+    Routed::Queued(cmd)
 }
 
-async fn followed(ctx: &Ctx, cmd: Cmd, busy: Busy) {
-    if let Err(error) = ctx.acting() {
-        return cmd.reply.err(error);
-    }
-    let Some(on) = cmd.args.get("on").and_then(Value::as_bool) else {
-        return cmd
-            .reply
-            .err(CmdError::bad_request("on: true or false".into()));
-    };
-    let change = match changing(ctx, &cmd.args) {
-        Ok(change) => change,
-        Err(error) => return cmd.reply.err(error),
-    };
-    let answer = change.change().follow_set(on).await;
-    if on && answer.is_ok() {
+async fn followed(ctx: &Ctx, args: &Value) -> Result<Value, CmdError> {
+    ctx.acting()?;
+    let on = args
+        .get("on")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| CmdError::bad_request("on: true or false".into()))?;
+    changing(ctx, args)?.change().follow_set(on).await?;
+    if on {
         ctx.hub.tell("theme", "theme.apply", json!({}));
     }
-    state::publish(ctx, busy).await;
-    cmd.reply.send(answer.map(|()| json!({})));
+    Ok(json!({}))
 }
 
-async fn strength_changed(ctx: &Ctx, cmd: Cmd, busy: Busy) {
-    if let Err(error) = ctx.acting() {
-        return cmd.reply.err(error);
-    }
-    let strength = match setting::strength_of(cmd.args.get("value")) {
-        Ok(Some(strength)) => strength,
-        Ok(None) => {
-            return cmd
-                .reply
-                .err(CmdError::bad_request("value: a number from 0 to 1".into()));
-        }
-        Err(error) => return cmd.reply.err(error),
-    };
-    let change = match changing(ctx, &cmd.args) {
-        Ok(change) => change,
-        Err(error) => return cmd.reply.err(error),
-    };
-    let answer = change.change().strength_set(strength).await;
-    if answer.is_ok() {
-        ctx.hub.tell("theme", "theme.apply", json!({}));
-    }
-    state::publish(ctx, busy).await;
-    cmd.reply.send(answer.map(|()| json!({})));
+async fn strength_changed(ctx: &Ctx, args: &Value) -> Result<Value, CmdError> {
+    ctx.acting()?;
+    let strength = setting::strength_of(args.get("value"))?
+        .ok_or_else(|| CmdError::bad_request("value: a number from 0 to 1".into()))?;
+    changing(ctx, args)?.change().strength_set(strength).await?;
+    ctx.hub.tell("theme", "theme.apply", json!({}));
+    Ok(json!({}))
 }
 
 struct Favourite {
@@ -293,19 +317,12 @@ fn favourite_of(args: &Value) -> Result<Favourite, CmdError> {
     })
 }
 
-async fn favourite_changed(ctx: &Ctx, cmd: Cmd, busy: Busy) {
-    if let Err(error) = ctx.acting() {
-        return cmd.reply.err(error);
-    }
-    let favourite = match favourite_of(&cmd.args) {
-        Ok(favourite) => favourite,
-        Err(error) => return cmd.reply.err(error),
-    };
+async fn favourite_changed(ctx: &Ctx, args: &Value) -> Result<Value, CmdError> {
+    ctx.acting()?;
+    let favourite = favourite_of(args)?;
     let files = SettingsFiles::of(&ctx.opts.dir);
-    let answer =
-        setting::favourite_set(&files, &favourite.scheme, &favourite.url, favourite.on).await;
-    state::publish(ctx, busy).await;
-    cmd.reply.send(answer.map(|()| json!({})));
+    setting::favourite_set(&files, &favourite.scheme, &favourite.url, favourite.on).await?;
+    Ok(json!({}))
 }
 
 struct Changing<'ctx> {

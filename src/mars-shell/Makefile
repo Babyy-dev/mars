@@ -7,7 +7,7 @@ QML_PLUGINS = $(HOME)/.local/lib/mars/qml
 all: core ui
 
 core:
-	cd core && cargo build --release --locked --target-dir $(CORE_TARGET) -p mars-core -p mars-core-ctl -p mars-recolour -p mars-cleanup -p mars-store
+	cd core && cargo build --release --locked --target-dir $(CORE_TARGET) -p mars-core -p mars-core-ctl -p mars-recolour -p mars-depth -p mars-cleanup -p mars-store
 
 ui-tree:
 	grep -qsx 'CMAKE_HOME_DIRECTORY:INTERNAL=$(CURDIR)/ui' $(UI_BUILD)/CMakeCache.txt || rm -rf $(UI_BUILD)
@@ -27,6 +27,7 @@ install: all install-calculator
 	install -C -Dm755 $(CORE_TARGET)/release/mars-core $(BIN)/mars-core
 	install -C -Dm755 $(CORE_TARGET)/release/mars-core-ctl $(BIN)/mars-core-ctl
 	install -C -Dm755 $(CORE_TARGET)/release/mars-recolour $(BIN)/mars-recolour
+	install -C -Dm755 $(CORE_TARGET)/release/mars-depth $(BIN)/mars-depth
 	install -C -Dm755 $(CORE_TARGET)/release/mars-cleanup $(BIN)/mars-cleanup
 	install -C -Dm755 $(CORE_TARGET)/release/mars-store $(BIN)/mars-store
 	install -C -Dm755 $(UI_BUILD)/mars-ui $(BIN)/mars-ui

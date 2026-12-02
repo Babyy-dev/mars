@@ -2,9 +2,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
+use super::depth_files::DepthFiles;
+use super::depth_maps;
+use super::depth_shown::DepthSeen;
 use super::names::{origin_of_url, picture_name};
+use super::setting::saved_original;
 use crate::module::Ctx;
+use crate::modules::depth;
 use crate::modules::theme::settings_file::WallpaperSetting;
 use crate::modules::theme::theme_dir;
 use crate::modules::theme::trial::SettingsFiles;
@@ -52,7 +58,7 @@ fn linked_wallpaper() -> Option<PathBuf> {
     Some(link.parent()?.join(target))
 }
 
-fn state_of(setting: &WallpaperSetting, busy: Busy) -> Value {
+fn state_of(setting: &WallpaperSetting, busy: Busy, depth: &Value) -> Value {
     json!({
         "file": setting.file.clone().or_else(linked_wallpaper),
         "origin": setting.origin,
@@ -63,6 +69,7 @@ fn state_of(setting: &WallpaperSetting, busy: Busy) -> Value {
         "favourites": favourites_of(setting),
         "busy": busy == Busy::Working,
         "bytes": kept_bytes(setting),
+        "depth": depth,
     })
 }
 
@@ -86,16 +93,49 @@ fn favourites_of(setting: &WallpaperSetting) -> Value {
     Value::Object(schemes)
 }
 
-pub(super) async fn publish(ctx: &Ctx, busy: Busy) {
-    let files = SettingsFiles::of(&ctx.opts.dir);
-    let read = tokio::task::spawn_blocking(move || {
-        let settings = files.in_effect_or_default();
-        state_of(&settings.wallpaper, busy)
-    })
-    .await;
-    match read {
-        Ok(state) => ctx.state("wallpaper", state),
-        Err(error) => log::warn!("reading the wallpaper's settings: {error}"),
+#[derive(Clone)]
+pub(super) struct Publisher {
+    ctx: Ctx,
+    depth_failed_for: watch::Receiver<Option<PathBuf>>,
+}
+
+impl Publisher {
+    #[must_use]
+    pub(super) fn new(ctx: &Ctx, depth_failed_for: watch::Receiver<Option<PathBuf>>) -> Publisher {
+        Publisher {
+            ctx: ctx.clone(),
+            depth_failed_for,
+        }
+    }
+
+    pub(super) async fn publish(&self, busy: Busy) {
+        let files = SettingsFiles::of(&self.ctx.opts.dir);
+        let model = depth::published_model_state(&self.ctx.hub);
+        let acting = depth_maps::may_run(&self.ctx);
+        let failed_for = self.depth_failed_for.borrow().clone();
+        let read = tokio::task::spawn_blocking(move || {
+            let in_effect = files.in_effect_or_default().wallpaper;
+            let saved = saved_original(&files).unwrap_or_else(|error| {
+                log::warn!("{error}");
+                None
+            });
+            let depth = DepthSeen {
+                model,
+                acting,
+                folder: &wallpaper_dir(),
+                model_file: &depth::model_file(),
+                in_effect: in_effect.original.as_deref(),
+                saved: saved.as_deref(),
+                failed_for: failed_for.as_deref(),
+            }
+            .shown();
+            state_of(&in_effect, busy, &depth)
+        })
+        .await;
+        match read {
+            Ok(state) => self.ctx.state("wallpaper", state),
+            Err(error) => log::warn!("reading the wallpaper's settings: {error}"),
+        }
     }
 }
 
@@ -104,18 +144,61 @@ pub(super) fn file_origin(path: &Path) -> String {
     format!("{FILE_ORIGIN}{}", path.display())
 }
 
-pub(super) fn swept(folder: &Path, files: &SettingsFiles) {
+pub(super) fn swept(folder: &Path, in_use: impl Fn(&Path) -> bool) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        if !path.is_file() || files.uses(&path) {
+    let files = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file());
+    let (used, unused): (Vec<PathBuf>, Vec<PathBuf>) = files.partition(|path| in_use(path));
+    let kept_depth: Vec<DepthFiles> = used
+        .iter()
+        .filter_map(|path| DepthFiles::of(path, folder))
+        .collect();
+    for path in unused {
+        if kept_depth.iter().any(|depth| depth.holds(&path)) {
             continue;
         }
         match fs::remove_file(&path) {
             Ok(()) => log::info!("removed the unused {}", path.display()),
             Err(error) => log::warn!("{}: {error}", path.display()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::env;
+    use std::process;
+
+    use super::*;
+
+    #[test]
+    fn sweeping_keeps_the_depth_files_of_the_picture_in_use() {
+        let folder = env::temp_dir().join(format!("mars-wallpaper-sweep-{}", process::id()));
+        fs::remove_dir_all(&folder).ok();
+        fs::create_dir_all(&folder).unwrap();
+        let names = [
+            "1-original.png",
+            "1-depth.png",
+            "1-depth.json",
+            "1-depth.png.1.part",
+            "2-original.jpg",
+            "2-depth.png",
+            "2-depth.json",
+        ];
+        for name in names {
+            fs::write(folder.join(name), "").unwrap();
+        }
+        let in_use = folder.join("1-original.png");
+        swept(&folder, |path| path == in_use);
+        let mut left: Vec<String> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["1-depth.json", "1-depth.png", "1-original.png"]);
     }
 }

@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use tokio::process::Command;
 
+use super::child_process::{self, ChildError, Placement};
+use super::setting::removed;
 use crate::mailbox::CmdError;
 use crate::modules::theme::schemes;
 use crate::modules::theme::settings_file::ThemeChoice;
@@ -88,24 +89,20 @@ async fn ran(
     asked: &[&str],
     failure: &str,
 ) -> Result<PathBuf, CmdError> {
-    let output = Command::new(PROGRAM)
-        .arg(input)
-        .arg(&into)
-        .args(asked)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .output()
-        .await
-        .map_err(|error| CmdError::new("failed", format!("{PROGRAM}: {error}")))?;
-    if output.status.success() {
-        return Ok(into);
+    let mut command = Command::new(PROGRAM);
+    command.arg(input).arg(&into).args(asked);
+    let ran = child_process::ran(command, Placement::WithCore).await;
+    if ran.is_err() {
+        removed(&into).await;
     }
-    let said = String::from_utf8_lossy(&output.stderr);
-    log::warn!("{PROGRAM} {}: {}", input.display(), said.trim());
-    if let Err(error) = tokio::fs::remove_file(&into).await {
-        log::debug!("{}: {error}", into.display());
+    match ran {
+        Ok(()) => Ok(into),
+        Err(
+            error @ (ChildError::Unstarted { .. }
+            | ChildError::Unwaited { .. }
+            | ChildError::Killed { .. }
+            | ChildError::Stopped { .. }),
+        ) => Err(CmdError::new("failed", error.to_string())),
+        Err(ChildError::Failed { .. }) => Err(CmdError::new("failed", failure.to_string())),
     }
-    Err(CmdError::new("failed", failure.to_string()))
 }

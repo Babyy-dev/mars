@@ -326,7 +326,8 @@ pid-reuse race).
   polls on either side.
 - `answer_within` / `next_within` bound the silence between lines, not the whole call, so a
   slow but live mount can stream a big folder.
-- Children are moved into background.slice right after spawn (a transient scope, best
+- Children are moved into background.slice right after spawn (`placed_in_background`, also
+  used for the wallpaper module's `mars-depth`: a transient scope, best
   effort: no bus leaves them in the core's cgroup) and get the parent-death signal, which
   follows the forking thread: spawn only from async tasks, never inside `spawn_blocking`.
 - The child's stdout is the wire: nothing in a helper op may print.

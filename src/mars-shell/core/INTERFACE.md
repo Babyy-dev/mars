@@ -491,7 +491,17 @@ Glyphs are sent as Nerd Font code points.
   `portal.pulse {}` (the theme module sends it), also FileChooser (3.1l). modules/CONTEXT.md has why.
 
 ### 3.1a `wallpaper` and `settings` (Settings app)
-- State `wallpaper {origin, name, recolour, follow, busy, bytes}`. Commands `wallpaper.catalog
+- State `wallpaper {origin, name, recolour, follow, busy, bytes, depth}`. `depth` is
+  `{file, verdict}` for the wallpaper in effect: `verdict` is `ready` (effects may use `file`,
+  the depth map: 8-bit grey PNG, near is bright, covering the whole original), `flat` (`file`
+  is there, but no effect uses it), `working` (the model is still coming, or the map is being
+  worked out or waits for a set to finish) or `failed` (the model or the run failed; retried
+  when `depth.model` changes or core restarts); the last two have no `file` (null, so absent)
+  and are given only for the saved wallpaper on a core that acts. `depth` is null (absent)
+  while Depth effects are off (`depth {model: "off"}`, 3.1a2), for a wallpaper not set through
+  core, for a tried wallpaper (maps are made for saved ones only) and on a dev core, whenever
+  no map is on disk.
+  Commands `wallpaper.catalog
   {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes}]}` (GitHub, cached 7 days), `wallpaper.set
   {url|path, recolour}`, `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
   `wallpaper.thumb {url}` → `{path}` (a small JPEG, cached 10 minutes), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).

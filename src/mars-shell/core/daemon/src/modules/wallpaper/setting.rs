@@ -12,7 +12,7 @@ use super::state::{self, file_origin, wallpaper_dir};
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::modules::theme::schemes;
-use crate::modules::theme::settings_file::{Entry, SettingsError, WallpaperSetting};
+use crate::modules::theme::settings_file::{self, Entry, SettingsError, WallpaperSetting};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::now_ms;
 
@@ -171,6 +171,10 @@ pub(super) async fn current_setting(files: &SettingsFiles) -> Result<WallpaperSe
         .map_err(|error| blocking_failed(&error))?
         .map(|settings| settings.wallpaper)
         .map_err(|error| settings_failed(&error))
+}
+
+pub(super) fn saved_original(files: &SettingsFiles) -> Result<Option<PathBuf>, SettingsError> {
+    settings_file::read_settings(&files.saved).map(|settings| settings.wallpaper.original)
 }
 
 pub(super) fn text_entry(path: &Path) -> Entry {
@@ -342,7 +346,8 @@ pub(super) async fn favourite_set(
 pub(super) async fn unused_swept(files: &SettingsFiles) {
     let folder = wallpaper_dir();
     let files = files.clone();
-    if let Err(error) = tokio::task::spawn_blocking(move || state::swept(&folder, &files)).await {
+    let swept = tokio::task::spawn_blocking(move || state::swept(&folder, |file| files.uses(file)));
+    if let Err(error) = swept.await {
         log::warn!("sweeping the wallpaper folder: {error}");
     }
 }

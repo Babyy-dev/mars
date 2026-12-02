@@ -126,6 +126,8 @@ Topics:
   defaults to true. `busy` is true while a `wallpaper.set` or a follow-recolour runs. `bytes`
   = what is kept on disk (original + current, once if they are the same file).
   `"strength": r` (0..1, `[wallpaper] strength` in settings.toml, 0.85 when absent).
+  `"depth": {"file": path|null, "verdict": "ready"|"flat"|"working"|"failed"}|null` (INTERFACE
+  3.1a; the wallpaper module's CONTEXT.md).
   `"favourites": {scheme id: [{"url": s, "name": s, "repo": "owner/repo"|null}]}`,
   newest first, `{}` when none; `name` as the catalog names it, `repo` from a GitHub raw/media
   URL (null for any other https URL).
