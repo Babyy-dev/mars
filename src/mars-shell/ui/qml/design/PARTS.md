@@ -64,8 +64,8 @@ draws its own.
 
 ## The workspace overview's pieces
 
-`WorkspaceCard`: wallpaper cover-fit, the screenshot over the current card until
-its windows are live. `ScreenBlur` is a `BlurredCopy` at a quarter size, sigma 5 there, redrawn only when its source changes, which the screen picture never does.
+`WorkspaceCard`: the wallpaper cover-fit with the depth effect (`steppedBack`), the screenshot
+over the current card until its windows are live (`covered`). `ScreenBlur` is a `BlurredCopy` at a quarter size, sigma 5 there, redrawn only when its source changes, which the screen picture never does.
 `RingEdge` is uniforms only, so a corner radius that changes every frame of the zoom rebuilds
 nothing. `FramePulse` is the capture clock's pixel (src/overview/CONTEXT.md). Labels and pills are
 drawn at grid size and scaled with the camera (`QtRendering`).

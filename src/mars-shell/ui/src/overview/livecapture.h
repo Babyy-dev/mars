@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QHash>
-#include <QImage>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -27,7 +26,6 @@ class LiveCapture : public QObject
     Q_PROPERTY(QStringList framed READ framed NOTIFY framedChanged)
     Q_PROPERTY(QStringList gone READ gone NOTIFY goneChanged)
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
-    Q_PROPERTY(QSize wallpaperSize READ wallpaperSize NOTIFY wallpaperChanged)
 public:
     explicit LiveCapture(QObject *parent = nullptr);
     ~LiveCapture() override;
@@ -38,9 +36,8 @@ public:
     QStringList framed() const { return m_framed; }
     QStringList gone() const { return m_gone; }
     bool running() const { return m_client != nullptr; }
-    QSize wallpaperSize() const { return m_wallpaper.size(); }
 
-    Q_INVOKABLE void start(const QString &screen, const QString &wallpaper);
+    Q_INVOKABLE void start(const QString &screen);
     Q_INVOKABLE void watch(const QStringList &identifiers, int fps);
     Q_INVOKABLE void stop();
 
@@ -48,7 +45,6 @@ public:
     void use(quint32 id);
     void unuse(const QString &key, quint32 id);
     std::optional<quint32> shownBuffer(const QString &key) const;
-    static QString wallpaperKey() { return QStringLiteral("wallpaper"); }
 
 Q_SIGNALS:
     void tickRateChanged();
@@ -56,7 +52,6 @@ Q_SIGNALS:
     void framedChanged();
     void goneChanged();
     void runningChanged();
-    void wallpaperChanged();
     void screenReady();
     void pictureChanged(const QString &key);
 
@@ -75,7 +70,6 @@ private:
     void tick();
     void show(const QString &key, Stream &stream, quint32 id);
     void giveBack(const QString &key, quint32 id);
-    void wallpaperLoaded(const QImage &image);
     void watchWindow(QQuickWindow *window);
 
     QPointer<CaptureClient> m_client;
@@ -85,10 +79,8 @@ private:
     QHash<QString, Stream> m_streams;
     QHash<quint32, int> m_users;
     QSet<quint32> m_doomed;
-    QImage m_wallpaper;
     QStringList m_framed, m_gone;
     QTimer m_ticker;
     int m_tickRate = 0;
     int m_beat = 0;
-    quint64 m_generation = 0;
 };

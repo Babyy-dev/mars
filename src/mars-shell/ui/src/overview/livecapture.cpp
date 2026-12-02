@@ -1,11 +1,9 @@
 #include "livecapture.h"
 
 #include <QCoreApplication>
-#include <QImageReader>
 #include <QQuickWindow>
 #include <QRunnable>
 #include <QThread>
-#include <QThreadPool>
 #include <chrono>
 #include <cmath>
 
@@ -47,7 +45,7 @@ void LiveCapture::setTickRate(int fps)
     Q_EMIT tickRateChanged();
 }
 
-void LiveCapture::start(const QString &screen, const QString &wallpaper)
+void LiveCapture::start(const QString &screen)
 {
     stop();
     disconnect(m_windowGone);
@@ -68,16 +66,6 @@ void LiveCapture::start(const QString &screen, const QString &wallpaper)
     if (m_tickRate > 0)
         m_ticker.start();
     Q_EMIT runningChanged();
-
-    const quint64 generation = ++m_generation;
-    QPointer<LiveCapture> self(this);
-    QThreadPool::globalInstance()->start([self, wallpaper, generation] {
-        const QImage image = QImageReader(wallpaper).read();
-        QMetaObject::invokeMethod(self, [self, image, generation] {
-            if (self && self->m_generation == generation)
-                self->wallpaperLoaded(image);
-        });
-    });
 }
 
 void LiveCapture::watch(const QStringList &identifiers, int fps)
@@ -99,7 +87,6 @@ void LiveCapture::stop()
     QMetaObject::invokeMethod(m_client, &QObject::deleteLater);
     m_client = nullptr;
     m_ticker.stop();
-    ++m_generation;
     if (m_window)
         m_window->scheduleRenderJob(QRunnable::create([textures = m_textures] { textures->clear(); }),
                                     QQuickWindow::NoStage);
@@ -107,8 +94,6 @@ void LiveCapture::stop()
     m_streams.clear();
     m_users.clear();
     m_doomed.clear();
-    m_wallpaper = QImage();
-    Q_EMIT wallpaperChanged();
     m_framed.clear();
     m_gone.clear();
     Q_EMIT framedChanged();
@@ -201,13 +186,6 @@ std::optional<quint32> LiveCapture::shownBuffer(const QString &key) const
     return stream == m_streams.cend() ? std::nullopt : stream->shown;
 }
 
-void LiveCapture::wallpaperLoaded(const QImage &image)
-{
-    m_wallpaper = image;
-    Q_EMIT wallpaperChanged();
-    Q_EMIT pictureChanged(wallpaperKey());
-}
-
 void LiveCapture::watchWindow(QQuickWindow *window)
 {
     if (m_window == window)
@@ -233,8 +211,6 @@ QSGTexture *LiveCapture::texture(const QString &key, QQuickWindow *window)
         if (m_users.value(id) == 0)
             m_textures->forget(id);
     m_doomed.removeIf([this](quint32 id) { return m_users.value(id) == 0; });
-    if (key == wallpaperKey())
-        return m_wallpaper.isNull() ? nullptr : m_textures->forImage(m_wallpaper, window);
     const auto stream = m_streams.constFind(key);
     if (stream == m_streams.cend() || !stream->shown)
         return nullptr;

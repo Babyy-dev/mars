@@ -9,6 +9,7 @@ Item {
     required property real zoom
     required property real grip
     required property point offset
+    required property var wallpaper
     readonly property var model: overview.model
     readonly property var spaces: model ? model.workspaces : []
     readonly property size monitor: model ? Qt.size(model.width, model.height) : Qt.size(1, 1)
@@ -21,6 +22,15 @@ Item {
     readonly property real slotDrop: target.y + target.height / 2 - height / 2
     readonly property real heldAbove: Math.max(0, slotDrop) * Tokens.overviewHeldBack * zoom * grip
     readonly property real shiftY: target.y * zoom - target.y * lens - heldAbove
+    readonly property var activeSpace: spaces.find(s => s.num === model?.active) ?? null
+    readonly property bool shotShown: !overview.composed && capture.framed.includes("screen")
+    readonly property bool activeLive: (activeSpace?.windows ?? []).every(w => capture.framed.includes(w.stable_id))
+    readonly property bool activeCovered: shotShown && !activeLive
+    readonly property bool activeClear: overview.shown && !activeCovered
+    property real depthZoom: 0
+    property real depthShare: 0
+    readonly property real activeSteppedBack: depthZoom * depthShare
+    readonly property real handedBack: overview.zoomWs === model?.active ? activeSteppedBack : depthZoom
     property var press: null
     property var drag: null
     property point pointer
@@ -53,9 +63,37 @@ Item {
         return null
     }
 
+    onActiveClearChanged: if (!activeClear) activeStepBackShare.jump(0)
+
     function forget(): void {
         press = null
         drag = null
+    }
+
+    Binding {
+        target: stage
+        property: "depthZoom"
+        value: stage.zoom
+        when: !stage.overview.closing
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: stage
+        property: "depthShare"
+        value: activeStepBackShare.value
+        when: !stage.overview.closing
+        restoreMode: Binding.RestoreNone
+    }
+
+    Spring {
+        id: activeStepBackShare
+        feel: Feels.glide
+        target: stage.activeClear ? 1 : 0
+    }
+
+    OutputPixels {
+        id: screenPixels
+        output: stage.model?.monitor ?? ""
     }
 
     CardGrid {
@@ -90,10 +128,14 @@ Item {
             zoom: stage.zoom
             lens: stage.lens
             monitor: stage.monitor
+            wallpaper: stage.wallpaper
+            wallpaperPixels: screenPixels.size
+            steppedBack: current ? stage.activeSteppedBack : stage.depthZoom
             barStrip: stage.model ? stage.model.reserved[1] : 0
             rounding: stage.model ? stage.model.rounding : 0
             current: stage.model !== null && modelData.num === stage.model.active
-            shotShown: !stage.overview.composed && stage.capture.framed.includes("screen")
+            shotShown: stage.shotShown
+            covered: current && stage.activeCovered
             hoverWindow: stage.overview.hoverWindow
             dragged: stage.drag ? stage.drag.window.address : ""
             picked: (stage.overview.hover === modelData.num && (!stage.drag || stage.drag.from !== modelData.num))

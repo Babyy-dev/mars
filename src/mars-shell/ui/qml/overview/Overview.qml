@@ -67,7 +67,7 @@ LayerSurface {
                 if (w.stable_id !== "")
                     (space.num === read.active ? mine : others).push(w.stable_id)
         panel.capture.tickRate = mine.length ? Tokens.overviewLiveFps : Tokens.overviewOthersFps
-        panel.capture.start(read.monitor, read.wallpaper)
+        panel.capture.start(read.monitor)
         panel.capture.watch(mine, Tokens.overviewLiveFps)
         panel.capture.watch(others, Tokens.overviewOthersFps)
         panel.shotWait.restart()
@@ -89,6 +89,8 @@ LayerSurface {
     function finish(): void {
         panel.shotWait.stop()
         panel.capture.stop()
+        if (shown)
+            DepthHandoff.handedOver(output, stage.handedBack)
         shown = false
         Shell.setShown(name, false)
         isOpen = false
@@ -215,6 +217,7 @@ LayerSurface {
             zoom: camera.value
             grip: panel.pinching ? pinch.grip : hold.value
             offset: panel.pinching ? pinch.offset : Qt.point(0, 0)
+            wallpaper: panel.wallpaperTopic.data
         }
 
         OverviewPinch {
@@ -226,6 +229,7 @@ LayerSurface {
 
     readonly property OverviewKeys keys: OverviewKeys { overview: panel; columns: stage.columns }
     readonly property LiveCapture capture: LiveCapture { onScreenReady: panel.reveal() }
+    readonly property Topic wallpaperTopic: Topic { name: "wallpaper" }
     readonly property OverviewSwipe swipes: OverviewSwipe { overview: panel }
     readonly property Timer shotWait: Timer { interval: Tokens.overviewShotWaitMs; onTriggered: panel.reveal() }
     readonly property Timer reread: Timer {

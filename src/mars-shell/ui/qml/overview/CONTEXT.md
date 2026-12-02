@@ -3,7 +3,9 @@
 The workspace overview (SUPER+Esc, four fingers up): its numbers are in Tokens (`overview*`). Core gives the model (`hypr.overview`), the
 fingers (`gesture.rise`) and the acts (`hypr.focus_window`, `hypr.focus_workspace`,
 `hypr.move_window`, `spawn.cmd` for the three-finger-down screenshot); the pictures are
-`LiveCapture` (src/overview).
+`LiveCapture` (src/overview). `overview` is in `Shell.shown` from its first shown frame until
+`finish()`, after the close: the wallpaper treats that span as covering the desktop
+(qml/wallpaper/CONTEXT.md).
 
 ## Motion
 
@@ -20,6 +22,26 @@ fingers (`gesture.rise`) and the acts (`hypr.focus_window`, `hypr.focus_workspac
   strip of the screenshot fades out as the zoom goes out (only the screen has a bar).
 - A window dragged out of the current card drops the screenshot (`composed`), and so does
   re-reading the model after a move.
+
+## The wallpaper steps back with the zoom, then hands over
+
+The cards draw the desktop's own wallpaper picture (`RecolouredPicture` on the `wallpaper` topic's
+file, the one the wallpaper layer decoded, qml/design/pictures/CONTEXT.md), each with a
+`DepthPose` whose back is the zoom: the desktop steps back as it shrinks into the grid. Closing
+(`closing`) freezes that pose (`depthZoom`, `depthShare`): the picked card grows still stepped
+back, and `finish` sends the pose of the card filling the screen (`handedBack`) on `DepthHandoff`
+for the wallpaper layer to settle from (qml/wallpaper/CONTEXT.md). Coming forward with the zoom
+instead was lost under the zoom: a few percent of depth against a card growing threefold.
+- The current card's screenshot holds the plain wallpaper, so under it the card stays plain. Once
+  it is gone the card's back is the zoom times a share that comes in from 0 on `GLIDE`
+  (`activeStepBackShare`): dropping the card onto a pushed picture would jump, and a step back
+  spread over what was left of the zoom from where the cover went popped when that was little
+  (a cover gone near the grid, or an Escape right after). A pinch from the desktop starts from
+  the plugin's plain desktop the same way.
+- The cards decode at the output's pixel mode (`OutputPixels`), the desktop layer's size, so
+  they take its decoded picture (qml/design/pictures/CONTEXT.md).
+- The bar's strip of the screenshot still fades over the pushed card; the strip is the bar's
+  blur, where a shift of a few pixels doesn't read.
 
 ## Held while the fingers are down
 

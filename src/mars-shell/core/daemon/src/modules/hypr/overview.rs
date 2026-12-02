@@ -10,7 +10,6 @@ use super::monitor::Monitor;
 use super::rows::PERSISTENT;
 use super::rows::label;
 use super::socket::query;
-use crate::modules::theme::theme_dir;
 use crate::util::py;
 
 const NEW_LABEL: &str = "+";
@@ -36,11 +35,7 @@ pub(super) async fn read(monitor: Option<&str>) -> io::Result<Option<Value>> {
         clients: clients?,
         rounding: py::int_of(rounding.ok().as_ref().and_then(|r| r.get("int"))),
     };
-    let wallpaper = theme_dir().join("wallpaper");
-    Ok(model(&answers, monitor).map(|mut m| {
-        m["wallpaper"] = json!(wallpaper.to_string_lossy());
-        m
-    }))
+    Ok(model(&answers, monitor))
 }
 
 fn chosen_monitor<'a>(monitors: &'a [Monitor], wanted: Option<&str>) -> Option<&'a Monitor> {

@@ -19,8 +19,8 @@ Hyprland's own `hl.gesture({ fingers = 3, …, action = "workspace" })` (hypr/in
 the workspace; the gesture module only follows the fingers for the bar's pill.
 
 `hypr.overview {monitor?}` (reading, works observing) answers the workspace overview's model: the focused monitor (or the named one), its logical size
-(transform swaps it), `reserved`, `active`, `rounding` (decoration:rounding), `wallpaper`
-(mars-theme's file), and its workspaces above 0 plus the persistent 1-5 not on another monitor
+(transform swaps it), `reserved`, `active`, `rounding` (decoration:rounding), and
+its workspaces above 0 plus the persistent 1-5 not on another monitor
 plus the active one, then one `new` card numbered one past the last. Each carries its windows
 (mapped, not hidden: a group's background tabs are hidden) at monitor-relative logical
 positions, bottom to top: tiled under floating, older under newer (focusHistoryID), a

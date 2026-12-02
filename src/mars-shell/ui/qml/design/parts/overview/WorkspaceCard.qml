@@ -10,10 +10,14 @@ Item {
     required property real zoom
     required property real lens
     required property size monitor
+    required property var wallpaper
+    required property size wallpaperPixels
+    property real steppedBack: 0
     property real barStrip: 0
     property real rounding: 0
     property bool current: false
     property bool shotShown: false
+    property bool covered: false
     property string hoverWindow: ""
     property string dragged: ""
     property bool picked: false
@@ -23,7 +27,6 @@ Item {
     readonly property real strip: barStrip * shrink
     readonly property var windows: workspace.windows ?? []
     readonly property var framed: capture.framed
-    readonly property bool live: windows.every(w => framed.includes(w.stable_id))
     readonly property bool settled: zoom >= 0.999
     readonly property var hovered: settled ? windows.find(w => w.address === hoverWindow) ?? null : null
     readonly property real hoverTint: 0.10
@@ -39,29 +42,35 @@ Item {
     readonly property var edgeWidth: ({ current: 2.5, picked: 2, plain: 1 })
     readonly property var edgeAlpha: ({ current: 1, picked: 0.55, plain: 0.12 })
     readonly property string edge: current ? "current" : picked ? "picked" : "plain"
-    readonly property size wall: capture.wallpaperSize
-    readonly property real cover: wall.width > 0 ? Math.max(width / wall.width, height / wall.height) : 1
 
     x: place.x
     y: place.y
     width: place.width
     height: place.height
 
+    DepthPose {
+        id: wallpaperDepth
+        hasDepthMap: wallpaperPicture.depthMapSource.toString() !== ""
+        back: card.steppedBack
+    }
     RoundedBox {
         anchors.fill: parent
-        visible: card.wall.width <= 0
+        visible: wallpaperPicture.status !== Image.Ready
         radius: card.corner
         color: Theme.bgAlt
     }
-    LivePicture {
-        capture: card.capture
-        key: "wallpaper"
-        width: card.wall.width * card.cover
-        height: card.wall.height * card.cover
-        x: (card.width - width) / 2
-        y: (card.height - height) / 2
-        clipRect: Qt.rect(-x, -y, card.width, card.height)
-        clipRadius: card.corner
+    RecolouredPicture {
+        id: wallpaperPicture
+        anchors.fill: parent
+        source: Tokens.wallpaperUrl(card.wallpaper)
+        depthMapSource: Tokens.depthMapUrl(card.wallpaper)
+        pixelSize: card.wallpaperPixels
+        load: card.wallpaperPixels.width > 0
+        resizes: true
+        radius: card.corner
+        bare: true
+        shared: true
+        parallax: wallpaperDepth
     }
     Repeater {
         model: card.windows
@@ -102,7 +111,7 @@ Item {
     }
     LivePicture {
         anchors.fill: parent
-        visible: card.current && card.shotShown && !card.live
+        visible: card.covered
         capture: card.capture
         key: "screen"
         radius: card.corner
