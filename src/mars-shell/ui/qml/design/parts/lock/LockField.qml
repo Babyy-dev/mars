@@ -6,6 +6,7 @@ FocusScope {
 
     property bool checking: false
     required property real dot
+    required property string secret
     readonly property alias text: textInput.text
     readonly property alias input: textInput
     readonly property real gapShare: 1.08
@@ -16,8 +17,12 @@ FocusScope {
     readonly property real dropShare: 0.12
 
     signal entered(string secret)
+    signal edited(string secret)
 
-    function clear(): void { textInput.clear() }
+    function followSecret(): void {
+        if (textInput.text !== secret)
+            textInput.text = secret
+    }
     function take(): void { textInput.forceActiveFocus() }
     function matchDots(): void {
         while (typed.count < textInput.length)
@@ -25,6 +30,9 @@ FocusScope {
         if (typed.count > textInput.length)
             typed.remove(textInput.length, typed.count - textInput.length)
     }
+
+    onSecretChanged: followSecret()
+    Component.onCompleted: followSecret()
 
     implicitWidth: dot
     implicitHeight: dot * 2
@@ -45,7 +53,11 @@ FocusScope {
         echoMode: TextInput.Password
         readOnly: field.checking
         onAccepted: if (text !== "") field.entered(text)
-        onTextChanged: field.matchDots()
+        onTextChanged: {
+            field.matchDots()
+            if (text !== field.secret)
+                field.edited(text)
+        }
     }
 
     Lift {

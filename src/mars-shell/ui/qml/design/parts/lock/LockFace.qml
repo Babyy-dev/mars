@@ -9,6 +9,7 @@ Item {
     property real startAt: 0
     property string busyText
     property string failure
+    property string secret
     property bool checking: false
     property bool takesTyping: false
     property bool leaving: false
@@ -55,10 +56,10 @@ Item {
     readonly property real zoom: 1 + zoomMost * amount
 
     signal entered(string secret)
+    signal edited(string secret)
     signal covered()
     signal uncovered()
 
-    function clear(): void { field.clear() }
     function follow(progress: real): void { cover.jump(progress) }
     function release(target: real, speed: real): void {
         if (cover.value === target && speed === 0 && !cover.running) {
@@ -229,9 +230,11 @@ Item {
             anchors.fill: parent
             dot: face.dot
             checking: face.checking
+            secret: face.secret
             enabled: face.takesTyping
             focus: face.takesTyping
             onEntered: secret => face.entered(secret)
+            onEdited: secret => face.edited(secret)
         }
     }
 

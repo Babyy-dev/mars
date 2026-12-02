@@ -4,6 +4,11 @@
 checks the password and finger (`core/daemon/src/modules/lock/CONTEXT.md`). The look is
 `LockFace` (`qml/design/CONTEXT.md`).
 
+There is a lock surface on every output, but Hyprland gives keyboard focus to only one of them (the
+focused output's, and it moves with the pointer). So the typed password is `LockScreen.secret`, and
+every face shows it: the dots appear on every screen, and moving the pointer mid-password
+doesn't split it.
+
 ## Veils: the motion around the lock
 
 A lock surface hides the desktop from its first frame (Hyprland draws black under it), so the
@@ -25,6 +30,8 @@ veil shows (the bar registers its icons after the faces are made). Hyprland must
   `lockveil`).
 - The veil's springs only start after the unlock: a window under the lock gets no frames, and a
   spring on a window that doesn't present jumps to its end.
+  `lock` leaves `Shell.shown` at that same moment (held ends), and the wallpaper starts its
+  figure-eight then (qml/wallpaper/CONTEXT.md).
 - The gap between "looks locked" and "is locked" is the settle of the spring (~0.3 s after the
   backdrop is opaque). Sleep and idle locks do not wait for it (`open lock now`, below).
 

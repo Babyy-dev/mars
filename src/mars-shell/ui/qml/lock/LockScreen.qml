@@ -15,6 +15,7 @@ QtObject {
     property real grabbedAt: 0
     property bool leaving: false
     property string failure: ""
+    property string secret: ""
     property int failures: 0
     property bool checking: false
     readonly property real stretchGive: 0.55
@@ -23,7 +24,6 @@ QtObject {
     readonly property bool musicPlaying: (nowTopic.data.title ?? "") !== ""
                                          && (nowTopic.data.status === "Playing" || nowTopic.data.status === "Paused")
 
-    signal cleared()
     signal refused()
 
     function make(): void {}
@@ -169,16 +169,16 @@ QtObject {
             uncover()
     }
 
-    function check(secret: string): void {
+    function check(password: string): void {
         checking = true
-        Core.call("lock.check", { secret: secret }, (ok, data) => {
+        Core.call("lock.check", { secret: password }, (ok, data) => {
             checking = false
             if (ok) {
                 leave()
                 return
             }
             missed(data?.msg ?? qsTr("Authentication failed"))
-            cleared()
+            secret = ""
         })
     }
 
@@ -191,7 +191,7 @@ QtObject {
     onHeldChanged: {
         Shell.setShown("lock", held)
         Shell.setShown("unlock", held)
-        cleared()
+        secret = ""
         failure = ""
         failures = 0
         checking = false
@@ -252,9 +252,11 @@ QtObject {
                 wallpaper: lock.wallpaperTopic.data
                 busyText: lock.claudeTopic.data.busy_text ?? ""
                 failure: lock.failure
+                secret: lock.secret
                 checking: lock.checking
                 music: surface.index === 0 && lock.musicPlaying
                 onEntered: secret => lock.check(secret)
+                onEdited: typed => lock.secret = typed
 
                 LockNowBar {
                     active: face.music
@@ -264,7 +266,6 @@ QtObject {
 
                 Connections {
                     target: lock
-                    function onCleared() { face.clear() }
                     function onRefused() { face.shake() }
                 }
             }
