@@ -5,10 +5,12 @@ mod depth_files;
 mod depth_maps;
 mod depth_shown;
 mod download;
+mod fit;
 pub(in crate::modules) mod following;
 mod moving;
 mod names;
 mod recolouring;
+mod scheme_collections;
 mod setting;
 mod state;
 mod thumbs;
@@ -20,15 +22,17 @@ use std::time::Duration;
 
 use mars_core_proto::Kind;
 use serde_json::{Value, json};
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
 use crate::modules::depth;
-use crate::modules::theme::schemes;
 use crate::modules::theme::trial::{Mode, SettingsFiles, TRIAL_FILE};
+use crate::modules::theme::{SCHEMES_TOPIC, schemes};
 use crate::util::inotify::{Event, Inotify, dir_changes};
 use depth_maps::DepthMaps;
+use scheme_collections::SchemeCollections;
 use setting::{Change, Picked, Request};
 use state::{Busy, Publisher};
 use thumbs::Thumbs;
@@ -67,8 +71,11 @@ async fn served(ctx: Ctx) -> anyhow::Result<()> {
     folder_tidied(&ctx, &files).await;
     let watched = SettingsWatch::added(&ctx)?;
     let mut depth_model = ctx.hub.follow(&[depth::TOPIC]);
+    let mut listed_schemes = ctx.hub.follow(&[SCHEMES_TOPIC]);
+    let (scheme_collections, kept_collections) =
+        watch::channel(Arc::new(SchemeCollections::published(&ctx.hub)));
     let mut depth_maps = DepthMaps::new(depth_maps::may_run(&ctx).then(depth::model_file));
-    let publisher = Publisher::new(&ctx, depth_maps.failed_for());
+    let publisher = Publisher::new(&ctx, depth_maps.failed_for(), kept_collections);
     depth_maps.model_seen(depth::published_model_state(&ctx.hub));
     depth_maps.caught_up(&files, Busy::Idle).await;
     publisher.publish(Busy::Idle).await;
@@ -77,17 +84,17 @@ async fn served(ctx: Ctx) -> anyhow::Result<()> {
     let mut thumbs = Thumbs::default();
     loop {
         tokio::select! {
+            biased;
+            _ = listed_schemes.changed_topics() => {
+                scheme_collections.send_replace(Arc::new(SchemeCollections::published(&ctx.hub)));
+                publisher.publish(changes.busy()).await;
+            }
             Some(_) = changes.running.join_next(), if !changes.running.is_empty() => {
                 changes.start_next(&ctx, source.as_ref()).await;
                 depth_maps.caught_up(&files, changes.busy()).await;
             }
             Some(_) = answers.join_next(), if !answers.is_empty() => {}
-            Some(made) = thumbs.running.join_next(), if !thumbs.running.is_empty() => {
-                match made {
-                    Ok(made) => thumbs.finished(made),
-                    Err(error) => log::warn!("a thumbnail's task: {error}"),
-                }
-            }
+            Some(made) = thumbs.running.join_next(), if !thumbs.running.is_empty() => thumbs.reaped(made),
             () = depth_maps.next_finished() => publisher.publish(changes.busy()).await,
             _ = depth_model.changed_topics() => {
                 depth_maps.model_seen(depth::published_model_state(&ctx.hub));
@@ -105,7 +112,7 @@ async fn served(ctx: Ctx) -> anyhow::Result<()> {
                     thumbs.ask(cmd);
                     continue;
                 }
-                match routed(&ctx, cmd, &mut answers).await {
+                match routed(&ctx, source.as_ref(), &publisher, cmd, &mut answers).await {
                     Routed::Queued(cmd) => changes.added(&ctx, source.as_ref(), cmd).await,
                     Routed::Changed { cmd, answer } => {
                         publisher.publish(changes.busy()).await;
@@ -179,6 +186,7 @@ impl Changes {
                     Mode::Save
                 },
             };
+            let scheme_collections = publisher.scheme_collections();
             let answer = if cmd.verb == "wallpaper.for_scheme" {
                 let scheme = cmd
                     .args
@@ -186,7 +194,7 @@ impl Changes {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 change
-                    .picked_for_scheme(scheme)
+                    .picked_for_scheme(scheme, &scheme_collections)
                     .await
                     .map(|picked| match picked {
                         Picked::Changed { replaced } => {
@@ -196,7 +204,10 @@ impl Changes {
                     })
             } else {
                 match Request::from_args(&cmd.args) {
-                    Ok(request) => change.picture_set(request).await.map(|()| json!({})),
+                    Ok(request) => change
+                        .picture_set(request, &scheme_collections)
+                        .await
+                        .map(|()| json!({})),
                     Err(error) => Err(error),
                 }
             };
@@ -218,17 +229,26 @@ enum Routed {
     Answered,
 }
 
-async fn routed(ctx: &Ctx, cmd: Cmd, answers: &mut JoinSet<()>) -> Routed {
+async fn routed(
+    ctx: &Ctx,
+    source: Option<&Arc<Path>>,
+    publisher: &Publisher,
+    cmd: Cmd,
+    answers: &mut JoinSet<()>,
+) -> Routed {
     let answer = match cmd.verb.as_str() {
         "wallpaper.catalog" => {
-            answers.spawn(catalog::answer(cmd));
+            answers.spawn(catalog::answer(cmd, publisher.scheme_collections()));
             return Routed::Answered;
         }
         "wallpaper.choose" => {
             answers.spawn(choosing::answer(ctx.hub.clone(), cmd));
             return Routed::Answered;
         }
-        "wallpaper.follow" => followed(ctx, &cmd.args).await,
+        "wallpaper.follow" => {
+            let scheme_collections = publisher.scheme_collections();
+            followed(ctx, source.map(Arc::as_ref), &scheme_collections, &cmd.args).await
+        }
         "wallpaper.favourite" => favourite_changed(ctx, &cmd.args).await,
         "wallpaper.strength" => strength_changed(ctx, &cmd.args).await,
         "wallpaper.reread" => Ok(json!({})),
@@ -263,14 +283,20 @@ fn queued(ctx: &Ctx, cmd: Cmd) -> Routed {
     Routed::Queued(cmd)
 }
 
-async fn followed(ctx: &Ctx, args: &Value) -> Result<Value, CmdError> {
+async fn followed(
+    ctx: &Ctx,
+    source: Option<&Path>,
+    collections: &SchemeCollections,
+    args: &Value,
+) -> Result<Value, CmdError> {
     ctx.acting()?;
     let on = args
         .get("on")
         .and_then(Value::as_bool)
         .ok_or_else(|| CmdError::bad_request("on: true or false".into()))?;
-    changing(ctx, args)?.change().follow_set(on).await?;
-    if on {
+    let changing = changing(ctx, args)?;
+    changing.change().follow_set(on).await?;
+    if on || following::shows_unwanted_recolour(source, &changing.files, collections).await? {
         ctx.hub.tell("theme", "theme.apply", json!({}));
     }
     Ok(json!({}))

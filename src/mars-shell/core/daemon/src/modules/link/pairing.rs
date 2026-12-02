@@ -73,6 +73,14 @@ impl Pairing {
         matches!(self, Pairing::Closed | Pairing::Ended { .. })
     }
 
+    pub(super) fn service_may_hold_it(&self) -> bool {
+        match self {
+            Pairing::Open { .. } => true,
+            Pairing::Ended { why, .. } => *why != Ending::Paired,
+            Pairing::Closed | Pairing::Opening { .. } => false,
+        }
+    }
+
     pub(super) fn end(&mut self, why: Ending) {
         let (rows, asking) = match std::mem::take(self) {
             Pairing::Open { rows, asking, .. } | Pairing::Ended { rows, asking, .. } => {

@@ -291,6 +291,15 @@ impl Arranging {
         applied.map_err(CmdError::from)
     }
 
+    pub(super) async fn drop_left_over_trial(&mut self) {
+        if let Err(error) = self.reverted().await {
+            log::warn!(
+                "arrangement: going back as a Settings window came or went: {}",
+                error.msg
+            );
+        }
+    }
+
     fn going_back_waits(&mut self) {
         if let Some(trial) = self.trial.as_mut() {
             trial.seconds_left = 0;

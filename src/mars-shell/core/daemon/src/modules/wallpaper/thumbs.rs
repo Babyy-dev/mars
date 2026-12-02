@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinSet};
 
 use super::download;
 use super::recolouring;
@@ -80,7 +80,14 @@ impl Thumbs {
         }
     }
 
-    pub(super) fn finished(&mut self, (url, made): Made) {
+    pub(super) fn reaped(&mut self, task: Result<Made, JoinError>) {
+        match task {
+            Ok(made) => self.finished(made),
+            Err(error) => log::warn!("a thumbnail's task: {error}"),
+        }
+    }
+
+    fn finished(&mut self, (url, made): Made) {
         for reply in self.asked.remove(&url).unwrap_or_default() {
             reply.send(made.as_deref().map(path_answer).map_err(Clone::clone));
         }

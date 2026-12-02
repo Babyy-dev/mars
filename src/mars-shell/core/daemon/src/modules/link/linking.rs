@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::devices::{self, Device};
@@ -92,6 +93,7 @@ pub(super) struct Linking {
     devices: Vec<Device>,
     looks: Looks,
     pairing: Pairing,
+    closing_after_pairing: Option<JoinHandle<()>>,
     setup: Option<Setup>,
     setup_owned: bool,
     group: GroupState,
@@ -122,6 +124,7 @@ impl Linking {
             devices: Vec::new(),
             looks: Looks::default(),
             pairing: Pairing::Closed,
+            closing_after_pairing: None,
             setup: None,
             setup_owned: false,
             group: GroupState::default(),
@@ -242,8 +245,7 @@ impl Linking {
             return self.reach.command(cmd);
         }
         if cmd.verb == "link.cancel" {
-            self.stop_owned_setup();
-            return self.cancel(cmd.reply);
+            return self.call_off(cmd.reply);
         }
         if cmd.verb == "link.setup_stop" {
             return self.stop_setup(cmd.reply);
@@ -288,6 +290,15 @@ impl Linking {
         }
     }
 
+    pub(super) fn drop_left_over_pairing(&mut self) {
+        self.call_off(Reply::none());
+    }
+
+    fn call_off(&mut self, reply: Reply) {
+        self.stop_owned_setup();
+        self.cancel(reply);
+    }
+
     fn device_named_in(&self, args: &Value) -> Result<Device, CmdError> {
         let Some(key) = args.get("key").and_then(Value::as_str) else {
             return Err(CmdError::bad_request("key: a device's key".into()));
@@ -325,7 +336,9 @@ impl Linking {
         self.pairing = Pairing::Opening { generation };
         self.publish();
         let (service, came) = (self.service.clone(), self.came.clone());
+        let earlier_close = self.closing_after_pairing.take();
         self.ctx.spawn(async move {
+            earlier_close_finished(earlier_close).await;
             let code = opened(&service).await;
             send_if_listening(
                 &came,
@@ -339,8 +352,7 @@ impl Linking {
     }
 
     fn cancel(&mut self, reply: Reply) {
-        let service_may_hold_it =
-            matches!(self.pairing, Pairing::Open { .. } | Pairing::Ended { .. });
+        let service_may_hold_it = self.pairing.service_may_hold_it();
         if matches!(self.pairing, Pairing::Closed) {
             return reply.send(Ok(json!({})));
         }
@@ -563,7 +575,7 @@ impl Linking {
             matches!(self.pairing, Pairing::Opening { generation: wanted } if wanted == generation);
         if !still_wanted {
             if code.is_ok() {
-                self.cancel_late_pairing();
+                self.cancel_pairing_in_background("a pairing opened after it was called off");
             }
             return reply.send(Ok(json!({})));
         }
@@ -585,13 +597,10 @@ impl Linking {
         }
     }
 
-    fn cancel_late_pairing(&self) {
+    fn cancel_pairing_in_background(&self, what: &'static str) {
         let service = self.service.clone();
-        self.ctx.spawn(async move {
-            if let Err(error) = service.cancel_pairing().await {
-                log::info!("link: closing a pairing opened after it was called off: {error}");
-            }
-        });
+        self.ctx
+            .spawn(async move { pairing_cancelled(&service, what).await });
     }
 
     fn answered(&mut self, accept: bool, answer: Result<bool, CallError>, reply: Reply) {
@@ -606,6 +615,17 @@ impl Linking {
         self.pairing.end(why);
         self.publish();
         reply.send(answer.map(|_| json!({})).map_err(|e| refused(&e)));
+        if why == Ending::Paired {
+            self.close_after_pairing();
+        }
+    }
+
+    fn close_after_pairing(&mut self) {
+        self.stop_owned_setup();
+        let service = self.service.clone();
+        self.closing_after_pairing = Some(self.ctx.spawn(async move {
+            pairing_cancelled(&service, "the pairing window after a device paired").await;
+        }));
     }
 
     fn ask_setup(&self) {
@@ -675,7 +695,9 @@ impl Linking {
         }
         let (service, came, generation) =
             (self.service.clone(), self.came.clone(), self.generation);
+        let earlier_close = self.closing_after_pairing.take();
         self.ctx.spawn(async move {
+            earlier_close_finished(earlier_close).await;
             let code = set_up(&service).await;
             send_if_listening(
                 &came,
@@ -791,10 +813,23 @@ async fn opened(service: &Service) -> Result<ShownCode, CmdError> {
     if let Some(shown) = shown_code(service, &code).await {
         return Ok(shown);
     }
-    if let Err(error) = service.cancel_pairing().await {
-        log::info!("link: closing a pairing with no QR code: {error}");
-    }
+    pairing_cancelled(service, "a pairing with no QR code").await;
     Err(CmdError::new("failed", NO_QR.into()))
+}
+
+async fn earlier_close_finished(earlier_close: Option<JoinHandle<()>>) {
+    let Some(close) = earlier_close else {
+        return;
+    };
+    if let Err(error) = close.await {
+        log::warn!("link: closing the pairing window after a device paired: {error}");
+    }
+}
+
+async fn pairing_cancelled(service: &Service, what: &str) {
+    if let Err(error) = service.cancel_pairing().await {
+        log::info!("link: closing {what}: {error}");
+    }
 }
 
 async fn forgotten(service: &Service, key: &str) -> Result<Vec<devices::Row>, CmdError> {

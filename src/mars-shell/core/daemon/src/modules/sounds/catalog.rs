@@ -195,7 +195,7 @@ impl Catalog {
                 json!({"id": id, "name": theme.name, "sounds": sounds})
             })
             .collect();
-        let events: Vec<&str> = EventId::all().map(EventId::as_str).collect();
+        let events: Vec<Value> = EventId::all().map(EventId::json).collect();
         json!({"events": events, "themes": themes})
     }
 }

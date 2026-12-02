@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
 use super::applying::Applier;
-use super::settings_file::Entry;
+use super::settings_file::{Entry, ThemeChoice};
 use super::trial::{Mode, SettingsFiles};
 use super::{Shown, colors, rendering, schemes};
 use crate::args;
@@ -69,6 +69,23 @@ async fn written(files: &SettingsFiles, mode: Mode, choice: Choice) -> Result<()
         .map_err(|error| CmdError::new("failed", error.to_string()))
 }
 
+pub(super) fn choice_shown(
+    state: &mut Value,
+    source: Option<&Path>,
+    theme: &ThemeChoice,
+    trying: bool,
+) {
+    let palette = source.and_then(|source| {
+        schemes::palette_of(source, theme)
+            .inspect_err(|error| log::warn!("the palette in effect: {error}"))
+            .ok()
+    });
+    state["scheme"] = json!(schemes::chosen_scheme(source, theme));
+    state["accent"] = json!(schemes::shown_accent(theme));
+    state["palette"] = json!(palette);
+    state["trying"] = json!(trying);
+}
+
 pub(super) async fn expected_state(source: &Path, files: &SettingsFiles) -> Option<Value> {
     let source = source.to_path_buf();
     let files = files.clone();
@@ -76,9 +93,7 @@ pub(super) async fn expected_state(source: &Path, files: &SettingsFiles) -> Opti
         let settings = files.in_effect_or_default();
         let text = rendering::colors_css(&source, &settings.theme)?;
         let mut state = colors::colors_state(&text, now_ms());
-        state["scheme"] = json!(schemes::chosen_scheme(Some(&source), &settings.theme));
-        state["accent"] = json!(schemes::shown_accent(&settings.theme));
-        state["trying"] = json!(files.trying());
+        choice_shown(&mut state, Some(&source), &settings.theme, files.trying());
         Ok::<Value, schemes::SchemeError>(state)
     })
     .await;
@@ -161,38 +176,6 @@ impl Setting<'_> {
         .await
         .unwrap_or_default()
     }
-}
-
-async fn previewed(
-    args: &Value,
-    source: Option<&Path>,
-    files: &SettingsFiles,
-) -> Result<Value, CmdError> {
-    let files = files.clone();
-    let source = source
-        .ok_or_else(|| CmdError::unavailable("the theme folder isn't there".into()))?
-        .to_path_buf();
-    let choice = choice_of(args, &source)?;
-    tokio::task::spawn_blocking(move || {
-        let mut theme = files.in_effect_or_default().theme;
-        if let Some(scheme) = choice.scheme {
-            theme.scheme = Some(scheme);
-        }
-        if let Some(accent) = choice.accent {
-            theme.accent = Some(accent);
-        }
-        let text = rendering::colors_css(&source, &theme)
-            .map_err(|error| CmdError::new("failed", error.to_string()))?;
-        let state = colors::colors_state(&text, 0);
-        Ok(json!({"colors": state["colors"], "dark": state["dark"]}))
-    })
-    .await
-    .map_err(|error| CmdError::new("internal", error.to_string()))?
-}
-
-pub(super) async fn preview(cmd: Cmd, source: Option<&Path>, files: &SettingsFiles) {
-    let answer = previewed(&cmd.args, source, files).await;
-    cmd.reply.send(answer);
 }
 
 struct WallpaperFollow {

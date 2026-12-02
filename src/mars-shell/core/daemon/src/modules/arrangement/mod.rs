@@ -41,6 +41,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use crate::modules::settings::SettingsWindow;
 use crate::util;
 use crate::util::lines::read_line;
 use arranging::{Arranging, Events};
@@ -71,6 +72,7 @@ impl Module for Arrangement {
         Box::pin(async move {
             let (mut seen, place_rows) = pointers::follow(&ctx);
             let mut arranging = Arranging::start(ctx.clone(), place_rows).await?;
+            let mut settings_window = SettingsWindow::followed(&ctx.hub);
             let (chooser, mut chosen) = mpsc::unbounded_channel();
             let mut events: Option<Events> = None;
             let mut line = Vec::new();
@@ -93,6 +95,7 @@ impl Module for Arrangement {
                     () = util::sleep_until(trial_tick) => arranging.tick().await,
                     Some(answer) = chosen.recv() => arranging.profile_chosen(answer).await,
                     Some(seen) = seen.recv() => arranging.seen(seen).await,
+                    () = settings_window.left_over() => arranging.drop_left_over_trial().await,
                     cmd = ctx.cmd() => arranging.command(cmd, &chooser).await,
                 }
             }

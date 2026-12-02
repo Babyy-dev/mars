@@ -85,7 +85,8 @@ async fn snapshot_taken(files: &SettingsFiles, snapshot: PathBuf) -> Result<Path
 }
 
 async fn applied_once(run: &Run) -> Result<(), CmdError> {
-    let followed = following::recoloured_to_scheme(run.source.as_deref(), &run.files).await;
+    let followed =
+        following::recoloured_to_scheme(&run.ctx.hub, run.source.as_deref(), &run.files).await;
     let snapshot = snapshot_taken(&run.files, run.ctx.opts.dir.join(SNAPSHOT_FILE)).await?;
     let applied = mars_theme::applied(&snapshot).await;
     if applied.is_ok() {

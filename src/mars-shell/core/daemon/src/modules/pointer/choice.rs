@@ -26,6 +26,14 @@ impl PointerSize {
     }
 
     #[must_use]
+    pub(super) fn limits_json() -> Value {
+        json!({
+            "smallest": PointerSize::SMALLEST.px(),
+            "largest": PointerSize::LARGEST.px(),
+        })
+    }
+
+    #[must_use]
     pub(super) fn from_px(px: i64) -> Option<PointerSize> {
         let px = u32::try_from(px).ok()?;
         (PointerSize::SMALLEST.0..=PointerSize::LARGEST.0)

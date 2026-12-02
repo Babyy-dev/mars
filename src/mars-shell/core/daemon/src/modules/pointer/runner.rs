@@ -9,7 +9,7 @@ use tokio::task::{Id, JoinError, JoinSet};
 use super::applying::{self, Applied, Targets};
 use super::build_claim;
 use super::catalog::Catalog;
-use super::choice::{self, PointerChoice};
+use super::choice::{self, PointerChoice, PointerSize};
 use super::fetching::{Fetcher, Fetching};
 use super::installed_folders;
 use super::installing;
@@ -483,6 +483,7 @@ impl Runner {
             "themes": self.catalog.listing(),
             "in_effect": self.shown_choice(&self.choices.in_effect).as_json(),
             "saved": self.shown_choice(&self.choices.saved).as_json(),
+            "sizes": PointerSize::limits_json(),
         });
         if let Some(switch) = &self.switches.current {
             state["busy"] = switch.look.busy_json();

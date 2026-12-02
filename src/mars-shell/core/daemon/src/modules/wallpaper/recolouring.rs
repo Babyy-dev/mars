@@ -7,23 +7,18 @@ use super::setting::removed;
 use crate::mailbox::CmdError;
 use crate::modules::theme::schemes;
 use crate::modules::theme::settings_file::ThemeChoice;
-use crate::modules::theme::trial::SettingsFiles;
 
 const PROGRAM: &str = "mars-recolour";
 
 pub(super) async fn palette(
     source: Option<&Path>,
-    files: &SettingsFiles,
+    choice: &ThemeChoice,
 ) -> Result<Vec<String>, CmdError> {
-    let files = files.clone();
     let source = source
         .ok_or_else(|| CmdError::unavailable("the theme folder isn't there".into()))?
         .to_path_buf();
+    let choice = choice.clone();
     tokio::task::spawn_blocking(move || {
-        let settings = files
-            .read_in_effect()
-            .map_err(|error| CmdError::new("failed", error.to_string()))?;
-        let choice: ThemeChoice = settings.theme;
         schemes::palette_of(&source, &choice)
             .map_err(|error| CmdError::new("failed", error.to_string()))
     })

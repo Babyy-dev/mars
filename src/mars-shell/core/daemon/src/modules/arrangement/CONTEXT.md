@@ -94,10 +94,9 @@ panel turned off on purpose is turned off by core when it applies the layout at 
 ## Trials
 
 A tried change lives only in memory; arrangement.toml and monitors.lua keep the saved layout.
-Changes made while a trial waits join the tried layout and are kept or undone with it. The
-settings module tells `arrangement.revert` whenever it finds no Settings window, and core
-applies the saved layout of the connected set at every start, so no tried change outlives the
-window or core.
+Changes made while a trial waits join the tried layout and are kept or undone with it. A trial
+goes back when `settings.window`'s generation changes (a window starts or ends), and core applies the saved layout of the
+connected set at every start, so no tried change outlives the window or core.
 
 ## Identity and names
 

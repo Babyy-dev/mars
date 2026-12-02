@@ -74,6 +74,18 @@ impl Setting<'_> {
         Ok(())
     }
 
+    pub(super) async fn drop_left_over_trial(&mut self) {
+        if !self.files.trying() {
+            return;
+        }
+        log::info!(
+            "a Settings window came or went while a choice is tried: the saved one comes back"
+        );
+        if let Err(error) = self.reverted().await {
+            log::warn!("putting the saved choice back: {}", error.msg);
+        }
+    }
+
     pub(super) async fn save(mut self, cmd: Cmd) {
         let answer = self.saved().await;
         cmd.reply.send(answer.map(|()| json!({})));

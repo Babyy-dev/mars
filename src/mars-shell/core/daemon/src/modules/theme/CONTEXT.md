@@ -32,8 +32,8 @@ as mars-theme finds it: `MARS_DOTFILES`, else the real path of
 `~/.local/share/mars/bin/mars-theme` six levels up (it is a stow link into the repo). Both the
 schemes folder and the theme folder (for base.toml) are watched, so a file added, edited or
 deleted shows at once; a file that doesn't parse or lacks a role is skipped and logged.
-`palette` in `theme.schemes` is the scheme's own; the accent choice replaces index 8 only when
-recolouring (the ui does the same for its preview shader).
+`palette` in `theme.schemes` is the scheme's own; the accent choice replaces index 8 only in
+`theme`'s `palette` (the one in effect, which the recolour and Settings' preview shader use).
 
 ## theme.set: instant, then applied once
 
@@ -51,12 +51,14 @@ recolouring (the ui does the same for its preview shader).
   arrive while it runs are folded into exactly one more run. While runs are queued or running,
   colors.css events are ignored (an older run's file would flicker back); when the applier goes
   idle the file is read once.
-- An apply first lets the wallpaper follow (`wallpaper::following`): when `[wallpaper]
-  recolour` is on and `[wallpaper] made_for` (`HEX,...@STRENGTH`, what the current file was
-  made with) differs from what it should be now (the chosen palette when `follow` is on, else
-  the palette it was made for; `[wallpaper] strength` either way), the kept original is recoloured and written back only
-  if `original` is still the same (a `wallpaper.set` may have replaced it meanwhile). The
-  replaced file is deleted after mars-theme succeeded. Then mars-theme runs, once for both.
+- An apply first lets the wallpaper follow (`wallpaper::following`): when the wallpaper
+  module's rule says the picture in effect is recoloured and `[wallpaper] made_for`
+  (`HEX,...@STRENGTH`, what the current file was made with) differs from what it should be now
+  (the chosen palette when `follow` is on, else the palette it was made for; `[wallpaper]
+  strength` either way), the kept original is recoloured; when the rule says it isn't and it
+  was, the original is shown again; when the rule can't be asked, nothing changes. Either is written back only if `original` is still the
+  same (a `wallpaper.set` may have replaced it meanwhile). The replaced file is deleted after
+  mars-theme succeeded. Then mars-theme runs, once for both.
 - `wallpaper.set` asks `theme.apply` and replies when that run is done.
 
 ## Trying before saving
@@ -68,8 +70,9 @@ settings.toml is the saved choice; a tried one lives in `<core dir>/trial-settin
 (`applying-settings.toml`): `settings.save` removes the trial file and must not pull it out
 from under a run already reading it. A file in the wallpaper folder is kept while either file
 names it. The theme module watches the core dir for the trial file, so a trial started by the
-wallpaper module shows `trying` too. The settings module reverts when the Settings process it
-started exits with a trial on, and at start when a trial file outlived its window.
+wallpaper module shows `trying` too. The theme module reverts a trial when `settings.window`'s
+generation changes, as a window starts or ends (a trial from before a window opened is left over, as `theme.try` from
+`mars-core-ctl` leaves one), and at its start when a trial file outlived its window.
 
 ## Wire shapes (theme, wallpaper, settings)
 
@@ -100,7 +103,9 @@ Process:
 
 Topics:
 - `theme` (state): `{"mtime": ts, "dark": b, "colors": {name: "#rrggbb"|"rgba(...)"},
-  "scheme": "nord", "accent": ""}`. `accent` is the chosen role name, `""` for the scheme's own.
+  "scheme": "nord", "accent": "", "palette": ["#RRGGBB" ×17]}`. `accent` is the chosen role
+  name, `""` for the scheme's own. `palette` is what the recolour uses: the scheme in effect in
+  the role order below, the chosen accent at index 8 (absent when the scheme file can't be read).
   `theme.set` publishes the new state at once, rendered from the scheme files and
   `theme/templates/colors.css` exactly as mars-theme will write it, so the shell recolours in
   one frame; colors.css changing afterwards is then a no-op. While applies are queued or running
@@ -110,8 +115,7 @@ Topics:
   ["owner/repo"]}`, sorted by name. `colors` has exactly the 17 roles. `palette` is the scheme's
   own colours in the role order (bg bg_alt surface overlay fg fg_alt fg_bright teal accent
   accent_alt accent_dim comment red orange yellow green purple); the accent choice is NOT applied
-  (the ui puts `colors[theme.accent]` at index 8 for the current scheme, as core does when it
-  recolours). `wallpapers` is `[]` when the file has none. Hex is upper case, always 7 chars.
+  (`theme`'s `palette` has it). `wallpapers` is `[]` when the file has none. Hex is upper case, always 7 chars.
   `"tags": [s]` (`[]` when none), `"syntax": {"keyword", "function", "string",
   "number", "type", "operator", "parameter": "#RRGGBB"}` (the TOML's own names, only those the
   file has; `{}` without a `[syntax]` table), `"ansi": ["#RRGGBB" ×16]` (color0..color15 as
@@ -125,15 +129,20 @@ Topics:
   "busy": b, "bytes": i}`. `origin` as in settings.toml (`owner/repo/path/in/repo.png`, or
   `file:/abs/path` for "Yours", or the URL for any other https picture); `name` readable from the
   file stem (`-`/`_` → spaces); both absent from the state (a merge patch drops nulls) when no
-  wallpaper was set from Settings. `follow`
+  wallpaper was set from Settings. `recolour`: whether the picture shown is a recolour
+  (`[wallpaper] made_for` is set), so it changes when an apply recolours it or brings the
+  original back (the rule in "Recolour or not", wallpaper CONTEXT.md). `follow`
   defaults to true. `busy` is true while a `wallpaper.set` or a follow-recolour runs. `bytes`
   = what is kept on disk (original + current, once if they are the same file).
   `"strength": r` (0..1, `[wallpaper] strength` in settings.toml, 0.85 when absent).
   `"depth": {"file": path|null, "verdict": "ready"|"flat"|"working"|"failed"}|null` (INTERFACE
   3.1a; the wallpaper module's CONTEXT.md).
-  `"favourites": {scheme id: [{"url": s, "name": s, "repo": "owner/repo"|null}]}`,
-  newest first, `{}` when none; `name` as the catalog names it, `repo` from a GitHub raw/media
-  URL (null for any other https URL).
+  `"favourites": {scheme id: [{"url": s, "name": s, "origin": s, "made_for": [scheme id]}]}`,
+  newest first, `{}` when none; `name`, `origin` and `made_for` as the catalog gives them.
+  `"recolours": {"made_for_scheme": b, "other": b}`: whether a picture picked now
+  (`wallpaper.set`/`try`, or the scheme's own pick) is recoloured, for one made for the scheme
+  in effect and for any other; Settings shows its tiles by it. The rule is the wallpaper
+  module's (its CONTEXT.md, "Recolour or not").
 
 Trying and saving:
 - settings.toml holds only the saved choice. While Settings tries something, core keeps the
@@ -145,9 +154,8 @@ Trying and saving:
   always show the choice in effect.
 - `theme.try` and `theme.set` take `"wallpaper": true` (the UI sends it when a scheme card
   is picked). The colours publish at once as always; core then picks the scheme's wallpaper:
-  its first favourite (recoloured unless its repo is one of the scheme's collections), else the
-  first picture of its first collection in catalog order (cache, or one fetch; not recoloured),
-  else nothing (the current one stays, following as before). A picture already in effect is
+  its first favourite, else the first picture of its first collection in catalog order (cache,
+  or one fetch), recoloured or not by the same rule as a picture picked by hand, else nothing (the current one stays, following as before). A picture already in effect is
   kept. The picture is downloaded, then ONE coalesced apply does colours and wallpaper together,
   so the screen changes once. A task of the theme module waits for that, so its commands keep
   flowing while a picture downloads.
@@ -158,7 +166,7 @@ Trying and saving:
 - `theme.try {"scheme"?, "accent"?}` → `{}`: everything `theme.set` does (instant publish,
   coalesced apply, follow-recolour) but writes only the trial. `theme.set` stays: it saves
   (and, during a trial, changes the trial too).
-- `wallpaper.try {"url"|"path", "recolour"?, "strength"?}` → `{}`: as `wallpaper.set`, showing
+- `wallpaper.try {"url"|"path", "strength"?}` → `{}`: as `wallpaper.set`, showing
   system-wide, not saved. `wallpaper.strength` and `wallpaper.follow` take `"try": true` for the
   same. `wallpaper.favourite` always saves.
 - `settings.save {}` → `{}`: the trial's `[theme]`, `[wallpaper]`, `[terminal]` and `[pointer]` tables replace settings.toml's
@@ -183,22 +191,21 @@ Commands (every one replies once; errors use the usual codes):
   settings. Unknown scheme → `not_found`; an accent that isn't one of the 17 roles →
   `bad_request`. A scheme change keeps the chosen accent role. Acting (a dev core answers
   `denied`).
-- `theme.preview {"scheme"?: id, "accent"?: role|""}` → `{"colors": {name: "#RRGGBB"|"rgba(…)"},
-  "dark": b}`: exactly the `colors` and `dark` that `theme.set` with the same arguments
-  would publish in `theme` (a missing argument takes the saved choice). Writes nothing,
-  publishes nothing, starts nothing; for the Settings window's own preview. Same errors as
-  `theme.set` (`not_found`, `bad_request`). Not acting, so a dev core answers it too.
 - `wallpaper.catalog {"repo": "owner/repo"}` → `{"pictures": [{"name": s, "url": s,
-  "bytes": i|null}]}` in the repo's path order (`bytes` null for a Git LFS picture: its size
-  isn't in the listing). Not acting (it only reads GitHub and its cache).
+  "bytes": i|null, "origin": s, "made_for": [scheme id]}]}` in the repo's path order (`bytes`
+  null for a Git LFS picture: its size isn't in the listing). `origin` is what `wallpaper`'s
+  `origin` will be once it is set; `made_for` every scheme whose collections hold it (worked
+  out at each answer, not cached, so an edited scheme file shows at once). Not acting (it only reads GitHub and its cache).
   GitHub's answer when it refuses (rate limit) → `failed` "GitHub is busy. Try again later.";
   no network → `unavailable`.
-- `wallpaper.set {"url": "https://…"} | {"path": "/abs/file"}, "recolour": b, "strength"?: r` →
-  `{}` (`strength` optional, 0..1, saved as the new strength) once the
+- `wallpaper.set {"url": "https://…"} | {"path": "/abs/file"}, "strength"?: r` →
+  `{}` (`strength` optional, 0..1, saved as the new strength; recoloured as `recolours` says,
+  a path never being made for a scheme) once the
   new wallpaper is showing (mars-theme ran). Only .jpg/.jpeg/.png (checked by content too).
   A second set while one runs waits its turn. Acting. Timeout 180 s.
 - `wallpaper.follow {"on": b}` → `{}`. Acting. Turning it on applies (recolours to the current
-  scheme if needed).
+  scheme if needed); turning it off applies only when that stops a recolour (a picture made
+  for the scheme, recoloured for an accent, goes back to its original).
 - `wallpaper.favourite {"scheme": id, "url": "https://…", "on": b}` → `{}`: adds the
   URL at the front of that scheme's list (moving it there if it was already in) or takes it
   out. Only the reference is kept, in `[wallpaper.favourites]` `<scheme> = ["url", ...]`;

@@ -1,6 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use serde_json::{Value, json};
 use thiserror::Error;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,58 +42,165 @@ impl FromStr for Group {
     }
 }
 
-struct EventRow {
-    id: &'static str,
-    group: Group,
-    by_default: ByDefault,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EventKind {
+    Alert,
+    Typing,
 }
 
-const fn row(id: &'static str, group: Group, by_default: ByDefault) -> EventRow {
+impl EventKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            EventKind::Alert => "alert",
+            EventKind::Typing => "typing",
+        }
+    }
+}
+
+struct EventRow {
+    id: &'static str,
+    label: &'static str,
+    group: Group,
+    by_default: ByDefault,
+    kind: EventKind,
+}
+
+const fn row(
+    id: &'static str,
+    label: &'static str,
+    group: Group,
+    by_default: ByDefault,
+    kind: EventKind,
+) -> EventRow {
     EventRow {
         id,
+        label,
         group,
         by_default,
+        kind,
     }
 }
 
 const EVENTS: [EventRow; 17] = [
-    row("message", Group::Notifications, ByDefault::FromTheTheme),
     row(
-        "message-new-instant",
+        "message",
+        "Notification",
         Group::Notifications,
         ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "message-new-instant",
+        "Message",
+        Group::Notifications,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
     ),
     row(
         "dialog-warning",
+        "Urgent",
         Group::Notifications,
         ByDefault::FromTheTheme,
+        EventKind::Alert,
     ),
     row(
         "phone-incoming-call",
+        "Call",
         Group::Notifications,
         ByDefault::FromTheTheme,
+        EventKind::Alert,
     ),
     row(
         "alarm-clock-elapsed",
+        "Timer",
         Group::Notifications,
         ByDefault::FromTheTheme,
+        EventKind::Alert,
     ),
     row(
         "audio-volume-change",
+        "Volume",
         Group::System,
         ByDefault::FromTheTheme,
+        EventKind::Alert,
     ),
-    row("screen-capture", Group::System, ByDefault::FromTheTheme),
-    row("power-plug", Group::System, ByDefault::FromTheTheme),
-    row("power-unplug", Group::System, ByDefault::FromTheTheme),
-    row("battery-low", Group::System, ByDefault::FromTheTheme),
-    row("device-added", Group::System, ByDefault::FromTheTheme),
-    row("device-removed", Group::System, ByDefault::FromTheTheme),
-    row("complete", Group::System, ByDefault::FromTheTheme),
-    row("bell", Group::System, ByDefault::FromTheTheme),
-    row("desktop-login", Group::System, ByDefault::Silent),
-    row("x-mars-key", Group::System, ByDefault::Silent),
-    row("x-mars-click", Group::System, ByDefault::Silent),
+    row(
+        "screen-capture",
+        "Screenshot",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "power-plug",
+        "Plugged in",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "power-unplug",
+        "Unplugged",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "battery-low",
+        "Low battery",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "device-added",
+        "Connected",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "device-removed",
+        "Removed",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "complete",
+        "Done",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "bell",
+        "Bell",
+        Group::System,
+        ByDefault::FromTheTheme,
+        EventKind::Alert,
+    ),
+    row(
+        "desktop-login",
+        "Login",
+        Group::System,
+        ByDefault::Silent,
+        EventKind::Alert,
+    ),
+    row(
+        "x-mars-key",
+        "Keys",
+        Group::System,
+        ByDefault::Silent,
+        EventKind::Typing,
+    ),
+    row(
+        "x-mars-click",
+        "Clicks",
+        Group::System,
+        ByDefault::Silent,
+        EventKind::Typing,
+    ),
 ];
 
 const STAND_INS: [(&str, &str); 1] = [("battery-low", "dialog-warning")];
@@ -134,6 +242,17 @@ impl EventId {
     #[must_use]
     pub(super) fn by_default(self) -> ByDefault {
         EVENTS[self.0].by_default
+    }
+
+    #[must_use]
+    pub(super) fn json(self) -> Value {
+        let event = &EVENTS[self.0];
+        json!({
+            "id": event.id,
+            "label": event.label,
+            "kind": event.kind.as_str(),
+            "follows_theme": event.by_default == ByDefault::FromTheTheme,
+        })
     }
 
     #[must_use]

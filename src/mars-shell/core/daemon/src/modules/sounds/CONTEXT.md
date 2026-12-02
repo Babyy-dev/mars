@@ -121,6 +121,10 @@ pack is the one in use, else they are fetched into the preview cache like any pr
 - `sounds.theme` clears picks equal to the new theme, except for those three (a pick is the only
   thing that turns them on).
 - `defaults` in the state is what each event would play without its pick.
+- The event table (`events.rs`) is the one list of events: `sounds.catalog` publishes each
+  row's label, kind ("alert" or "typing": the page's two sections, and a theme whose only events
+  are typing ones is a key or click pack, not a theme card) and `follows_theme` (false for the
+  three above: their row offers no "Default").
 
 ## Clicks
 

@@ -19,17 +19,26 @@ window started before a core restart) it raises or closes it through `settings.e
 settings process says hello as `ctl`: a second `ui` would replace the shell's. Opening a window
 changes nothing on the system, so a dev core does it too. `settings.open {page}` reaches the
 window as the `settings.page` state topic, not an event: a window core is only starting is not
-subscribed yet, and events are not replayed. Every open rewrites it (`opens` counts them, so
-the same page asked twice still changes the topic).
+subscribed yet, and events are not replayed. Every open rewrites it (`opens` counts them from
+1, so the same page asked twice still changes the topic; the window forgets the count with
+the core session, ui/qml/settings/CONTEXT.md).
 
-A tried choice must never outlive the window that made it (theme/CONTEXT.md, "Trying before
-saving"). core.service is `KillMode=process`, so a Settings window survives a core restart and
-is no longer core's child: the new core finds it by `settings.pid` (held with flock, the pid
-inside) and watches it through a pidfd, reverting when it exits. Every place that finds no
-Settings process (start, open, toggle, close; a dead child or adopted pid counts as none)
-reverts a trial first, and tells `arrangement.revert` and `link.cancel` (a pairing code
-open in Settings > Phones & Tablets). This covers a core restart while Settings is open:
-the window closed unwatched and its trial stayed in effect.
+Nothing the window started may outlive it: a tried theme (theme/CONTEXT.md, "Trying before
+saving"), an arrangement trial, a pairing code (link/CONTEXT.md). The settings module names
+none of them. It publishes `settings.window {open, generation}`, and each module that holds
+something for the window follows it through `settings::SettingsWindow` and undoes its own as
+left over (`SettingsWindow::left_over`): when it reads closed at its start (a core restart while
+Settings was open left the window closed unwatched), and whenever `generation` differs from the
+last it saw. Only publishing sets the generation, from the last value the hub holds (so a
+module restart continues it): it grows whenever `open` differs from that value (a window
+started or ended, or ended while the module restarted), except when the window found open was
+started before this core (its trial is that live window's). A follower busy in another
+`select!` arm still sees a close and reopen as a change, where comparing `open` would not. Only the watch's end (`Watched::ended`, polled first in the
+`select!` so a command never acts on a window already gone) turns it closed; a command
+that finds no window only looks for one started before this core. core.service is
+`KillMode=process`, so a Settings window survives a core restart and is no longer core's
+child: the new core finds it by `settings.pid` (held with flock, the pid inside) and watches it
+through a pidfd.
 
 The window is started as core's child (so the pid stays the `mars-ui` process that `settings.pid`
 and the pidfd watch), then moved right away into its own transient scope in `app.slice`, named

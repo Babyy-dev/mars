@@ -1,4 +1,5 @@
 mod commands;
+mod settings_window;
 pub(super) mod watched;
 
 use mars_core_proto::Kind;
@@ -6,7 +7,8 @@ use serde_json::{Value, json};
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
-use crate::modules::theme::trial::SettingsFiles;
+pub(super) use settings_window::SettingsWindow;
+use settings_window::{Seen, WindowState};
 use watched::Watched;
 
 const APP_ID: &str = "dev.marsian.settings";
@@ -25,22 +27,24 @@ impl Module for Settings {
     }
 
     fn topics(&self) -> Vec<(String, Kind)> {
-        vec![(EVENTS.into(), Kind::Events), (PAGE.into(), Kind::State)]
+        vec![
+            (EVENTS.into(), Kind::Events),
+            (PAGE.into(), Kind::State),
+            (settings_window::TOPIC.into(), Kind::State),
+        ]
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
-            let mut window = Window::default();
-            if !window.running(&ctx) {
-                end_what_the_window_held(&ctx, "no settings window is open");
-            }
+            let mut window = Window {
+                published: WindowState::published(&ctx.hub),
+                ..Window::default()
+            };
+            window.look_for_one(&ctx);
             loop {
                 tokio::select! {
-                    ended = window.ended(), if window.watched.is_some() => {
-                        window.watched = None;
-                        log::info!("settings ended: {ended}");
-                        end_what_the_window_held(&ctx, "settings closed without saving");
-                    }
+                    biased;
+                    ended = window.ended(), if window.watched.is_some() => window.gone(&ctx, &ended),
                     cmd = ctx.cmd() => window.handle(&ctx, cmd),
                 }
             }
@@ -52,6 +56,7 @@ impl Module for Settings {
 struct Window {
     watched: Option<Watched>,
     opens: u64,
+    published: Option<WindowState>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,18 +74,26 @@ impl Window {
         }
     }
 
-    fn running(&mut self, ctx: &Ctx) -> bool {
-        if self
-            .watched
-            .as_mut()
-            .is_some_and(|watched| !watched.alive())
-        {
-            self.watched = None;
-        }
-        if self.watched.is_none() {
-            self.watched = Watched::adopted(&watched::lock_path(ctx, LOCK_FILE));
-        }
-        self.watched.is_some()
+    fn look_for_one(&mut self, ctx: &Ctx) {
+        self.watched = Watched::adopted(&watched::lock_path(ctx, LOCK_FILE));
+        self.publish(ctx);
+    }
+
+    fn gone(&mut self, ctx: &Ctx, ended: &str) {
+        log::info!("settings ended: {ended}");
+        self.watched = None;
+        self.publish(ctx);
+    }
+
+    fn publish(&mut self, ctx: &Ctx) {
+        let seen = match self.watched {
+            None => Seen::Closed,
+            Some(Watched::Child(_)) => Seen::Started,
+            Some(Watched::Adopted { .. }) => Seen::Adopted,
+        };
+        let window = WindowState::after(self.published, seen);
+        self.published = Some(window);
+        ctx.state(settings_window::TOPIC, window.to_value());
     }
 
     fn handle(&mut self, ctx: &Ctx, cmd: Cmd) {
@@ -98,10 +111,10 @@ impl Window {
         if wanted == Wanted::Open {
             self.name_page(ctx, &cmd.args);
         }
-        let running = self.running(ctx);
-        if !running {
-            end_what_the_window_held(ctx, "no settings window is open");
+        if self.watched.is_none() {
+            self.look_for_one(ctx);
         }
+        let running = self.watched.is_some();
         let answer = match (wanted, running) {
             (Wanted::Close, false) => Ok(()),
             (Wanted::Open | Wanted::Toggle, false) => self.started(ctx),
@@ -135,6 +148,7 @@ impl Window {
 
     fn started(&mut self, ctx: &Ctx) -> Result<(), CmdError> {
         self.watched = Some(Watched::started(ctx, "settings", DESKTOP_ID, None)?);
+        self.publish(ctx);
         Ok(())
     }
 }
@@ -147,13 +161,4 @@ fn answer_commands(ctx: &Ctx, cmd: Cmd) {
             .map_err(|error| CmdError::new("failed", format!("commands: {error}")));
         cmd.reply.send(answer);
     });
-}
-
-fn end_what_the_window_held(ctx: &Ctx, why: &str) {
-    if SettingsFiles::of(&ctx.opts.dir).trying() {
-        log::info!("{why} while a choice is tried: the saved one comes back");
-        ctx.hub.tell("theme", "settings.revert", json!({}));
-    }
-    ctx.hub.tell("arrangement", "arrangement.revert", json!({}));
-    ctx.hub.tell("link", "link.cancel", json!({}));
 }

@@ -1,12 +1,14 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::names::{is_inside, picture_name, picture_url};
+use super::names::{is_inside, origin_of_url, picture_name, picture_url};
+use super::scheme_collections::SchemeCollections;
 use crate::mailbox::{Cmd, CmdError};
 use crate::util::xdg;
 use mars_fetch::http::{self, Http, HttpErr};
@@ -156,15 +158,32 @@ pub(super) async fn first_picture(collection: String) -> Result<Option<String>, 
     Ok(listed["pictures"][0]["url"].as_str().map(String::from))
 }
 
-pub(super) async fn answer(cmd: Cmd) {
+fn origins_added(mut listed: Value, scheme_collections: &SchemeCollections) -> Value {
+    let Some(pictures) = listed["pictures"].as_array_mut() else {
+        return listed;
+    };
+    for picture in pictures {
+        let origin = picture["url"]
+            .as_str()
+            .map(origin_of_url)
+            .unwrap_or_default();
+        picture["made_for"] = json!(scheme_collections.schemes_made_for(&origin));
+        picture["origin"] = json!(origin);
+    }
+    listed
+}
+
+pub(super) async fn answer(cmd: Cmd, scheme_collections: Arc<SchemeCollections>) {
     let collection = match collection_of(&cmd.args) {
         Ok(collection) => collection,
         Err(error) => return cmd.reply.err(error),
     };
-    let listed =
-        tokio::task::spawn_blocking(move || listing(&collection, http::from_env().as_ref()))
-            .await
-            .unwrap_or_else(|error| Err(CmdError::new("internal", error.to_string())));
+    let listed = tokio::task::spawn_blocking(move || {
+        let listed = listing(&collection, http::from_env().as_ref())?;
+        Ok(origins_added(listed, &scheme_collections))
+    })
+    .await
+    .unwrap_or_else(|error| Err(CmdError::new("internal", error.to_string())));
     cmd.reply.send(listed);
 }
 
@@ -219,6 +238,26 @@ mod tests {
             "https://media.githubusercontent.com/media/dharmx/walls/HEAD/lfs/a_lake%20at%20dusk.jpg"
         );
         assert!(listed_in("dharmx/walls/lf").is_empty());
+    }
+
+    #[test]
+    fn each_picture_tells_its_origin_and_the_schemes_it_is_made_for() {
+        let published = json!({"schemes": [
+            {"id": "lake", "name": "Lake", "wallpapers": ["dharmx/walls/lfs"]},
+            {"id": "plain", "name": "Plain", "wallpapers": []},
+        ]});
+        let listed = pictures("dharmx/walls", RECORDED.as_bytes()).unwrap();
+        let told = origins_added(listed, &SchemeCollections::from_listing(published));
+        let pictures = told["pictures"].as_array().unwrap();
+        assert_eq!(pictures[3]["origin"], "dharmx/walls/lfs/a_lake at dusk.jpg");
+        assert_eq!(pictures[3]["made_for"], json!(["lake"]));
+        assert_eq!(pictures[0]["made_for"], json!([]));
+        assert!(
+            pictures[0]["origin"]
+                .as_str()
+                .unwrap()
+                .starts_with("dharmx/walls/abstract/")
+        );
     }
 
     #[test]

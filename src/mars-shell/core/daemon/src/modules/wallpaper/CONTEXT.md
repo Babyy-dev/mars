@@ -10,13 +10,36 @@
   each listing is kept in `$XDG_CACHE_HOME/mars/wallpapers/OWNER__REPO[__FOLDER].json` for 7
   days and read from there, loaded only for the reply.
 - A picture belongs to a collection when its origin (`OWNER/REPO/path`) lies inside the
-  collection's path: that is how a favourite counts as made for its scheme (no recolour), in
-  core and in Settings alike. Pictures themselves come from `raw.githubusercontent.com`, which has no
-  such limit.
+  collection's path; it is made for every scheme with such a collection. Core alone says so: the
+  catalog and the favourites carry `origin` and `made_for`, and Settings only looks them up.
+  Each scheme's collections come from the theme module's `theme.schemes` topic (its
+  `wallpapers`), not the scheme files: the module keeps one `SchemeCollections`, replaced when
+  it follows that topic changing (the `select!` polls it first, so a `wallpaper.for_scheme`
+  sent right after a new scheme sees it). The theme's apply reads the topic once per run.
+  Pictures themselves come from `raw.githubusercontent.com`, which has no such limit.
 - A blob under 1 KiB in a picture repo is a Git LFS pointer (a text file naming the real
   object): raw.githubusercontent.com serves the pointer, `media.githubusercontent.com/media/`
   serves the picture. Its real size isn't in the tree, so `bytes` is null.
 - `wallpaper.catalog` doesn't act: a dev core lists too (its cache is its scratch dir's).
+
+## Recolour or not
+
+One rule (`Fit::recoloured`) for every picture placed, picked by hand or by a scheme pick: one
+made for the scheme in effect keeps its own colours, unless the wallpaper follows and an accent
+other than the scheme's own is chosen (the picture would clash with it); any other picture,
+"Yours" included, is recoloured. Callers don't send `recolour`. The `wallpaper` topic's
+`recolours` is the rule's answer for each kind, so Settings' tiles show what a pick would give.
+A scheme pick keeps the chosen accent, so with one chosen it recolours the scheme's own picture
+too.
+The rule is asked again on every apply, never stored: once a picture made for the scheme stops
+being recoloured (the accent is cleared, or follow turned off) its original is shown, and
+choosing an accent later recolours it. When it can't be asked (no `origin`, set before core kept
+one; no theme folder; a scheme `theme.schemes` doesn't list) the picture stays as it is.
+The topic's `recolour` is what is shown (`made_for` is kept exactly while the file is a
+recolour), not the rule: with follow off, a picture placed as made for one scheme stays its
+original after a switch to another scheme, though the rule now says "recolour".
+Every write of `[wallpaper]` also drops `recolour`, a key callers used to send and core
+stored, so a stale one goes the next time the table is written.
 
 ## Files
 

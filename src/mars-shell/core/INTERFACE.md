@@ -470,12 +470,12 @@ Glyphs are sent as Nerd Font code points.
 - State `theme {mtime: ts, dark: b, colors: {name: "#rrggbb"}}` (`@define-color` lines parsed;
   `dark` from the luminance of `bg`).
 - No commands.
-- **As built (Settings):** `theme` also has `scheme` and `accent` (from
-  `~/.config/mars/settings.toml`). State `theme.schemes {schemes: [{id, name, colors, palette,
+- **As built (Settings):** `theme` also has `scheme`, `accent` (from
+  `~/.config/mars/settings.toml`, or the trial) and `palette` (the 17 role colours in effect,
+  the chosen accent in the accent's place). State `theme.schemes {schemes: [{id, name, colors, palette,
   wallpapers}], recolour}` from the repo's `theme/schemes/*.toml` and `base.toml`. Command
   `theme.set {scheme?, accent?}` (acting; writes settings.toml and publishes the new colours
-  at once; mars-theme runs behind it, coalesced), `theme.preview {scheme?, accent?}` → `{colors, dark}`
-  (nothing written), `theme.try`, `settings.save`, `settings.revert` (a tried choice lives in `<core dir>/trial-settings.toml` until `settings.save`). Schemes carry `tags`, `syntax`, `ansi`.
+  at once; mars-theme runs behind it, coalesced), `theme.try`, `settings.save`, `settings.revert` (a tried choice lives in `<core dir>/trial-settings.toml` until `settings.save`). Schemes carry `tags`, `syntax`, `ansi`.
 
 ### 3.1a2 `depth`
 - State `depth {model}`: `off` (Depth effects switched off), `downloading`, `offline` (curl
@@ -491,7 +491,10 @@ Glyphs are sent as Nerd Font code points.
   `portal.pulse {}` (the theme module sends it), also FileChooser (3.1l). modules/CONTEXT.md has why.
 
 ### 3.1a `wallpaper` and `settings` (Settings app)
-- State `wallpaper {origin, name, recolour, follow, busy, bytes, depth}`. `depth` is
+- State `wallpaper {origin, name, recolour, follow, busy, bytes, depth, favourites,
+  recolours: {made_for_scheme, other}}`. `recolours` says whether a picture picked now is
+  recoloured: one made for the scheme in effect (inside one of its collections), or any other. `recolour` says whether the picture shown is a recolour (what is on screen, not the rule:
+  the next apply brings it in line with the rule where the rule can be asked). `depth` is
   `{file, verdict}` for the wallpaper in effect: `verdict` is `ready` (effects may use `file`,
   the depth map: 8-bit grey PNG, near is bright, covering the whole original), `flat` (`file`
   is there, but no effect uses it), `working` (the model is still coming, or the map is being
@@ -502,24 +505,33 @@ Glyphs are sent as Nerd Font code points.
   core, for a tried wallpaper (maps are made for saved ones only) and on a dev core, whenever
   no map is on disk.
   Commands `wallpaper.catalog
-  {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes}]}` (GitHub, cached 7 days), `wallpaper.set
-  {url|path, recolour}`, `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
+  {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes, origin,
+  made_for: [scheme id]}]}` (GitHub, cached 7 days), `wallpaper.set
+  {url|path, strength?}` (core decides the recolour, as `recolours` says), `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
   `wallpaper.thumb {url}` → `{path}` (a small JPEG, cached 10 minutes), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).
   Recolouring runs in the child `mars-recolour`. Exact shapes: modules/theme/CONTEXT.md, "Wire shapes".
 - `settings.open|close|toggle {}` and the front door's `open|close|toggle settings`: core starts
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
   `settings.close` on the `settings.events` channel. `settings.open {page?}` names a page key
-  (`"activity"`, `"game"`, ...): core sets the state topic `settings.page {page, opens}` before
+  (`"activity"`, `"game"`, ...): core sets the state topic `settings.page {page, opens}` (`opens` counts them from 1,
+  again from 1 after a core restart: the window tells a restart by `Core.session`) before
   it starts or raises the window, and the window shows that page (an unknown key changes
   nothing; no `page` leaves the window where it was or on its first page).
+- State `settings.window {open: b, generation: n}`: whether a Settings window runs (core's
+  child, or one found by `settings.pid`). `generation` grows by one each time `open` changes
+  (also when a window ended while the settings module restarted), never when one started before
+  this core is found, so two changes read together still differ. Modules that hold something for the window (a tried theme, an arrangement
+  trial, a pairing) undo it when `generation` changes, or when `open` reads false at their start.
 - `settings.commands {}` → `{groups: [{name, commands: [{name, summary, runs, usages: [{usage,
   description}]}]}]}`, reading: the terminal commands for the Learn > Commands page, read each
   time from the scripts in `$XDG_DATA_HOME/mars/bin` and the aliases in
   `~/.oh-my-zsh/custom/*.zsh` (modules/CONTEXT.md, "settings").
 
 ### 3.1c `sounds`
-- State `sounds.catalog {events: [s], themes: [{id, name, sounds: [s]}]}` (the repo's
-  `theme/sounds/*.toml`, freedesktop first, then by name). State `sounds {theme, volumes:
+- State `sounds.catalog {events: [{id, label, kind: "alert"|"typing", follows_theme: b}],
+  themes: [{id, name, sounds: [s]}]}` (the events in core's order; the themes from the repo's
+  `theme/sounds/*.toml`, freedesktop first, then by name). An event with `follows_theme` false
+  plays nothing unless picked. State `sounds {theme, volumes:
   {notifications: f, system: f}, picks: {event: id|"none"}, effective: {event: id|"none"}, defaults: {event: id|"none"},
   busy: [event], bytes: i}`.
 - Commands `sounds.theme {id}`, `sounds.pick {event, id: s|"none"|null}` (both acting; they
@@ -746,7 +758,7 @@ Glyphs are sent as Nerd Font code points.
     `arrangement.profile.choose {id}` → `{path}` (null when cancelled; no timeout): the portal's
     file chooser (`*.icc`, `*.icm`), then as `arrangement.profile`.
   - `arrangement.keep {}`, `arrangement.revert {}` (no trial: nothing to do). A trial also goes
-    back at 0, when the settings module finds no Settings window, and at core start. Changes
+    back at 0, when `settings.window` turns open or closed, and at core start. Changes
     made while a trial waits join it.
   - `arrangement.choose {lid?, new_screen?, remember?, quiet_while_mirroring?}`, at least one.
   - `arrangement.answered {id, key}` is `notify.post`'s `answer_to` for the new-screen note
@@ -859,8 +871,11 @@ Glyphs are sent as Nerd Font code points.
   gave it ("" from an app that predates it), `screen` 3.1h's Screen record (null when the
   device told none: draw the fallback phone shape),
   `answered` once Pair was pressed (until the service answers). `ended` says why a pairing
-  this core opened is over; it stays shown (rows and asking kept) until `link.cancel` or
-  `link.pair`: "paired"; "declined" (`link.answer` false); "expired" (the window ran out with
+  this core opened is over; it stays shown (rows and asking kept) until `link.cancel`,
+  `link.pair` or `settings.window` turning open or closed. On "paired" core also closes the
+  service's pairing window and the setup network this core opened, but keeps the ended pairing
+  shown, so a client that sees only the latest state still sees "paired": "paired";
+  "declined" (`link.answer` false); "expired" (the window ran out with
   nobody asking); "failed" (the device left before an answer, or was gone by the time Pair
   was pressed). Re-read on `DevicesChanged` and whenever the service (re)appears.
 - `setup` is the service's setup network (a phone without the app joins it and installs the app
@@ -883,7 +898,8 @@ Glyphs are sent as Nerd Font code points.
     unanswered. `{}` once `pairing.ended` shows the outcome.
   - `link.cancel {}`: closes the pairing this core opened (`pairing` null), also one whose code
     is still being made or one that ended, and the setup network this core opened; nothing
-    when none is open. `link.pair` on an ended pairing opens a new code.
+    when none is open. Core does the same when `settings.window` turns open or closed. `link.pair` on an ended pairing opens a new code
+    (after a "paired" end, only once core's own close of the old window is done).
   - `link.setup {}`: opens the setup network (the service's `StartSetup`) and, unless one is
     open already, a pairing beside it: the page on the phone links to that pairing's code, and
     the device that pairs from it shows up as `pairing.asking` like any other. Answers once
@@ -2127,8 +2143,8 @@ placeholder. Nothing runs while the list is empty.
   listed by each file's `order`. The choice is settings.toml's `[pointer] theme, colour, fill,
   outline, size` (absent: `bibata-modern`, `classic`, 24), part of the trial (3.1a).
 - State `pointer {themes: [{id, name, author, repo, license, colours: [{id, name, dot:
-  ["#RRGGBB" fill, "#RRGGBB" outline]}]}], in_effect: Choice, saved: Choice, busy?: {theme,
-  colour}}`, Choice = `{theme, colour, size, fill?, outline?}` (`fill`/`outline` only with
+  ["#RRGGBB" fill, "#RRGGBB" outline]}]}], in_effect: Choice, saved: Choice, sizes: {smallest,
+  largest}, busy?: {theme, colour}}`, `sizes` the px range a try accepts (24..96), Choice = `{theme, colour, size, fill?, outline?}` (`fill`/`outline` only with
   `colour: "custom"`; a choice the catalog no longer has shows as what is in effect instead).
   `busy` while the tried or in-effect pointer downloads or builds.
 - Command `pointer.try {theme?, colour?, fill?, outline?, size?}` → `{}` once the new pointer

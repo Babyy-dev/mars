@@ -72,9 +72,18 @@ commands.
 
 - Only a pairing this core opened is shown, answered or called off; a request during a pairing
   opened elsewhere (mars-link's own command line) is left to whoever opened it.
-- The page sends `link.cancel` when it stops showing, and the settings module tells `link.cancel`
-  whenever it finds no Settings window (with the theme and arrangement trials), so a code is
-  never left open behind a closed window.
+- The page sends `link.cancel` when it stops showing, and this module calls the pairing off as
+  `link.cancel` does when `settings.window`'s generation changes (a window starts or ends) or it reads closed at its start,
+  so a code is never left open behind a closed window or carried into a new one.
+- A pairing that ends "paired" stops what must stop at once: the service already closed its
+  window, but a setup run may have opened another beside it (`CancelPairing`), and a setup
+  network this core opened stops. The ended pairing itself stays published until `link.pair`,
+  `link.cancel` or the Settings window coming or going, as the other endings do: state sent to
+  a lagging client is coalesced, so calling it off at once could leave that client seeing only
+  the final null and never "Paired". The page folds the card itself `pairedHoldMs` after it
+  reads "paired" and sends nothing then. Calling off a "paired" end makes no service call (that
+  `CancelPairing` was already sent), and a `link.pair` or `link.setup` right after waits for it
+  to finish before `StartPairing`/`StartSetup`: landing later, it would close the new code.
 - Called off while `StartPairing` is still running, the pairing is closed as soon as the service
   answers (a generation number tells the late answer apart).
 - `PairingEnded` while the code is still being made is ignored: it can only be about an older
@@ -82,7 +91,7 @@ commands.
 - `link.setup` is `link.pair` with the setup network: the pairing it opens (or the one already
   open) belongs to this core, so the phone that pairs from the setup page is asked about here.
   The setup itself is shown whoever started it, but only one this core opened is closed by
-  `link.cancel` (and so by the Settings window going away). A late `StartSetup` answer after it
+  `link.cancel` (and so by the Settings window going away), or by a pairing that ended "paired". A late `StartSetup` answer after it
   was called off stops setup and pairing again.
 - The setup's Wi-Fi QR code is made only when its text changes (a new network); progress
   updates (up to 4 a second during a download) reuse the rows.

@@ -248,6 +248,13 @@ fn choosing_a_scheme_writes_settings_and_runs_mars_theme() {
         theme["colors"]["accent"], "#A3BE8C",
         "shown before mars-theme runs"
     );
+    let palette = theme["palette"].as_array().unwrap();
+    assert_eq!(palette.len(), 17);
+    assert_eq!(palette[0], "#2E3440");
+    assert_eq!(
+        palette[8], "#A3BE8C",
+        "the chosen accent takes the accent's place"
+    );
     eventually(SHORT_WAIT, || home.calls_of("mars-theme") == 1);
     let cleared = client.call("theme.set", json!({"accent": ""})).unwrap();
     assert_eq!(cleared.unwrap(), json!({}));
@@ -255,6 +262,7 @@ fn choosing_a_scheme_writes_settings_and_runs_mars_theme() {
     let theme = snap(&core.socket(), "theme");
     assert_eq!(theme["accent"], "");
     assert_eq!(theme["colors"]["accent"], "#88C0D0");
+    assert_eq!(theme["palette"][8], "#88C0D0");
     let unknown = client
         .call("theme.set", json!({"scheme": "../nord"}))
         .unwrap();
@@ -264,55 +272,6 @@ fn choosing_a_scheme_writes_settings_and_runs_mars_theme() {
         .unwrap();
     assert_eq!(role.unwrap_err().code, "bad_request");
     eventually(SHORT_WAIT, || home.calls_of("mars-theme") == 2);
-}
-
-#[test]
-fn a_preview_answers_the_colours_and_changes_nothing() {
-    let home = Home::new("preview");
-    let core = home.core("theme");
-    let socket = core.socket();
-    eventually(SHORT_WAIT, || scheme_ids(&socket).len() == 3);
-    let before = snap(&socket, "theme");
-    let mut client = core.client(Role::Ctl);
-    let preview = client
-        .call(
-            "theme.preview",
-            json!({"scheme": "ember", "accent": "green"}),
-        )
-        .unwrap()
-        .unwrap();
-    assert_eq!(preview["colors"]["bg"], "#201010");
-    assert_eq!(preview["colors"]["accent"], "#A3BE8C");
-    assert_eq!(preview["dark"], true);
-    client
-        .call("theme.set", json!({"scheme": "ember", "accent": "green"}))
-        .unwrap()
-        .unwrap();
-    let set = snap(&socket, "theme");
-    assert_eq!(
-        set["colors"], preview["colors"],
-        "the same colours theme.set shows"
-    );
-    let unknown = client
-        .call("theme.preview", json!({"scheme": "solar"}))
-        .unwrap();
-    assert_eq!(unknown.unwrap_err().code, "not_found");
-    assert_ne!(before["colors"], set["colors"]);
-}
-
-#[test]
-fn a_preview_writes_nothing() {
-    let home = Home::new("preview-quiet");
-    let core = home.core("theme");
-    let mut client = core.client(Role::Ctl);
-    client
-        .call("theme.preview", json!({"scheme": "arctic"}))
-        .unwrap()
-        .unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    assert_eq!(home.settings(), "");
-    assert_eq!(home.calls_of("mars-theme"), 0);
-    assert_eq!(snap(&core.socket(), "theme")["scheme"], "nord");
 }
 
 #[test]
@@ -351,8 +310,18 @@ fn favourites_keep_references_newest_first() {
     assert_eq!(
         favourites,
         json!({"nord": [
-            {"url": PICTURE_URL, "name": "a face in blue"},
-            {"url": second, "name": "a lake at dusk"},
+            {
+                "url": PICTURE_URL,
+                "name": "a face in blue",
+                "origin": "dharmx/walls/abstract/a_face in blue.png",
+                "made_for": [],
+            },
+            {
+                "url": second,
+                "name": "a lake at dusk",
+                "origin": "dharmx/walls/lfs/a_lake at dusk.jpg",
+                "made_for": [],
+            },
         ]})
     );
     let settings = home.settings();
@@ -373,6 +342,13 @@ fn favourites_keep_references_newest_first() {
         .unwrap();
     assert_eq!(snap(&core.socket(), "wallpaper")["favourites"], json!({}));
     assert!(!home.settings().contains("lake"), "{}", home.settings());
+}
+
+#[test]
+fn an_own_picture_is_never_a_favourite() {
+    let home = Home::new("favourite-own");
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
     let own = client
         .call(
             "wallpaper.favourite",
@@ -513,7 +489,7 @@ fn the_saved_wallpaper_survives_a_trial() {
     let try_picture = |client: &mut Client, number: u32| {
         let url = format!("{PICTURE_URL}?{number}");
         client
-            .call("wallpaper.try", json!({"url": url, "recolour": true}))
+            .call("wallpaper.try", json!({"url": url}))
             .unwrap()
             .unwrap();
     };
@@ -581,6 +557,43 @@ fn a_window_from_before_a_core_restart_still_puts_the_trial_back() {
 }
 
 #[test]
+fn a_command_that_finds_a_window_from_before_this_core_keeps_its_trial() {
+    let home = Home::new("try-adopted");
+    let core = trying_core(&home, "30");
+    let socket = core.socket();
+    let mut window = std::process::Command::new("sh")
+        .args(["-c", LOCKING_MARS_UI, "mars-ui"])
+        .args(["--app", "settings", "--profile", "dev", "--socket"])
+        .arg(&socket)
+        .spawn()
+        .unwrap();
+    eventually(SHORT_WAIT, || {
+        fs::read_to_string(core.dir.join("settings.pid"))
+            .is_ok_and(|pid| pid.trim() == window.id().to_string())
+    });
+    let mut client = core.client(Role::Ctl);
+    client
+        .call("theme.try", json!({"scheme": "arctic"}))
+        .unwrap()
+        .unwrap();
+    client.call("settings.open", json!({})).unwrap().unwrap();
+    assert_eq!(snap(&socket, "settings.window")["open"], true);
+    eventually(LONG_WAIT, || {
+        applied_schemes(&home).last().map(String::as_str) == Some("arctic")
+    });
+    assert_eq!(
+        scheme_and_trying(&socket),
+        (json!("arctic"), json!(true)),
+        "the window it is tried in was only found, not opened"
+    );
+    window.wait().unwrap();
+    eventually(LONG_WAIT, || {
+        scheme_and_trying(&socket) == (json!("nord"), json!(false))
+    });
+    assert_eq!(home.calls_of("mars-ui"), 0);
+}
+
+#[test]
 fn opening_settings_over_a_left_over_trial_puts_it_back_first() {
     let home = Home::new("try-left");
     let core = trying_core(&home, "30");
@@ -609,7 +622,7 @@ fn saved_wallpapers_move_out_of_the_folded_data_folder() {
     fs::write(
         home.path(".config/mars/settings.toml"),
         format!(
-            "[theme]\nscheme = \"nord\"\n\n[wallpaper]\nfile = \"{0}/1.jpg\"\noriginal = \"{0}/1-original.png\"\nrecolour = false\n",
+            "[theme]\nscheme = \"nord\"\n\n[wallpaper]\nfile = \"{0}/1.jpg\"\noriginal = \"{0}/1-original.png\"\nfollow = false\n",
             old.display()
         ),
     )
@@ -623,7 +636,7 @@ fn saved_wallpapers_move_out_of_the_folded_data_folder() {
         settings.contains(&format!("file = \"{}/1.jpg\"", new.display())),
         "{settings}"
     );
-    assert!(settings.contains("recolour = false"), "{settings}");
+    assert!(settings.contains("follow = false"), "{settings}");
     eventually(LONG_WAIT, || home.calls_of("mars-theme") == 1);
 }
 
@@ -698,12 +711,151 @@ fn a_picked_scheme_brings_the_first_picture_of_its_collection() {
 }
 
 #[test]
-fn a_scheme_with_no_pictures_keeps_the_wallpaper() {
-    let home = Home::new("pick-none");
+fn with_a_chosen_accent_a_picked_scheme_recolours_its_own_picture() {
+    let home = Home::new("pick-accent");
+    recorded(&home, NORDIC_TREES_URL, TREES);
+    let core = home.core("theme,wallpaper");
+    let recolours = || snap(&core.socket(), "wallpaper")["recolours"].clone();
+    assert_eq!(
+        recolours(),
+        json!({"made_for_scheme": false, "other": true})
+    );
+    let mut client = core.client(Role::Ctl);
+    client
+        .call("theme.set", json!({"accent": "green"}))
+        .unwrap()
+        .unwrap();
+    eventually(SHORT_WAIT, || {
+        recolours() == json!({"made_for_scheme": true, "other": true})
+    });
+    assert_eq!(
+        scheme_picked(&core, "arctic"),
+        json!({"wallpaper": "changed"})
+    );
+    eventually(LONG_WAIT, || home.calls_of("mars-recolour") == 1);
+    let wallpaper = snap(&core.socket(), "wallpaper");
+    assert_eq!(wallpaper["recolour"], true, "it follows the green accent");
+}
+
+#[test]
+fn a_picture_made_for_the_scheme_is_recoloured_only_while_it_follows_a_chosen_accent() {
+    let home = Home::new("made-for-follows");
+    recorded(&home, NORDIC_TREES_URL, TREES);
+    let core = home.core("theme,wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let recolour = || snap(&core.socket(), "wallpaper")["recolour"].clone();
+    let mut call = |verb: &str, args: Value| client.call(verb, args).unwrap().unwrap();
+    call("theme.set", json!({"scheme": "arctic", "wallpaper": true}));
+    eventually(LONG_WAIT, || home.calls_of("mars-theme") == 1);
+    let original = wallpaper_files(&core);
+    assert_eq!(original.len(), 1, "{original:?}");
+    assert_eq!(recolour(), false);
+
+    call("theme.set", json!({"accent": "green"}));
+    eventually(LONG_WAIT, || wallpaper_files(&core).len() == 2);
+    assert_eq!(home.calls_of("mars-recolour"), 1);
+    eventually(SHORT_WAIT, || recolour() == true);
+
+    call("theme.set", json!({"accent": ""}));
+    eventually(LONG_WAIT, || wallpaper_files(&core) == original);
+    eventually(SHORT_WAIT, || recolour() == false);
+
+    call("theme.set", json!({"accent": "green"}));
+    eventually(LONG_WAIT, || wallpaper_files(&core).len() == 2);
+    assert_eq!(home.calls_of("mars-recolour"), 2);
+    call("wallpaper.follow", json!({"on": false}));
+    eventually(LONG_WAIT, || wallpaper_files(&core) == original);
+    eventually(SHORT_WAIT, || recolour() == false);
+    assert_eq!(home.calls_of("mars-recolour"), 2);
+}
+
+fn plain_scheme_added(home: &Home) {
     let plain = NORD
         .replace("\"Nord\"", "\"Plain\"")
         .replace("wallpapers = [\"linuxdotexe/nordic-wallpapers\"]\n", "");
     fs::write(home.path("repo/theme/schemes/plain.toml"), plain).unwrap();
+}
+
+#[test]
+fn the_topic_says_recolour_only_for_a_picture_shown_recoloured() {
+    let home = Home::new("recolour-shown");
+    recorded(&home, NORDIC_TREES_URL, TREES);
+    plain_scheme_added(&home);
+    let core = home.core("theme,wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let mut call = |verb: &str, args: Value| client.call(verb, args).unwrap().unwrap();
+    call("theme.set", json!({"scheme": "arctic", "wallpaper": true}));
+    eventually(LONG_WAIT, || home.calls_of("mars-theme") == 1);
+    call("wallpaper.follow", json!({"on": false}));
+    call("theme.set", json!({"scheme": "plain"}));
+    eventually(LONG_WAIT, || home.calls_of("mars-theme") == 2);
+    let wallpaper = snap(&core.socket(), "wallpaper");
+    assert_eq!(
+        wallpaper["recolours"],
+        json!({"made_for_scheme": false, "other": true})
+    );
+    assert_eq!(
+        wallpaper["recolour"], false,
+        "not made for plain, but nothing recoloured it"
+    );
+    assert_eq!(home.calls_of("mars-recolour"), 0);
+}
+
+#[test]
+fn a_recoloured_picture_with_no_origin_stays_recoloured() {
+    let home = Home::new("no-origin");
+    let old = home.path("data/mars/wallpaper");
+    fs::create_dir_all(&old).unwrap();
+    for name in ["1-original.png", "1.jpg"] {
+        fs::write(old.join(name), b"\x89PNG\r\n\x1a\nkept").unwrap();
+    }
+    fs::write(
+        home.path(".config/mars/settings.toml"),
+        format!(
+            "[theme]\nscheme = \"nord\"\n\n[wallpaper]\nfile = \"{0}/1.jpg\"\noriginal = \"{0}/1-original.png\"\nmade_for = \"#000000@0.85\"\n",
+            old.display()
+        ),
+    )
+    .unwrap();
+    let core = home.core("theme,wallpaper");
+    eventually(SHORT_WAIT, || !old.exists());
+    eventually(LONG_WAIT, || home.calls_of("mars-theme") == 1);
+    let mut client = core.client(Role::Ctl);
+    client
+        .call("theme.set", json!({"scheme": "arctic"}))
+        .unwrap()
+        .unwrap();
+    eventually(LONG_WAIT, || home.calls_of("mars-theme") == 2);
+    let settings = home.settings();
+    assert!(settings.contains("/1.jpg\""), "{settings}");
+    assert!(settings.contains("made_for"), "{settings}");
+    assert_eq!(wallpaper_files(&core), ["1-original.png", "1.jpg"]);
+    assert_eq!(snap(&core.socket(), "wallpaper")["recolour"], true);
+}
+
+#[test]
+fn writing_the_wallpaper_table_drops_the_retired_recolour_key() {
+    let home = Home::new("retired-recolour");
+    fs::write(
+        home.path(".config/mars/settings.toml"),
+        "[wallpaper]\nrecolour = true\n",
+    )
+    .unwrap();
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
+    client
+        .call("wallpaper.follow", json!({"on": false}))
+        .unwrap()
+        .unwrap();
+    let settings = home.settings();
+    assert!(settings.contains("follow = false"), "{settings}");
+    assert!(!settings.contains("recolour"), "{settings}");
+}
+
+#[test]
+fn a_scheme_with_no_pictures_keeps_the_wallpaper() {
+    let home = Home::new("pick-none");
+    plain_scheme_added(&home);
     let core = home.core("theme,wallpaper");
     assert_eq!(scheme_picked(&core, "plain"), json!({"wallpaper": "kept"}));
     eventually(LONG_WAIT, || home.calls_of("mars-theme") == 1);
@@ -802,10 +954,7 @@ fn a_catalog_comes_from_github_once_then_from_the_cache() {
 
 fn set_from_github(client: &mut Client) {
     let set = client
-        .call(
-            "wallpaper.set",
-            json!({"url": PICTURE_URL, "recolour": true}),
-        )
+        .call("wallpaper.set", json!({"url": PICTURE_URL}))
         .unwrap();
     assert_eq!(set.unwrap(), json!({}));
 }
@@ -837,10 +986,18 @@ fn a_wallpaper_is_kept_alone_on_disk() {
         .call("wallpaper.set", json!({"path": picked.to_str().unwrap()}))
         .unwrap();
     assert_eq!(own.unwrap(), json!({}));
-    let files = wallpaper_files(&core);
-    assert_eq!(files.len(), 1, "the previous picture went: {files:?}");
+    let own_files = wallpaper_files(&core);
+    assert_eq!(own_files.len(), 2, "{own_files:?}");
+    assert!(
+        own_files.iter().all(|file| !files.contains(file)),
+        "the previous picture went: {own_files:?}"
+    );
     assert!(picked.is_file(), "the user's own file stays");
-    assert_eq!(home.calls_of("mars-recolour"), 1);
+    assert_eq!(
+        home.calls_of("mars-recolour"),
+        2,
+        "a picture of your own is never made for a scheme"
+    );
 
     let html = home.path("page.png");
     fs::write(&html, "<html></html>").unwrap();
@@ -848,7 +1005,7 @@ fn a_wallpaper_is_kept_alone_on_disk() {
         .call("wallpaper.set", json!({"path": html.to_str().unwrap()}))
         .unwrap();
     assert_eq!(wrong.unwrap_err().code, "failed");
-    assert_eq!(wallpaper_files(&core).len(), 1);
+    assert_eq!(wallpaper_files(&core).len(), 2);
 }
 
 #[test]
@@ -947,7 +1104,7 @@ fn a_new_strength_recolours_the_kept_original() {
     let set = client
         .call(
             "wallpaper.set",
-            json!({"url": PICTURE_URL, "recolour": true, "strength": 0.3}),
+            json!({"url": PICTURE_URL, "strength": 0.3}),
         )
         .unwrap();
     assert_eq!(set.unwrap(), json!({}));

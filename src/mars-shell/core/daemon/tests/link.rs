@@ -92,7 +92,7 @@ fn paired_devices_are_listed_and_follow_the_service() {
 }
 
 #[test]
-fn pairing_shows_the_code_asks_and_ends() {
+fn pairing_shows_the_code_asks_and_ends_and_a_paired_end_stays_until_called_off() {
     let bus = Bus::start(BusKind::Session);
     let rt = runtime();
     let fake = rt.block_on(Fake::start(&bus.address, State::default()));
@@ -129,9 +129,11 @@ fn pairing_shows_the_code_asks_and_ends() {
     ui.call("link.answer", json!({"accept": true}))
         .unwrap()
         .unwrap();
-    let pairing = link(&core)["pairing"].clone();
-    assert_eq!(pairing["ended"], "paired");
-    assert_eq!(pairing["asking"]["name"], "Tablet");
+    assert_eq!(link(&core)["pairing"]["ended"], "paired");
+    eventually(LONG_WAIT, || {
+        fake.calls() == ["StartPairing", "AnswerPairing true", "CancelPairing"]
+    });
+    assert_eq!(link(&core)["pairing"]["ended"], "paired");
     let refused = ui
         .call("link.answer", json!({"accept": true}))
         .unwrap()
@@ -142,8 +144,38 @@ fn pairing_shows_the_code_asks_and_ends() {
     assert!(link(&core)["pairing"].is_null());
     assert_eq!(
         fake.calls(),
-        ["StartPairing", "AnswerPairing true", "CancelPairing"]
+        ["StartPairing", "AnswerPairing true", "CancelPairing"],
+        "the window closed after pairing is not called off again"
     );
+}
+
+#[test]
+fn a_new_code_right_after_pairing_is_not_closed_by_the_earlier_close() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(&bus.address, State::default()));
+    let core = link_core(&bus);
+    eventually(LONG_WAIT, || link(&core)["present"] == true);
+    let mut ui = core.client(Role::Ui);
+
+    ui.call("link.pair", json!({})).unwrap().unwrap();
+    rt.block_on(fake.ask_to_pair("Tablet", "tablet-key", "", &ScreenRow::default()));
+    eventually(LONG_WAIT, || !link(&core)["pairing"]["asking"].is_null());
+    ui.call("link.answer", json!({"accept": true}))
+        .unwrap()
+        .unwrap();
+    ui.call("link.pair", json!({})).unwrap().unwrap();
+    assert_eq!(
+        fake.calls(),
+        [
+            "StartPairing",
+            "AnswerPairing true",
+            "CancelPairing",
+            "StartPairing"
+        ]
+    );
+    assert_eq!(link(&core)["pairing"]["ended"], "");
+    assert_eq!(link(&core)["pairing"]["closes_at"], CLOSES_AT);
 }
 
 fn tablet_screen() -> ScreenRow {

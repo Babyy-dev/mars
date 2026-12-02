@@ -5,19 +5,24 @@ use tokio::io::AsyncReadExt;
 
 use super::catalog;
 use super::download::{self, MAX_PICTURE_BYTES};
+use super::fit::Fit;
 use super::following;
-use super::names::{is_inside, origin_of_url};
+use super::names::origin_of_url;
 use super::recolouring::{self, Recipe};
+use super::scheme_collections::SchemeCollections;
 use super::state::{self, file_origin, wallpaper_dir};
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::modules::theme::schemes;
-use crate::modules::theme::settings_file::{self, Entry, SettingsError, WallpaperSetting};
+use crate::modules::theme::settings_file::{
+    self, Entry, Settings, SettingsError, WallpaperSetting,
+};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::now_ms;
 
 const WALLPAPER_TABLE: &str = "wallpaper";
 const FAVOURITES_TABLE: &str = "wallpaper.favourites";
+const RETIRED_KEYS: [&str; 1] = ["recolour"];
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const JPEG_SIGNATURE: &[u8] = b"\xff\xd8\xff";
 const SIGNATURE_BYTES: u64 = 8;
@@ -30,7 +35,6 @@ enum Source {
 
 pub(super) struct Request {
     source: Source,
-    recolour: bool,
     strength: Option<f64>,
 }
 
@@ -59,14 +63,8 @@ impl Request {
                 ));
             }
         };
-        let recolour = match args.get("recolour") {
-            None | Some(Value::Null) => false,
-            Some(Value::Bool(recolour)) => *recolour,
-            Some(_) => return Err(CmdError::bad_request("recolour: true or false".into())),
-        };
         Ok(Request {
             source,
-            recolour,
             strength: strength_of(args.get("strength"))?,
         })
     }
@@ -150,27 +148,70 @@ fn settings_failed(error: &SettingsError) -> CmdError {
     CmdError::new("failed", error.to_string())
 }
 
+pub(super) fn retired_keys_dropped(
+    mut entries: Vec<(&'static str, Entry)>,
+) -> Vec<(&'static str, Entry)> {
+    entries.extend(RETIRED_KEYS.map(|key| (key, Entry::Absent)));
+    entries
+}
+
 async fn written(
     files: &SettingsFiles,
     mode: Mode,
-    table_name: &'static str,
     entries: Vec<(&'static str, Entry)>,
 ) -> Result<WallpaperSetting, CmdError> {
     let files = files.clone();
-    tokio::task::spawn_blocking(move || files.written(mode, table_name, &entries))
+    let entries = retired_keys_dropped(entries);
+    tokio::task::spawn_blocking(move || files.written(mode, WALLPAPER_TABLE, &entries))
         .await
         .map_err(|error| blocking_failed(&error))?
         .map(|settings| settings.wallpaper)
         .map_err(|error| settings_failed(&error))
 }
 
-pub(super) async fn current_setting(files: &SettingsFiles) -> Result<WallpaperSetting, CmdError> {
+async fn in_effect_settings(files: &SettingsFiles) -> Result<Settings, CmdError> {
     let files = files.clone();
     tokio::task::spawn_blocking(move || files.read_in_effect())
         .await
         .map_err(|error| blocking_failed(&error))?
-        .map(|settings| settings.wallpaper)
         .map_err(|error| settings_failed(&error))
+}
+
+pub(super) struct InEffect {
+    pub settings: Settings,
+    pub scheme: Option<String>,
+}
+
+impl InEffect {
+    #[must_use]
+    pub(super) fn fit(&self, scheme_collections: &SchemeCollections) -> Option<Fit> {
+        let origin = self.settings.wallpaper.origin.as_deref()?;
+        let collections = scheme_collections.of_scheme(self.scheme.as_deref()?)?;
+        Some(Fit::of(origin, collections))
+    }
+}
+
+pub(super) async fn in_effect_with_scheme(
+    source: Option<&Path>,
+    files: &SettingsFiles,
+) -> Result<InEffect, CmdError> {
+    let files = files.clone();
+    let source = source.map(Path::to_path_buf);
+    tokio::task::spawn_blocking(move || {
+        let settings = files
+            .read_in_effect()
+            .map_err(|error| settings_failed(&error))?;
+        let scheme = source.map(|source| schemes::chosen_scheme(Some(&source), &settings.theme));
+        Ok(InEffect { settings, scheme })
+    })
+    .await
+    .map_err(|error| blocking_failed(&error))?
+}
+
+pub(super) async fn current_setting(files: &SettingsFiles) -> Result<WallpaperSetting, CmdError> {
+    in_effect_settings(files)
+        .await
+        .map(|settings| settings.wallpaper)
 }
 
 pub(super) fn saved_original(files: &SettingsFiles) -> Result<Option<PathBuf>, SettingsError> {
@@ -209,8 +250,21 @@ pub(super) enum Picked {
 }
 
 impl Change<'_> {
-    pub(super) async fn picture_set(&self, request: Request) -> Result<(), CmdError> {
-        let replaced = self.picture_placed(request).await?;
+    pub(super) async fn picture_set(
+        &self,
+        request: Request,
+        scheme_collections: &SchemeCollections,
+    ) -> Result<(), CmdError> {
+        let source = self.the_source()?;
+        let now = in_effect_with_scheme(Some(&source), self.files).await?;
+        let collections = now
+            .scheme
+            .as_deref()
+            .and_then(|scheme| scheme_collections.of_scheme(scheme))
+            .unwrap_or_default();
+        let replaced = self
+            .picture_placed(request, now.settings, collections)
+            .await?;
         let applied = self.ctx.hub.ask("theme.apply", json!({})).await;
         applied.map_err(|_| CmdError::unavailable("the theme is restarting".into()))??;
         for old in replaced {
@@ -219,28 +273,28 @@ impl Change<'_> {
         Ok(())
     }
 
-    pub(super) async fn picked_for_scheme(&self, scheme: &str) -> Result<Picked, CmdError> {
-        let source = self
-            .source
-            .ok_or_else(|| CmdError::unavailable("the theme folder isn't there".into()))?
-            .to_path_buf();
-        let current = current_setting(self.files).await?;
-        let id = scheme.to_string();
-        let collections =
-            tokio::task::spawn_blocking(move || schemes::collections_of(&source, &id))
-                .await
-                .map_err(|error| blocking_failed(&error))?
-                .map_err(|error| CmdError::not_found(error.to_string()))?;
+    fn the_source(&self) -> Result<PathBuf, CmdError> {
+        self.source
+            .map(Path::to_path_buf)
+            .ok_or_else(|| CmdError::unavailable("the theme folder isn't there".into()))
+    }
+
+    pub(super) async fn picked_for_scheme(
+        &self,
+        scheme: &str,
+        scheme_collections: &SchemeCollections,
+    ) -> Result<Picked, CmdError> {
+        let collections = scheme_collections
+            .of_scheme(scheme)
+            .ok_or_else(|| CmdError::not_found(format!("no scheme {scheme}")))?;
+        let in_effect = in_effect_settings(self.files).await?;
+        let current = &in_effect.wallpaper;
         let favourite = current.favourites.get(scheme).and_then(|urls| urls.first());
-        let (url, made_for_scheme) = if let Some(favourite) = favourite {
-            let origin = origin_of_url(favourite);
-            let made = collections
-                .iter()
-                .any(|collection| is_inside(&origin, collection));
-            (favourite.clone(), made)
+        let url = if let Some(favourite) = favourite {
+            favourite.clone()
         } else if let Some(collection) = collections.first() {
             match catalog::first_picture(collection.clone()).await? {
-                Some(url) => (url, true),
+                Some(url) => url,
                 None => return Ok(Picked::Kept),
             }
         } else {
@@ -251,24 +305,28 @@ impl Change<'_> {
         }
         let request = Request {
             source: Source::Web(url),
-            recolour: !made_for_scheme,
             strength: None,
         };
-        let replaced = self.picture_placed(request).await?;
+        let replaced = self.picture_placed(request, in_effect, collections).await?;
         Ok(Picked::Changed { replaced })
     }
 
-    async fn picture_placed(&self, request: Request) -> Result<Vec<PathBuf>, CmdError> {
+    async fn picture_placed(
+        &self,
+        request: Request,
+        in_effect: Settings,
+        scheme_collections: &[String],
+    ) -> Result<Vec<PathBuf>, CmdError> {
         let folder = wallpaper_dir();
         tokio::fs::create_dir_all(&folder)
             .await
             .map_err(|error| CmdError::new("failed", format!("{}: {error}", folder.display())))?;
         let stamp = now_ms();
-        let previous = current_setting(self.files).await?;
-        let strength = request.strength.unwrap_or(previous.strength);
-        let recipe = if request.recolour {
+        let strength = request.strength.unwrap_or(in_effect.wallpaper.strength);
+        let origin = request.origin();
+        let recipe = if Fit::of(&origin, scheme_collections).recoloured(&in_effect) {
             Some(Recipe {
-                palette: recolouring::palette(self.source, self.files).await?,
+                palette: recolouring::palette(self.source, &in_effect.theme).await?,
                 strength,
             })
         } else {
@@ -281,12 +339,12 @@ impl Change<'_> {
         let entries = vec![
             ("file", text_entry(&file)),
             ("original", text_entry(&original)),
-            ("origin", Entry::Text(request.origin())),
-            ("recolour", Entry::Flag(request.recolour)),
+            ("origin", Entry::Text(origin)),
             ("strength", Entry::Number(strength)),
             ("made_for", made_for),
         ];
-        written(self.files, self.mode, WALLPAPER_TABLE, entries).await?;
+        written(self.files, self.mode, entries).await?;
+        let previous = in_effect.wallpaper;
         Ok([previous.file, previous.original]
             .into_iter()
             .flatten()
@@ -294,21 +352,14 @@ impl Change<'_> {
     }
 
     pub(super) async fn follow_set(&self, on: bool) -> Result<(), CmdError> {
-        written(
-            self.files,
-            self.mode,
-            WALLPAPER_TABLE,
-            vec![("follow", Entry::Flag(on))],
-        )
-        .await
-        .map(drop)
+        written(self.files, self.mode, vec![("follow", Entry::Flag(on))])
+            .await
+            .map(drop)
     }
 
     pub(super) async fn strength_set(&self, strength: f64) -> Result<(), CmdError> {
         let entries = vec![("strength", Entry::Number(strength))];
-        written(self.files, self.mode, WALLPAPER_TABLE, entries)
-            .await
-            .map(drop)
+        written(self.files, self.mode, entries).await.map(drop)
     }
 }
 

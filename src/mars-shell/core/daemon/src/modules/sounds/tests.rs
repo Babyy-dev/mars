@@ -79,10 +79,42 @@ fn chosen_theme(effective: &Effective, id: &str) -> Option<String> {
 }
 
 #[test]
+fn the_catalog_says_which_events_follow_the_theme_and_which_are_typing_sounds() {
+    let (dir, catalog) = fixture_catalog("event-kinds");
+    let listing = catalog.listing();
+    let event_of = |id: &str| {
+        listing["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|event| event["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        event_of("desktop-login"),
+        json!({"id": "desktop-login", "label": "Login", "kind": "alert", "follows_theme": false})
+    );
+    assert_eq!(
+        event_of("x-mars-key"),
+        json!({"id": "x-mars-key", "label": "Keys", "kind": "typing", "follows_theme": false})
+    );
+    assert_eq!(
+        event_of("x-mars-click"),
+        json!({"id": "x-mars-click", "label": "Clicks", "kind": "typing", "follows_theme": false})
+    );
+    assert_eq!(event_of("bell")["follows_theme"], true);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn the_catalog_lists_freedesktop_first_then_by_name_with_the_events_each_has() {
     let (dir, catalog) = fixture_catalog("listing");
     let listing = catalog.listing();
-    assert_eq!(listing["events"][0], "message");
+    assert_eq!(
+        listing["events"][0],
+        json!({"id": "message", "label": "Notification", "kind": "alert", "follows_theme": true})
+    );
     assert_eq!(listing["events"].as_array().unwrap().len(), 17);
     assert_eq!(
         listing["themes"],

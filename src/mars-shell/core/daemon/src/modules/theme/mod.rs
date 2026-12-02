@@ -18,12 +18,14 @@ use tokio::task::JoinSet;
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use crate::modules::settings::SettingsWindow;
 use crate::util::inotify::{Event, Inotify, dir_changes};
 use crate::util::xdg;
 use applying::Applier;
 use choosing::Setting;
 use trial::{Mode, SettingsFiles, TRIAL_FILE};
 
+pub(in crate::modules) const SCHEMES_TOPIC: &str = "theme.schemes";
 const COLORS_FILE: &str = "colors.css";
 const SETTLE: Duration = Duration::from_millis(40);
 const MISSING_RETRY: Duration = Duration::from_secs(30);
@@ -39,7 +41,7 @@ impl Module for Theme {
     fn topics(&self) -> Vec<(String, Kind)> {
         vec![
             ("theme".into(), Kind::State),
-            ("theme.schemes".into(), Kind::State),
+            (SCHEMES_TOPIC.into(), Kind::State),
         ]
     }
 
@@ -62,6 +64,8 @@ impl Module for Theme {
             let mut applying = applier.busy();
             let files = SettingsFiles::of(&ctx.opts.dir);
             let trial_watch = inotify.add(&ctx.opts.dir, dir_changes())?;
+            let mut settings_window = SettingsWindow::followed(&ctx.hub);
+            let parts = SettingParts::new(&ctx, source.as_deref(), &files, &applier);
             let mut shown = Shown::default();
             shown.reread(&ctx, source.as_deref(), &files).await;
             publish_schemes(&ctx, source.as_deref()).await;
@@ -82,15 +86,10 @@ impl Module for Theme {
                             publish_schemes(&ctx, source.as_deref()).await;
                         }
                         if touches(&events, trial_watch, TRIAL_FILE) {
-                            let mut setting = Setting { ctx: &ctx, source: source.as_deref(), files: &files, applier: &applier, shown: &mut shown, tasks: &mut tasks };
-                            setting.shown_now().await;
+                            parts.setting(&mut shown, &mut tasks).shown_now().await;
                         }
                     }
-                    Some(ended) = tasks.join_next() => {
-                        if let Err(error) = ended {
-                            log::warn!("a theme task: {error}");
-                        }
-                    }
+                    Some(Err(error)) = tasks.join_next() => log::warn!("a theme task: {error}"),
                     changed = applying.changed() => {
                         changed?;
                         if !*applying.borrow_and_update() {
@@ -103,13 +102,49 @@ impl Module for Theme {
                             shown.reread(&ctx, source.as_deref(), &files).await;
                         }
                     }
-                    cmd = ctx.cmd() => {
-                        let setting = Setting { ctx: &ctx, source: source.as_deref(), files: &files, applier: &applier, shown: &mut shown, tasks: &mut tasks };
-                        handle(setting, cmd).await;
-                    }
+                    () = settings_window.left_over() => parts.setting(&mut shown, &mut tasks).drop_left_over_trial().await,
+                    cmd = ctx.cmd() => handle(parts.setting(&mut shown, &mut tasks), cmd).await,
                 }
             }
         })
+    }
+}
+
+struct SettingParts<'run> {
+    ctx: &'run Ctx,
+    source: Option<&'run Path>,
+    files: &'run SettingsFiles,
+    applier: &'run Applier,
+}
+
+impl<'run> SettingParts<'run> {
+    fn new(
+        ctx: &'run Ctx,
+        source: Option<&'run Path>,
+        files: &'run SettingsFiles,
+        applier: &'run Applier,
+    ) -> SettingParts<'run> {
+        SettingParts {
+            ctx,
+            source,
+            files,
+            applier,
+        }
+    }
+
+    fn setting<'call>(
+        &'call self,
+        shown: &'call mut Shown,
+        tasks: &'call mut JoinSet<()>,
+    ) -> Setting<'call> {
+        Setting {
+            ctx: self.ctx,
+            source: self.source,
+            files: self.files,
+            applier: self.applier,
+            shown,
+            tasks,
+        }
     }
 }
 
@@ -117,7 +152,6 @@ async fn handle(setting: Setting<'_>, cmd: Cmd) {
     match cmd.verb.as_str() {
         "theme.set" => setting.set(cmd, Mode::Save).await,
         "theme.try" => setting.set(cmd, Mode::Try).await,
-        "theme.preview" => choosing::preview(cmd, setting.source, setting.files).await,
         "settings.save" => setting.save(cmd).await,
         "settings.revert" => setting.revert(cmd).await,
         "theme.apply" if cmd.from.role.is_none() => setting.applier.request(Some(cmd.reply)),
@@ -157,9 +191,12 @@ impl Shown {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             let mut state = colors::colors_state(&text, colors::file_mtime(&file));
             let settings = files.in_effect_or_default();
-            state["scheme"] = json!(schemes::chosen_scheme(source.as_deref(), &settings.theme));
-            state["accent"] = json!(schemes::shown_accent(&settings.theme));
-            state["trying"] = json!(files.trying());
+            choosing::choice_shown(
+                &mut state,
+                source.as_deref(),
+                &settings.theme,
+                files.trying(),
+            );
             state
         })
         .await;
@@ -220,11 +257,11 @@ pub(in crate::modules) fn theme_dir() -> PathBuf {
 
 async fn publish_schemes(ctx: &Ctx, source: Option<&Path>) {
     let Some(source) = source.map(Path::to_path_buf) else {
-        ctx.state("theme.schemes", json!({"schemes": [], "recolour": []}));
+        ctx.state(SCHEMES_TOPIC, json!({"schemes": [], "recolour": []}));
         return;
     };
     match tokio::task::spawn_blocking(move || schemes::listing(&source)).await {
-        Ok(listing) => ctx.state("theme.schemes", listing),
+        Ok(listing) => ctx.state(SCHEMES_TOPIC, listing),
         Err(error) => log::warn!("listing the schemes: {error}"),
     }
 }

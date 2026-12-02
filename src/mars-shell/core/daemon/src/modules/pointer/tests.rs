@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::applying::{self, Applied};
 use super::build_claim::{BuildClaim, names_being_built};
 use super::catalog::{CardSource, Catalog, PointerTheme, ReadySource, Unreadable, theme_in};
-use super::choice::{Colouring, PointerChoice, PointerSize};
+use super::choice::{self, Colouring, PointerChoice, PointerSize};
 use super::installed_folders;
 use super::look::Look;
 use super::pictures::{link_target, linked_path};
@@ -290,6 +290,23 @@ fn a_wrong_try_says_why() {
         ),
         "bad_request"
     );
+}
+
+#[test]
+fn the_published_size_limits_are_what_a_try_accepts() {
+    let limits = PointerSize::limits_json();
+    let smallest = limits["smallest"].as_i64().unwrap();
+    let largest = limits["largest"].as_i64().unwrap();
+    assert!(smallest < largest);
+    for accepted in [smallest, largest] {
+        assert_eq!(
+            choice::size_asked(&json!(accepted)).unwrap().px(),
+            u32::try_from(accepted).unwrap()
+        );
+    }
+    for refused in [smallest - 1, largest + 1] {
+        assert!(choice::size_asked(&json!(refused)).is_err(), "{refused}");
+    }
 }
 
 #[test]

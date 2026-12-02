@@ -282,17 +282,6 @@ pub(super) fn listing(source: &Path) -> Value {
     json!({"schemes": schemes, "recolour": recolour})
 }
 
-pub(in crate::modules) fn collections_of(
-    source: &Path,
-    id: &str,
-) -> Result<Vec<String>, SchemeError> {
-    if !is_scheme_id(id) {
-        return Err(SchemeError::NotFound(id.to_string()));
-    }
-    let path = schemes_dir(source).join(format!("{id}.{SCHEME_EXTENSION}"));
-    Ok(scheme_at(&path)?.wallpapers)
-}
-
 #[must_use]
 pub(in crate::modules) fn chosen_scheme(source: Option<&Path>, choice: &ThemeChoice) -> String {
     if let Some(scheme) = &choice.scheme {
@@ -305,7 +294,7 @@ pub(in crate::modules) fn chosen_scheme(source: Option<&Path>, choice: &ThemeCho
 }
 
 #[must_use]
-pub(super) fn shown_accent(choice: &ThemeChoice) -> String {
+pub(in crate::modules) fn shown_accent(choice: &ThemeChoice) -> String {
     choice
         .accent
         .clone()

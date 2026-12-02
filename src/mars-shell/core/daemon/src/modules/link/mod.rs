@@ -25,6 +25,7 @@ use tokio::sync::mpsc;
 
 use crate::hub::Follower;
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use crate::modules::settings::SettingsWindow;
 use bar::BAR_TOPIC;
 use linking::{Linking, SOUND_TOPIC, TOPIC};
 use panel::DEVICES_TOPIC;
@@ -69,6 +70,7 @@ impl Module for Link {
             let mut linking = Linking::new(ctx.clone(), service, came_tx, reach_tx, owner);
             let mut shown = ctx.shown();
             let mut arrangement: Option<Follower> = None;
+            let mut settings_window = SettingsWindow::followed(&ctx.hub);
             linking
                 .reach()
                 .shown_changed(Reach::surfaces_show_it(&shown.borrow()));
@@ -78,6 +80,7 @@ impl Module for Link {
                     Some(came) = came.recv() => linking.came(came),
                     Some(came) = reach_came.recv() => linking.reach().came(came),
                     cmd = ctx.cmd() => linking.command(cmd),
+                    () = settings_window.left_over() => linking.drop_left_over_pairing(),
                     changed = shown.changed() => {
                         changed.context("link: the hub went away")?;
                         let showing = Reach::surfaces_show_it(&shown.borrow_and_update());

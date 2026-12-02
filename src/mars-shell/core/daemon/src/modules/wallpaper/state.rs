@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
@@ -7,11 +8,13 @@ use tokio::sync::watch;
 use super::depth_files::DepthFiles;
 use super::depth_maps;
 use super::depth_shown::DepthSeen;
+use super::fit::Fit;
 use super::names::{origin_of_url, picture_name};
+use super::scheme_collections::SchemeCollections;
 use super::setting::saved_original;
 use crate::module::Ctx;
 use crate::modules::depth;
-use crate::modules::theme::settings_file::WallpaperSetting;
+use crate::modules::theme::settings_file::{Settings, WallpaperSetting};
 use crate::modules::theme::theme_dir;
 use crate::modules::theme::trial::SettingsFiles;
 use crate::util::xdg;
@@ -58,22 +61,32 @@ fn linked_wallpaper() -> Option<PathBuf> {
     Some(link.parent()?.join(target))
 }
 
-fn state_of(setting: &WallpaperSetting, busy: Busy, depth: &Value) -> Value {
+fn state_of(
+    in_effect: &Settings,
+    scheme_collections: &SchemeCollections,
+    busy: Busy,
+    depth: &Value,
+) -> Value {
+    let setting = &in_effect.wallpaper;
     json!({
         "file": setting.file.clone().or_else(linked_wallpaper),
         "origin": setting.origin,
         "name": setting.origin.as_deref().map(name_of),
-        "recolour": setting.recolour,
+        "recolour": setting.made_for.is_some(),
         "follow": setting.follow,
         "strength": setting.strength,
-        "favourites": favourites_of(setting),
+        "favourites": favourites_of(setting, scheme_collections),
+        "recolours": {
+            "made_for_scheme": Fit::MadeForScheme.recoloured(in_effect),
+            "other": Fit::Other.recoloured(in_effect),
+        },
         "busy": busy == Busy::Working,
         "bytes": kept_bytes(setting),
         "depth": depth,
     })
 }
 
-fn favourites_of(setting: &WallpaperSetting) -> Value {
+fn favourites_of(setting: &WallpaperSetting, scheme_collections: &SchemeCollections) -> Value {
     let schemes: serde_json::Map<String, Value> = setting
         .favourites
         .iter()
@@ -81,9 +94,12 @@ fn favourites_of(setting: &WallpaperSetting) -> Value {
             let pictures: Vec<Value> = urls
                 .iter()
                 .map(|url| {
+                    let origin = origin_of_url(url);
                     json!({
                         "url": url,
-                        "name": picture_name(&origin_of_url(url)),
+                        "name": picture_name(&origin),
+                        "made_for": scheme_collections.schemes_made_for(&origin),
+                        "origin": origin,
                     })
                 })
                 .collect();
@@ -97,15 +113,26 @@ fn favourites_of(setting: &WallpaperSetting) -> Value {
 pub(super) struct Publisher {
     ctx: Ctx,
     depth_failed_for: watch::Receiver<Option<PathBuf>>,
+    scheme_collections: watch::Receiver<Arc<SchemeCollections>>,
 }
 
 impl Publisher {
     #[must_use]
-    pub(super) fn new(ctx: &Ctx, depth_failed_for: watch::Receiver<Option<PathBuf>>) -> Publisher {
+    pub(super) fn new(
+        ctx: &Ctx,
+        depth_failed_for: watch::Receiver<Option<PathBuf>>,
+        scheme_collections: watch::Receiver<Arc<SchemeCollections>>,
+    ) -> Publisher {
         Publisher {
             ctx: ctx.clone(),
             depth_failed_for,
+            scheme_collections,
         }
+    }
+
+    #[must_use]
+    pub(super) fn scheme_collections(&self) -> Arc<SchemeCollections> {
+        Arc::clone(&self.scheme_collections.borrow())
     }
 
     pub(super) async fn publish(&self, busy: Busy) {
@@ -113,8 +140,9 @@ impl Publisher {
         let model = depth::published_model_state(&self.ctx.hub);
         let acting = depth_maps::may_run(&self.ctx);
         let failed_for = self.depth_failed_for.borrow().clone();
+        let scheme_collections = self.scheme_collections();
         let read = tokio::task::spawn_blocking(move || {
-            let in_effect = files.in_effect_or_default().wallpaper;
+            let in_effect = files.in_effect_or_default();
             let saved = saved_original(&files).unwrap_or_else(|error| {
                 log::warn!("{error}");
                 None
@@ -124,12 +152,12 @@ impl Publisher {
                 acting,
                 folder: &wallpaper_dir(),
                 model_file: &depth::model_file(),
-                in_effect: in_effect.original.as_deref(),
+                in_effect: in_effect.wallpaper.original.as_deref(),
                 saved: saved.as_deref(),
                 failed_for: failed_for.as_deref(),
             }
             .shown();
-            state_of(&in_effect, busy, &depth)
+            state_of(&in_effect, &scheme_collections, busy, &depth)
         })
         .await;
         match read {

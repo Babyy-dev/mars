@@ -92,7 +92,6 @@ pub(in crate::modules) struct WallpaperSetting {
     pub made_for: Option<String>,
     pub strength: f64,
     pub favourites: BTreeMap<String, Vec<String>>,
-    pub recolour: bool,
     pub follow: bool,
 }
 
@@ -105,7 +104,6 @@ impl Default for WallpaperSetting {
             made_for: None,
             strength: DEFAULT_STRENGTH,
             favourites: BTreeMap::new(),
-            recolour: false,
             follow: true,
         }
     }
@@ -384,7 +382,6 @@ fn settings_in(document: &DocumentMut) -> Settings {
             made_for: text_in(wallpaper, "made_for"),
             strength: number_in(wallpaper, "strength").unwrap_or(defaults.strength),
             favourites: favourites_in(wallpaper),
-            recolour: flag_in(wallpaper, "recolour").unwrap_or(defaults.recolour),
             follow: flag_in(wallpaper, "follow").unwrap_or(defaults.follow),
         },
         sounds: SoundsSetting {
@@ -725,17 +722,16 @@ mod tests {
             WALLPAPER,
             &[
                 ("file", Entry::Text("/w/1.jpg".into())),
-                ("recolour", Entry::Flag(true)),
+                ("follow", Entry::Flag(false)),
             ],
         )
         .unwrap();
         assert_eq!(settings.wallpaper.file, Some(PathBuf::from("/w/1.jpg")));
-        assert!(settings.wallpaper.recolour);
-        assert!(settings.wallpaper.follow);
+        assert!(!settings.wallpaper.follow);
         assert_eq!(settings.theme, ThemeChoice::default());
-        let cleared = update_table(&path, WALLPAPER, &[("recolour", Entry::Absent)]).unwrap();
-        assert!(!cleared.wallpaper.recolour);
-        assert!(!fs::read_to_string(&path).unwrap().contains("recolour"));
+        let cleared = update_table(&path, WALLPAPER, &[("follow", Entry::Absent)]).unwrap();
+        assert!(cleared.wallpaper.follow);
+        assert!(!fs::read_to_string(&path).unwrap().contains("follow"));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
