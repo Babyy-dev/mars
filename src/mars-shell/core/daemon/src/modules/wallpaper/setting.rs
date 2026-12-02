@@ -9,6 +9,7 @@ use super::fit::Fit;
 use super::following;
 use super::names::origin_of_url;
 use super::recolouring::{self, Recipe};
+use super::repo_listings::RepoListings;
 use super::scheme_collections::SchemeCollections;
 use super::state::{self, file_origin, wallpaper_dir};
 use crate::mailbox::CmdError;
@@ -283,6 +284,7 @@ impl Change<'_> {
         &self,
         scheme: &str,
         scheme_collections: &SchemeCollections,
+        listings: &RepoListings,
     ) -> Result<Picked, CmdError> {
         let collections = scheme_collections
             .of_scheme(scheme)
@@ -293,7 +295,7 @@ impl Change<'_> {
         let url = if let Some(favourite) = favourite {
             favourite.clone()
         } else if let Some(collection) = collections.first() {
-            match catalog::first_picture(collection.clone()).await? {
+            match catalog::first_picture(listings, collection).await? {
                 Some(url) => url,
                 None => return Ok(Picked::Kept),
             }

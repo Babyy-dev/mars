@@ -40,6 +40,7 @@ const STOP_POLL: Duration = Duration::from_millis(5);
 const EVENTUALLY_POLL: Duration = Duration::from_millis(20);
 const DEAD_BUS: &str = "unix:path=/nonexistent";
 const NO_DISPLAY: &str = "mars-core-test-no-display";
+const NO_GH_ACCOUNT: &str = "gh-signed-out";
 
 static NEXT_CORE_NUMBER: AtomicU32 = AtomicU32::new(0);
 
@@ -89,6 +90,9 @@ impl Core {
             .env("DBUS_SESSION_BUS_ADDRESS", DEAD_BUS)
             .env("WAYLAND_DISPLAY", NO_DISPLAY)
             .env_remove("DISPLAY")
+            .env_remove("GH_TOKEN")
+            .env_remove("GITHUB_TOKEN")
+            .env("GH_CONFIG_DIR", self.dir.join(NO_GH_ACCOUNT))
             .envs(self.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())

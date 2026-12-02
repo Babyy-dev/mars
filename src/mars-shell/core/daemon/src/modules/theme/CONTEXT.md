@@ -34,6 +34,9 @@ schemes folder and the theme folder (for base.toml) are watched, so a file added
 deleted shows at once; a file that doesn't parse or lacks a role is skipped and logged.
 `palette` in `theme.schemes` is the scheme's own; the accent choice replaces index 8 only in
 `theme`'s `palette` (the one in effect, which the recolour and Settings' preview shader use).
+The folder layout (`base.toml`, `schemes/*.toml`) and the two collection lists (base's
+`recolour`, a scheme's `wallpapers`) are read through `mars-wallpaper-collections`
+(`core/collections`), because the thumbnail job on GitHub reads the same files without core.
 
 ## theme.set: instant, then applied once
 
@@ -192,12 +195,14 @@ Commands (every one replies once; errors use the usual codes):
   `bad_request`. A scheme change keeps the chosen accent role. Acting (a dev core answers
   `denied`).
 - `wallpaper.catalog {"repo": "owner/repo"}` → `{"pictures": [{"name": s, "url": s,
-  "bytes": i|null, "origin": s, "made_for": [scheme id]}]}` in the repo's path order (`bytes`
-  null for a Git LFS picture: its size isn't in the listing). `origin` is what `wallpaper`'s
+  "bytes": i|null, "origin": s, "made_for": [scheme id]}]}` in the
+  repo's path order (`bytes` null for a Git LFS picture: its size isn't in the listing).
+  `origin` is what `wallpaper`'s
   `origin` will be once it is set; `made_for` every scheme whose collections hold it (worked
   out at each answer, not cached, so an edited scheme file shows at once). Not acting (it only reads GitHub and its cache).
-  GitHub's answer when it refuses (rate limit) → `failed` "GitHub is busy. Try again later.";
-  no network → `unavailable`.
+  GitHub's answer when it refuses (rate limit), asked again signed in when the person has a
+  GitHub token, and still refused → the kept listing however old, else `failed` "GitHub is
+  busy. Try again later."; no network → the kept listing however old, else `unavailable`.
 - `wallpaper.set {"url": "https://…"} | {"path": "/abs/file"}, "strength"?: r` →
   `{}` (`strength` optional, 0..1, saved as the new strength; recoloured as `recolours` says,
   a path never being made for a scheme) once the
@@ -217,12 +222,16 @@ Commands (every one replies once; errors use the usual codes):
   palette the current file was made for). Outside 0..1 → `bad_request`. Acting.
 - `wallpaper.choose {}` → `{"path": "/abs/file"}` or `{"path": null}` when cancelled. The
   portal's chooser, one picture, filter *.jpg *.jpeg *.png. No timeout (waits on the user).
-- `wallpaper.thumb {"url": "https://…"}` → `{"path": "/abs/….jpg"}`: the picture
-  downloaded (same curl limits as `wallpaper.set`), shrunk by `mars-recolour --cover 800x500`
-  (covers a 400×250 tile at 2x, aspect kept, never enlarged, no recolouring), kept in
-  `$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>.jpg` until 10 minutes after it was last
-  asked for. Three downloads at a time, the rest wait in order; the same URL asked twice
-  shares one download. Not acting (a dev core makes them in its scratch cache). Timeout 120 s.
+- `wallpaper.thumb {"url": "https://…"}` → `{"path": "/abs/….jpg"}`. Core looks the URL's
+  git blob sha up in its kept listing of the URL's repo (none when that repo was never listed),
+  and fetches the made-ahead thumbnail itself when there is a sha and the URL's origin lies in
+  a collection offered by default; otherwise, or when that isn't there, the picture is
+  downloaded (same curl limits as `wallpaper.set`) and shrunk by `mars-recolour --cover 480x300`
+  (aspect kept, never enlarged, no recolouring). Kept as
+  `$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha>.jpg` (`<sha1 of url>.jpg` without a sha) and
+  bounded by mars-cleanup (wallpaper/CONTEXT.md "Thumbnails"). Eight downloads at a time, the
+  rest wait in order; asks for the same picture share one download. Not acting (a dev core
+  makes them in its scratch cache). Timeout 120 s.
 - Core-internal: `theme.apply {}` (the wallpaper asks it;
   clients get `denied`) and `wallpaper.reread {}` (republishes `wallpaper`).
 - `syntax` keys are the TOML's long names, not `kw`/`fn`/...

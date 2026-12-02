@@ -9,6 +9,7 @@ use std::fmt::Write;
 use std::fs;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use common::{Core, LONG_WAIT, SHORT_WAIT, calls, eventually, logging_script, snap, until};
 use mars_core_proto::client::Client;
@@ -61,6 +62,8 @@ const TREES: &str = include_str!("fixtures/wallpaper_trees.json");
 const TREES_URL: &str = "https://api.github.com/repos/dharmx/walls/git/trees/HEAD?recursive=1";
 const PICTURE_URL: &str =
     "https://raw.githubusercontent.com/dharmx/walls/HEAD/abstract/a_face%20in%20blue.png";
+const LISTINGS: &str = "cache/mars/wallpapers";
+const REPO_LISTINGS: &str = "cache/mars/wallpapers/repos";
 
 struct Home {
     root: PathBuf,
@@ -462,7 +465,7 @@ fn reverting_after_two_tries_lands_on_the_saved_choice() {
     eventually(LONG_WAIT, || {
         applied_schemes(&home).last().map(String::as_str) == Some("nord")
     });
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    std::thread::sleep(Duration::from_millis(300));
     assert_eq!(
         applied_schemes(&home).last().map(String::as_str),
         Some("nord")
@@ -901,28 +904,65 @@ fn an_observing_core_changes_nothing() {
     assert!(calls(&home.path("bin")).is_empty());
 }
 
-fn recorded(home: &Home, url: &str, body: &str) {
-    let digest = Sha1::digest(url.as_bytes())
+fn sha1_hex(text: &str) -> String {
+    Sha1::digest(text.as_bytes())
         .iter()
         .fold(String::new(), |mut hex, byte| {
             write!(hex, "{byte:02x}").unwrap();
             hex
-        });
-    let name = format!("{digest}.json");
-    let answer = json!({"status": 200, "body": body});
+        })
+}
+
+fn replayed(home: &Home, url: &str, answer: &Value) {
+    let name = format!("{}.json", sha1_hex(url));
     fs::write(home.path("replay").join(name), answer.to_string()).unwrap();
+}
+
+fn recorded(home: &Home, url: &str, body: &str) {
+    replayed(home, url, &json!({"status": 200, "body": body}));
+}
+
+fn refused(home: &Home, url: &str) {
+    replayed(home, url, &json!({"status": 403}));
+}
+
+fn catalog_of(client: &mut Client, collection: &str) -> Value {
+    client
+        .call("wallpaper.catalog", json!({"repo": collection}))
+        .unwrap()
+        .unwrap()
+}
+
+fn listing_aged_past_a_week(core: &Core, file_name: &str) {
+    let week_and_a_day_ago = SystemTime::now() - Duration::from_hours(8 * 24);
+    fs::File::options()
+        .write(true)
+        .open(core.dir.join(REPO_LISTINGS).join(file_name))
+        .unwrap()
+        .set_modified(week_and_a_day_ago)
+        .unwrap();
+}
+
+fn listing_files(core: &Core) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(core.dir.join(REPO_LISTINGS))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
 }
 
 #[test]
 fn a_catalog_comes_from_github_once_then_from_the_cache() {
     let home = Home::new("catalog");
     recorded(&home, TREES_URL, TREES);
-    let core = home.core("wallpaper");
+    let mut core = home.core("wallpaper");
+    let old_collection_listing = core.dir.join(LISTINGS).join("dharmx__walls__outrun.json");
+    fs::create_dir_all(core.dir.join(LISTINGS)).unwrap();
+    fs::write(&old_collection_listing, r#"{"pictures": []}"#).unwrap();
+    core.restart();
     let mut client = core.client(Role::Ctl);
-    let first = client
-        .call("wallpaper.catalog", json!({"repo": "dharmx/walls"}))
-        .unwrap()
-        .unwrap();
+    let first = catalog_of(&mut client, "dharmx/walls");
     let pictures = first["pictures"].as_array().unwrap();
     assert_eq!(pictures.len(), 4);
     assert!(
@@ -931,16 +971,14 @@ fn a_catalog_comes_from_github_once_then_from_the_cache() {
             .unwrap()
             .starts_with("https://media.githubusercontent.com/media/")
     );
+    assert!(pictures.iter().all(|picture| picture.get("sha").is_none()));
+    assert_eq!(listing_files(&core), ["dharmx__walls.json"]);
     assert!(
-        core.dir
-            .join("cache/mars/wallpapers/dharmx__walls.json")
-            .is_file()
+        !old_collection_listing.exists(),
+        "a listing kept per collection goes once one is kept per repo"
     );
     common::remove_dir_if_present(&home.path("replay"));
-    let again = client
-        .call("wallpaper.catalog", json!({"repo": "dharmx/walls"}))
-        .unwrap()
-        .unwrap();
+    let again = catalog_of(&mut client, "dharmx/walls");
     assert_eq!(again, first);
     let offline = client
         .call("wallpaper.catalog", json!({"repo": "someone/else"}))
@@ -950,6 +988,63 @@ fn a_catalog_comes_from_github_once_then_from_the_cache() {
         .call("wallpaper.catalog", json!({"repo": "../walls"}))
         .unwrap();
     assert_eq!(bad.unwrap_err().code, "bad_request");
+}
+
+#[test]
+fn folder_collections_of_one_repo_share_one_listing() {
+    let home = Home::new("catalog-folders");
+    recorded(&home, TREES_URL, TREES);
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let abstract_pictures = catalog_of(&mut client, "dharmx/walls/abstract");
+    assert_eq!(abstract_pictures["pictures"].as_array().unwrap().len(), 3);
+    common::remove_dir_if_present(&home.path("replay"));
+    let lake_folder = catalog_of(&mut client, "dharmx/walls/lfs");
+    let lake = lake_folder["pictures"].as_array().unwrap();
+    assert_eq!(
+        lake.len(),
+        1,
+        "listed from the repo's kept listing, not asked again"
+    );
+    assert_eq!(lake[0]["origin"], "dharmx/walls/lfs/a_lake at dusk.jpg");
+    assert_eq!(listing_files(&core), ["dharmx__walls.json"]);
+}
+
+#[test]
+fn an_old_listing_answers_while_github_refuses() {
+    let home = Home::new("catalog-stale");
+    recorded(&home, TREES_URL, TREES);
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let first = catalog_of(&mut client, "dharmx/walls");
+    listing_aged_past_a_week(&core, "dharmx__walls.json");
+    refused(&home, TREES_URL);
+    assert_eq!(catalog_of(&mut client, "dharmx/walls"), first);
+    refused(&home, NORDIC_TREES_URL);
+    let never_listed = client
+        .call(
+            "wallpaper.catalog",
+            json!({"repo": "linuxdotexe/nordic-wallpapers"}),
+        )
+        .unwrap();
+    assert_eq!(never_listed.unwrap_err().code, "failed");
+}
+
+#[test]
+fn an_old_listing_answers_while_github_fails_but_not_once_the_repo_is_gone() {
+    let home = Home::new("catalog-server-trouble");
+    recorded(&home, TREES_URL, TREES);
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let first = catalog_of(&mut client, "dharmx/walls");
+    listing_aged_past_a_week(&core, "dharmx__walls.json");
+    replayed(&home, TREES_URL, &json!({"status": 503}));
+    assert_eq!(catalog_of(&mut client, "dharmx/walls"), first);
+    replayed(&home, TREES_URL, &json!({"status": 404}));
+    let gone = client
+        .call("wallpaper.catalog", json!({"repo": "dharmx/walls"}))
+        .unwrap();
+    assert_eq!(gone.unwrap_err().code, "not_found");
 }
 
 fn set_from_github(client: &mut Client) {
@@ -1142,7 +1237,7 @@ fn fast_scheme_changes_end_on_the_last_one_asked_for() {
         let written = fs::read_to_string(home.path(".config/mars/theme/colors.css"));
         written.is_ok_and(|text| text.contains("#2E3440")) && home.calls_of("mars-theme") == 2
     });
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    std::thread::sleep(Duration::from_millis(500));
     assert_eq!(
         home.calls_of("mars-theme"),
         2,
@@ -1173,7 +1268,7 @@ fn the_colours_shown_at_once_are_the_ones_mars_theme_writes() {
             fs::read_to_string(home.path(".config/mars/theme/colors.css"))
                 .is_ok_and(|text| text.contains(shown["colors"]["bg"].as_str().unwrap()))
         });
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(300));
         assert_eq!(
             snap(&socket, "theme"),
             shown,
@@ -1182,37 +1277,100 @@ fn the_colours_shown_at_once_are_the_ones_mars_theme_writes() {
     }
 }
 
-#[test]
-fn thumbnails_are_made_once_and_kept() {
-    let home = Home::new("thumbs");
-    let core = home.core("wallpaper");
-    let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
-    let mut client = core.client(Role::Ctl);
-    let first = client
-        .call("wallpaper.thumb", json!({"url": PICTURE_URL}))
-        .unwrap()
-        .unwrap();
-    let path = PathBuf::from(first["path"].as_str().unwrap());
-    assert!(path.is_file());
-    assert_eq!(path.parent().unwrap(), thumbs);
-    assert_eq!(path.extension(), Some("jpg".as_ref()));
-    let again = client
-        .call("wallpaper.thumb", json!({"url": PICTURE_URL}))
-        .unwrap()
-        .unwrap();
-    assert_eq!(again, first);
-    let fetches = calls(&home.path("bin"));
-    let fetches: Vec<&String> = fetches
-        .iter()
-        .filter(|call| call.starts_with("curl"))
-        .collect();
-    assert_eq!(fetches.len(), 1);
-    assert!(
-        fetches[0].contains("https://wsrv.nl/?url="),
-        "{}",
-        fetches[0]
+const NORDIC_PICTURE_URL: &str =
+    "https://raw.githubusercontent.com/linuxdotexe/nordic-wallpapers/HEAD/abstract/a_lake.png";
+const OUTSIDE_PICTURE_URL: &str = "https://raw.githubusercontent.com/bob/mine/HEAD/a_hill.png";
+const PICTURE_SHA: &str = "5df764a0ed49593422012eb70da1d7cf5d4fa198";
+const CHANGED_PICTURE_SHA: &str = "77aa64a0ed49593422012eb70da1d7cf5d4fa198";
+const MADE_AHEAD_URL: &str = "https://raw.githubusercontent.com/marsian83/mars-wallpaper-thumbs/main/thumbs/5d/5df764a0ed49593422012eb70da1d7cf5d4fa198.jpg";
+const CHANGED_MADE_AHEAD_URL: &str = "https://raw.githubusercontent.com/marsian83/mars-wallpaper-thumbs/main/thumbs/77/77aa64a0ed49593422012eb70da1d7cf5d4fa198.jpg";
+
+const OUTSIDE_TREES_URL: &str = "https://api.github.com/repos/bob/mine/git/trees/HEAD?recursive=1";
+
+fn one_picture_tree(path: &str, sha: &str) -> String {
+    json!({
+        "sha": "6bf4d733ebf2b484a37c17d742eb47e5139e6a14",
+        "truncated": false,
+        "tree": [{"path": path, "type": "blob", "sha": sha, "size": 50_000}],
+    })
+    .to_string()
+}
+
+fn nordic_listed(home: &Home, client: &mut Client, sha: &str) {
+    recorded(
+        home,
+        NORDIC_TREES_URL,
+        &one_picture_tree("abstract/a_lake.png", sha),
     );
-    assert_eq!(home.calls_of("mars-recolour"), 0);
+    catalog_of(client, "linuxdotexe/nordic-wallpapers");
+}
+
+fn schemes_listed(core: &Core) {
+    eventually(LONG_WAIT, || {
+        scheme_ids(&core.socket()).contains(&"nord".to_string())
+    });
+}
+
+fn thumbnails_core(home: &Home) -> Core {
+    let core = home.core("theme,wallpaper");
+    schemes_listed(&core);
+    core
+}
+
+fn thumb_of(client: &mut Client, args: Value) -> PathBuf {
+    let made = client.call("wallpaper.thumb", args).unwrap().unwrap();
+    PathBuf::from(made["path"].as_str().unwrap())
+}
+
+fn fetched_urls(home: &Home) -> Vec<String> {
+    calls(&home.path("bin"))
+        .iter()
+        .filter(|call| call.starts_with("curl "))
+        .map(|call| call.rsplit(' ').next().unwrap().to_string())
+        .collect()
+}
+
+fn covering_calls(home: &Home) -> Vec<String> {
+    calls(&home.path("bin"))
+        .into_iter()
+        .filter(|call| call.starts_with("mars-recolour "))
+        .collect()
+}
+
+fn thumb_file(url: &str, blob_sha: &str) -> String {
+    format!("{}-{blob_sha}.jpg", sha1_hex(url))
+}
+
+fn thumb_files(core: &Core) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(core.dir.join("cache/mars/wallpapers/thumbs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn without_a_listing_a_thumbnail_is_shrunk_from_the_whole_picture_once_and_kept() {
+    let home = Home::new("thumbs");
+    let core = thumbnails_core(&home);
+    let mut client = core.client(Role::Ctl);
+    let path = thumb_of(&mut client, json!({"url": NORDIC_PICTURE_URL}));
+    assert!(path.is_file());
+    assert_eq!(
+        path.parent().unwrap(),
+        core.dir.join("cache/mars/wallpapers/thumbs")
+    );
+    assert_eq!(path.extension(), Some("jpg".as_ref()));
+    assert_eq!(fetched_urls(&home), [NORDIC_PICTURE_URL]);
+    let covering = covering_calls(&home);
+    assert_eq!(covering.len(), 1, "{covering:?}");
+    assert!(covering[0].ends_with("--cover 480x300"), "{}", covering[0]);
+    let again = thumb_of(&mut client, json!({"url": NORDIC_PICTURE_URL}));
+    assert_eq!(again, path);
+    assert_eq!(fetched_urls(&home).len(), 1);
+    assert_eq!(covering_calls(&home).len(), 1);
+    assert_eq!(thumb_files(&core).len(), 1, "only the thumbnail stays");
     let bad = client
         .call("wallpaper.thumb", json!({"url": "file:///etc/passwd"}))
         .unwrap();
@@ -1220,32 +1378,77 @@ fn thumbnails_are_made_once_and_kept() {
 }
 
 #[test]
-fn without_the_resizer_thumbnails_are_shrunk_from_the_whole_picture() {
-    let home = Home::new("shrunk");
+fn a_listed_default_collections_picture_takes_the_thumbnail_made_ahead_for_its_sha() {
+    let home = Home::new("made-ahead");
+    let core = thumbnails_core(&home);
+    let mut client = core.client(Role::Ctl);
+    nordic_listed(&home, &mut client, PICTURE_SHA);
+    let asked_as_a_favourite = json!({"url": NORDIC_PICTURE_URL});
+    let path = thumb_of(&mut client, asked_as_a_favourite.clone());
+    assert!(path.is_file());
+    assert_eq!(
+        path.file_name().unwrap().to_str(),
+        Some(thumb_file(NORDIC_PICTURE_URL, PICTURE_SHA).as_str())
+    );
+    assert_eq!(fetched_urls(&home), [MADE_AHEAD_URL]);
+    assert_eq!(home.calls_of("mars-recolour"), 0);
+    assert_eq!(thumb_of(&mut client, asked_as_a_favourite.clone()), path);
+    assert_eq!(fetched_urls(&home).len(), 1);
+    listing_aged_past_a_week(&core, "linuxdotexe__nordic-wallpapers.json");
+    nordic_listed(&home, &mut client, CHANGED_PICTURE_SHA);
+    let changed = thumb_of(&mut client, asked_as_a_favourite);
+    assert_ne!(
+        changed, path,
+        "a picture changed upstream gets a new thumbnail as soon as its repo is listed again"
+    );
+    assert_eq!(
+        fetched_urls(&home),
+        [MADE_AHEAD_URL, CHANGED_MADE_AHEAD_URL]
+    );
+}
+
+#[test]
+fn without_a_made_ahead_thumbnail_the_whole_picture_is_shrunk() {
+    let home = Home::new("made-ahead-missing");
     logging_script(
         &home.path("bin"),
         "curl",
-        "case \"$*\" in *wsrv.nl*) printf 503; exit 0;; esac\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprintf '\\211PNG\\r\\n\\032\\npicture' > \"$out\"\nprintf 200",
+        "case \"$*\" in *mars-wallpaper-thumbs*) printf 404; exit 0;; esac\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprintf '\\211PNG\\r\\n\\032\\npicture' > \"$out\"\nprintf 200",
     );
-    let core = home.core("wallpaper");
-    let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
+    let core = thumbnails_core(&home);
     let mut client = core.client(Role::Ctl);
-    for number in 0..6 {
-        let url = format!("{PICTURE_URL}?{number}");
-        let made = client.call("wallpaper.thumb", json!({"url": url})).unwrap();
-        assert!(made.is_ok());
-    }
-    assert_eq!(home.calls_of("curl"), 12);
-    let covering = calls(&home.path("bin"))
-        .into_iter()
-        .find(|call| call.starts_with("mars-recolour"))
-        .unwrap();
-    assert!(covering.ends_with("--cover 480x300"), "{covering}");
-    let names: Vec<String> = fs::read_dir(&thumbs)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names.len(), 6, "only the thumbnails stay: {names:?}");
+    nordic_listed(&home, &mut client, PICTURE_SHA);
+    let path = thumb_of(&mut client, json!({"url": NORDIC_PICTURE_URL}));
+    assert!(path.is_file());
+    assert_eq!(fetched_urls(&home), [MADE_AHEAD_URL, NORDIC_PICTURE_URL]);
+    let covering = covering_calls(&home);
+    assert_eq!(covering.len(), 1, "{covering:?}");
+    assert!(covering[0].ends_with("--cover 480x300"), "{}", covering[0]);
+    assert_eq!(
+        thumb_files(&core),
+        [thumb_file(NORDIC_PICTURE_URL, PICTURE_SHA)]
+    );
+}
+
+#[test]
+fn a_picture_outside_the_default_collections_never_asks_for_a_made_ahead_thumbnail() {
+    let home = Home::new("made-ahead-outside");
+    let core = thumbnails_core(&home);
+    let mut client = core.client(Role::Ctl);
+    recorded(
+        &home,
+        OUTSIDE_TREES_URL,
+        &one_picture_tree("a_hill.png", PICTURE_SHA),
+    );
+    catalog_of(&mut client, "bob/mine");
+    let path = thumb_of(&mut client, json!({"url": OUTSIDE_PICTURE_URL}));
+    assert!(path.is_file());
+    assert_eq!(fetched_urls(&home), [OUTSIDE_PICTURE_URL]);
+    assert_eq!(home.calls_of("mars-recolour"), 1);
+    assert_eq!(
+        thumb_files(&core),
+        [thumb_file(OUTSIDE_PICTURE_URL, PICTURE_SHA)]
+    );
 }
 
 fn subscribed(core: &Core) -> Client {

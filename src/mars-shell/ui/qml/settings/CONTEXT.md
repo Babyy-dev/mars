@@ -70,12 +70,14 @@ Facts the code can't show:
   grid's `rows`, a copy of `pictures` taken right after the model is cleared (so a new
   `pictures` never reaches a tile about to go), and the thumbnail from the grid's
   `CoreReplies` by URL, so a reply rebinds tiles and never remakes a row. Thumbnails are
-  `wallpaper.thumb` files, asked for by each tile's `AskWhenNear` once it comes within
+  `wallpaper.thumb` files (sent only the picture's URL; core finds its sha and decides where
+  the thumbnail comes from), asked for by each
+  tile's `AskWhenNear` once it comes within
   `wallpaperSeenAhead` of view (design/calls/CONTEXT.md: retries, reconnect, a lost file);
   the page asks for more through ScrollBox's `reach`/`endReached`. A catalog lost to
   `disconnected` is not shown as an error, and on reconnect the catalogs are fetched again.
-  Core deletes a thumbnail unused for 10 minutes while Settings keeps its path: that is the lost
-  file a tile asks for once more.
+  Core deletes a thumbnail unused for 7 days, or the least recently used past 10 MB, while
+  Settings keeps its path: that is the lost file a tile asks for once more.
 - Favourites are kept by core per scheme as picture URLs only. A toggle shows at once and is
   undone if core refuses; core publishes the list before it replies, so the reply ends the
   override either way.

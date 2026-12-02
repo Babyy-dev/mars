@@ -2,8 +2,7 @@ use std::path::Path;
 
 use crate::mailbox::CmdError;
 use mars_fetch::download::{self, DownloadError};
-
-pub(super) const MAX_PICTURE_BYTES: u64 = 40 * 1024 * 1024;
+pub(super) use mars_wallpaper_collections::MAX_PICTURE_BYTES;
 
 pub(super) async fn downloaded(url: &str, into: &Path) -> Result<(), CmdError> {
     download::downloaded(url, into, MAX_PICTURE_BYTES)

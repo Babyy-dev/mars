@@ -2,13 +2,29 @@
 
 ## GitHub
 
-- Collections are GitHub repos (`OWNER/REPO`) or a folder in one (`OWNER/REPO/FOLDER`, for
-  the big mixed collections that keep one folder per palette), listed with the git trees API
-  (`/repos/OWNER/REPO/git/trees/HEAD?recursive=1`, one request for the whole repo; a folder
-  keeps only the pictures under it). Without a token GitHub allows 60 requests an hour per
-  address, shared with everything else on the machine, and answers 403 (or 429) past it; so
-  each listing is kept in `$XDG_CACHE_HOME/mars/wallpapers/OWNER__REPO[__FOLDER].json` for 7
-  days and read from there, loaded only for the reply.
+- What a collection is, how its pictures are listed and addressed (the trees API, LFS pointers),
+  the made-ahead thumbnail names and the 40 MB picture cap are `mars-wallpaper-collections`
+  (`core/collections`, its CONTEXT.md), shared with the job that makes the thumbnails. This
+  module keeps what only core needs: the cache, the replies' JSON, `name` and `origin`.
+- Without a token GitHub allows 60 requests an hour per address, shared with everything else on
+  the machine, and answers 403 (or 429) past it; so each repo's picture rows (path, URL, bytes,
+  blob sha) are kept in `$XDG_CACHE_HOME/mars/wallpapers/repos/OWNER__REPO.json` for 7 days and
+  read from there, loaded only for the reply. One trees request lists a whole repo, so the
+  file is per repo and a folder collection is filtered out of it when answering: a scheme
+  listing `dharmx/walls/outrun` and `dharmx/walls/monochrome` costs one request, not two. An
+  owner name can't hold `_`, so `OWNER__REPO` names exactly one repo. `RepoListings`, owned by
+  the module's loop and shared with its answer, set and thumbnail tasks, lets one fetch of a
+  repo run at a time; the others wait for it and read what it kept. A listing older than 7 days still
+  answers when GitHub refuses, fails (5xx) or can't be reached, not when it answers 404: the
+  repo is gone. A trees answer GitHub cut short (`truncated`, a huge repo) is used as it is and
+  logged once per fetch. Before this, listings were kept per collection as
+  `wallpapers/*.json`; the module removes those once as it starts.
+  Only when GitHub refuses does `mars_fetch::github::get` ask again
+  as the person's GitHub account (5000 an hour): it takes a token from `GH_TOKEN`/`GITHUB_TOKEN`
+  or `gh auth token`, sends it to `api.github.com` alone, and hands it to curl on stdin, so it
+  never shows in a process list. Asking signed in from the start would
+  touch a keyring that may be locked for a listing that works without it. git's own credentials
+  aren't read: a credential helper can open a password prompt, and an SSH remote has no token.
 - A picture belongs to a collection when its origin (`OWNER/REPO/path`) lies inside the
   collection's path; it is made for every scheme with such a collection. Core alone says so: the
   catalog and the favourites carry `origin` and `made_for`, and Settings only looks them up.
@@ -17,9 +33,8 @@
   it follows that topic changing (the `select!` polls it first, so a `wallpaper.for_scheme`
   sent right after a new scheme sees it). The theme's apply reads the topic once per run.
   Pictures themselves come from `raw.githubusercontent.com`, which has no such limit.
-- A blob under 1 KiB in a picture repo is a Git LFS pointer (a text file naming the real
-  object): raw.githubusercontent.com serves the pointer, `media.githubusercontent.com/media/`
-  serves the picture. Its real size isn't in the tree, so `bytes` is null.
+- `origin` is the picture URL read back (`repo_file_of_url`) with its path percent-decoded here.
+  An LFS picture's real size isn't in the tree, so its `bytes` is null.
 - `wallpaper.catalog` doesn't act: a dev core lists too (its cache is its scratch dir's).
 
 ## Recolour or not
@@ -125,11 +140,35 @@ meanwhile. Applying (mars-theme and the follow-recolour) belongs to the theme mo
 
 ## Thumbnails
 
-`wallpaper.thumb` asks wsrv.nl, a public image resizer, for a 480×300-covering JPEG (a
-300×188 tile at 1.6x) of the picture: about 12 KB where the picture is 1-30 MB. When it fails
-(down, refused, or a host it can't reach, such as GitHub's LFS host), core downloads the whole
-picture with the same curl limits as a set and `mars-recolour --cover` shrinks it here, so the
-resizer only makes thumbnails fast and nothing depends on it. Either way the thumb lands in
-`$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>.jpg`. Asking again touches the file's
+`wallpaper.thumb` is a 480×300-covering JPEG (a 300×188 tile at 1.6x) of the picture: about
+25 KB where the picture is 1-30 MB. A picture in a collection Mars offers by default (a
+scheme's `wallpapers` or the `recolour` list) has one made ahead in the public repo
+`marsian83/mars-wallpaper-thumbs`, named by the picture's git blob sha from the trees listing.
+Settings sends `wallpaper.thumb` only the picture's URL (a favourite is only a URL too), and
+core finds the sha in its kept listing of the URL's repo, so a client can neither skip the
+made-ahead thumb nor name another picture's. Core asks the repo only for a picture with a sha
+whose origin lies in a collection offered by default (`SchemeCollections::offers_by_default`,
+the module's copy from `theme.schemes`), at the address `MadeAhead` builds. The URL→sha rows
+are `RepoListings`' alone: a repo's are read from its kept listing once for a burst of asks,
+replaced whenever a fetch or a stale fallback answers for that repo, so a change upstream is
+seen without a restart, and dropped 30 s after the last ask, so they cost no memory between
+visits to Settings. A daily workflow
+in that repo runs `mars-wallpaper-thumbs` (`core/wallthumbs`) over the dotfiles' `theme/` to make the missing ones, with the same
+`Picture::covering` and JPEG encoder as `mars-recolour --cover` here, so a thumb is the same
+picture whichever side made it. A picture changed upstream has a new sha,
+so a made-ahead thumb is never stale, only missing until the next run. When there is none
+(missing, a collection the person added, a repo not listed yet), core
+downloads the whole picture with the same curl limits as a set and `mars-recolour --cover`
+shrinks it here, so the repo only makes thumbnails fast and nothing depends on it. No
+third-party resizer is asked: it would learn every picture a person browses. Either way the thumb lands in
+`$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>-<blob sha>.jpg`, the sha being the one
+the listing gives now. Picture URLs name the branch `HEAD`, so a name of the URL alone would
+outlive an upstream change; a name of the sha alone would claim content the file may not have:
+the fallback downloads `HEAD`, which can be past the listing (kept 7 days), and that picture
+would then pass as the old blob, for every URL with it. Named by both, a thumb is made again
+whenever the listing changes. Without a sha it is `<sha1 of url>.jpg`; a favourite asked
+before its repo was ever listed gets one of these, and the other once the repo is listed.
+Asks for the same name share one download. Asking again touches the file's
 mtime, which mars-cleanup's job `wallpaper-thumbnails` reads to bound the folder (7 days, 10 MB,
-about 800 thumbs). At most eight downloads run at once.
+about 800 thumbs). At most eight downloads run at once, and two shrinks: `mars-recolour`
+may decode a picture of up to `core/picture`'s cap, ~134 MP or ~536 MB as RGBA.

@@ -10,6 +10,7 @@ pub(in crate::modules) mod following;
 mod moving;
 mod names;
 mod recolouring;
+mod repo_listings;
 mod scheme_collections;
 mod setting;
 mod state;
@@ -30,8 +31,10 @@ use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
 use crate::modules::depth;
 use crate::modules::theme::trial::{Mode, SettingsFiles, TRIAL_FILE};
 use crate::modules::theme::{SCHEMES_TOPIC, schemes};
+use crate::util;
 use crate::util::inotify::{Event, Inotify, dir_changes};
 use depth_maps::DepthMaps;
+use repo_listings::RepoListings;
 use scheme_collections::SchemeCollections;
 use setting::{Change, Picked, Request};
 use state::{Busy, Publisher};
@@ -68,7 +71,7 @@ impl Module for Wallpaper {
 async fn served(ctx: Ctx) -> anyhow::Result<()> {
     let source: Option<Arc<Path>> = schemes::source_dir().map(Arc::from);
     let files = SettingsFiles::of(&ctx.opts.dir);
-    folder_tidied(&ctx, &files).await;
+    folders_tidied(&ctx, &files).await;
     let watched = SettingsWatch::added(&ctx)?;
     let mut depth_model = ctx.hub.follow(&[depth::TOPIC]);
     let mut listed_schemes = ctx.hub.follow(&[SCHEMES_TOPIC]);
@@ -77,12 +80,13 @@ async fn served(ctx: Ctx) -> anyhow::Result<()> {
     let mut depth_maps = DepthMaps::new(depth_maps::may_run(&ctx).then(depth::model_file));
     let publisher = Publisher::new(&ctx, depth_maps.failed_for(), kept_collections);
     depth_maps.model_seen(depth::published_model_state(&ctx.hub));
-    depth_maps.caught_up(&files, Busy::Idle).await;
-    publisher.publish(Busy::Idle).await;
-    let mut changes = Changes::new(publisher.clone());
+    caught_up_and_shown(&mut depth_maps, &files, &publisher, Busy::Idle).await;
+    let listings = Arc::new(RepoListings::default());
+    let mut changes = Changes::new(publisher.clone(), Arc::clone(&listings));
     let mut answers = JoinSet::new();
     let mut thumbs = Thumbs::default();
     loop {
+        let forget_shas_at = listings.forget_shas_at();
         tokio::select! {
             biased;
             _ = listed_schemes.changed_topics() => {
@@ -94,38 +98,49 @@ async fn served(ctx: Ctx) -> anyhow::Result<()> {
                 depth_maps.caught_up(&files, changes.busy()).await;
             }
             Some(_) = answers.join_next(), if !answers.is_empty() => {}
-            Some(made) = thumbs.running.join_next(), if !thumbs.running.is_empty() => thumbs.reaped(made),
+            Some(made) = thumbs.running.join_next_with_id(), if !thumbs.running.is_empty() => {
+                thumbs.reaped(made);
+            }
+            Some(named) = thumbs.naming.join_next(), if !thumbs.naming.is_empty() => {
+                thumbs.named(named, &publisher.scheme_collections());
+            }
+            () = util::sleep_until(forget_shas_at) => listings.shas_forgotten().await,
             () = depth_maps.next_finished() => publisher.publish(changes.busy()).await,
             _ = depth_model.changed_topics() => {
                 depth_maps.model_seen(depth::published_model_state(&ctx.hub));
-                depth_maps.caught_up(&files, changes.busy()).await;
-                publisher.publish(changes.busy()).await;
+                caught_up_and_shown(&mut depth_maps, &files, &publisher, changes.busy()).await;
             }
             events = watched.inotify.events() => {
                 if watched.see_change(&events?) {
-                    depth_maps.caught_up(&files, changes.busy()).await;
-                    publisher.publish(changes.busy()).await;
+                    caught_up_and_shown(&mut depth_maps, &files, &publisher, changes.busy()).await;
                 }
             }
             cmd = ctx.cmd() => {
-                if cmd.verb == "wallpaper.thumb" {
-                    thumbs.ask(cmd);
-                    continue;
-                }
-                match routed(&ctx, source.as_ref(), &publisher, cmd, &mut answers).await {
-                    Routed::Queued(cmd) => changes.added(&ctx, source.as_ref(), cmd).await,
-                    Routed::Changed { cmd, answer } => {
-                        publisher.publish(changes.busy()).await;
-                        cmd.reply.send(answer);
-                    }
-                    Routed::Answered => {}
-                }
+                let answering = Answering {
+                    publisher: &publisher,
+                    listings: &listings,
+                    answers: &mut answers,
+                    thumbs: &mut thumbs,
+                };
+                let route = routed(&ctx, source.as_ref(), cmd, answering).await;
+                changes.followed_up(&ctx, source.as_ref(), route).await;
             }
         }
     }
 }
 
-async fn folder_tidied(ctx: &Ctx, files: &SettingsFiles) {
+async fn caught_up_and_shown(
+    depth_maps: &mut DepthMaps,
+    files: &SettingsFiles,
+    publisher: &Publisher,
+    busy: Busy,
+) {
+    depth_maps.caught_up(files, busy).await;
+    publisher.publish(busy).await;
+}
+
+async fn folders_tidied(ctx: &Ctx, files: &SettingsFiles) {
+    repo_listings::old_collection_listings_removed();
     if ctx.acting().is_err() {
         return;
     }
@@ -139,14 +154,16 @@ struct Changes {
     waiting: VecDeque<Cmd>,
     running: JoinSet<()>,
     publisher: Publisher,
+    listings: Arc<RepoListings>,
 }
 
 impl Changes {
-    fn new(publisher: Publisher) -> Changes {
+    fn new(publisher: Publisher, listings: Arc<RepoListings>) -> Changes {
         Changes {
             waiting: VecDeque::new(),
             running: JoinSet::new(),
             publisher,
+            listings,
         }
     }
 
@@ -155,6 +172,17 @@ impl Changes {
             Busy::Idle
         } else {
             Busy::Working
+        }
+    }
+
+    async fn followed_up(&mut self, ctx: &Ctx, source: Option<&Arc<Path>>, routed: Routed) {
+        match routed {
+            Routed::Queued(cmd) => self.added(ctx, source, cmd).await,
+            Routed::Changed { cmd, answer } => {
+                self.publisher.publish(self.busy()).await;
+                cmd.reply.send(answer);
+            }
+            Routed::Answered => {}
         }
     }
 
@@ -174,6 +202,7 @@ impl Changes {
         let ctx = ctx.clone();
         let source = source.map(Arc::clone);
         let publisher = self.publisher.clone();
+        let listings = Arc::clone(&self.listings);
         self.running.spawn(async move {
             let files = SettingsFiles::of(&ctx.opts.dir);
             let change = Change {
@@ -194,7 +223,7 @@ impl Changes {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 change
-                    .picked_for_scheme(scheme, &scheme_collections)
+                    .picked_for_scheme(scheme, &scheme_collections, &listings)
                     .await
                     .map(|picked| match picked {
                         Picked::Changed { replaced } => {
@@ -229,24 +258,40 @@ enum Routed {
     Answered,
 }
 
+struct Answering<'loop_state> {
+    publisher: &'loop_state Publisher,
+    listings: &'loop_state Arc<RepoListings>,
+    answers: &'loop_state mut JoinSet<()>,
+    thumbs: &'loop_state mut Thumbs,
+}
+
 async fn routed(
     ctx: &Ctx,
     source: Option<&Arc<Path>>,
-    publisher: &Publisher,
     cmd: Cmd,
-    answers: &mut JoinSet<()>,
+    answering: Answering<'_>,
 ) -> Routed {
     let answer = match cmd.verb.as_str() {
         "wallpaper.catalog" => {
-            answers.spawn(catalog::answer(cmd, publisher.scheme_collections()));
+            let listings = Arc::clone(answering.listings);
+            let scheme_collections = answering.publisher.scheme_collections();
+            answering
+                .answers
+                .spawn(catalog::answer(cmd, listings, scheme_collections));
             return Routed::Answered;
         }
         "wallpaper.choose" => {
-            answers.spawn(choosing::answer(ctx.hub.clone(), cmd));
+            answering
+                .answers
+                .spawn(choosing::answer(ctx.hub.clone(), cmd));
+            return Routed::Answered;
+        }
+        "wallpaper.thumb" => {
+            answering.thumbs.ask(cmd, answering.listings);
             return Routed::Answered;
         }
         "wallpaper.follow" => {
-            let scheme_collections = publisher.scheme_collections();
+            let scheme_collections = answering.publisher.scheme_collections();
             followed(ctx, source.map(Arc::as_ref), &scheme_collections, &cmd.args).await
         }
         "wallpaper.favourite" => favourite_changed(ctx, &cmd.args).await,

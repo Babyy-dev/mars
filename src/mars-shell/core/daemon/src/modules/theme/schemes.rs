@@ -10,6 +10,11 @@ use toml_edit::{DocumentMut, Item, TomlError};
 use super::settings_file::ThemeChoice;
 use crate::util::colour::Rgba;
 use crate::util::xdg;
+use mars_wallpaper_collections::{
+    COLLECTION_FORMS, SCHEME_EXTENSION, recolour_collections, scheme_collections, string_list,
+};
+
+pub(super) use mars_wallpaper_collections::{BASE_FILE, schemes_dir};
 
 pub(in crate::modules) const ROLES: [&str; 17] = [
     "bg",
@@ -40,9 +45,6 @@ const SYNTAX_ROLES: [&str; 7] = [
     "parameter",
 ];
 pub(super) const ACCENT: &str = "accent";
-const SCHEMES: &str = "schemes";
-pub(super) const BASE_FILE: &str = "base.toml";
-const SCHEME_EXTENSION: &str = "toml";
 const DEFAULT_SCHEME: &str = "nord";
 const MARS_THEME_FROM_HOME: &str = ".local/share/mars/bin/mars-theme";
 const REPO_ABOVE_MARS_THEME: usize = 6;
@@ -68,11 +70,6 @@ pub(in crate::modules) fn source_dir() -> Option<PathBuf> {
     }
     let script = fs::canonicalize(xdg::home().join(MARS_THEME_FROM_HOME)).ok()?;
     Some(script.ancestors().nth(REPO_ABOVE_MARS_THEME)?.join("theme"))
-}
-
-#[must_use]
-pub(super) fn schemes_dir(source: &Path) -> PathBuf {
-    source.join(SCHEMES)
 }
 
 #[must_use]
@@ -115,16 +112,6 @@ pub(super) fn document_at(path: &Path) -> Result<DocumentMut, SchemeError> {
     })
 }
 
-fn texts(item: Option<&Item>) -> Option<Vec<String>> {
-    let Some(item) = item else {
-        return Some(Vec::new());
-    };
-    item.as_array()?
-        .iter()
-        .map(|value| value.as_str().map(String::from))
-        .collect()
-}
-
 fn scheme_at(path: &Path) -> Result<Scheme, SchemeError> {
     let wrong = |what: String| SchemeError::Wrong {
         path: path.to_path_buf(),
@@ -140,10 +127,10 @@ fn scheme_at(path: &Path) -> Result<Scheme, SchemeError> {
         .get("name")
         .and_then(Item::as_str)
         .ok_or_else(|| wrong("name: a string".into()))?;
-    let wallpapers = texts(document.get("wallpapers")).ok_or_else(|| {
-        wrong("wallpapers: a list of \"owner/repo\" or \"owner/repo/folder\"".into())
-    })?;
-    let tags = texts(document.get("tags")).ok_or_else(|| wrong("tags: a list of words".into()))?;
+    let wallpapers = scheme_collections(&document)
+        .ok_or_else(|| wrong(format!("wallpapers: a list of {COLLECTION_FORMS}")))?;
+    let tags =
+        string_list(document.get("tags")).ok_or_else(|| wrong("tags: a list of words".into()))?;
     let syntax = syntax_of(document.get("syntax")).map_err(wrong)?;
     let table = document
         .get("colors")
@@ -220,9 +207,9 @@ struct Base {
 fn base_at(source: &Path) -> Result<Base, SchemeError> {
     let path = source.join(BASE_FILE);
     let document = document_at(&path)?;
-    let recolour = texts(document.get("recolour")).ok_or_else(|| SchemeError::Wrong {
+    let recolour = recolour_collections(&document).ok_or_else(|| SchemeError::Wrong {
         path: path.clone(),
-        what: "recolour: a list of \"owner/repo\" or \"owner/repo/folder\"".into(),
+        what: format!("recolour: a list of {COLLECTION_FORMS}"),
     })?;
     Ok(Base {
         default: document
@@ -234,19 +221,10 @@ fn base_at(source: &Path) -> Result<Base, SchemeError> {
 }
 
 fn scheme_files(source: &Path) -> Vec<PathBuf> {
-    let folder = schemes_dir(source);
-    let entries = match fs::read_dir(&folder) {
-        Ok(entries) => entries,
-        Err(error) => {
-            log::warn!("{}: {error}", folder.display());
-            return Vec::new();
-        }
-    };
-    entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == SCHEME_EXTENSION))
-        .collect()
+    mars_wallpaper_collections::scheme_files(source).unwrap_or_else(|error| {
+        log::warn!("{}: {error}", schemes_dir(source).display());
+        Vec::new()
+    })
 }
 
 #[must_use]
@@ -370,13 +348,13 @@ purple     = "#B48EAD"
     fn source(name: &str) -> PathBuf {
         let dir = env::temp_dir().join(format!("mars-schemes-{}-{name}", std::process::id()));
         fs::remove_dir_all(&dir).ok();
-        fs::create_dir_all(dir.join(SCHEMES)).unwrap();
+        fs::create_dir_all(schemes_dir(&dir)).unwrap();
         fs::write(
             dir.join(BASE_FILE),
             "default = \"nord\"\nrecolour = [\"dharmx/walls\"]\n",
         )
         .unwrap();
-        fs::write(dir.join(SCHEMES).join("nord.toml"), NORD).unwrap();
+        fs::write(schemes_dir(&dir).join("nord.toml"), NORD).unwrap();
         dir
     }
 
@@ -386,14 +364,14 @@ purple     = "#B48EAD"
         let ayu = NORD
             .replace("Nord", "ayu Dark")
             .replace("wallpapers = [\"linuxdotexe/nordic-wallpapers\"]\n", "");
-        fs::write(dir.join(SCHEMES).join("ayu-dark.toml"), ayu).unwrap();
+        fs::write(schemes_dir(&dir).join("ayu-dark.toml"), ayu).unwrap();
         fs::write(
-            dir.join(SCHEMES).join("half.toml"),
+            schemes_dir(&dir).join("half.toml"),
             "name = \"Half\"\n[colors]\nbg = \"#000000\"\n",
         )
         .unwrap();
-        fs::write(dir.join(SCHEMES).join("typo.toml"), "name = \"Typo\n").unwrap();
-        fs::write(dir.join(SCHEMES).join("notes.txt"), "not a scheme").unwrap();
+        fs::write(schemes_dir(&dir).join("typo.toml"), "name = \"Typo\n").unwrap();
+        fs::write(schemes_dir(&dir).join("notes.txt"), "not a scheme").unwrap();
         let listing = listing(&dir);
         let ids: Vec<&str> = listing["schemes"]
             .as_array()

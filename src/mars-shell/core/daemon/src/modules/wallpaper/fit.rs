@@ -1,6 +1,6 @@
-use super::names::is_inside;
 use crate::modules::theme::schemes;
 use crate::modules::theme::settings_file::Settings;
+use mars_wallpaper_collections::is_inside;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fit {

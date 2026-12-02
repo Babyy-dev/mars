@@ -250,6 +250,8 @@ signal of the inbox daemons).
   tracking and auto-sync, refresh of clock-dependent text.
 - `ui.pref.set {key, value}`: the few view preferences that are stored
   (`media.lyrics_open` -> `media.json`, `power.details_open` -> `power.json`), same files.
+  `panes.NAME` (a side pane's width in px, `PaneEdge`) -> `$XDG_STATE_HOME/mars/panes.json`,
+  kept by the `core` module; a `null` value removes the key, so the pane is back at its default.
 - The locker sends `ui.shown {"surfaces":["lock"]}`; `session.locked` follows from it.
 
 ### 2.7 Back-pressure
@@ -506,9 +508,9 @@ Glyphs are sent as Nerd Font code points.
   no map is on disk.
   Commands `wallpaper.catalog
   {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes, origin,
-  made_for: [scheme id]}]}` (GitHub, cached 7 days), `wallpaper.set
+  made_for: [scheme id]}]}` (GitHub, one listing per repo cached 7 days), `wallpaper.set
   {url|path, strength?}` (core decides the recolour, as `recolours` says), `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
-  `wallpaper.thumb {url}` → `{path}` (a small JPEG, cached 10 minutes), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).
+  `wallpaper.thumb {url}` → `{path}` (a small JPEG, kept in core's cache), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).
   Recolouring runs in the child `mars-recolour`. Exact shapes: modules/theme/CONTEXT.md, "Wire shapes".
 - `settings.open|close|toggle {}` and the front door's `open|close|toggle settings`: core starts
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
@@ -1084,6 +1086,8 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   150 ms. A first read publishes its rows in parts (the first within 150 ms or 256 entries),
   each part placed in sort order; `loading` stays true in `files.place` until the last part, and
   `count` grows with each. A re-read of a listed folder keeps the old rows until it is done.
+  A local folder left less than 120 s ago (up to 5 such, 20,000 rows) shows its last rows at
+  once, then is read again as a re-read.
   A folder followed less than 70 ms after another new one waits 70 ms before its read starts, so
   one passed through (a held arrow key in columns) is never read. One read
   runs per folder at a time: changes during it wait and are read when it lands. At most
@@ -1114,6 +1118,38 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   capped: true}` row says the walk stopped early. The walk stops when the topic is dropped.
   QUERY is trimmed by the ui; a new query is a new topic (the ui waits 150 ms after the last
   key).
+- List family `files.renaming/ID` and state family `files.renaming_state/ID` (ID: a token the
+  ui picks, e.g. its window token and a counter): the preview of renaming many items at once,
+  set by `files.renaming_set` below. They exist while followed; nothing is read before a
+  rule arrives, and the session (its work and detail cache) goes once neither is followed.
+  Rows, in the order the items were given (a chosen path that is gone has none; with
+  `inside`, each folder's contents follow it, depth first, by name):
+  ```
+  {id: path, path, where: "" | "Receipts/2024/" (inside items: their folder from the chosen
+   folder's parent), kind: file|folder|link, mime, name, new_name, changed: bool,
+   bad: s|null, warns: [s], note: s|null}
+  ```
+  State: `{ready, revision: n, items, changed, bad, error: s|null, inside: n|null, capped: bool,
+  examples: {KEY: s}, have: {KEY: n}}`. `revision` names the finished preview the rows show
+  (set with `ready: true`, new for every rule); `fileops.rename_many` runs it. Every row is listed from the first publish; while `ready` is
+  false a row not named yet shows `new_name` = `name`. `inside` counts what `inside` added
+  (null when it is off; it grows while the folders are walked). `capped`: past 10,000 added
+  items, the walk stopped and the run is refused. `error`: "Names inside an archive are
+  changed one at a time" (a path through an archive file; no rows) or "That pattern isn't
+  valid: ..." (a `regex` find that doesn't compile; every row unchanged). KEY is a piece kind
+  (`name number taken modified folder camera picture_size artist album title track`);
+  `examples` holds the first non-empty value of each, for pieces in the rule over all items,
+  for the rest over the first 8 items that can have it (photos for `taken`, `camera`,
+  `picture_size`; songs for the tags); `have` counts the items with a value, for the rule's
+  pieces only. `name` and `new_name` are for display: bytes in a name that aren't text show
+  as U+FFFD, and the run keeps them as they were. `bad`, `warns` and `note` are sentences for display; any `bad` row refuses the
+  run. Bad: empty, `.`/`..`, `/` or NUL, over 255 bytes, characters a vfat/exfat/NTFS drive
+  can't hold (`" * : < > ? \ |`, control characters, a trailing dot or space), two rows
+  ending on one name in a folder, a name already in the folder outside the batch (both
+  compared without case on vfat and exfat). Warns: becomes hidden, a space at either end, a
+  name Windows keeps for a device (`CON`, `nul.txt`, `COM1`...) on such a drive, the
+  extension changes or goes (`change: both`), a missing detail ("No camera for this file"), "No date taken, used date modified". Notes: "Folders
+  have no extension" (`change: extension`), "Nothing to name it from" (every piece missing).
 
 **Commands** (rows marked *acts* answer `denied` in observe mode)
 
@@ -1168,9 +1204,13 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   first 32 KiB are read: text (UTF-8, no NUL) keeps `textual` (an unknown type becomes
   `text/plain`); anything else is typed by its contents through shared-mime-info's `magic`
   (`mime`, `kind`, `kind_text` follow it, so a video named `.log` is `kind` video).
-- `files.peek {path}` → `{text, more: bool}`: the first 4 KiB of a `textual` file or one of
-  no known type, cut at a character boundary; reads only those bytes. `failed` for anything
-  else and for contents that aren't text.
+- `files.peek {path, whole?: bool}` → `{text, more: bool, markdown: bool}`: the start of a
+  `textual` file or one of no known type, cut at a character boundary: 16 KiB, or 256 KiB with
+  `whole` (Quick Look); reads only those bytes. `more` when the file goes on. `markdown` when
+  the name says `text/markdown`; then `text` is that start as HTML (pulldown-cmark: CommonMark
+  with tables, strikethrough and task lists) with raw HTML left out and pictures shown as their
+  alt text, so nothing in it loads from anywhere. `failed` for anything else and for contents
+  that aren't text.
 - `files.page {path}` → `{picture}`: a PNG of a PDF's first page, longest side 1024 px, made by
   `pdftoppm` (10 s limit) into `$XDG_CACHE_HOME/mars/files/pages/MD5(uri).png` and reused while
   newer than the PDF. A newer `files.page` from the same client ends an earlier one still
@@ -1186,6 +1226,36 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   a check.
 - `files.rename` acts on the entry a path names: a trailing `/` is dropped (a symlink is never
   followed), and a path ending in `..` or `/` alone is `bad_request`.
+- `files.renaming_set {id, paths: [s], rule: RULE}` → `{}`: replaces the selection and rule of
+  preview ID; work for the previous rule stops. Not acting. A rule of the wrong shape (or
+  `digits` outside 1-9) is `bad_request`. The ui sends it 150 ms after the last change.
+  ```
+  RULE = {pieces: [PIECE], case?: keep|lower|upper|title|sentence, change?: name|extension|both,
+          inside?: bool, per_folder?: bool, hidden?: bool}
+  PIECE = {text: s}
+        | {piece: name, find?: s, replace?: s, match_case?: bool, every?: bool (true), regex?: bool}
+        | {piece: number, start?: i (1), step?: i (1), digits?: 1..9 (2)}
+        | {piece: taken|modified, format?: day|day_time|compact|long}
+        | {piece: folder|camera|picture_size|artist|album|title|track}
+  ```
+  The new name is the pieces joined, then `case` (`title`: a capital after a space, `_`, `-`
+  or `(`; `sentence`: the first letter). `change` says what the joined text replaces: the name
+  without its extension (default; `.tar.gz` and the like are one extension, a leading dot is
+  none), the extension, or the whole name; folders have no extension. `name` is that old part
+  after its find/replace (plain or regex with `$1`; case-insensitive unless `match_case`; every
+  match unless `every` is false). `number` is `start + index * step`, zero-padded; the index
+  counts the rows that take part, restarting in each folder with `per_folder`. Dates: `day`
+  2026-10-03, `day_time` 2026-10-03 09.14.22, `compact` 20261003_091422, `long` 3 Oct 2026;
+  `taken` is the photo's EXIF DateTimeOriginal (the camera's clock), else the modified time
+  with a warning; `modified` is local time. `folder` is the item's folder name; `camera` as
+  `files.details`; `picture_size` "4080×3072" as shown (EXIF, else the PNG/JPEG header);
+  `artist`, `album`, `title`, `track` (two digits) from the song's tags. A missing detail, or
+  a piece that comes out empty, drops with the typed spaces, `–`, `-`, `_` and `,` beside it;
+  spaces typed at either end of the name go; the old name's own text is never trimmed. If a
+  detail is missing and nothing is left, the item keeps its name. Details are read only for pieces the rule
+  uses, off the module task, once per file (path, mtime, size) per session. `inside` adds
+  everything inside the chosen folders (links never followed, no other mounts, hidden entries
+  only with `hidden`).
 - Trash, delete, new folder and undo are `fileops` verbs (3.1s) for the picker too.
 - `files.pin {path, label?}` / `files.unpin {path}` *acts* → `{}`.
 - `files.view {path, view}` (fire-and-forget, latest per path), `files.order {order}`,
@@ -1472,7 +1542,7 @@ the ui, given back in the row.
 
 **Topic** `fileops.jobs` (list, newest first):
 ```
-{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions|extract|archive_edit,
+{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions|extract|archive_edit|rename,
  phase: queued|scanning|running|paused|asking|stalled|flushing|done|failed|canceled|interrupted,
  window: s|null, from: folder|null, into: folder|null, sources: [s] (first 3), source_count,
  current: name|null, items_done, items_total|null, bytes_done, bytes_total|null,
@@ -1666,6 +1736,23 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   exists: a named path not the user's or a `group` not theirs (`denied`), a read-only mount
   (`read_only`), no `recursive` (`bad_request`: one item is `props.permissions`). No lane: it
   never queues. Not continued after a core restart.
+- `fileops.rename_many {preview, revision, window?}` *acts* → `{job}`, kind `rename`: runs
+  exactly the names preview `preview` showed at `revision` (3.1l `files.renaming_state`); no
+  name is worked out again. Refused before a job exists: `bad_request` when that revision isn't
+  the preview's latest finished one (the rule changed, or the preview is no longer followed),
+  for a pattern that doesn't compile, a `capped` walk or any `bad` row; `read_only` for a path
+  inside an archive (rename those one at a time with `fileops.rename`) or a folder this user
+  can't write. A file added to a folder since the preview isn't renamed; a chosen item gone
+  since is a `gone` problem. Unchanged rows are skipped;
+  `items_total` counts the rest. Folders go after what is inside them; each step is a
+  `renameat2(RENAME_NOREPLACE)`; names swapped within a folder (a→b, b→a, longer cycles) and
+  case-only changes on a case-insensitive drive pass through a hidden temp name. Problems,
+  each leaving that item as it was while the rest go on: `exists` (a name taken since the
+  preview, or one held by an item that couldn't be renamed), `gone`, `denied`, `failed`,
+  `kept_both` (a swap whose partner failed, and whose old name was taken by then: the msg
+  names where it is). No lane; no `retry` and no `continue`. `undo` renames back each item
+  still the same (dev, inode, birth) under its new name whose old name is free, in reverse
+  order and through the same temp names; otherwise `changed` or `exists`.
 - `fileops.answer {job, all: ANSWER}` or `{job, each: [[id, ANSWER]]}` *acts* → `{}`, only
   while `asking`; ANSWER is `replace|keep_both|skip`, the same words for both. `each` ticks
   every row of `fileops.clashes/JOB` once (`bad_request` otherwise). `replace` sends the old
@@ -1790,7 +1877,7 @@ placeholder. Nothing runs while the list is empty.
   process is its pid, the scope its unit (so a cancel stops it). Core's own scopes are named the
   same way and come through the same stream: `spawn.app`, `handlers.open`, `spawn.open` with a
   default app, `spawn.adopt`, the Settings window (`dev.marsian.settings.desktop`) and the
-  explorer's window process (`mars-files.desktop`); so does a `spawn.cmd` as an app whose
+  explorer's window process (`dev.marsian.files.desktop`); so does a `spawn.cmd` as an app whose
   program is also an installed entry's id. Not followed by a dev core in observe mode.
 - An entry with `DBusActivatable=true` that `spawn.app` (or `spawn.open`, `handlers.open`)
   starts on the session bus (3.0) is told by spawn itself: no pid, no scope, so no
@@ -1828,15 +1915,15 @@ placeholder. Nothing runs while the list is empty.
 
 ### 3.3 `gesture`
 - Owns: a thread with libinput (path backend) on the touchpad's `/dev/input/eventN` (`input` group),
-  the replay of Hyprland 0.57's workspace-swipe rules (`Track`: 5-unit start,
-  one-workspace cap, direction lock, cancel ratio, min speed), options read through `hypr`.
+  the replay of Hyprland 0.57's workspace-swipe moves (`Track`: 5-unit start,
+  one-workspace cap, direction lock), options read through `hypr`.
 - Stream `gesture.swipe {phase: "begin"|"update"|"end", from: i, to: i?, progress: f?}`.
   The ui moves the pill with TRACK.
 - Retries every 30 s without a touchpad; ignores swipes while `$XDG_RUNTIME_DIR/mars-touchpad-off`
   exists.
-- **As built:** no `cancel` phase (a swipe that goes nowhere ends with
-  `to: null`; `progress` is null on `end`). libinput is loaded with dlopen (`libinput.so.10`, no
-  build-time dependency) on a thread of its own that sleeps in poll() at rest. Core does not
+- **As built:** no `cancel` phase, and `to` and `progress` are null on every `end`: where the
+  swipe landed is `hypr`'s to say, and the ui's pill rests only on `hypr.bar`.
+  libinput is loaded with dlopen (`libinput.so.10`, no build-time dependency) on a thread of its own that sleeps in poll() at rest. Core does not
   re-read the workspaces 200 ms after `end`: `hypr` follows Hyprland's events. No mars process
   switches the workspace at a swipe's end: Hyprland's `hl.gesture({ fingers = 3, direction =
   "horizontal", action = "workspace" })` does (hypr/input.lua). While the
@@ -1945,7 +2032,8 @@ placeholder. Nothing runs while the list is empty.
   poll (panel showing, joined), through media's curl `Http`; cleared on the online answer, an
   error, or leaving the network; `wifi.signin` makes the next poll ask again.
 - **As built (read-only):** topics `wifi`, `wifi.networks`, `wifi.saved`, `wifi.link` (no page
-  argument), `wifi.bar {kind, name, bars, hotspot, glyph, tooltip}` and `wifi.hotspot` (the
+  argument), `wifi.bar {kind, name, bars, hotspot, glyph, tooltip}` (glyph and tooltip show a cable while
+  one carries the traffic; the rest stays Wi-Fi's) and `wifi.hotspot` (the
   hotspot's read side; its password stays out of every topic, 5.3). Core composes every text and
   glyph; rows carry their details-page fields (an addition to this section). A core that only observes
   registers no agent and does not scan. `vpn` reads the
@@ -2108,14 +2196,15 @@ placeholder. Nothing runs while the list is empty.
   backend's own value carries `ready`. `other_pm`: pacman's db.lck held by someone else.
 - State `store.categories {items: [{id, name, glyph, chips: [{id, name}]}]}`.
 - State `store.today {date, day: card, week: [card, card], lists: [{title, rows}], recent:
-  [row ×6]}`; card `{app, name, summary, icon, colour, shot: {url, blurhash}, state,
-  desktop}` (`state` and `desktop` as in a row, so its button works). List `store.recent`
+  [row ×6]}`; card `{app, name, summary, icon, brand, shot: {url, blurhash}, state,
+  desktop}` (`state` and `desktop` as in a row, so its button works). `brand` is `{light, dark}`
+  (`#rrggbb` for each theme) or null. List `store.recent`
   (two weeks, newest first, with `version`).
 - List family `store.category/*` (arg `ID` or `ID/CHIP`): rows by popularity.
 - `store.query {gen, text}` → `{}`; state `store.results {gen, text, apps: [row] (≤60),
   packages: [row] (≤60), more}`.
 - State family `store.app/*` (arg app id or `pkg:NAME`): `{ready, id, name, summary, icon,
-  colour, kind: rich|bare, package, source, button: {label, subtitle, disabled: s|null},
+  brand, kind: rich|bare, package, source, button: {label, subtitle, disabled: s|null},
   installed: {version, size}|null, removable, part_of_mars, description: [s], shots: [{url, w,
   h, blurhash}], releases: [{version, date, text}], variants: [{package, label, source,
   installed}], info: [{label, value, link?}], aur: {maintainer, out_of_date, votes}|null, live:
@@ -2135,7 +2224,8 @@ placeholder. Nothing runs while the list is empty.
   waiting_lock|waiting_other|auth|plan|download|build|install|remove|done|failed|canceled|elsewhere,
   step: {n, of, package}|null, fraction|null, bytes_done, bytes_total, cancellable, outcome,
   error: {code, msg}|null, started, ended|null}`. Codes: `auth_refused`, `download_failed`,
-  `build_failed`, `no_space`, `conflict`, `news_unread`, `pacman_failed`.
+  `build_failed`, `no_space`, `conflict`, `news_unread`, `pacman_failed`. A dismissed password
+  prompt (`auth_refused`) ends `canceled`, as a Cancel does; `failed` is only a real failure.
 
 ### 3.1x `pointer`
 - The pointer theme, its colour and size (Settings > Pointer). The catalog is the repo's
@@ -2292,8 +2382,11 @@ placeholder. Nothing runs while the list is empty.
   kind: "provider"|"country"|"city"|"server", parent: s?, title, glyph, provider, search: s,
   here: b, pending: b}`. List `vpn.servers {id, title, sub, glyph}`.
 - Commands: `vpn.up {place?}`, `vpn.down`, `vpn.toggle`, `vpn.pick {place}`, `vpn.killswitch {on}`,
-  `vpn.auto {on}`, `vpn.trust|untrust {ssid?}`, `vpn.import {paths}` (paths from the ui's file
-  dialog), `vpn.remove {names}`, `vpn.status` -> `{kind, text}`.
+  `vpn.auto {on}`, `vpn.auto_place {place}` ("most-used", "last-used" or a place key: Auto-Connect's
+  server), `vpn.trust|untrust {ssid?}`, `vpn.import {paths}` (paths from the ui's file
+  dialog), `vpn.remove {names}`, `vpn.status` -> `{kind, text}`. `vpn.up|pick {place: "offer/warp"}`
+  signs up for Cloudflare WARP (`wgcf`, then `vpn-helper import`), then picks it. A dismissed
+  password answers `cancelled`, other failures `failed`.
 - Files: `~/.local/state/mars/vpn.json`, `vpn-places.json` (same formats, atomic, the "unreadable
   file moved aside" rule). Root: the helpers, units, polkit rule and networkd drop-in are separate.
 - **Read side:** reads (/sys/class/net, /var/lib/mars-vpn/profiles.json, ~/.local/state/mars/vpn.json and
@@ -2302,7 +2395,10 @@ placeholder. Nothing runs while the list is empty.
   `vpn` is shown. State `vpn {ready, kind, name, cli, bar: {glyph, class, alt, tooltip}, badge,
   badge_on, badge_alert, line, line_error, line_tip?, power, power_sensitive, location, ip,
   server: {title, glyph, value}, here, killswitch, auto, on_demand, manage, servers: i, exit:
-  {ip, city, country, cc, org, at, fresh}?, trusted: [s], ssid?, trust_offer?, helper_missing}`:
+  {ip, city, country, cc, org, at, fresh}?, trusted: [s], ssid?, trust_offer?, helper_missing,
+  auto_row, auto_choice, auto_title, auto_choices: [{id, title, value}] (empty with no servers),
+  auto_footer, warp: {place, action}}`
+  (`vpn.places` rows also carry `value`, `about` and `offer`, the WARP offer while it isn't set up):
   the panel's main page (the field names are its widgets'), golden-
   tested with the bar's JSON, `mars-vpn status` and the places logic (`goldens/vpn.jsonl`).
   `busy`, `killswitch_busy` and `error` are set while an action runs or after it fails. List `vpn.places`
@@ -2597,7 +2693,7 @@ placeholder. Nothing runs while the list is empty.
   `stamp` ("★ edited 14:02", a channel's views first), `ticks` (`sending|sent|delivered|read|
   failed`, yours), `big`, `code`, `who` + `hue` (groups, theirs), `reaction_pills [{emoji, count,
   mine}]`, `length_seconds` (voice, audio), `video_seconds` + `video_size` (bytes), `doc_size` (bytes), `moment` + `caption` (photos, videos),
-  `progress` (an asked fetch: "0%".."100%", the stamp "Fetching…" meanwhile), cards' `wide`,
+  `progress` (an asked fetch, any kind: a share 0..1, the stamp "Fetching…" meanwhile), cards' `wide`,
   `site`, `href`, `doc_kind`, `doc_line`, `contacts [{name, number, chat}]`, `place_line`,
   `map_tiles [{path, x, y}]` (OSM, cached in ~/.cache/mars/maps), a poll's `asks` + `total`, and
   yours `edit_until` + `delete_until` (unix s). `inbox.thread/SVC/CHAT/N`: a forum topic's
@@ -2614,7 +2710,10 @@ placeholder. Nothing runs while the list is empty.
   `detail.message`), `send_again|drop_unsent {message}`, `edit {message, text, mentions}`,
   `delete {message, everyone}` (status@broadcast: DeleteStatus), `forward {message, to}`,
   `star {message, starred}`, `pin_message {message, length: day|week|month|""}`, `vote {message,
-  options}`, `press {message, row, column}` → `{answer}`, `fetch {message, open}` → `{path}`,
+  options}`, `press {message, row, column}` → `{answer}`, `fetch {message, open, for: copy?}` → `{path}`,
+  `save_as {message}` → `{path}` ("" closed; picks while it downloads), `cancel_fetch {message}`
+  (CancelMedia: that fetch, and a save waiting on it, answer code `canceled`; an asked row has
+  `fetching: true` until then),
   `played`, `typing {what}` (told every 8 s at most, taken back 5 s after the last), `record`,
   `stop_recording {send}`, `send_file {path, text, mentions}`, `send_poll {question, options,
   selectable}`, `send_contact {person}`, `send_place {latitude, longitude, name, address}`,
