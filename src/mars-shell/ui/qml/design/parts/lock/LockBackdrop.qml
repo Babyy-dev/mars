@@ -5,6 +5,7 @@ Item {
     id: backdrop
 
     required property var wallpaper
+    property string output: ""
     property real zoom: 1
     readonly property alias texture: blur.texture
     readonly property real sigma: 24
@@ -23,6 +24,7 @@ Item {
             id: picture
             anchors.fill: parent
             wallpaper: backdrop.wallpaper
+            output: backdrop.output
         }
         BlurredCopy {
             id: blur

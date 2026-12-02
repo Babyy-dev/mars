@@ -246,6 +246,7 @@ QtObject {
                 id: face
                 width: surface.width
                 height: surface.height
+                output: surface.modelData
                 startAt: 1
                 takesTyping: true
                 leaving: lock.leaving
@@ -307,6 +308,7 @@ QtObject {
 
             LockFace {
                 id: veilFace
+                output: veil.modelData
                 width: veil.width
                 height: veil.height
                 wallpaper: lock.wallpaperTopic.data

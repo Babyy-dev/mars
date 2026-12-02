@@ -30,8 +30,8 @@ veil shows (the bar registers its icons after the faces are made). Hyprland must
   `lockveil`).
 - The veil's springs only start after the unlock: a window under the lock gets no frames, and a
   spring on a window that doesn't present jumps to its end.
-  `lock` leaves `Shell.shown` at that same moment (held ends), and the wallpaper starts its
-  figure-eight then (qml/wallpaper/CONTEXT.md).
+  The stage leaves `Locked` at that same moment (held ends, `lock` leaves `Shell.shown`), and the
+  wallpaper, stepped back since `Locked`, settles forward then (qml/wallpaper/CONTEXT.md).
 - The gap between "looks locked" and "is locked" is the settle of the spring (~0.3 s after the
   backdrop is opaque). Sleep and idle locks do not wait for it (`open lock now`, below).
 

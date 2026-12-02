@@ -5,6 +5,7 @@ Item {
     id: face
 
     required property var wallpaper
+    property string output: ""
     property rect barTime
     property real startAt: 0
     property string busyText
@@ -94,6 +95,7 @@ Item {
         id: backdrop
         anchors.fill: parent
         wallpaper: face.wallpaper
+        output: face.output
         zoom: face.zoom
         opacity: face.shown
     }
