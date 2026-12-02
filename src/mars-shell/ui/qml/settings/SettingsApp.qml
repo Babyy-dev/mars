@@ -11,14 +11,17 @@ AppWindow {
     onClosed: Qt.quit()
 
     property string current: "theme"
-    property ThemePage page: null
-    readonly property bool trying: page !== null && page.trying
+    property SettingsPage shownPage: null
+    property bool saving: false
+    readonly property bool trying: themeTopic.data.trying === true
     readonly property var sections: [
         { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, heading: "Look & Feel", page: themePage },
         { key: "fonts", name: "Fonts", glyph: Tokens.glyphFont, heading: "Look & Feel", page: fontsPage },
         { key: "sounds", name: "Sounds", glyph: Tokens.glyphSound, heading: "Look & Feel", page: soundsPage },
+        { key: "pointer", name: "Pointer", glyph: Tokens.glyphPointer, heading: "Look & Feel", page: pointerPage },
         { key: "windows", name: "Windows", glyph: Tokens.glyphWindows, heading: "Look & Feel", page: windowsPage },
         { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
+        { key: "terminal", name: "Terminal", glyph: Tokens.glyphPrompt, heading: "Look & Feel", page: terminalPage },
         { key: "arrangement", name: "Arrangement", glyph: Tokens.glyphArrangement, heading: "Devices", page: arrangementPage },
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
         { key: "phones", name: "Phones & Tablets", glyph: Tokens.glyphPhones, heading: "Devices", page: phonesPage },
@@ -30,6 +33,14 @@ AppWindow {
     readonly property var schemes: schemesTopic.data.schemes ?? []
     readonly property string schemeId: themeTopic.data.scheme ?? ""
     readonly property var scheme: schemes.find(entry => entry.id === schemeId) ?? null
+
+    function save(): void {
+        saving = true
+        shownPage.run("settings.save", {}, () => app.saving = false)
+    }
+    function revert(): void {
+        shownPage.run("settings.revert", {}, null)
+    }
 
     Topic { id: themeTopic; name: "theme" }
     Topic { id: schemesTopic; name: "theme.schemes" }
@@ -71,6 +82,11 @@ AppWindow {
     }
 
     Component {
+        id: pointerPage
+        PointerPage {}
+    }
+
+    Component {
         id: windowsPage
         WindowsPage {}
     }
@@ -78,6 +94,11 @@ AppWindow {
     Component {
         id: appsPage
         AppsPage {}
+    }
+
+    Component {
+        id: terminalPage
+        TerminalPage {}
     }
 
     Component {
@@ -119,7 +140,7 @@ AppWindow {
         width: app.width
         height: app.height
         focus: true
-        Keys.onEscapePressed: app.trying ? app.page.revert() : Qt.quit()
+        Keys.onEscapePressed: app.trying ? app.revert() : Qt.quit()
 
         SettingsSide {
             id: side
@@ -141,9 +162,9 @@ AppWindow {
                 x: (parent.width - width) / 2
                 y: parent.height - height - Tokens.saveBarBelow
                 shown: app.trying
-                busy: app.page !== null && app.page.saving
-                onSaved: app.page.save()
-                onCancelled: app.page.revert()
+                busy: app.saving
+                onSaved: app.save()
+                onCancelled: app.revert()
             }
             Repeater {
                 model: app.sections
@@ -151,11 +172,21 @@ AppWindow {
                     id: section
                     required property var modelData
                     property bool visited: false
+                    readonly property SettingsPage page: pageLoader.item as SettingsPage
                     current: modelData.key === app.current
-                    onCurrentChanged: visited = visited || current
+                    onCurrentChanged: {
+                        visited = visited || current
+                        shown()
+                    }
+                    onPageChanged: shown()
+                    function shown(): void {
+                        if (current && page)
+                            app.shownPage = page
+                    }
                     Component.onCompleted: visited = current
                     anchors.fill: parent
                     Loader {
+                        id: pageLoader
                         anchors.fill: parent
                         active: section.visited
                         sourceComponent: section.modelData.page
@@ -165,9 +196,6 @@ AppWindow {
                                 titled.title = section.modelData.name
                                 titled.glyph = section.modelData.glyph
                             }
-                            const theme = item as ThemePage
-                            if (theme)
-                                app.page = theme
                         }
                     }
                 }

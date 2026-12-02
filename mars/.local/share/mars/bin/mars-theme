@@ -2,7 +2,7 @@
 """mars-theme: render the chosen scheme (theme/schemes/*.toml over theme/base.toml) into every
 app's color file. The choice is per machine, in ~/.config/mars/settings.toml ([theme] scheme,
 accent; [wallpaper] file; [fonts.text] and [fonts.code] id, family; [browser] follow_theme, translucent, sites; [browser.site] <site>;
-[corners] each radius),
+[terminal] prompt; [corners] each radius),
 written by the Settings app (or MARS_THEME_SETTINGS, the file of a choice the Settings app is
 trying before it is saved).
 
@@ -24,11 +24,15 @@ Template placeholders (in theme/templates/*):
   {{name.hsl}}    220 16.4% 21.6%     (a site that keeps its colors as bare hsl numbers)
   {{name.alpha}}  0.68
   {{name.css}}    #RRGGBB, or rgba(r, g, b, a) when the color has alpha
+  name is a scheme color, or one in between them (fg_2, fg_3, fg_4, faint, bg_deep,
+  bg_deepest: in_between)
   {{wallpaper}}   absolute path of the wallpaper symlink (stable across changes)
   {{font_text}}   the chosen text family (default Geist)
   {{corner_NAME}} a corner radius in px (theme/corners.toml, or settings.toml's [corners]);
                   {{corner_power}} is the corner's shape, the same one the shell draws
   {{font_code}}   the chosen coding family (default GeistMono Nerd Font)
+  {{zsh_prompt}}  the chosen Oh My Zsh theme, one of theme/prompts/prompts.json (an unknown
+                  one, say dropped from that list, gives its default)
   {{ENTER.ease}}  a mars-shell motion feel (ENTER, LEAVE, FADE...: ui/feels.json) as a
                   CSS linear() easing that traces its spring, overshoot included
   {{ENTER.ms}}    how long that spring takes to settle, with its unit (412ms)
@@ -157,6 +161,14 @@ def font_family(settings: dict, kind: str, default: str) -> str:
     return family
 
 
+def zsh_prompt(settings: dict) -> str:
+    offered = json.loads((THEME_SRC / "prompts/prompts.json").read_text())
+    picked = settings.get("terminal", {}).get("prompt")
+    if picked in {prompt["id"] for prompt in offered["prompts"]}:
+        return picked
+    return offered["default"]
+
+
 def corners(settings: dict) -> dict[str, str]:
     """Each corner radius from theme/corners.toml, replaced by settings.toml's [corners];
     `power`, the corner's shape, is the repo's only (the shell is built with it)."""
@@ -188,6 +200,7 @@ def chosen() -> dict:
         "browser_site": browser.get("site", {}),
         "font_text": font_family(settings, "text", "Geist"),
         "font_code": font_family(settings, "code", "GeistMono Nerd Font"),
+        "zsh_prompt": zsh_prompt(settings),
         "corners": corners(settings),
         "base": base,
     }
@@ -272,7 +285,7 @@ def spring_easing(response: float, damping: float, samples: int = 40) -> tuple[s
 def render(text: str, colors: dict[str, Color], name: str) -> str:
     feels = None
     choice = chosen()
-    named = {key: choice[key] for key in ("font_text", "font_code")} | choice["corners"]
+    named = {key: choice[key] for key in ("font_text", "font_code", "zsh_prompt")} | choice["corners"]
 
     def sub(m: re.Match) -> str:
         nonlocal feels
@@ -300,9 +313,10 @@ def build() -> tuple[dict[Path, str], Path | None]:
     if not templates:
         raise ThemeError(f"no templates in {THEME_SRC / 'templates'}")
     outputs = {}
+    shades = colors | in_between(colors)
     for t in templates:
         dest = OUTPUT_OVERRIDES.get(t.name, OUT_DIR / t.name)
-        outputs[dest] = render(t.read_text(), colors, t.name)
+        outputs[dest] = render(t.read_text(), shades, t.name)
     choice = chosen()
     if not choice["browser_follows"]:
         outputs[ZEN_SHEET] = ""

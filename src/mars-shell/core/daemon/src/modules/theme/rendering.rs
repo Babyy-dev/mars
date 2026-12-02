@@ -6,6 +6,7 @@ use regex::{Captures, Regex};
 use toml_edit::{DocumentMut, Item};
 
 use crate::util::colour::Rgba;
+use crate::util::py;
 
 use super::schemes::{self, ACCENT, BASE_FILE, SchemeError};
 use super::settings_file::ThemeChoice;
@@ -158,12 +159,105 @@ fn resolved(raw: &BTreeMap<String, String>, key: &str) -> Option<Colour> {
     }
 }
 
-fn rendered(template: &str, raw: &BTreeMap<String, String>) -> Result<String, String> {
+struct InBetween {
+    name: &'static str,
+    one: &'static str,
+    share: f64,
+    other: &'static str,
+}
+
+const BLACK: &str = "#000000";
+
+const IN_BETWEEN: [InBetween; 6] = [
+    InBetween {
+        name: "fg_2",
+        one: "fg",
+        share: 0.75,
+        other: "comment",
+    },
+    InBetween {
+        name: "fg_3",
+        one: "fg",
+        share: 0.55,
+        other: "comment",
+    },
+    InBetween {
+        name: "fg_4",
+        one: "fg",
+        share: 0.25,
+        other: "comment",
+    },
+    InBetween {
+        name: "faint",
+        one: "comment",
+        share: 0.6,
+        other: "overlay",
+    },
+    InBetween {
+        name: "bg_deep",
+        one: "bg",
+        share: 0.88,
+        other: BLACK,
+    },
+    InBetween {
+        name: "bg_deepest",
+        one: "bg",
+        share: 0.76,
+        other: BLACK,
+    },
+];
+
+fn named_or_literal(raw: &BTreeMap<String, String>, name: &str) -> Option<Colour> {
+    resolved(raw, name).or_else(|| Colour::from_hex(name))
+}
+
+#[must_use]
+fn channel_mixed(one: u8, share: f64, other: u8) -> u8 {
+    let mixed = f64::from(one) * share + f64::from(other) * (1.0 - share);
+    u8::try_from(py::round(mixed)).expect("a share of two channels is a channel")
+}
+
+fn in_between(raw: &BTreeMap<String, String>, shade: &InBetween) -> Option<Colour> {
+    let one = named_or_literal(raw, shade.one)?.0;
+    let other = named_or_literal(raw, shade.other)?.0;
+    Some(Colour(Rgba {
+        red: channel_mixed(one.red, shade.share, other.red),
+        green: channel_mixed(one.green, shade.share, other.green),
+        blue: channel_mixed(one.blue, shade.share, other.blue),
+        alpha: u8::MAX,
+    }))
+}
+
+struct Palette<'raw> {
+    raw: &'raw BTreeMap<String, String>,
+    shades: BTreeMap<&'static str, Colour>,
+}
+
+impl<'raw> Palette<'raw> {
+    fn of(raw: &'raw BTreeMap<String, String>) -> Palette<'raw> {
+        let shades = IN_BETWEEN
+            .iter()
+            .filter_map(|shade| Some((shade.name, in_between(raw, shade)?)))
+            .collect();
+        Palette { raw, shades }
+    }
+
+    fn colour(&self, key: &str) -> Option<Colour> {
+        match self.shades.get(key) {
+            Some(shade) => Some(shade.clone()),
+            None => resolved(self.raw, key),
+        }
+    }
+}
+
+fn rendered(template: &str, palette: &Palette<'_>) -> Result<String, String> {
     let mut failure = None;
     let text = PLACEHOLDER.replace_all(template, |found: &Captures<'_>| {
         let key = &found[1];
         let filter = found.get(2).map(|filter| filter.as_str());
-        let colour = resolved(raw, key).and_then(|colour| colour.formatted(filter));
+        let colour = palette
+            .colour(key)
+            .and_then(|colour| colour.formatted(filter));
         colour.unwrap_or_else(|| {
             failure.get_or_insert_with(|| found[0].to_string());
             String::new()
@@ -197,7 +291,7 @@ pub(super) fn colors_css(source: &Path, choice: &ThemeChoice) -> Result<String, 
         path: template_path.clone(),
         source: error,
     })?;
-    rendered(&template, &raw).map_err(|placeholder| SchemeError::Wrong {
+    rendered(&template, &Palette::of(&raw)).map_err(|placeholder| SchemeError::Wrong {
         path: template_path,
         what: format!("{placeholder} isn't a colour of {scheme}"),
     })
@@ -252,10 +346,13 @@ mod tests {
                 .map(|(key, value)| (key.to_string(), value.to_string()))
                 .into();
         assert_eq!(
-            rendered("x {{ background.strip }} y", &raw).unwrap(),
+            rendered("x {{ background.strip }} y", &Palette::of(&raw)).unwrap(),
             "x 2E3440 y"
         );
-        assert_eq!(rendered("{{loop}}", &raw).unwrap_err(), "{{loop}}");
+        assert_eq!(
+            rendered("{{loop}}", &Palette::of(&raw)).unwrap_err(),
+            "{{loop}}"
+        );
         let raw: BTreeMap<String, String> = [
             ("accent", "#88C0D0"),
             ("glow", "accent/ae"),
@@ -264,12 +361,41 @@ mod tests {
         ]
         .map(|(key, value)| (key.to_string(), value.to_string()))
         .into();
-        assert_eq!(rendered("{{glow.rgba}}", &raw).unwrap(), "88C0D0AE");
-        assert_eq!(rendered("{{faint.rgba}}", &raw).unwrap(), "88C0D040");
-        assert_eq!(rendered("{{bad}}", &raw).unwrap_err(), "{{bad}}");
         assert_eq!(
-            rendered("{{wallpaper}}", &raw).unwrap_err(),
+            rendered("{{glow.rgba}}", &Palette::of(&raw)).unwrap(),
+            "88C0D0AE"
+        );
+        assert_eq!(
+            rendered("{{faint.rgba}}", &Palette::of(&raw)).unwrap(),
+            "88C0D040"
+        );
+        assert_eq!(
+            rendered("{{bad}}", &Palette::of(&raw)).unwrap_err(),
+            "{{bad}}"
+        );
+        assert_eq!(
+            rendered("{{wallpaper}}", &Palette::of(&raw)).unwrap_err(),
             "{{wallpaper}}"
         );
+    }
+
+    #[test]
+    fn in_between_shades_mix_as_mars_theme_does() {
+        let raw: BTreeMap<String, String> = [
+            ("bg", "#2E3440"),
+            ("fg", "#D8DEE9"),
+            ("comment", "#7184AA"),
+            ("overlay", "#4C566A"),
+        ]
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .into();
+        let palette = Palette::of(&raw);
+        let shade = |template: &str| rendered(template, &palette).unwrap();
+        assert_eq!(shade("{{fg_2}}"), "#BEC8D9");
+        assert_eq!(shade("{{fg_4}}"), "#8B9ABA");
+        assert_eq!(shade("{{faint}}"), "#627290");
+        assert_eq!(shade("{{bg_deep}}"), "#282E38");
+        assert_eq!(channel_mixed(1, 0.5, 2), 2);
+        assert_eq!(channel_mixed(3, 0.5, 2), 2);
     }
 }

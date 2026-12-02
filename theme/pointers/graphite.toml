@@ -1,0 +1,54 @@
+name = "Graphite"
+author = "vinceliuice"
+repo = "vinceliuice/Graphite-cursors"
+commit = "4d712ade52817b3970ae929f28beaf9301e922ee"
+license = "GPL-3.0"
+order = 8
+
+[cards]
+arrow = "src/svg-dark/default.svg"
+hand = "src/svg-dark/pointer.svg"
+text = "src/svg-dark/text.svg"
+
+[[colours]]
+id = "dark"
+name = "Dark"
+dot = ["#333333", "#E0E0E0"]
+svgs = "src/svg-dark"
+ready_path = "dist-dark/cursors"
+
+[[colours]]
+id = "light"
+name = "Light"
+dot = ["#FFFFFF", "#333333"]
+svgs = "src/svg-light"
+ready_path = "dist-light/cursors"
+
+[colours.cards]
+arrow = "src/svg-light/default.svg"
+hand = "src/svg-light/pointer.svg"
+text = "src/svg-light/text.svg"
+
+[[colours]]
+id = "dark-nord"
+name = "Dark Nord"
+dot = ["#434C5E", "#E5E9F0"]
+svgs = "src/svg-dark-nord"
+ready_path = "dist-dark-nord/cursors"
+
+[colours.cards]
+arrow = "src/svg-dark-nord/default.svg"
+hand = "src/svg-dark-nord/pointer.svg"
+text = "src/svg-dark-nord/text.svg"
+
+[[colours]]
+id = "light-nord"
+name = "Light Nord"
+dot = ["#FFFFFF", "#3B4252"]
+svgs = "src/svg-light-nord"
+ready_path = "dist-light-nord/cursors"
+
+[colours.cards]
+arrow = "src/svg-light-nord/default.svg"
+hand = "src/svg-light-nord/pointer.svg"
+text = "src/svg-light-nord/text.svg"

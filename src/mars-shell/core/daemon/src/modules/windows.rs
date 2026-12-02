@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mars_core_proto::Kind;
@@ -25,6 +26,9 @@ const CARRIES: Choice = Choice {
     names: &["short", "medium", "far"],
     default: "medium",
 };
+const SHAKE: &str = "shake";
+const SHAKE_OFF_FILE: &str = "mars/shake-off";
+const SHAKE_OPTION: &str = "getoption plugin:mars_shake:enabled";
 const PRESS_OPTION: &str = "getoption plugin:mars_press:enabled";
 const THROW_OPTION: &str = "getoption plugin:mars_fling2snap:enabled";
 const CARRY_OPTION: &str = "getoption plugin:mars_fling2snap:carry";
@@ -76,12 +80,14 @@ struct Choices {
 
 impl Choices {
     async fn publish(&self, ctx: &Ctx) {
-        let (press_option, throw_option, carry_seconds, inner, outer) = tokio::join!(
+        let (press_option, throw_option, shake_option, carry_seconds, inner, outer, shake_off) = tokio::join!(
             socket::query(PRESS_OPTION),
             socket::query(THROW_OPTION),
+            socket::query(SHAKE_OPTION),
             seconds(CARRY_OPTION),
             gap(INNER_GAP_OPTION),
-            gap(OUTER_GAP_OPTION)
+            gap(OUTER_GAP_OPTION),
+            tokio::fs::try_exists(shake_off_file())
         );
         ctx.state(
             TOPIC,
@@ -92,6 +98,10 @@ impl Choices {
                     "installed": throw_option.is_ok(),
                     "carry": CARRIES.in_effect(self.chosen.throw_carry.as_deref()),
                     "carry_seconds": carry_seconds,
+                },
+                "shake": {
+                    "on": !shake_off.unwrap_or(false),
+                    "installed": shake_option.is_ok(),
                 },
                 "focus_follows_pointer": self.chosen.focus_follows_pointer,
                 "spacing": {
@@ -111,7 +121,20 @@ impl Choices {
 
     async fn applied(&mut self, ctx: &Ctx, args: &Value) -> Result<(), CmdError> {
         ctx.acting()?;
+        let shake = shake_asked(args)?;
         let entries = entries(args)?;
+        if entries.is_empty() && shake.is_none() {
+            return Err(CmdError::bad_request(format!(
+                "{}, {SHAKE}, {SPACING} or {THROW_CARRY}",
+                SWITCHES.join(", ")
+            )));
+        }
+        if let Some(on) = shake {
+            shake_set(on).await?;
+        }
+        if entries.is_empty() {
+            return Ok(());
+        }
         let files = self.files.clone();
         let settings =
             tokio::task::spawn_blocking(move || files.written(Mode::Save, WINDOWS, &entries))
@@ -145,13 +168,61 @@ fn entries(args: &Value) -> Result<Vec<(&'static str, Entry)>, CmdError> {
             entries.push((choice.key, choice.entry(asked)?));
         }
     }
-    if entries.is_empty() {
-        return Err(CmdError::bad_request(format!(
-            "{}, {SPACING} or {THROW_CARRY}",
-            SWITCHES.join(", ")
-        )));
-    }
     Ok(entries)
+}
+
+fn shake_asked(args: &Value) -> Result<Option<bool>, CmdError> {
+    match args.get(SHAKE) {
+        None => Ok(None),
+        Some(Value::Bool(on)) => Ok(Some(*on)),
+        Some(_) => Err(CmdError::bad_request(format!("{SHAKE}: true or false"))),
+    }
+}
+
+async fn shake_set(on: bool) -> Result<(), CmdError> {
+    let off_file = shake_off_file();
+    let kept = if on {
+        removed_if_there(&off_file).await
+    } else {
+        made_if_missing(&off_file).await
+    };
+    kept.map_err(|error| CmdError::new("failed", format!("{}: {error}", off_file.display())))?;
+    if socket::query(SHAKE_OPTION).await.is_err() {
+        return Ok(());
+    }
+    let code = format!("hl.config({{ plugin = {{ mars_shake = {{ enabled = {on} }} }} }})");
+    let answer = socket::eval_within(&code, EVAL_TIMEOUT)
+        .await
+        .map_err(|error| CmdError::new("failed", error.to_string()))?;
+    if answer == "ok" {
+        Ok(())
+    } else {
+        Err(CmdError::new("failed", answer))
+    }
+}
+
+async fn removed_if_there(file: &Path) -> io::Result<()> {
+    match tokio::fs::remove_file(file).await {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    }
+}
+
+async fn made_if_missing(file: &Path) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        tokio::fs::create_dir_all(folder).await?;
+    }
+    tokio::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(file)
+        .await
+        .map(drop)
+}
+
+fn shake_off_file() -> PathBuf {
+    xdg::user_state().join(SHAKE_OFF_FILE)
 }
 
 struct Choice {
@@ -214,8 +285,8 @@ mod tests {
             let asked = entries(&json!({"throw_carry": carry})).unwrap();
             assert_eq!(asked, [(THROW_CARRY, Entry::Text(carry.into()))]);
         }
+        assert_eq!(entries(&json!({"shake": false})).unwrap(), []);
         for wrong in [
-            json!({}),
             json!({"press": "off"}),
             json!({"spacing": "huge"}),
             json!({"spacing": 8}),
@@ -223,6 +294,27 @@ mod tests {
             json!({"throw_carry": 0.3}),
         ] {
             assert_eq!(entries(&wrong).unwrap_err().code, "bad_request", "{wrong}");
+        }
+    }
+
+    #[test]
+    fn shake_is_a_switch_of_its_own() {
+        assert_eq!(shake_asked(&json!({"shake": true})).unwrap(), Some(true));
+        assert_eq!(
+            shake_asked(&json!({"shake": false, "press": true})).unwrap(),
+            Some(false)
+        );
+        assert_eq!(shake_asked(&json!({"press": true})).unwrap(), None);
+        for wrong in [
+            json!({"shake": "on"}),
+            json!({"shake": 1}),
+            json!({"shake": null}),
+        ] {
+            assert_eq!(
+                shake_asked(&wrong).unwrap_err().code,
+                "bad_request",
+                "{wrong}"
+            );
         }
     }
 

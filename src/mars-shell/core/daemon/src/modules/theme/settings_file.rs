@@ -56,7 +56,15 @@ pub(in crate::modules) const FOCUS_FOLLOWS_POINTER: &str = "focus_follows_pointe
 pub(in crate::modules) const SPACING: &str = "spacing";
 const FILES: &str = "files";
 const FILE_MANAGER: &str = "file_manager";
+pub(in crate::modules) const TERMINAL: &str = "terminal";
+pub(in crate::modules) const PROMPT: &str = "prompt";
 pub(in crate::modules) const CORNERS: &str = "corners";
+pub(in crate::modules) const POINTER: &str = "pointer";
+pub(in crate::modules) const POINTER_THEME: &str = "theme";
+pub(in crate::modules) const POINTER_COLOUR: &str = "colour";
+pub(in crate::modules) const POINTER_FILL: &str = "fill";
+pub(in crate::modules) const POINTER_OUTLINE: &str = "outline";
+pub(in crate::modules) const POINTER_SIZE: &str = "size";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -235,6 +243,20 @@ impl Default for FilesSetting {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct TerminalSetting {
+    pub prompt: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct PointerSetting {
+    pub theme: Option<String>,
+    pub colour: Option<String>,
+    pub fill: Option<String>,
+    pub outline: Option<String>,
+    pub size: Option<i64>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
@@ -246,7 +268,9 @@ pub(in crate::modules) struct Settings {
     pub camera: CameraSetting,
     pub windows: WindowsSetting,
     pub files: FilesSetting,
+    pub terminal: TerminalSetting,
     pub corners: BTreeMap<String, i64>,
+    pub pointer: PointerSetting,
 }
 
 #[must_use]
@@ -383,7 +407,23 @@ fn settings_in(document: &DocumentMut) -> Settings {
             file_manager: flag_in(document.get(FILES).and_then(Item::as_table), FILE_MANAGER)
                 .unwrap_or(FilesSetting::default().file_manager),
         },
+        terminal: TerminalSetting {
+            prompt: text_in(document.get(TERMINAL).and_then(Item::as_table), PROMPT),
+        },
         corners: integers_in(document.get(CORNERS).and_then(Item::as_table)),
+        pointer: pointer_in(document.get(POINTER).and_then(Item::as_table)),
+    }
+}
+
+fn pointer_in(table: Option<&Table>) -> PointerSetting {
+    PointerSetting {
+        theme: text_in(table, POINTER_THEME),
+        colour: text_in(table, POINTER_COLOUR),
+        fill: text_in(table, POINTER_FILL),
+        outline: text_in(table, POINTER_OUTLINE),
+        size: table
+            .and_then(|table| table.get(POINTER_SIZE))
+            .and_then(Item::as_integer),
     }
 }
 
@@ -830,6 +870,24 @@ mod tests {
     }
 
     #[test]
+    fn the_terminal_prompt_round_trips_beside_the_others() {
+        let path = scratch("terminal");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "[theme]\nscheme = \"nord\" # mine\n").unwrap();
+        assert_eq!(read_settings(&path).unwrap().terminal.prompt, None);
+        let settings =
+            update_table(&path, TERMINAL, &[(PROMPT, Entry::Text("agnoster".into()))]).unwrap();
+        assert_eq!(settings.terminal.prompt.as_deref(), Some("agnoster"));
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("[terminal]\nprompt = \"agnoster\"\n"),
+            "{text}"
+        );
+        assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
     fn the_windows_table_defaults_on_and_round_trips_beside_the_others() {
         let path = scratch("windows");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -853,6 +911,58 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         assert!(
             text.contains("[windows]\nthrow = false\nthrow_carry = \"far\"\n"),
+            "{text}"
+        );
+        assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_pointer_table_round_trips_beside_the_others() {
+        let path = scratch("pointer");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "[theme]\nscheme = \"nord\" # mine\n").unwrap();
+        assert_eq!(
+            read_settings(&path).unwrap().pointer,
+            PointerSetting::default()
+        );
+        let settings = update_table(
+            &path,
+            POINTER,
+            &[
+                (POINTER_THEME, Entry::Text("phinger".into())),
+                (POINTER_COLOUR, Entry::Text("custom".into())),
+                (POINTER_FILL, Entry::Text("#112233".into())),
+                (POINTER_OUTLINE, Entry::Text("#FFFFFF".into())),
+                (POINTER_SIZE, Entry::Integer(48)),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            settings.pointer,
+            PointerSetting {
+                theme: Some("phinger".into()),
+                colour: Some("custom".into()),
+                fill: Some("#112233".into()),
+                outline: Some("#FFFFFF".into()),
+                size: Some(48),
+            }
+        );
+        let cleared = update_table(
+            &path,
+            POINTER,
+            &[
+                (POINTER_COLOUR, Entry::Text("dark".into())),
+                (POINTER_FILL, Entry::Absent),
+                (POINTER_OUTLINE, Entry::Absent),
+            ],
+        )
+        .unwrap();
+        assert_eq!(cleared.pointer.fill, None);
+        assert_eq!(cleared.pointer.size, Some(48));
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("[pointer]\ntheme = \"phinger\"\ncolour = \"dark\"\nsize = 48\n"),
             "{text}"
         );
         assert!(text.contains("scheme = \"nord\" # mine"), "{text}");

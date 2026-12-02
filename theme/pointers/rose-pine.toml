@@ -1,0 +1,31 @@
+name = "Rosé Pine"
+author = "rose-pine"
+repo = "rose-pine/cursors"
+commit = "529d313bcd5eea76fc57e6857c0dede48dbcdeca"
+license = "GPL-3.0"
+order = 7
+
+[cards]
+arrow = "svg/static/left_ptr.svg"
+hand = "svg/static/hand2.svg"
+text = "svg/static/xterm.svg"
+
+[[colours]]
+id = "main"
+name = "Rosé Pine"
+dot = ["#191724", "#E0DEF4"]
+svgs = "svg/static"
+fill = "#191724"
+outline = "#E0DEF4"
+ready = "https://github.com/rose-pine/cursors/releases/download/v1.1.0/BreezeX-RosePine-Linux.tar.xz"
+ready_path = "BreezeX-RosePine-Linux/cursors"
+
+[[colours]]
+id = "dawn"
+name = "Dawn"
+dot = ["#FAF4ED", "#575279"]
+svgs = "svg/static"
+fill = "#FAF4ED"
+outline = "#575279"
+ready = "https://github.com/rose-pine/cursors/releases/download/v1.1.0/BreezeX-RosePineDawn-Linux.tar.xz"
+ready_path = "BreezeX-RosePineDawn-Linux/cursors"

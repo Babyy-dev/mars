@@ -55,6 +55,16 @@ Painted items and the singletons QML styles itself with.
   width over sigma in the middle), round caps are fans with the same lanes, joins are mitred
   (a turn sharper than ~75° falls back to the segment's own normal).
 
+- `TerminalPicture` (terminalpicture.cpp): a recorded terminal screen (Settings > Terminal;
+  qml/settings/CONTEXT.md, "Terminal"). Scene-graph text nodes with native rendering, as `Txt`
+  draws: a painted item drew into a texture that the 1.6 fractional scale resampled, so the
+  previews looked like soft pictures beside real text. Cells are laid out in the coding font at
+  `pixelSize`, without hinting, so every run keeps its cell. No background: the page puts it on
+  a `CardFace`. A line as wide as the recorded terminal (`columns`, less one) has a right-hand part:
+  what follows its widest blank gap moves to the item's right edge (by how many more cells fit
+  than were recorded; on a narrower item the gap shrinks to one cell), as zsh's RPROMPT sits at
+  the edge of any window. Its nodes are rebuilt on `Theme.changed` and on new lines or fonts, never at rest.
+
 - `RowLines`: a topic's `RowModel` cut into lines of `across` rows (`lineRows`, `firstRow`), for a
   ListView whose delegate is a line of side-by-side rows of their own heights, which a GridView's
   fixed cells can't give. A row update changes only its line's data; inserts and removes change

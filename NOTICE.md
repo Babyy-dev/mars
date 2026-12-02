@@ -9,7 +9,9 @@ The pieces below come from other projects and keep their own licences.
 | Slack emoji shortcodes | `src/mars-inbox/src/slack/shortcodes.tsv` | [iamcal/emoji-data](https://github.com/iamcal/emoji-data) | MIT |
 | Emoji names and keywords | `mars/.local/share/mars/data/emoji.tsv` | Unicode CLDR, via [OpenMoji](https://github.com/hfg-gmuend/openmoji)'s openmoji.csv | Unicode-3.0 |
 | Wayland protocol files | `src/hypr/plugins/mars-caret/input-method-unstable-v2.xml`, `src/mars-nightlight/hyprland-ctm-control-v1.xml`, `src/hypr/plugins/shared/rig/wlr-virtual-pointer-unstable-v1.xml` | wayland-protocols, Hyprland, wlroots | as stated in each file |
+| JetBrains Mono, the glyphs the terminal prompt previews draw | `src/mars-shell/ui/fonts/PromptSymbols-*.ttf` | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | OFL-1.1 ([text](src/mars-shell/ui/fonts/JetBrainsMono-OFL.txt)) |
 | Camera kernel drivers | `src/mars-camera/kernel` (a submodule) | [mars-camera-dkms](https://github.com/marsian83/mars-camera-dkms) | GPL-2.0 |
+| Bibata Modern cursor drawings (the SVGs) and the click spots in `shapes.toml`, read from its Classic release | `theme/pointers/bibata-modern/` | [Bibata_Cursor](https://github.com/ful1e5/Bibata_Cursor) v2.0.7, commit 35ccfe209a808e40d6c2ca60a46cbe4faf68b690 | GPL-3.0 |
 
 ## Pillow
 

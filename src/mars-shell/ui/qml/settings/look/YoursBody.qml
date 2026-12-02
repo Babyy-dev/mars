@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtCore
 
 Column {
     id: yours
@@ -17,7 +16,6 @@ Column {
     property bool choosing: false
     readonly property string origin: wallpaper.origin ?? ""
     readonly property bool mineInUse: origin.startsWith("file:")
-    readonly property url file: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mars/theme/wallpaper"
 
     function choose(): void {
         choosing = true
@@ -37,7 +35,7 @@ Column {
         visible: yours.editing === "" && yours.mineInUse
         width: Tokens.wallpaperThumbMin
         height: Math.round(width / Tokens.wallpaperAspect)
-        source: `${yours.file}?${encodeURIComponent(yours.origin)}&${yours.wallpaper.bytes ?? 0}`
+        source: Tokens.wallpaperUrl(yours.wallpaper)
         name: yours.wallpaper.name ?? ""
         chosen: true
     }

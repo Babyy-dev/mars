@@ -92,6 +92,12 @@ The text and coding font for every app: the catalog, the fonts in use in
 `~/.local/share/fonts/mars/`, and `[fonts.text]` / `[fonts.code]` in settings.toml, which
 mars-theme renders. It reaches the applier as the wallpaper module does, with `theme.apply`.
 
+## pointer (pointer/, its own CONTEXT.md, INTERFACE 3.1x)
+
+The pointer theme, its colour and size (Settings > Pointer): the catalog, downloads, building
+each look into an icon-theme folder (`pointer/building/`), and applying it to Hyprland, GTK and
+new sessions. Its `[pointer]` table is tried and saved with the theme's.
+
 ## camera (camera/, its own CONTEXT.md, INTERFACE 3.1g)
 
 The camera's picture choices (settings.toml `[camera]`, rendered into `camera.conf` for
@@ -123,6 +129,16 @@ mars-theme renders from, so a new site needs no change here. Not part of `theme`
 settings.toml and, while a trial is on, to the trial file too, so the apply that follows reads
 it), and a terminal's options belong beside the browser's. It reaches the applier as the
 wallpaper module does, with `theme.apply`.
+
+## terminal (terminal.rs, INTERFACE 3.1u)
+
+The zsh prompt (`[terminal] prompt`) from the repo's `theme/prompts/prompts.json`, which
+`theme/prompts/record` records from real terminals; mars-theme renders the pick. Kept apart from
+`apps` because its list is a file core publishes whole for the Settings previews. A pick is
+tried in the theme's trial file (`try: true`; saved or dropped with the theme's) and reaches the
+applier with `theme.apply` as `apps` does; the `terminal` state follows the trial file. The recording is committed, so
+it holds stand-in names (`alice@laptop`); core swaps in this machine's on publishing, which keeps
+anyone's real names out of the repo while each machine's previews show its own.
 
 ## store (store/, its own CONTEXT.md, INTERFACE 3.1w)
 
@@ -366,7 +382,8 @@ lens/CONTEXT.md is its interface.
 ## windows (windows.rs, INTERFACE 3.1i)
 
 Settings > Windows: spacing, focus follows the pointer, the mars-press dent, the mars-fling2snap
-throw and how far it carries. The choices live in settings.toml because Hyprland's Lua reads
+throw and how far it carries; also the mars-shake switch Settings > Pointer shows, whose choice
+stays the `shake-off` state file the plugin's Lua and the `mars-shake` script read. The choices live in settings.toml because Hyprland's Lua reads
 them there at each config load (hypr/.config/hypr/window-choices.lua, through
 mars-settings.lua's line reader). To apply a change core runs that same file again with `eval
 dofile`, so the Lua is the only place that knows a spacing's pixels, a carry's seconds or an

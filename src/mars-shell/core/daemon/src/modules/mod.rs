@@ -35,6 +35,7 @@ mod lock;
 pub(super) mod media;
 mod notify;
 mod osd;
+mod pointer;
 mod polkit;
 mod portal;
 mod power;
@@ -46,6 +47,7 @@ mod setup;
 mod sounds;
 mod spawn;
 mod store;
+mod terminal;
 mod test;
 pub(super) mod theme;
 mod trash;
@@ -77,10 +79,7 @@ pub(super) async fn put_back_before_exit(opts: &Options) {
 }
 
 fn every_module() -> Vec<Arc<dyn Module>> {
-    let arrivals = ArrivalBoard::default();
-    let unlocked = Unlocked::default();
-    let trash_news = TrashNews::default();
-    vec![
+    let mut modules: Vec<Arc<dyn Module>> = vec![
         Arc::new(theme::Theme),
         Arc::new(portal::Portal),
         Arc::new(wallpaper::Wallpaper),
@@ -114,9 +113,11 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(clicks::Clicks),
         Arc::new(sounds::Sounds),
         Arc::new(fonts::Fonts),
+        Arc::new(pointer::Pointer),
         Arc::new(camera::Camera),
         Arc::new(link::Link),
         Arc::new(apps::Apps),
+        Arc::new(terminal::Terminal),
         Arc::new(corners::Corners),
         Arc::new(activity::Activity),
         Arc::new(windows::Windows),
@@ -126,6 +127,16 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
         Arc::new(keyring::Keyring),
+    ];
+    modules.extend(file_modules());
+    modules
+}
+
+fn file_modules() -> Vec<Arc<dyn Module>> {
+    let arrivals = ArrivalBoard::default();
+    let unlocked = Unlocked::default();
+    let trash_news = TrashNews::default();
+    vec![
         Arc::new(files::Files {
             arrivals: arrivals.clone(),
             unlocked: unlocked.clone(),

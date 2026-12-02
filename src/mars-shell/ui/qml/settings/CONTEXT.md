@@ -74,11 +74,36 @@ Facts the code can't show:
   restores each site as it was. The rows are made by index, so a topic update during a toggle
   doesn't remake the switch.
 
+## Terminal
+
+- A prompt row is tried as a scheme is (`terminal.prompt` with `try: true`), so the Save bar
+  shows and Cancel or closing puts the saved one back; mars-theme writes the pick where
+  `.zshrc` reads it, so only terminals opened afterwards show it. The Save bar, Save and Cancel
+  are SettingsApp's (`theme.trying`, any page), sent through the page in view so a failure
+  shows in its banner.
+- The preview is the page's `head`, so it stays put while the list scrolls, as Theme's does.
+- Laid out as Fonts is: rows of name + sample. A row shows only the theme's final prompt (from
+  the prompt's `last` line); the whole recorded session shows once, in the preview above the
+  list, for the pick. The preview is a fixed `promptPreviewRows` tall and shows a recording's
+  last rows, as a terminal scrolls, so picking never moves the list (reserving the tallest
+  recording's 13 rows left most themes floating in empty space). The pick is the chosen ring
+  around its row's preview (`CardFace`, as scheme and sound-theme cards show theirs), not the
+  row tick: next to a picture the tick read as detached from it. Both draw at a fixed text size (`promptPreviewPixels`, `promptRowPixels`), not
+  fitted to the width, so they read like the terminal itself.
+- The previews are `theme/prompts/prompts.json`, recorded from real terminals by
+  `theme/prompts/record`; the page draws whatever it lists. A cell's colours are palette slots
+  (`terminal_0`..`15`, `terminal_fg`/`bg`/`cursor`/`suggestion` in colors.css), painted with
+  the live theme, so a tried scheme shows in them too.
+- `TerminalPicture` draws the cells on a grid of the coding font's cell, so runs in other fonts can't drift. A run with a recorded `face` uses the coding font when it
+  has every glyph and that face otherwise: Ghostty's own fallback, where `JetBrains Mono` is
+  the font built into Ghostty, shipped here as `ui/fonts/PromptSymbols-*.ttf` (only those
+  glyphs). A colour emoji takes two cells; the recordings hold no other wide characters.
+
 ## Windows
 
-- Every choice saves and applies at once (`windows.set`), as Apps' do. Press in on click is
-  disabled, its sub text saying so, while the topic's `press.installed` is false (the plugin
-  failed to build or load); so is Throw windows, on `throw.installed`. Spacing's pills name no
+- Every choice saves and applies at once (`windows.set`), as Apps' do. Throw windows is
+  disabled, its sub text saying so, while the topic's `throw.installed` is false (the plugin
+  failed to build or load). Spacing's pills name no
   pixels and the carry's pills no seconds: both are window-choices.lua's.
 - While Throw windows is on and installed, a nested row picks how far a throw carries, and
   `ThrowDemo` plays under it: one window thrown every few seconds, carried by core's
@@ -163,6 +188,25 @@ Facts the code can't show:
   font. Workspace labels mix digits and Nerd glyphs (home, other), so the bar strip and the
   overview's card labels pick per label (`Tokens.isGlyph`: a Private Use Area first character):
   Qt's fallback for a glyph missing from a loaded coding font picked a far smaller icon.
+
+## Pointer
+
+- A pointer theme, a colour dot, Custom colours and the size are tried (`pointer.try`), so the
+  Save bar is SettingsApp's; Shake and Press in where you click save and apply at once
+  (`windows.set`), as Windows' switches do, each greyed with its sub line saying why while
+  `windows.shake.installed` / `windows.press.installed` is false.
+- A try can rebuild the pointer files, so the size slider and the colour pickers try only when
+  a pick settles (let go, a full hex entered). While the size slider is dragged it sends
+  `pointer.preview` (fire-and-forget) once the drag rests for `pointerSizeRestMs`, never per
+  move: each `setcursor` makes Hyprland reload the theme and draw every shape (~53 ms at 1.6x,
+  the compositor frozen meanwhile), so a preview per move stuttered.
+- A card's pictures are `pointer.pictures` files (SVG or PNG; core recolours them for the dot),
+  asked once the card comes within `pointerSeenAhead` of view, per look: the dot in effect on
+  the card in effect, the theme's first dot on the others. A failed ask is asked again when the
+  card is next seen and on reconnect; a file that fails to load is asked for again once.
+- The Custom dot shows only when the pictures reply says `custom` (core finds the stand-in
+  colours in the drawings; the catalog doesn't list them). Picking it keeps the Custom colours
+  in effect, else starts from the theme's first dot; Reset goes back to that dot.
 
 ## Camera
 

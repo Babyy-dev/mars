@@ -100,7 +100,7 @@ caption never moves the row.
 ## Settings parts
 
 The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, the arrangement's
-`ScreenStage`/`ScreenTile`): qml/settings/CONTEXT.md.
+`ScreenStage`/`ScreenTile`, `PromptRow`): qml/settings/CONTEXT.md.
 - `DeviceOutline` is the one painter of a phone or tablet, on every surface (Arrangement tile,
   Devices panel head, shelf tile, the shelf's folded `mark`, pairing). Its caller gives a box
   and core's device `screen` record (`{width, height, rotation, shape}`, as the device is held

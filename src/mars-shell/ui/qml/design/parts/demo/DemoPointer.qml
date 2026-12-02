@@ -46,7 +46,7 @@ Item {
     }
     Glyph {
         visible: !pointer.cross
-        text: Tokens.glyphCursor
+        text: Tokens.glyphPointer
         font.pixelSize: pointer.arrowSize
         color: Theme.fgBright
         style: Text.Outline

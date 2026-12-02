@@ -7,7 +7,7 @@ use super::settings_file::{
 };
 
 pub(in crate::modules) const TRIAL_FILE: &str = "trial-settings.toml";
-const SAVED_TABLES: [&str; 2] = ["theme", "wallpaper"];
+const SAVED_TABLES: [&str; 4] = ["theme", "wallpaper", "terminal", "pointer"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::modules) enum Mode {

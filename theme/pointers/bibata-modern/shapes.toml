@@ -1,0 +1,282 @@
+[X_cursor]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["pirate", "x-cursor"]
+
+[bd_double_arrow]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["c7088f0f3e6c8088236ef8e1e3e70000", "nwse-resize", "size_fdiag"]
+
+[bottom_left_corner]
+spot = [0.0938, 0.9062]
+frames = 1
+aliases = ["sw-resize"]
+
+[bottom_right_corner]
+spot = [0.8854, 0.9062]
+frames = 1
+aliases = ["se-resize"]
+
+[bottom_side]
+spot = [0.5000, 0.9062]
+frames = 1
+aliases = ["s-resize"]
+
+[bottom_tee]
+spot = [0.5000, 0.8958]
+frames = 1
+aliases = []
+
+[center_ptr]
+spot = [0.4896, 0.0625]
+frames = 1
+aliases = []
+
+[circle]
+spot = [0.2083, 0.0625]
+frames = 1
+aliases = ["forbidden"]
+
+[context-menu]
+spot = [0.2188, 0.0625]
+frames = 1
+aliases = []
+
+[copy]
+spot = [0.2083, 0.0625]
+frames = 1
+aliases = ["1081e37283d90000800003c07f3ef6bf", "6407b0e94181790501fd1e167b474872", "b66166c04f8c3109214a4fbd64a50fc8"]
+
+[cross]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["cross_reverse", "diamond_cross"]
+
+[crossed_circle]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["03b6e0fcb3499374a867c041f52298f0", "not-allowed"]
+
+[crosshair]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = []
+
+[dnd-ask]
+spot = [0.3854, 0.2500]
+frames = 1
+aliases = []
+
+[dnd-copy]
+spot = [0.3854, 0.2500]
+frames = 1
+aliases = []
+
+[dnd-link]
+spot = [0.3854, 0.2500]
+frames = 1
+aliases = ["alias"]
+
+[dnd_no_drop]
+spot = [0.3854, 0.2500]
+frames = 1
+aliases = ["no-drop"]
+
+[dotbox]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["dot_box_mask", "draped_box", "icon", "target"]
+
+[fd_double_arrow]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["fcf1c3c7cd4491d801f1e1c78f100000", "nesw-resize", "size_bdiag"]
+
+[grabbing]
+spot = [0.5000, 0.2500]
+frames = 1
+aliases = ["closedhand", "dnd-move", "dnd-none", "fcf21c00b30f7e3f83fe0dfd12e71cff"]
+
+[hand1]
+spot = [0.5625, 0.3021]
+frames = 1
+aliases = ["grab", "openhand"]
+
+[hand2]
+spot = [0.4375, 0.0625]
+frames = 1
+aliases = ["9d800788f1b08800ae810202380a0822", "e29285e634086352946a0e7090d73106", "pointer", "pointing_hand"]
+
+[left_ptr]
+spot = [0.2083, 0.0625]
+frames = 1
+aliases = ["arrow", "default", "top_left_arrow"]
+
+[left_ptr_watch]
+spot = [0.2083, 0.0625]
+frames = 54
+delay_ms = 40
+aliases = ["00000000000000020006000e7e9ffc3f", "08e8e1c95fe2fc01f976f1e063a24ccd", "3ecb610c1bf2410f44200f48c40d3599", "progress"]
+
+[left_side]
+spot = [0.0729, 0.5000]
+frames = 1
+aliases = ["w-resize"]
+
+[left_tee]
+spot = [0.8958, 0.5000]
+frames = 1
+aliases = []
+
+[link]
+spot = [0.2083, 0.0625]
+frames = 1
+aliases = ["3085a0e285430894940527032f8b26df", "640fb0e74195791501fd1ed57b41487f", "a2a266d0498c3104214a47bd64ab0fc8"]
+
+[ll_angle]
+spot = [0.1146, 0.8646]
+frames = 1
+aliases = []
+
+[lr_angle]
+spot = [0.8750, 0.8958]
+frames = 1
+aliases = []
+
+[move]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["4498f0e0c1937ffe01fd06f973665830", "9081237383d90e509aa00f00170e968f", "all-scroll", "fleur", "size_all"]
+
+[pencil]
+spot = [0.1771, 0.8229]
+frames = 1
+aliases = ["draft"]
+
+[plus]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["cell"]
+
+[pointer-move]
+spot = [0.2083, 0.0625]
+frames = 1
+aliases = []
+
+[question_arrow]
+spot = [0.1562, 0.3333]
+frames = 1
+aliases = ["5c6cd98b3f3ebcb1f9c7f1c204630408", "d9ce0ab605698f320427677b458ad60b", "help", "left_ptr_help", "whats_this"]
+
+[right_ptr]
+spot = [0.7917, 0.0625]
+frames = 1
+aliases = ["draft_large", "draft_small"]
+
+[right_side]
+spot = [0.9062, 0.5000]
+frames = 1
+aliases = ["e-resize"]
+
+[right_tee]
+spot = [0.1042, 0.5000]
+frames = 1
+aliases = []
+
+[sb_down_arrow]
+spot = [0.5000, 0.8646]
+frames = 1
+aliases = ["down-arrow"]
+
+[sb_h_double_arrow]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["028006030e0e7ebffc7f7070c0600140", "14fef782d02440884392942c1120523", "col-resize", "ew-resize", "h_double_arrow", "size-hor", "size_hor", "split_h"]
+
+[sb_left_arrow]
+spot = [0.1250, 0.5000]
+frames = 1
+aliases = ["left-arrow"]
+
+[sb_right_arrow]
+spot = [0.8646, 0.5000]
+frames = 1
+aliases = ["right-arrow"]
+
+[sb_up_arrow]
+spot = [0.5000, 0.1250]
+frames = 1
+aliases = ["up-arrow"]
+
+[sb_v_double_arrow]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["00008160000006810000408080010102", "2870a09082c103050810ffdffffe0204", "double_arrow", "ns-resize", "row-resize", "size-ver", "size_ver", "split_v", "v_double_arrow"]
+
+[tcross]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["color-picker"]
+
+[top_left_corner]
+spot = [0.1042, 0.0938]
+frames = 1
+aliases = ["nw-resize"]
+
+[top_right_corner]
+spot = [0.8854, 0.0938]
+frames = 1
+aliases = ["ne-resize"]
+
+[top_side]
+spot = [0.5000, 0.0833]
+frames = 1
+aliases = ["n-resize"]
+
+[top_tee]
+spot = [0.5000, 0.1042]
+frames = 1
+aliases = []
+
+[ul_angle]
+spot = [0.1250, 0.1250]
+frames = 1
+aliases = []
+
+[ur_angle]
+spot = [0.8750, 0.1250]
+frames = 1
+aliases = []
+
+[vertical-text]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = []
+
+[wait]
+spot = [0.5000, 0.5000]
+frames = 54
+delay_ms = 40
+aliases = ["watch"]
+
+[wayland-cursor]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = []
+
+[xterm]
+spot = [0.5000, 0.5000]
+frames = 1
+aliases = ["ibeam", "text"]
+
+[zoom-in]
+spot = [0.4479, 0.4479]
+frames = 1
+aliases = []
+
+[zoom-out]
+spot = [0.4479, 0.4479]
+frames = 1
+aliases = []
+

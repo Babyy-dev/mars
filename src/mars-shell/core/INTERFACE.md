@@ -815,16 +815,21 @@ Glyphs are sent as Nerd Font code points.
   window let go quickly, which stays where it is thrown at an edge
   (src/hypr/plugins/mars-fling2snap), and `throw_carry` how far that glide carries.
 - State `windows {press: {on: b, installed: b}, throw: {on: b, installed: b, carry: s,
-  carry_seconds: n?}, focus_follows_pointer: b, spacing: {choice: s, inner: n?, outer: n?}}`.
+  carry_seconds: n?}, shake: {on: b, installed: b}, focus_follows_pointer: b, spacing: {choice:
+  s, inner: n?, outer: n?}}`. `shake` is the mars-shake plugin's pointer that grows when shaken
+  (src/hypr/plugins/mars-shake); its choice is not in settings.toml but the file
+  `$XDG_STATE_HOME/mars/shake-off` (present = off), which mars-shake.lua and the `mars-shake`
+  script read too; `installed`: Hyprland has `plugin:mars_shake:enabled`.
   `installed`: Hyprland has the plugin's `plugin:mars_press:enabled`
   (`plugin:mars_fling2snap:enabled` for `throw`) option; `carry_seconds`: Hyprland's
   `plugin:mars_fling2snap:carry`, the seconds of release speed a throw carries;
   `inner`/`outer`: Hyprland's `general:gaps_in`/`gaps_out` in px (null when they can't be
   asked). All are asked each time the state is published.
-- Command `windows.set {press?: b, throw?: b, focus_follows_pointer?: b, spacing?: s,
+- Command `windows.set {press?: b, throw?: b, shake?: b, focus_follows_pointer?: b, spacing?: s,
   throw_carry?: s}` → `{}` once settings.toml has them and Hyprland has run
-  `hypr/.config/hypr/window-choices.lua` again (`eval dofile`). At least one key; anything else
-  is `bad_request`. A refused `eval` is `failed` with Hyprland's answer, the file already
+  `hypr/.config/hypr/window-choices.lua` again (`eval dofile`). `shake` writes or removes
+  `shake-off` and sets the plugin's `enabled` at once (`eval`, only while it is loaded). At least
+  one key; anything else is `bad_request`. A refused `eval` is `failed` with Hyprland's answer, the file already
   written. Acting. The pixel sizes of each spacing and the seconds of each carry live only in
   that Lua file, which also runs at every config load, so a reload or login keeps the choices.
 
@@ -2028,6 +2033,24 @@ placeholder. Nothing runs while the list is empty.
   the app was sent to, else null) and `serial` (PipeWire's object serial). Commands `audio.route {node, to?}` (no `to`: follow the
   default), `audio.balance {node, balance}`.
 
+### 3.1u `terminal`
+- The terminal's prompt: the Oh My Zsh theme new zsh shells load, one of the repo's
+  `theme/prompts/prompts.json` (found as the schemes are, theme/CONTEXT.md; the folder is
+  watched). Kept in settings.toml's `[terminal] prompt`; mars-theme renders it into
+  `~/.config/mars/theme/zsh`, which `.zshrc` sources, so only shells started afterwards follow.
+- State `terminal.prompts`: the file, `{default, columns, prompts: [{id, last, lines}]}` (`lines`
+  are recorded terminal cells, `theme/prompts/record`), with the recorded user `alice` and host
+  `laptop` swapped for this machine's `$USER` and short hostname (cut to 16 characters with `…`;
+  a blank gap before a right-hand part of the line shrinks or grows to keep that part in place);
+  `{prompts: []}` when the file is missing or isn't that shape.
+- State `terminal {prompt}`: the id in effect, the file's `default` when none is set or the one
+  set is no longer listed; `{}` without a list.
+- Command `terminal.prompt {id, try?}` → `{}` once settings.toml has it and the state shows it;
+  with `try: true` it goes into the trial instead (3.1a: `settings.save` keeps it,
+  `settings.revert` drops it, and the state follows the trial file). No `id` → `bad_request`;
+  an id not listed → `not_found`, nothing written. Acting. A theme apply (coalesced,
+  theme/CONTEXT.md) runs behind it.
+
 ### 3.1v `corners`
 - The corner radii of the shell and of Hyprland's windows, in px: the repo's
   `theme/corners.toml` (found as the schemes are, theme/CONTEXT.md), each replaced by
@@ -2097,6 +2120,40 @@ placeholder. Nothing runs while the list is empty.
   step: {n, of, package}|null, fraction|null, bytes_done, bytes_total, cancellable, outcome,
   error: {code, msg}|null, started, ended|null}`. Codes: `auth_refused`, `download_failed`,
   `build_failed`, `no_space`, `conflict`, `news_unread`, `pacman_failed`.
+
+### 3.1x `pointer`
+- The pointer theme, its colour and size (Settings > Pointer). The catalog is the repo's
+  `theme/pointers/*.toml` (found as the schemes are, theme/CONTEXT.md; the folder is watched),
+  listed by each file's `order`. The choice is settings.toml's `[pointer] theme, colour, fill,
+  outline, size` (absent: `bibata-modern`, `classic`, 24), part of the trial (3.1a).
+- State `pointer {themes: [{id, name, author, repo, license, colours: [{id, name, dot:
+  ["#RRGGBB" fill, "#RRGGBB" outline]}]}], in_effect: Choice, saved: Choice, busy?: {theme,
+  colour}}`, Choice = `{theme, colour, size, fill?, outline?}` (`fill`/`outline` only with
+  `colour: "custom"`; a choice the catalog no longer has shows as what is in effect instead).
+  `busy` while the tried or in-effect pointer downloads or builds.
+- Command `pointer.try {theme?, colour?, fill?, outline?, size?}` → `{}` once the new pointer
+  shows everywhere; it goes into the trial (`settings.save` keeps it, `settings.revert` puts the
+  saved one back). Missing keys keep the in-effect value; another theme without the in-effect
+  colour starts on its first; `fill`/`outline` alone mean `colour: "custom"` (one of them may be
+  kept from an in-effect custom choice). Unknown theme or colour → `not_found`; size outside
+  24..96 (rounded), a bad hex, or custom colours for a theme whose drawings can't be recoloured →
+  `bad_request`; a failed download → `unavailable` "<Theme> couldn't be downloaded.". A newer
+  try replaces one still building, which then answers `{}`, as does a try whose trial ended
+  (`settings.revert`) while it built. When Hyprland shows the pointer but a later target
+  (gsettings, the `default` theme, the state file) fails, the try answers `failed` naming each.
+  Acting.
+- Command `pointer.preview {size}` → `{}`: Hyprland shows the applied pointer at that size (24..96,
+  rounded) until the next `pointer.try` or apply; nothing is tried or saved. Each costs Hyprland
+  a theme reload (~53 ms frozen at 1.6x), so a dragged slider sends one when the drag rests,
+  without an id (latest wins). Acting.
+- Command `pointer.pictures {theme, colour? | fill+outline?}` → `{arrow, hand, text: path,
+  custom: b}`: the card's three pictures (SVG drawings recoloured for that dot, or PNGs from the
+  ready-made pointer files for a theme without drawings), `custom` when the drawings hold the
+  stand-in colours. No colour is the theme's first. Not acting (a dev core keeps them in its
+  scratch cache). Same errors as `pointer.try`.
+- Applying: `hyprctl setcursor`, gsettings `cursor-theme`/`cursor-size`,
+  `~/.local/share/icons/default/index.theme`, and `$XDG_STATE_HOME/mars/pointer` (`NAME SIZE`,
+  read by envs.lua at login). pointer/CONTEXT.md has the files and the rules.
 
 ### 3.10 `display`
 - Owns: backlight (`/sys/class/backlight/*` first sorted; writes through logind

@@ -11,6 +11,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::UnixStream;
 
 const QUERY_TIMEOUT: Duration = Duration::from_millis(500);
+const SET_CURSOR_TIMEOUT: Duration = Duration::from_secs(3);
 const QUERY_SOCKET: &str = ".socket.sock";
 const EVENT_SOCKET: &str = ".socket2.sock";
 
@@ -63,6 +64,11 @@ pub(super) async fn lua(verb: LuaVerb, code: &str) -> io::Result<String> {
 
 pub(crate) async fn dispatch(code: &str) -> io::Result<String> {
     lua(LuaVerb::Dispatch, code).await
+}
+
+pub(crate) async fn set_cursor(theme: &str, size: u32) -> io::Result<String> {
+    let answer = request_within(&format!("setcursor {theme} {size}"), SET_CURSOR_TIMEOUT).await?;
+    Ok(String::from_utf8_lossy(&answer).trim().to_string())
 }
 
 pub(crate) async fn eval_within(code: &str, limit: Duration) -> io::Result<String> {

@@ -1,0 +1,51 @@
+name = "Google Dot"
+author = "ful1e5"
+repo = "ful1e5/Google_Cursor"
+commit = "ed1ef928e327117b294af66a1a8c68da28e0a8e3"
+license = "GPL-3.0"
+order = 5
+
+[cards]
+arrow = "svg/static/left_ptr.svg"
+hand = "svg/static/hand2.svg"
+text = "svg/static/xterm.svg"
+
+[[colours]]
+id = "blue"
+name = "Blue"
+dot = ["#4285F4", "#FFFFFF"]
+svgs = "svg/static"
+fill = "#4285F4"
+outline = "#FFFFFF"
+ready = "https://github.com/ful1e5/Google_Cursor/releases/download/v2.0.0/GoogleDot-Blue.tar.gz"
+ready_path = "GoogleDot-Blue/cursors"
+
+[[colours]]
+id = "black"
+name = "Black"
+dot = ["#000000", "#FFFFFF"]
+svgs = "svg/static"
+fill = "#000000"
+outline = "#FFFFFF"
+ready = "https://github.com/ful1e5/Google_Cursor/releases/download/v2.0.0/GoogleDot-Black.tar.gz"
+ready_path = "GoogleDot-Black/cursors"
+
+[[colours]]
+id = "white"
+name = "White"
+dot = ["#FFFFFF", "#000000"]
+svgs = "svg/static"
+fill = "#FFFFFF"
+outline = "#000000"
+ready = "https://github.com/ful1e5/Google_Cursor/releases/download/v2.0.0/GoogleDot-White.tar.gz"
+ready_path = "GoogleDot-White/cursors"
+
+[[colours]]
+id = "red"
+name = "Red"
+dot = ["#FF0000", "#FFFFFF"]
+svgs = "svg/static"
+fill = "#FF0000"
+outline = "#FFFFFF"
+ready = "https://github.com/ful1e5/Google_Cursor/releases/download/v2.0.0/GoogleDot-Red.tar.gz"
+ready_path = "GoogleDot-Red/cursors"

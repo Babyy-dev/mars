@@ -12,6 +12,7 @@ FocusScope {
     property bool revealed: false
     property bool mono: false
     property alias maxLength: textInput.maximumLength
+    property alias validator: textInput.validator
     property alias readOnly: textInput.readOnly
     property alias input: textInput
     property real textAlign: 0

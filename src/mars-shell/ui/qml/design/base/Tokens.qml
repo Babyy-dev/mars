@@ -510,6 +510,7 @@ QtObject {
     readonly property string glyphPalette: "\u{F03D8}"
     readonly property string glyphKeyboard: "\u{F030C}"
     readonly property string glyphTerminal: "\u{F018D}"
+    readonly property string glyphPrompt: "\u{F07B7}"
     readonly property string glyphCopy: "\u{F018F}"
     readonly property string glyphMoveFile: "\u{F0AB9}"
     readonly property string glyphArriving: "\u{F0045}"
@@ -705,6 +706,10 @@ QtObject {
     readonly property int pendingShownAfterMs: 300
     readonly property int flowCycleMs: 6000
     readonly property int schemeCardWidth: 128
+    readonly property int promptInset: 10
+    readonly property int promptPreviewPixels: 13
+    readonly property int promptRowPixels: 12
+    readonly property int promptPreviewRows: 8
     readonly property int chosenRing: 2
     readonly property int chosenRingGap: 3
     readonly property int swatch: 26
@@ -716,6 +721,8 @@ QtObject {
     readonly property int wallpaperPage: 12
     readonly property int wallpaperSeenAhead: 240
     readonly property int fontSeenAhead: 240
+    readonly property int pointerSeenAhead: 240
+    readonly property int pointerSizeRestMs: 100
     readonly property real faceLineHeight: 1.3
     readonly property int compareMaxHeight: 380
     readonly property int compareKnob: 28
@@ -952,7 +959,8 @@ QtObject {
     readonly property string glyphDelivered: "\u{F012D}"
     readonly property string glyphBranch: "\u{F062C}"
     readonly property string glyphExtensions: "\u{F0431}"
-    readonly property string glyphCursor: "\u{F01C0}"
+    readonly property string glyphPointer: "\u{F01C0}"
+    readonly property string glyphGitHub: "\u{F02A4}"
     readonly property string glyphUpdated: "\u{F04E6}"
     readonly property string glyphSoundMute: "\u{F0581}"
     readonly property string glyphBrightness: "\u{F00DE}"

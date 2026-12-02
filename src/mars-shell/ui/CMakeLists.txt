@@ -120,6 +120,7 @@ qt_add_qml_module(mars-ui
         src/design/rowlines.h src/design/rowlines.cpp
         src/design/pixelsnap.h src/design/pixelsnap.cpp
         src/design/onscreen.h src/design/onscreen.cpp
+        src/design/terminalpicture.h src/design/terminalpicture.cpp
         src/motion/zoom.h src/motion/zoom.cpp
         src/overview/dmabufplanes.h
         src/overview/capturesession.h src/overview/capturesession.cpp
@@ -140,7 +141,8 @@ qt_add_qml_module(mars-ui
 )
 
 qt_add_resources(mars-ui "feels" PREFIX "/" FILES feels.json)
-qt_add_resources(mars-ui "fonts" PREFIX "/" FILES fonts/NunitoBlack-Digits.ttf)
+qt_add_resources(mars-ui "fonts" PREFIX "/" FILES fonts/NunitoBlack-Digits.ttf
+    fonts/PromptSymbols-Regular.ttf fonts/PromptSymbols-Bold.ttf)
 
 set(corners_file "${CMAKE_CURRENT_SOURCE_DIR}/../../../theme/corners.toml")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${corners_file}")

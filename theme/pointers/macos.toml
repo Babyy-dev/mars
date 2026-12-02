@@ -1,0 +1,31 @@
+name = "macOS"
+author = "ful1e5"
+repo = "ful1e5/apple_cursor"
+commit = "69b14f383dd6ee7c6f744782e8c8652274bddcb6"
+license = "GPL-3.0"
+order = 2
+
+[cards]
+arrow = "svg/left_ptr.svg"
+hand = "svg/hand2.svg"
+text = "svg/xterm.svg"
+
+[[colours]]
+id = "black"
+name = "Black"
+dot = ["#000000", "#FFFFFF"]
+svgs = "svg"
+fill = "#000000"
+outline = "#FFFFFF"
+ready = "https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS.tar.xz"
+ready_path = "macOS/cursors"
+
+[[colours]]
+id = "white"
+name = "White"
+dot = ["#FFFFFF", "#000000"]
+svgs = "svg"
+fill = "#FFFFFF"
+outline = "#000000"
+ready = "https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS-White.tar.xz"
+ready_path = "macOS-White/cursors"

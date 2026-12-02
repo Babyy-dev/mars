@@ -110,6 +110,20 @@ plugins=(git zoxide fzf-tab tmux zsh-syntax-highlighting zsh-autosuggestions)
 # zsh-completions only adds completion functions: on fpath before Oh My Zsh, which runs compinit
 fpath+=${ZSH_CUSTOM:-${ZSH:-~/.oh-my-zsh}/custom}/plugins/zsh-completions/src
 
+# mars-theme's zsh file: the prompt theme picked in Settings > Terminal (ZSH_THEME, so before
+# Oh My Zsh) and the suggestion colour; read again before a prompt once the theme changes it
+zmodload -F zsh/stat b:zstat
+_mars_theme_zsh() {
+  local file=${XDG_CONFIG_HOME:-$HOME/.config}/mars/theme/zsh mtime
+  zstat -A mtime +mtime -- $file 2>/dev/null || return
+  [[ $mtime == $_mars_theme_mtime ]] && return
+  _mars_theme_mtime=$mtime
+  source $file
+}
+_mars_theme_zsh
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _mars_theme_zsh
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration

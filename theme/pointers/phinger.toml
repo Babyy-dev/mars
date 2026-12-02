@@ -1,0 +1,32 @@
+name = "Phinger"
+author = "phisch"
+repo = "phisch/phinger-cursors"
+commit = "d8196cd133e5c168adbc84838da673ca0b8593b5"
+license = "CC-BY-SA-4.0"
+order = 3
+
+[cards]
+arrow = "theme/dark/default_32.svg"
+hand = "theme/dark/pointer_32.svg"
+text = "theme/dark/text_32.svg"
+
+[[colours]]
+id = "dark"
+name = "Dark"
+dot = ["#0D0D0D", "#FFFFFF"]
+svgs = "theme/dark"
+ready = "https://github.com/phisch/phinger-cursors/releases/download/v2.2/phinger-cursors-variants.tar.bz2"
+ready_path = "phinger-cursors-dark/cursors"
+
+[[colours]]
+id = "light"
+name = "Light"
+dot = ["#FBFBFB", "#000000"]
+svgs = "theme/light"
+ready = "https://github.com/phisch/phinger-cursors/releases/download/v2.2/phinger-cursors-variants.tar.bz2"
+ready_path = "phinger-cursors-light/cursors"
+
+[colours.cards]
+arrow = "theme/light/default_32.svg"
+hand = "theme/light/pointer_32.svg"
+text = "theme/light/text_32.svg"

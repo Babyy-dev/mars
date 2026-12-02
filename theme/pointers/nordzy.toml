@@ -1,0 +1,20 @@
+name = "Nordzy"
+author = "guillaumeboehm"
+repo = "guillaumeboehm/Nordzy-cursors"
+commit = "0cbed93b2030c05ab0dbe3f53e7c67b8c7967f95"
+license = "GPL-3.0"
+order = 6
+
+[[colours]]
+id = "dark"
+name = "Dark"
+dot = ["#2E3440", "#D8DEE9"]
+ready = "https://github.com/guillaumeboehm/Nordzy-cursors/releases/download/v2.4.0/Nordzy-cursors.tar.gz"
+ready_path = "Nordzy-cursors/cursors"
+
+[[colours]]
+id = "white"
+name = "White"
+dot = ["#D8DEE9", "#2E3440"]
+ready = "https://github.com/guillaumeboehm/Nordzy-cursors/releases/download/v2.4.0/Nordzy-cursors-white.tar.gz"
+ready_path = "Nordzy-cursors-white/cursors"

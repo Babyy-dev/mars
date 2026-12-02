@@ -5,6 +5,7 @@ Nudge {
     id: swatch
 
     property color colour: Theme.alpha(Theme.fg, Tokens.fill)
+    property color outline: "transparent"
     property string text
     property bool chosen: false
     property bool busy: false
@@ -13,7 +14,9 @@ Nudge {
 
     readonly property bool labelled: text !== ""
     readonly property real padX: 10
-    readonly property color ringColour: labelled ? Theme.accent : colour
+    readonly property bool outlined: outline.a > 0
+    readonly property real outlineWidth: 3
+    readonly property color ringColour: labelled || outlined ? Theme.accent : colour
 
     pressed: tap.pressed
     activeFocusOnTab: true
@@ -32,8 +35,8 @@ Nudge {
         height: swatch.height
         radius: height / 2
         color: swatch.colour
-        border.width: 1
-        border.color: Theme.alpha(Theme.fgBright, Tokens.divider)
+        border.width: swatch.outlined ? swatch.outlineWidth : 1
+        border.color: swatch.outlined ? swatch.outline : Theme.alpha(Theme.fgBright, Tokens.divider)
         Txt {
             id: label
             visible: swatch.labelled

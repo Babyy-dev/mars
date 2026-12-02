@@ -4,9 +4,6 @@ import QtQuick
 SettingsPage {
     id: page
 
-    readonly property var press: windowsTopic.data.press ?? ({})
-    readonly property bool pressOn: !!press.on
-    readonly property bool pressInstalled: !!press.installed
     readonly property var throwWindows: windowsTopic.data.throw ?? ({})
     readonly property bool throwOn: !!throwWindows.on
     readonly property bool throwInstalled: !!throwWindows.installed
@@ -43,19 +40,6 @@ SettingsPage {
                 Switch {
                     checked: page.focusFollowsPointer
                     act: (on, done) => page.set({ focus_follows_pointer: on }, done)
-                }
-            }
-        }
-        SettingsRow {
-            title: "Press in on click"
-            sub: page.pressInstalled || !windowsTopic.ready
-                ? "A window dents in a little where you click or tap it."
-                : "The mars-press plugin isn't loaded in Hyprland."
-            enabled: page.pressInstalled
-            trail: Component {
-                Switch {
-                    checked: page.pressOn
-                    act: (on, done) => page.set({ press: on }, done)
                 }
             }
         }

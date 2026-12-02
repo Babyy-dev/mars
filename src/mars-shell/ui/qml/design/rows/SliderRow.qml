@@ -12,6 +12,7 @@ SettingsRow {
     readonly property bool dragging: slider !== null && slider.dragging
     readonly property real shownPosition: slider !== null ? slider.shown : position
     signal slid(real position)
+    signal released()
 
     size: "short"
     valueNum: true
@@ -22,6 +23,7 @@ SettingsRow {
             to: row.to
             step: row.step
             onMoved: position => row.slid(position)
+            onReleased: row.released()
             Binding on value { value: row.position; when: !rowSlider.dragging }
         }
     }

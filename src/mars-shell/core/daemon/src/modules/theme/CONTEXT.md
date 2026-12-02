@@ -17,8 +17,9 @@ statement, as GTK's CSS reads it, so `border_glow`'s `rgba(136, 192, 208, 0.682)
 `$XDG_CONFIG_HOME/mars/settings.toml` is the machine's own choice (untracked). Core is its only
 writer: `[theme]` from `theme.set`, `[wallpaper]` from the wallpaper module, `[browser]` and
 `[browser.site]` from the apps module, `[fonts.text]` and `[fonts.code]` from the fonts
-module, `[corners]` from the corners module. mars-theme (Python, `mars/.local/share/mars/bin/mars-theme`) only reads `[theme] scheme,
-accent`, `[wallpaper] file`, `[browser]`, `[fonts]` and `[corners]` and renders every app's colours and fonts. Tables core doesn't know stay as they are,
+module, `[terminal]` from the terminal module, `[corners]` from the corners module, `[pointer]` from the
+pointer module. mars-theme (Python, `mars/.local/share/mars/bin/mars-theme`) only reads `[theme] scheme,
+accent`, `[wallpaper] file`, `[browser]`, `[fonts]`, `[terminal]` and `[corners]` and renders every app's colours and fonts. Tables core doesn't know stay as they are,
 comments included (toml_edit, not a re-serialised map). A write takes an flock on the
 `~/.config/mars` folder (the file itself is replaced by rename, so its inode can't carry the
 lock), so the theme and wallpaper modules never lose each other's table. A file that doesn't
@@ -39,7 +40,9 @@ recolouring (the ui does the same for its preview shader).
 - The new `theme` state is computed in core the way mars-theme computes colors.css (base +
   scheme `[colors]`/`[terminal]` merged, a key in both is an error, names resolve through
   references (`name/AA` is that colour at an alpha), the accent choice replaces `accent`
-  by reference; `.css` writes `#RRGGBB` or `rgba(r, g, b, a)` with a printed to 3 significant digits), rendered from the repo's own
+  by reference, and the in-between shades (`fg_2`, `fg_3`, `fg_4`, `faint`, `bg_deep`,
+  `bg_deepest`) mix as mars-theme's `in_between` does, Python's half-to-even rounding included;
+  `.css` writes `#RRGGBB` or `rgba(r, g, b, a)` with a printed to 3 significant digits), rendered from the repo's own
   `templates/colors.css` and parsed by the same parser as the file. So the published colours
   equal what colors.css will hold, and the read-back is a no-op (`Shown` drops a state equal
   but for `mtime`). A test runs the real mars-theme (`render`, HOME in a temp dir) to hold this.
@@ -158,7 +161,7 @@ Trying and saving:
 - `wallpaper.try {"url"|"path", "recolour"?, "strength"?}` → `{}`: as `wallpaper.set`, showing
   system-wide, not saved. `wallpaper.strength` and `wallpaper.follow` take `"try": true` for the
   same. `wallpaper.favourite` always saves.
-- `settings.save {}` → `{}`: the trial's `[theme]` and `[wallpaper]` tables replace settings.toml's
+- `settings.save {}` → `{}`: the trial's `[theme]`, `[wallpaper]`, `[terminal]` and `[pointer]` tables replace settings.toml's
   (other tables kept), wallpaper files the saved choice no longer uses are deleted, then the
   trial ends (`trying` false). Nothing re-applies (it is already in effect).
 - `settings.revert {}` → `{}`: the trial ends, the saved choice shows at once and is applied

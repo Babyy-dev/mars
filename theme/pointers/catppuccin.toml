@@ -1,0 +1,62 @@
+name = "Catppuccin"
+author = "Catppuccin"
+repo = "catppuccin/cursors"
+commit = "a7eb08527dcce01010fa0ec46fa2bc4c3154f0d4"
+license = "GPL-2.0"
+order = 4
+
+[[colours]]
+id = "mocha-dark"
+name = "Mocha Dark"
+dot = ["#1E1E2E", "#CDD6F4"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-mocha-dark-cursors.zip"
+ready_path = "catppuccin-mocha-dark-cursors/cursors"
+
+[[colours]]
+id = "mocha-light"
+name = "Mocha Light"
+dot = ["#CDD6F4", "#1E1E2E"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-mocha-light-cursors.zip"
+ready_path = "catppuccin-mocha-light-cursors/cursors"
+
+[[colours]]
+id = "macchiato-dark"
+name = "Macchiato Dark"
+dot = ["#24273A", "#CAD3F5"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-macchiato-dark-cursors.zip"
+ready_path = "catppuccin-macchiato-dark-cursors/cursors"
+
+[[colours]]
+id = "macchiato-light"
+name = "Macchiato Light"
+dot = ["#CAD3F5", "#24273A"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-macchiato-light-cursors.zip"
+ready_path = "catppuccin-macchiato-light-cursors/cursors"
+
+[[colours]]
+id = "frappe-dark"
+name = "Frappe Dark"
+dot = ["#303446", "#C6D0F5"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-frappe-dark-cursors.zip"
+ready_path = "catppuccin-frappe-dark-cursors/cursors"
+
+[[colours]]
+id = "frappe-light"
+name = "Frappe Light"
+dot = ["#C6D0F5", "#303446"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-frappe-light-cursors.zip"
+ready_path = "catppuccin-frappe-light-cursors/cursors"
+
+[[colours]]
+id = "latte-dark"
+name = "Latte Dark"
+dot = ["#4C4F69", "#EFF1F5"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-latte-dark-cursors.zip"
+ready_path = "catppuccin-latte-dark-cursors/cursors"
+
+[[colours]]
+id = "latte-light"
+name = "Latte Light"
+dot = ["#EFF1F5", "#4C4F69"]
+ready = "https://github.com/catppuccin/cursors/releases/download/v2.0.0/catppuccin-latte-light-cursors.zip"
+ready_path = "catppuccin-latte-light-cursors/cursors"

@@ -22,7 +22,7 @@ Item {
         { control: "webcam", verb: "link.webcam", glyph: Tokens.glyphCamera, label: "Camera" },
         { control: "microphone", verb: "link.microphone", glyph: Tokens.glyphMic, label: "Mic" },
         { control: "extend", verb: "link.extend", glyph: Tokens.glyphExtend, label: "Extend" },
-        { control: "pointer", verb: "link.pointer", glyph: Tokens.glyphCursor, label: "Pointer" }
+        { control: "pointer", verb: "link.pointer", glyph: Tokens.glyphPointer, label: "Pointer" }
     ]
 
     signal toggled()

@@ -150,6 +150,23 @@ _Avoid_: takeover, switch-over
 The overview while a pinch or spread drives it: its zoom, grip and the fingers' hold come from
 the plugin's shared state each frame instead of its own eases.
 
+## Pointer
+
+**Pointer**:
+The arrow, hand or other shape that follows the mouse or touchpad on screen. The blinking mark
+where typed text goes is not a pointer.
+_Avoid_: cursor, mouse cursor
+
+**Pointer theme**:
+A named set of pointer shapes drawn by one author, such as Bibata Modern Classic (the default)
+or macOS. Settings > Pointer lists the ones Mars offers; the default comes first.
+_Avoid_: cursor theme, pointer style, cursor set
+
+**Custom colours**:
+A fill and an outline the user picks for a pointer theme whose drawings can be recoloured, in
+place of one of the colours its author ships. Shown as the Custom dot under the theme's card.
+_Avoid_: own colours, user colours
+
 ## Wallpaper
 
 **Depth map**:

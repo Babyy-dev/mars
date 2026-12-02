@@ -16,7 +16,6 @@ SettingsPage {
     property string pendingScheme
     property string pendingAccent: "-"
     property string pendingPicture
-    property bool saving: false
 
     readonly property string schemeId: theme.scheme ?? ""
     readonly property var scheme: schemes.find(entry => entry.id === schemeId) ?? null
@@ -62,13 +61,6 @@ SettingsPage {
             if (page.pendingPicture === key)
                 page.pendingPicture = ""
         })
-    }
-    function save(): void {
-        saving = true
-        run("settings.save", {}, () => page.saving = false)
-    }
-    function revert(): void {
-        run("settings.revert", {}, null)
     }
 
     Topic { id: wallpaperTopic; name: "wallpaper" }

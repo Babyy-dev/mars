@@ -154,6 +154,11 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   (`translateY(0.5px)`); the hero's images keep 6 px to their right.
 - Slider: laid out 6 px above, 2 at the sides, trough 9 px down. A press on the trough warps
   the knob there. Not focusable: the keys belong to the OSD.
+- ColourPicker: a `Swatch` that opens `ColourMixer` (saturation-value plane, hue strip, hex
+  field) in the window's `Menu` (`overChoices`), so it opens and closes as every menu does.
+  `picked(colour)` fires only when a pick settles (a drag let go, a full hex entered), never per
+  drag frame: callers send a command on it. The swatch shows the colour being mixed while open.
+  A Swatch with `outline` draws a two-colour dot (fill, edge) and rings in the accent.
 - ListKeys (singleton): `step(event)` is +1 for Down, Tab, Ctrl+J, Ctrl+N and -1 for Up, Backtab,
   Ctrl+K, Ctrl+P, else 0 (Launcher, Clipboard). `activates` is Space/Enter, `asksMenu` the Menu
   key or Shift+F10; `leaveBack(scope)` sends Shift+Tab to before a scope that is one Tab stop.

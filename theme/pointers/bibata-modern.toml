@@ -1,0 +1,44 @@
+name = "Bibata Modern"
+author = "ful1e5"
+repo = "ful1e5/Bibata_Cursor"
+commit = "35ccfe209a808e40d6c2ca60a46cbe4faf68b690"
+license = "GPL-3.0"
+order = 1
+
+[cards]
+arrow = "svg/modern/left_ptr.svg"
+hand = "svg/modern/hand2.svg"
+text = "svg/modern/xterm.svg"
+
+[[colours]]
+id = "classic"
+name = "Classic"
+dot = ["#000000", "#FFFFFF"]
+svgs = "svg/modern"
+fill = "#000000"
+outline = "#FFFFFF"
+ring = "#000000"
+ready = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Classic.tar.xz"
+ready_path = "Bibata-Modern-Classic/cursors"
+
+[[colours]]
+id = "ice"
+name = "Ice"
+dot = ["#FFFFFF", "#000000"]
+svgs = "svg/modern"
+fill = "#FFFFFF"
+outline = "#000000"
+ring = "#FFFFFF"
+ready = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Ice.tar.xz"
+ready_path = "Bibata-Modern-Ice/cursors"
+
+[[colours]]
+id = "amber"
+name = "Amber"
+dot = ["#FF8300", "#FFFFFF"]
+svgs = "svg/modern"
+fill = "#FF8300"
+outline = "#FFFFFF"
+ring = "#001524"
+ready = "https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Amber.tar.xz"
+ready_path = "Bibata-Modern-Amber/cursors"
