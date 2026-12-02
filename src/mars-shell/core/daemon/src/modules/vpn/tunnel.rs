@@ -5,43 +5,19 @@ use std::thread;
 
 use regex::Regex;
 use serde_json::Value;
-use thiserror::Error;
 
-use super::model::{self, Files, NO_HELPER, Paths, Profile};
+use super::error::VpnError;
+use super::model::{self, Files, Paths, Profile};
+use super::root_helper;
 use super::state_file::{self, Changes};
 use crate::util::now_s;
 use crate::util::py;
 
-const NO_ACCESS: &str = "No permission: run setup.sh, which installs mars-vpn's polkit rule.";
 const PICK_FROM: usize = 6;
 const JOURNAL_LINES: &str = "8";
-const PKEXEC_DISMISSED: [i32; 2] = [126, 127];
-const HELPER_PREFIX: &str = "vpn-helper: ";
 
 static AVERAGE_ROUND_TRIP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"= [\d.]+/([\d.]+)/").expect("a valid pattern"));
-
-#[derive(Debug, Error)]
-pub(super) enum VpnError {
-    #[error("{NO_ACCESS}")]
-    NoAccess,
-    #[error("{0}")]
-    Refused(String),
-    #[error("No server called {0}")]
-    NoServer(String),
-    #[error("Nothing to connect to in {0}")]
-    NothingIn(String),
-    #[error("No servers yet: mars-vpn import FILE")]
-    NoServers,
-    #[error("Not on Wi-Fi; name the network")]
-    NotOnWifi,
-    #[error("{NO_HELPER}")]
-    NoHelper,
-    #[error("Cancelled")]
-    Cancelled,
-    #[error("{0}")]
-    Io(#[from] io::Error),
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Started {
@@ -234,15 +210,45 @@ pub(super) fn connect_to(paths: &Paths, key: &str, started: Started) -> Result<(
     let profiles = files.profiles();
     let names = model::resolve(&profiles, Some(key));
     if names.is_empty() {
-        let title = model::key_title(&profiles, Some(key)).unwrap_or_else(|| key.to_string());
-        return Err(VpnError::NothingIn(title));
+        return Err(nothing_in(&profiles, key));
     }
-    save(paths, vec![("location", key.into())])?;
-    if files.tunnel().is_some_and(|t| names.contains(&t.name)) {
+    let already_on = files.tunnel().is_some_and(|t| names.contains(&t.name));
+    if !already_on {
+        connect(paths, &fastest(&profiles, &names), started)?;
+    }
+    if started == Started::ForUntrustedNetwork {
         return Ok(());
     }
-    let chosen = fastest(&profiles, &names);
-    connect(paths, &chosen, started)
+    let mut chosen = vec![("location", key.into())];
+    if !already_on {
+        chosen.push(("used", used_once_more(&files, key)));
+    }
+    save(paths, chosen)
+}
+
+fn nothing_in(profiles: &[Profile], key: &str) -> VpnError {
+    match key.strip_prefix("server/") {
+        Some(name) => VpnError::NoServer(name.to_string()),
+        None => VpnError::NothingIn(
+            model::key_title(profiles, Some(key)).unwrap_or_else(|| key.to_string()),
+        ),
+    }
+}
+
+pub(super) fn remember_place(paths: &Paths, key: &str) -> Result<(), VpnError> {
+    save(paths, vec![("location", key.into())])
+}
+
+fn used_once_more(files: &Files, key: &str) -> Value {
+    let mut used = files
+        .state
+        .get("used")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let times = used.get(key).and_then(Value::as_u64).unwrap_or(0) + 1;
+    used.insert(key.to_string(), times.into());
+    Value::Object(used)
 }
 
 pub(super) fn connect_to_target(paths: &Paths) -> Result<(), VpnError> {
@@ -289,6 +295,21 @@ pub(super) fn set_auto(paths: &Paths, on: bool) -> Result<(), VpnError> {
     save(paths, vec![("auto", on.into())])
 }
 
+pub(super) fn set_auto_place(paths: &Paths, place: &str) -> Result<(), VpnError> {
+    let value = match place {
+        model::MOST_USED => Value::Null,
+        model::LAST_USED => place.into(),
+        key => {
+            let profiles = model::read(paths).profiles();
+            if model::resolve(&profiles, Some(key)).is_empty() {
+                return Err(nothing_in(&profiles, key));
+            }
+            key.into()
+        }
+    };
+    save(paths, vec![("auto_place", value)])
+}
+
 pub(super) fn set_trusted(paths: &Paths, ssid: &str, trusted: bool) -> Result<(), VpnError> {
     let files = model::read(paths);
     let mut networks: Vec<String> = model::trusted(&files)
@@ -308,31 +329,16 @@ pub(super) fn set_trusted(paths: &Paths, ssid: &str, trusted: bool) -> Result<()
 }
 
 pub(super) fn remove(paths: &Paths, names: &[String]) -> Result<(), VpnError> {
-    if !paths.helper.exists() {
-        return Err(VpnError::NoHelper);
-    }
+    let mut args = vec!["remove"];
+    args.extend(names.iter().map(String::as_str));
+    root_helper::run(paths, &args, root_helper::REMOVING_FAILED)
+}
+
+pub(super) fn disconnect_if_using(paths: &Paths, names: &[String]) {
     let files = model::read(paths);
     let intended = files.state.get("profile").and_then(Value::as_str);
     if intended.is_some_and(|name| names.iter().any(|n| n == name)) {
         log_if_failed(disconnect(paths));
-    }
-    let helper = paths.helper.to_string_lossy();
-    let mut args = vec![helper.as_ref(), "remove"];
-    args.extend(names.iter().map(String::as_str));
-    let out = run("pkexec", &args)?;
-    match out.status.code() {
-        Some(0) => Ok(()),
-        Some(code) if PKEXEC_DISMISSED.contains(&code) => Err(VpnError::Cancelled),
-        _ => {
-            let err = String::from_utf8_lossy(&out.stderr);
-            let said = err.trim();
-            let said = said.strip_prefix(HELPER_PREFIX).unwrap_or(said);
-            Err(VpnError::Refused(if said.is_empty() {
-                "Removing failed".into()
-            } else {
-                said.to_string()
-            }))
-        }
     }
 }
 

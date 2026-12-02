@@ -7,7 +7,7 @@ pub mod common;
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::thread;
 use std::time::Duration;
@@ -142,12 +142,37 @@ done"#,
 esac"#,
         );
         logging_script(&bin, "curl", "exit 22");
+        self.write_adding_fakes(&bin);
+    }
+
+    fn write_adding_fakes(&self, bin: &Path) {
         logging_script(
-            &bin,
+            bin,
             "pkexec",
             &format!(
-                "cat {dir}/pkexec-says >&2; exit $(cat {dir}/pkexec-exit)",
-                dir = bin.display()
+                "[ -f {dir}/pkexec-index ] && cp {dir}/pkexec-index {index}
+cat {dir}/pkexec-says >&2; exit $(cat {dir}/pkexec-exit)",
+                dir = bin.display(),
+                index = self.root.join("var/lib/mars-vpn/profiles.json").display()
+            ),
+        );
+        logging_script(
+            bin,
+            "wgcf",
+            &format!(
+                r#"case "$1" in
+  register)
+    if [ -e {refuses} ]; then
+      echo "2026/12/02 10:00:00 Using config file: account.toml" >&2
+      echo "2026/12/02 10:00:01 429 Too Many Requests" >&2
+      echo "(1) attached stack trace" >&2
+      exit 1
+    fi
+    echo 'private_key = "made here"' > account.toml;;
+  generate)
+    printf '[Interface]\nPrivateKey = made here\n[Peer]\nEndpoint = engage.cloudflareclient.com:2408\n' > warp.conf;;
+esac"#,
+                refuses = bin.join("wgcf-refuses").display()
             ),
         );
     }
@@ -369,7 +394,7 @@ fn removing_goes_through_the_helper(world: &World, c: &mut Client) {
     let before = calls(&bin).len();
     assert_eq!(
         failure(c, "vpn.remove", json!({"names": ["home"]})),
-        ("failed".to_string(), "Cancelled".to_string())
+        ("cancelled".to_string(), "Cancelled".to_string())
     );
     let helper = world.root.join("etc/mars/vpn-helper");
     assert_eq!(
@@ -449,6 +474,110 @@ fn panel_verbs_run_the_same_units_and_files_as_mars_vpn() {
 }
 
 #[test]
+fn auto_connect_keeps_its_own_server_while_places_are_picked_by_hand() {
+    let world = World::made_up("auto-place");
+    let core = world.start_core();
+    let mut c = core.client(Role::Ctl);
+    act(&mut c, "vpn.auto_place", json!({"place": "home"})).unwrap();
+    act(&mut c, "vpn.pick", json!({"place": "Mullvad/SE"})).unwrap();
+    act(&mut c, "vpn.down", json!({})).unwrap();
+    act(&mut c, "vpn.pick", json!({"place": "Mullvad/SE"})).unwrap();
+    let state = world.vpn_json();
+    assert_eq!(state["auto_place"], "server/home");
+    assert_eq!(state["location"], "Mullvad/SE");
+    assert_eq!(state["used"], json!({"Mullvad/SE": 2}));
+    assert_eq!(
+        failure(&mut c, "vpn.auto_place", json!({"place": "Mullvad/ZZ"})),
+        (
+            "failed".to_string(),
+            "Nothing to connect to in ZZ".to_string()
+        )
+    );
+    act(&mut c, "vpn.auto_place", json!({"place": "most-used"})).unwrap();
+    assert!(world.vpn_json().get("auto_place").is_none());
+    eventually(Duration::from_secs(3), || {
+        let vpn = snap(&core.socket(), "vpn");
+        vpn["auto_choice"] == "most-used" && vpn["auto_title"] == "Sweden"
+    });
+}
+
+fn a_refused_sign_up_says_why_and_keeps_no_keys(world: &World, c: &mut Client) {
+    let bin = world.bin();
+    fs::write(bin.join("wgcf-refuses"), "").unwrap();
+    assert_eq!(
+        failure(c, "vpn.pick", json!({"place": "offer/warp"})),
+        (
+            "failed".to_string(),
+            "Cloudflare didn't sign this computer up: 429 Too Many Requests".to_string()
+        )
+    );
+    fs::remove_file(bin.join("wgcf-refuses")).unwrap();
+    let work = world.root.join("runtime/mars-vpn");
+    assert_eq!(fs::read_dir(work).unwrap().count(), 0, "no keys left");
+}
+
+fn the_helper_will_save_warp(world: &World) {
+    let bin = world.bin();
+    let index = world.root.join("var/lib/mars-vpn/profiles.json");
+    let mut profiles: Value = serde_json::from_str(&fs::read_to_string(&index).unwrap()).unwrap();
+    profiles
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "warp", "provider": "Cloudflare",
+        "endpoints": ["engage.cloudflareclient.com:2408"], "full": true}));
+    fs::write(bin.join("pkexec-index"), profiles.to_string()).unwrap();
+    fs::write(bin.join("pkexec-exit"), "0").unwrap();
+    fs::write(bin.join("pkexec-says"), "").unwrap();
+}
+
+fn signs_up_then_saves_through_the_helper(world: &World, seen: &[String]) {
+    let work = world.root.join("runtime/mars-vpn");
+    let account = format!("--config {}/warp-", work.display());
+    assert!(
+        seen[0].starts_with("wgcf register --accept-tos ") && seen[0].contains(&account),
+        "{seen:?}"
+    );
+    assert!(
+        seen[1].starts_with("wgcf generate --profile warp.conf "),
+        "{seen:?}"
+    );
+    let helper = world.root.join("etc/mars/vpn-helper");
+    let import = format!(
+        "pkexec {} import warp {}/warp-",
+        helper.display(),
+        work.display()
+    );
+    assert!(seen[2].starts_with(&import), "{seen:?}");
+    assert_eq!(fs::read_dir(work).unwrap().count(), 0, "the keys are gone");
+}
+
+#[test]
+fn picking_warp_signs_up_once_then_connects() {
+    let world = World::made_up("warp");
+    let core = world.start_core();
+    let mut c = core.client(Role::Ctl);
+    a_refused_sign_up_says_why_and_keeps_no_keys(&world, &mut c);
+    the_helper_will_save_warp(&world);
+    let before = calls(&world.bin()).len();
+    act(&mut c, "vpn.pick", json!({"place": "offer/warp"})).unwrap();
+    signs_up_then_saves_through_the_helper(&world, &world.calls_since(before));
+    assert!(world.interface_up("warp"));
+    let again = calls(&world.bin()).len();
+    act(&mut c, "vpn.down", json!({})).unwrap();
+    act(&mut c, "vpn.pick", json!({"place": "server/warp"})).unwrap();
+    assert!(
+        !world
+            .calls_since(again)
+            .iter()
+            .any(|call| call.starts_with("wgcf")),
+        "signed up once"
+    );
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "vpn")["warp"]["action"] == ""
+    });
+}
+
+#[test]
 fn switching_on_while_the_keeper_reconnects_starts_the_tunnel_once() {
     let world = World::made_up("keeper");
     fs::write(
@@ -469,7 +598,7 @@ fn switching_on_while_the_keeper_reconnects_starts_the_tunnel_once() {
     let mut c = core.client(Role::Ctl);
     let up = thread::spawn(move || act(&mut c, "vpn.up", json!({"place": STOCKHOLM_1})));
     eventually(Duration::from_secs(3), || {
-        snap(&core.socket(), "vpn")["busy"] == STOCKHOLM_1
+        snap(&core.socket(), "vpn")["busy"] == format!("server/{STOCKHOLM_1}")
     });
     fs::remove_file(&hold).unwrap();
     assert_eq!(up.join().unwrap(), Ok(json!({})));

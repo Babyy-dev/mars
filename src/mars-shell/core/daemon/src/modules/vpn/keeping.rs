@@ -9,13 +9,14 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use super::error::VpnError;
 use super::keeper::{Job, Keeper, Network, Traffic, Urgency};
 use super::lookups;
 use super::model::{self, Files, Paths};
 use super::one_change::OneChange;
 use super::route_events::RouteEvents;
 use super::state_file::{self, Changes};
-use super::tunnel::{self, Started, VpnError};
+use super::tunnel::{self, Started};
 use crate::hub::{Follower, Hub};
 use crate::module::Ctx;
 use crate::util::{mono, now_s, sleep_until};

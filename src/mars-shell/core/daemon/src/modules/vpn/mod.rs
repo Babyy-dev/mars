@@ -1,4 +1,5 @@
 mod act;
+mod error;
 #[cfg(test)]
 mod goldens;
 mod import;
@@ -8,9 +9,12 @@ mod keeping;
 mod lookups;
 pub(super) mod model;
 mod one_change;
+mod root_helper;
 mod route_events;
 mod state_file;
 mod tunnel;
+mod warp;
+mod work_dir;
 
 use std::future;
 use std::path::Path;
@@ -44,7 +48,13 @@ const SILENT_EDGE_MARGIN: Duration = Duration::from_millis(50);
 const REWATCH: Duration = Duration::from_secs(30);
 
 const STATE_FILES: [&str; 2] = ["vpn.json", "vpn-places.json"];
-const QUICK_VERBS: [&str; 4] = ["vpn.status", "vpn.auto", "vpn.trust", "vpn.untrust"];
+const QUICK_VERBS: [&str; 5] = [
+    "vpn.status",
+    "vpn.auto",
+    "vpn.auto_place",
+    "vpn.trust",
+    "vpn.untrust",
+];
 
 pub(super) struct Vpn;
 
@@ -273,6 +283,8 @@ fn main_page(
     );
     fields.insert("target".into(), target.into());
     fields.insert("helper_missing".into(), (!files.helper).into());
+    fields.extend(model::auto_connect(files, profiles));
+    fields.insert("warp".into(), model::warp(profiles, status));
     if let Value::Object(acting) = activity.fields(Instant::now()) {
         fields.extend(acting);
     }
@@ -288,7 +300,10 @@ fn publish(ctx: &Ctx, view: &View, sub_pages: SubPages, activity: &Activity) {
     match sub_pages {
         SubPages::Listed => {
             let groups = model::locations(&profiles);
-            ctx.list("vpn.places", model::place_rows(&groups, here.as_deref()));
+            ctx.list(
+                "vpn.places",
+                model::place_rows(&profiles, &groups, here.as_deref()),
+            );
             ctx.list("vpn.servers", model::server_rows(&groups));
         }
         SubPages::Empty => {

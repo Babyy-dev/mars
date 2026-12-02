@@ -2,10 +2,10 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+use super::error::VpnError;
 use super::import::{self, Imported};
 use super::keeper::ICON;
 use super::model::Paths;
-use super::tunnel::VpnError;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
 use crate::util::file_chooser::{self, Ask, AskingApp, Filter};

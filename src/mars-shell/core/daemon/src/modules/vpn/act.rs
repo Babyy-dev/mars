@@ -5,9 +5,12 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task;
 use tokio::time::Instant;
 
+use super::error::VpnError;
 use super::model::{self, Files, Paths};
 use super::one_change::OneChange;
-use super::tunnel::{self, Started, VpnError};
+use super::root_helper;
+use super::tunnel::{self, Started};
+use super::warp;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
 use crate::util::expiring::Expiring;
@@ -22,6 +25,7 @@ pub(super) enum Action {
     Pick(String),
     Killswitch(bool),
     Auto(bool),
+    AutoPlace(String),
     Trust { ssid: String, trusted: bool },
     Remove(Vec<String>),
 }
@@ -43,6 +47,7 @@ impl Action {
                 .and_then(Value::as_bool)
                 .ok_or_else(|| CmdError::bad_request("on: true or false".into()))
         };
+        let place = || text("place").ok_or_else(|| CmdError::bad_request("place: missing".into()));
         let trust = |trusted: bool| {
             let ssid = text("ssid").filter(|s| !s.is_empty()).or(ssid);
             match ssid {
@@ -51,14 +56,16 @@ impl Action {
             }
         };
         Ok(match cmd.verb.as_str() {
-            "vpn.up" => Action::Up(text("place").filter(|p| !p.is_empty())),
+            "vpn.up" => Action::Up(text("place").filter(|p| !p.is_empty()).map(place_key)),
             "vpn.down" => Action::Down,
             "vpn.toggle" => Action::Toggle,
-            "vpn.pick" => Action::Pick(
-                text("place").ok_or_else(|| CmdError::bad_request("place: missing".into()))?,
-            ),
+            "vpn.pick" => Action::Pick(place()?),
             "vpn.killswitch" => Action::Killswitch(on()?),
             "vpn.auto" => Action::Auto(on()?),
+            "vpn.auto_place" => Action::AutoPlace(match place()? {
+                choice if choice == model::MOST_USED || choice == model::LAST_USED => choice,
+                place => place_key(place),
+            }),
             "vpn.trust" => trust(true)?,
             "vpn.untrust" => trust(false)?,
             "vpn.remove" => Action::Remove(names(&cmd.args)?),
@@ -70,15 +77,17 @@ impl Action {
         match self {
             Action::Up(_) | Action::Down | Action::Toggle | Action::Pick(_) => Work::Tunnel,
             Action::Killswitch(_) => Work::Killswitch,
-            Action::Auto(_) | Action::Trust { .. } => Work::Quick,
+            Action::Auto(_) | Action::AutoPlace(_) | Action::Trust { .. } => Work::Quick,
             Action::Remove(_) => Work::AsksPassword,
         }
     }
 
     fn busy_with(&self, files: &Files) -> Option<String> {
         let target = || files.target(&files.profiles()).unwrap_or_default();
+        if let Some(place) = self.place() {
+            return Some(place.to_string());
+        }
         match self {
-            Action::Up(Some(place)) | Action::Pick(place) => Some(place.clone()),
             Action::Down => Some(String::new()),
             Action::Toggle if tunnel::intends_or_has_tunnel(files) => Some(String::new()),
             Action::Up(None) | Action::Toggle => Some(target()),
@@ -86,11 +95,26 @@ impl Action {
         }
     }
 
-    fn run(self, paths: &Paths) -> Result<(), VpnError> {
+    fn place(&self) -> Option<&str> {
         match self {
-            Action::Up(Some(name)) if !name.contains('/') => {
-                tunnel::connect(paths, &name, Started::ByHand)
+            Action::Up(Some(place)) | Action::Pick(place) => Some(place),
+            _ => None,
+        }
+    }
+
+    async fn run(self, paths: Paths, one_change: OneChange) -> Result<(), VpnError> {
+        let action = match self {
+            Action::Up(Some(place)) | Action::Pick(place) if place == model::WARP_OFFER => {
+                Action::Pick(warp::added(&paths).await?)
             }
+            action => action,
+        };
+        task::spawn_blocking(move || action.run_blocking(&paths, &one_change)).await?
+    }
+
+    fn run_blocking(self, paths: &Paths, one_change: &OneChange) -> Result<(), VpnError> {
+        let _turn = (self.work() != Work::AsksPassword).then(|| one_change.wait_turn());
+        match self {
             Action::Up(Some(place)) => tunnel::connect_to(paths, &place, Started::ByHand),
             Action::Down => tunnel::disconnect(paths),
             Action::Toggle if tunnel::intends_or_has_tunnel(&model::read(paths)) => {
@@ -100,9 +124,18 @@ impl Action {
             Action::Pick(place) => pick(paths, &place),
             Action::Killswitch(on) => tunnel::set_killswitch(paths, on),
             Action::Auto(on) => tunnel::set_auto(paths, on),
+            Action::AutoPlace(place) => tunnel::set_auto_place(paths, &place),
             Action::Trust { ssid, trusted } => tunnel::set_trusted(paths, &ssid, trusted),
-            Action::Remove(names) => tunnel::remove(paths, &names),
+            Action::Remove(names) => remove(paths, &names, one_change),
         }
+    }
+}
+
+fn place_key(place: String) -> String {
+    if place.contains('/') {
+        place
+    } else {
+        format!("server/{place}")
     }
 }
 
@@ -123,6 +156,12 @@ fn names(args: &Value) -> Result<Vec<String>, CmdError> {
     Ok(names)
 }
 
+fn remove(paths: &Paths, names: &[String], one_change: &OneChange) -> Result<(), VpnError> {
+    root_helper::installed(paths)?;
+    one_change.while_turn(|| tunnel::disconnect_if_using(paths, names));
+    tunnel::remove(paths, names)
+}
+
 fn pick(paths: &Paths, place: &str) -> Result<(), VpnError> {
     let files = model::read(paths);
     let status = files.status(crate::util::now_s());
@@ -132,8 +171,7 @@ fn pick(paths: &Paths, place: &str) -> Result<(), VpnError> {
         model::StatusKind::On | model::StatusKind::Connecting
     ) && status.name.is_some_and(|name| names.contains(&name));
     if already_there {
-        super::state_file::save_state(paths, vec![("location", place.into())])?;
-        return Ok(());
+        return tunnel::remember_place(paths, place);
     }
     tunnel::connect_to(paths, place, Started::ByHand)
 }
@@ -214,15 +252,10 @@ impl Activity {
         }
         let paths = paths.clone();
         let finished = self.finished.clone();
-        let one_change = (work != Work::AsksPassword).then(|| self.one_change.clone());
+        let one_change = self.one_change.clone();
         let reply = cmd.reply;
         ctx.spawn(async move {
-            let outcome = task::spawn_blocking(move || {
-                let _turn = one_change.as_ref().map(OneChange::wait_turn);
-                action.run(&paths)
-            })
-            .await
-            .unwrap_or_else(|e| Err(VpnError::Io(std::io::Error::other(e))));
+            let outcome = action.run(paths, one_change).await;
             send_if_listening(
                 &finished,
                 Finished {
@@ -250,14 +283,19 @@ impl Activity {
         let text = error.to_string();
         log::info!("vpn: {text}");
         match done.work {
-            Work::AsksPassword if matches!(error, VpnError::Cancelled) => {}
+            _ if matches!(error, VpnError::Cancelled) => {}
             Work::AsksPassword => tell_removal_failed(ctx, &text),
             Work::Tunnel | Work::Killswitch => {
                 self.error = Some(Expiring::lasting(text.clone(), ERROR_LASTS));
             }
             Work::Quick => {}
         }
-        (done.reply, Err(CmdError::new("failed", text)))
+        let code = if matches!(error, VpnError::Cancelled) {
+            "cancelled"
+        } else {
+            "failed"
+        };
+        (done.reply, Err(CmdError::new(code, text)))
     }
 }
 

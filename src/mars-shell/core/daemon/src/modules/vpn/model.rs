@@ -12,7 +12,17 @@ use crate::util::xdg;
 pub(super) const NO_HELPER: &str = "mars-vpn isn't set up here yet: run setup.sh first.";
 const VERIFY_FOR: Duration = Duration::from_secs(12);
 const EXIT_FRESH: Duration = Duration::from_mins(10);
-const PROVIDER_ORDER: [&str; 3] = ["Mullvad", "Proton", "Self-hosted"];
+const PROVIDER_ORDER: [&str; 4] = ["Mullvad", "Proton", "Self-hosted", WARP_PROVIDER];
+
+pub(super) const WARP_PROVIDER: &str = "Cloudflare";
+pub(super) const WARP_NAME: &str = "warp";
+pub(super) const WARP_OFFER: &str = "offer/warp";
+const WARP_TITLE: &str = "Cloudflare WARP";
+const WARP_VALUE: &str = "Free";
+const WARP_PAGE: &str = "warp";
+
+pub(super) const MOST_USED: &str = "most-used";
+pub(super) const LAST_USED: &str = "last-used";
 
 const REGIONAL_INDICATOR_A: u32 = 0x1f1e6;
 
@@ -417,13 +427,16 @@ impl Files {
         }
     }
 
-    fn title_of(&self, name: &str, own: bool, own_count: usize, place: &Place) -> String {
-        let given = self
-            .state_object("names")
+    fn given_title(&self, name: &str) -> Option<String> {
+        self.state_object("names")
             .and_then(|m| m.get(name))
-            .filter(|v| py::truthy(v));
-        if let Some(given) = given {
-            return str_of(given);
+            .filter(|v| py::truthy(v))
+            .map(str_of)
+    }
+
+    fn title_of(&self, name: &str, own: bool, own_count: usize, place: &Place) -> String {
+        if let Some(given) = self.given_title(name) {
+            return given;
         }
         if own {
             return if own_count == 1 {
@@ -461,8 +474,14 @@ impl Files {
                 .filter(|p| !p.is_empty());
             let provider = given.or(MULLVAD_NAME.is_match(name).then_some("Mullvad"));
             let own = provider.is_none();
-            let place = self.place_of(name, own);
-            let title = self.title_of(name, own, own_count, &place);
+            let (place, title) = if provider == Some(WARP_PROVIDER) {
+                let title = self.given_title(name).unwrap_or_else(|| WARP_TITLE.into());
+                (Place::default(), title)
+            } else {
+                let place = self.place_of(name, own);
+                let title = self.title_of(name, own, own_count, &place);
+                (place, title)
+            };
             out.push(Profile {
                 name: name.to_string(),
                 provider: provider.unwrap_or("Self-hosted").to_string(),
@@ -490,10 +509,54 @@ impl Files {
             return Some(format!("server/{last}"));
         }
         let full = ps.iter().find(|p| p.full).or(ps.first())?;
-        Some(format!("server/{}", full.name))
+        Some(full.key())
+    }
+
+    pub(super) fn auto_on(&self) -> bool {
+        self.state.get("auto").is_none_or(py::truthy)
+    }
+
+    pub(super) fn auto_choice(&self, ps: &[Profile]) -> &str {
+        match s(&self.state, "auto_place") {
+            Some(LAST_USED) => LAST_USED,
+            Some(chosen) if !resolve(ps, Some(chosen)).is_empty() => chosen,
+            _ => MOST_USED,
+        }
+    }
+
+    pub(super) fn auto_target(&self, ps: &[Profile]) -> Option<String> {
+        match self.auto_choice(ps) {
+            LAST_USED => self.target(ps),
+            MOST_USED => self.most_used(ps),
+            chosen => Some(chosen.to_string()),
+        }
+    }
+
+    fn most_used(&self, ps: &[Profile]) -> Option<String> {
+        let target = self.target(ps);
+        let used = self.state_object("used");
+        let counted = used
+            .into_iter()
+            .flatten()
+            .filter(|(key, _)| !resolve(ps, Some(key)).is_empty())
+            .max_by_key(|(key, times)| {
+                (
+                    times.as_u64().unwrap_or(0),
+                    target.as_deref() == Some(key.as_str()),
+                )
+            });
+        match counted {
+            Some((key, _)) => Some(key.clone()),
+            None => target,
+        }
     }
 }
 
+pub(super) fn warp_profile(ps: &[Profile]) -> Option<&Profile> {
+    ps.iter().find(|p| p.provider == WARP_PROVIDER)
+}
+
+#[derive(Default)]
 struct Place {
     cc: String,
     country: String,
@@ -530,6 +593,16 @@ pub(super) struct Profile {
     pub title: String,
     pub full: bool,
     pub endpoints: Vec<String>,
+}
+
+impl Profile {
+    pub(super) fn key(&self) -> String {
+        format!("server/{}", self.name)
+    }
+
+    fn provider_note(&self) -> Option<&str> {
+        (!self.own && !self.title.starts_with(&self.provider)).then_some(self.provider.as_str())
+    }
 }
 
 fn country_of(name: &str) -> String {
@@ -622,8 +695,10 @@ pub(super) fn describe(ps: &[Profile], name: Option<&str>) -> String {
         .filter(|n| !n.is_empty())
         .and_then(|n| ps.iter().find(|p| p.name == n))
     {
-        Some(p) if p.own => p.title.clone(),
-        Some(p) => format!("{} ({})", p.title, p.provider),
+        Some(p) => match p.provider_note() {
+            Some(provider) => format!("{} ({provider})", p.title),
+            None => p.title.clone(),
+        },
         None => name.unwrap_or("").to_string(),
     }
 }
@@ -894,7 +969,7 @@ fn server_row(ps: &[Profile], key: Option<&str>) -> Value {
     } else {
         country_glyph(&p.cc)
     };
-    json!({"title": key_title(ps, key), "glyph": glyph, "value": if p.own { "" } else { p.provider.as_str() }})
+    json!({"title": key_title(ps, key), "glyph": glyph, "value": p.provider_note().unwrap_or("")})
 }
 
 pub(super) fn panel(
@@ -909,7 +984,7 @@ pub(super) fn panel(
     let alert = kind.is_alert();
     let shown = exit_shown(kind, exit);
     let key = server_row_key(f, ps, st);
-    let auto = f.state.get("auto").is_none_or(py::truthy);
+    let auto = f.auto_on();
     json!({
         "badge": kind.glyph(), "badge_on": kind == StatusKind::On, "badge_alert": alert,
         "line": status_line(f, kind, now), "line_error": error.is_some() || alert, "line_tip": error,
@@ -921,24 +996,85 @@ pub(super) fn panel(
     })
 }
 
-pub(super) fn place_rows(groups: &[Group], here: Option<&str>) -> Vec<Value> {
+fn auto_footer(on: bool, title: &str) -> String {
+    match (on, title) {
+        (false, _) => "When on, the VPN connects by itself on Wi-Fi you haven't trusted, and turns off again on Wi-Fi you have.".into(),
+        (true, "") => "Add a server first: Auto-Connect has nothing to connect to yet.".into(),
+        (true, title) => format!("On Wi-Fi you haven't trusted, the VPN turns on and connects to {title}. It turns off again when you join a trusted network."),
+    }
+}
+
+pub(super) fn auto_connect(f: &Files, ps: &[Profile]) -> Map<String, Value> {
+    let title_of = |key: Option<String>| {
+        key.and_then(|k| key_title(ps, Some(&k)))
+            .unwrap_or_default()
+    };
+    let on = f.auto_on();
+    let title = title_of(f.auto_target(ps));
+    let choices = if ps.is_empty() {
+        json!([])
+    } else {
+        json!([
+            {"id": MOST_USED, "title": "Most Used", "value": title_of(f.most_used(ps))},
+            {"id": LAST_USED, "title": "Last Used", "value": title_of(f.target(ps))},
+        ])
+    };
+    let fields = [
+        ("auto_row", json!(if on { title.as_str() } else { "Off" })),
+        ("auto_choice", json!(f.auto_choice(ps))),
+        ("auto_footer", json!(auto_footer(on, &title))),
+        ("auto_title", json!(title)),
+        ("auto_choices", choices),
+    ];
+    fields
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect()
+}
+
+pub(super) fn warp(ps: &[Profile], st: &Status) -> Value {
+    let Some(warp) = warp_profile(ps) else {
+        return json!({"place": WARP_OFFER, "action": "Add and Connect"});
+    };
+    let on_warp = st.kind != StatusKind::Off && st.name.as_deref() == Some(warp.name.as_str());
+    json!({"place": warp.key(), "action": if on_warp { "" } else { "Connect" }})
+}
+
+fn server_place_row(p: &Profile, here: Option<&str>) -> Value {
+    let key = p.key();
+    let warp = p.provider == WARP_PROVIDER;
+    json!({"id": key, "kind": "server", "parent": null, "provider": p.provider, "title": p.title,
+        "glyph": if p.own { GLYPH_HOME } else { GLYPH_EARTH }, "search": p.title.to_lowercase(), "cities": 0,
+        "here": here == Some(key.as_str()), "pending": false,
+        "value": if warp { WARP_VALUE } else { "" }, "about": if warp { WARP_PAGE } else { "" },
+        "offer": false})
+}
+
+fn warp_offer_row(here: Option<&str>) -> Value {
+    json!({"id": WARP_OFFER, "kind": "server", "parent": null, "provider": WARP_PROVIDER, "title": WARP_TITLE,
+        "glyph": GLYPH_EARTH, "search": WARP_TITLE.to_lowercase(), "cities": 0,
+        "here": here == Some(WARP_OFFER), "pending": false,
+        "value": WARP_VALUE, "about": WARP_PAGE, "offer": true})
+}
+
+pub(super) fn place_rows(ps: &[Profile], groups: &[Group], here: Option<&str>) -> Vec<Value> {
     let mut rows = Vec::new();
     for g in groups {
         for c in &g.countries {
             let lead = country_glyph(&c.cc);
             rows.push(json!({"id": c.key, "kind": "country", "parent": null, "provider": g.provider, "title": c.name, "cc": c.cc,
-                "glyph": lead, "search": c.name.to_lowercase(), "cities": c.cities.len(), "here": here == Some(c.key.as_str()), "pending": false}));
+                "glyph": lead, "search": c.name.to_lowercase(), "cities": c.cities.len(), "here": here == Some(c.key.as_str()), "pending": false,
+                "value": "", "about": "", "offer": false}));
             for city in &c.cities {
                 rows.push(json!({"id": city.key, "kind": "city", "parent": c.key, "provider": g.provider, "title": city.name, "glyph": "",
-                    "search": city.name.to_lowercase(), "cities": 0, "here": here == Some(city.key.as_str()), "pending": false}));
+                    "search": city.name.to_lowercase(), "cities": 0, "here": here == Some(city.key.as_str()), "pending": false,
+                    "value": "", "about": "", "offer": false}));
             }
         }
-        for p in &g.servers {
-            let k = format!("server/{}", p.name);
-            rows.push(json!({"id": k, "kind": "server", "parent": null, "provider": g.provider, "title": p.title,
-                "glyph": if p.own { GLYPH_HOME } else { GLYPH_EARTH }, "search": p.title.to_lowercase(), "cities": 0,
-                "here": here == Some(k.as_str()), "pending": false}));
-        }
+        rows.extend(g.servers.iter().map(|p| server_place_row(p, here)));
+    }
+    if warp_profile(ps).is_none() {
+        rows.push(warp_offer_row(here));
     }
     rows
 }
@@ -962,7 +1098,7 @@ fn provider_row(g: &Group) -> Value {
 fn lone_server_row(p: &Profile) -> Value {
     let mut parts = vec![p.provider.clone()];
     parts.extend(p.endpoints.iter().take(1).map(|e| endpoint_host(e)));
-    json!({"id": format!("server/{}", p.name), "title": p.title, "sub": parts.join(" · "),
+    json!({"id": p.key(), "title": p.title, "sub": parts.join(" · "),
         "glyph": if p.own { GLYPH_HOME } else { GLYPH_EARTH }, "names": [p.name]})
 }
 

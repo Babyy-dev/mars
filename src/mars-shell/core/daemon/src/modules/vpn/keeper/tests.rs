@@ -1,9 +1,10 @@
 use serde_json::{Map, Value, json};
 
 use super::{Job, Keeper, Network, Traffic, Urgency};
+use crate::modules::vpn::error::VpnError;
 use crate::modules::vpn::model::{Files, Iface};
 use crate::modules::vpn::state_file::Changes;
-use crate::modules::vpn::tunnel::{Started, VpnError};
+use crate::modules::vpn::tunnel::Started;
 
 const SERVER: &str = "se-sto-wg-001";
 const HOME: &str = "home";
@@ -183,6 +184,48 @@ fn an_untrusted_network_turns_the_vpn_on() {
         ]
     );
     assert!(keeper.take_exit_lookup());
+}
+
+fn first_auto_connect(state: &Value) -> String {
+    let mut fake = Fake::new(state);
+    let mut keeper = started(&mut fake);
+    fake.wifi = Some(CAFE.into());
+    run_soon(&mut keeper, &mut fake, Job::Network);
+    fake.effects().remove(0)
+}
+
+#[test]
+fn auto_connect_goes_to_its_own_server_not_the_last_one() {
+    let chosen =
+        json!({"last": SERVER, "location": "server/se-sto-wg-001", "auto_place": "server/home"});
+    assert_eq!(
+        first_auto_connect(&chosen),
+        format!("connect {HOME} auto=true")
+    );
+}
+
+#[test]
+fn auto_connect_goes_to_the_most_used_place_unless_last_used_is_chosen() {
+    let used = json!({"server/home": 5, "server/se-sto-wg-001": 2});
+    let most_used = json!({"last": SERVER, "location": "server/se-sto-wg-001", "used": used});
+    assert_eq!(
+        first_auto_connect(&most_used),
+        format!("connect {HOME} auto=true")
+    );
+    let last_used = json!({"last": SERVER, "location": "server/se-sto-wg-001", "used": used, "auto_place": "last-used"});
+    assert_eq!(
+        first_auto_connect(&last_used),
+        format!("connect {SERVER} auto=true")
+    );
+}
+
+#[test]
+fn a_chosen_server_that_was_removed_falls_back_to_the_most_used() {
+    let gone = json!({"auto_place": "server/gone", "used": {"server/home": 1}});
+    assert_eq!(
+        first_auto_connect(&gone),
+        format!("connect {HOME} auto=true")
+    );
 }
 
 #[test]

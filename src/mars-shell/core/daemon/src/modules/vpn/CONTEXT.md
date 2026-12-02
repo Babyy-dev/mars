@@ -39,7 +39,12 @@ and the keeper run programs (below).
   helper_missing; busy (the place being connected to, "" while disconnecting), killswitch_busy
   and error (8 s) from the acting verbs.
 - `vpn.places` and `vpn.servers` (the panel's sub-pages' rows) are filled only while `vpn` or
-  `launcher` is shown; the ui filters places by its search and folds cities.
+  `launcher` is shown; the ui filters places by its search and folds cities. While no
+  Cloudflare server is set up, `vpn.places` ends with the WARP offer (`offer/warp`, `offer`):
+  `offer/` keys name no server, so the offer never collides with a server called `warp`.
+- `vpn`'s `auto_*` fields (from `model::auto_connect`) and `warp` (`{place, action}`: the
+  WARP page's button, "" while on WARP) are added outside
+  `model::panel`, so the goldens (recorded before Auto-Connect had its own server) still hold.
 - `vpn.status` answers {kind, text}. Acting verbs: see below; `denied` in observe mode.
 
 ## Acting (act.rs, tunnel.rs, state_file.rs)
@@ -51,11 +56,36 @@ fastest of a place's servers (6 at most, in parallel), vpn.json written
 (indent 1, an unreadable file moved aside to `vpn.json.unreadable-SECONDS`). A finished verb
 asks the keeper to look again at once (the keeper wakes). up/down/toggle/pick hold `busy` (one at a
 time; another answers `busy`), killswitch `killswitch_busy`; a failure answers `failed` with
-the failure's words and stands as `error` in `vpn` for 8 s. A refused kill switch is disarmed
-again. `up {place}` is the CLI's: a name without "/" is one
-server, else a place key; `pick` stays put when already on one of the place's servers.
-`remove` runs `pkexec /etc/mars/vpn-helper remove NAMES` (asks for the password: core's
-polkit agent), "Cancelled" on 126/127, other failures also as a notification.
+the failure's words (`cancelled` for a dismissed password) and stands as `error` in `vpn` for 8 s. A refused kill switch is disarmed
+again. `up {place}` and `auto_place {place}` take a bare server name too (`server/NAME`); `pick` stays put when already on one of the place's servers. A place chosen
+by hand (`pick`, `up`, `toggle`) is saved as `location` and counted in `used` once the connect
+went through (`busy` shows it meanwhile); an automatic connect changes neither. `remove` stops
+the tunnel it removes under `OneChange`'s turn, but asks for the password outside it.
+It runs `pkexec /etc/mars/vpn-helper remove NAMES` (asks for the password: core's
+polkit agent), "Cancelled" on 126/127, other failures also as a notification. A cancelled
+password never stands as `error`.
+
+## Auto-Connect and WARP (warp.rs)
+
+- Auto-Connect's server is `auto_place` in vpn.json: unset means "most-used" (the place
+  counted most in `used`, else what Last Used gives), "last-used" is `Files::target`, any other
+  place key counts while its servers exist; otherwise most-used is in effect and published as
+  `auto_choice`. Most-used ties go to Last Used.
+- Cloudflare WARP is free and needs no account. WARP is the server whose provider is
+  Cloudflare, whatever its name. `up`/`pick` of `offer/warp` signs up when there is none:
+  `wgcf register --accept-tos` then `wgcf generate` in a tmpfs work dir, one per call (the
+  sign-up's key file never touches the disk and is deleted after; wgcf runs on the async side
+  and is killed after 30 s), then `vpn-helper import NAME`, NAME being `warp` or the first free
+  `warp-N` (import replaces a config of the same name). Then it picks that server. The
+  sign-up and the password run before the action takes `OneChange`'s turn, so the keeper
+  isn't held up. A dismissed password leaves the registration unused, like a removed WARP.
+- wgcf and not our own HTTP call: since 2026-09 Cloudflare answers 429 to sign-ups whose TLS
+  hello isn't the Android app's, and wgcf keeps up with that. wgcf has no way to delete a
+  device, so removing WARP only removes the config; the anonymous registration stays unused.
+- The helper names a config "Cloudflare" by its endpoint (`engage.cloudflareclient.com`,
+  162.159.192.0/22, 2606:4700:d0::/48). A Cloudflare server has no place: WARP exits near
+  wherever you are, so the exit lookup's `seen` must not pin it to one country. Its title is
+  "Cloudflare WARP" unless renamed.
 
 `import {paths?}` (import.rs, importing.rs): without
 `paths` (the panel's "Add Servers…") core opens the portal's FileChooser itself (several
@@ -72,14 +102,14 @@ configs", which the CLI prints as its error.
 ## The keeper (keeper.rs, keeping.rs)
 
 `Keeper` is a state machine over `Network` (keeper_tests.rs runs it on a
-fake): auto-connect on Wi-Fi that isn't trusted (and off again when an automatic one meets a
+fake): auto-connect (to Auto-Connect's own server) on Wi-Fi that isn't trusted (and off again when an automatic one meets a
 trusted network), a tunnel that drops, goes silent past 45 s, stops answering for 75 s or has
 traffic going around it brought back with waits (10 s doubling to 5 min), a tunnel brought up outside adopted, a removed server forgotten. Only a core that may
 act for vpn keeps it: a dev core logs that it doesn't.
 
 - Jobs run one at a time on the blocking pool (they run systemctl, ip, journalctl); wakes
   that come meanwhile wait for it to come back.
-- A job and an acting verb (all but `remove`, which waits on a password) never run at once:
+- A job and an acting verb (all but `remove` and WARP's sign-up, which wait on a password) never run at once:
   both take `OneChange`'s turn. Otherwise the keeper's start or reconnect reads `profile`
   saved by `up` before wg-quick has the interface, and starts the unit a second time.
 - Wakes: rtnetlink's link and IPv4/IPv6 rule groups (`ip monitor link rule`), `wifi.bar` changing (the

@@ -224,6 +224,24 @@ The desktop while the overview or the lock screen is over it. A workspace switch
 is covered doesn't nudge the wallpaper; it settles when the cover goes.
 _Avoid_: hidden, obscured, cue
 
+## VPN
+
+**Auto-Connect**:
+The VPN turning itself on when the computer joins Wi-Fi that isn't trusted, and off again on
+Wi-Fi that is. It uses its own server (Most Used, Last Used, or one chosen), never changed by
+connecting somewhere by hand.
+_Avoid_: Connect on Demand, on-demand (the old name)
+
+**Place**:
+What the Server list offers: a country, a city, or one server. Connecting to a place picks
+its fastest server.
+_Avoid_: location (in UI text; `location` is the saved key of the place last chosen by hand)
+
+**Cloudflare WARP**:
+Cloudflare's free VPN, offered in the Server list before it is set up. It hides your traffic
+from the Wi-Fi you're on, but not your country.
+_Avoid_: WARP alone in UI text, free VPN
+
 ## Settings
 
 **In effect**:

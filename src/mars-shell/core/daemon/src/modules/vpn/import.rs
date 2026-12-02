@@ -1,26 +1,25 @@
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Read as _;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::process::{self, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::error::VpnError;
 use super::lookups;
 use super::model::{self, Paths};
-use super::tunnel::VpnError;
+use super::root_helper;
+use super::work_dir::WorkDir;
 
 use crate::util::xdg;
 
 const CONFIG_LIMIT_BYTES: u64 = 64 * 1024;
 const NAME_LENGTH: usize = 15;
 const NAME_STEM_LENGTH_WHEN_TAKEN: usize = 12;
-const PKEXEC_DISMISSED: [i32; 2] = [126, 127];
-const HELPER_PREFIX: &str = "vpn-helper: ";
 const ZIP_MAGIC: [&[u8]; 2] = [b"PK\x03\x04", b"PK\x05\x06"];
-const PRIVATE_DIRECTORY: u32 = 0o700;
 
 static PROVIDER_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(protonvpn|proton|pvpn|mullvad)[-_ #]*").expect("a valid pattern")
@@ -133,23 +132,11 @@ fn unpack(chosen: &[PathBuf], into: &Path) -> (Vec<PathBuf>, Vec<String>) {
     (configs, skipped)
 }
 
-fn work_dir() -> PathBuf {
-    xdg::runtime().join(format!("mars-vpn/import-{}", process::id()))
-}
-
 pub(super) fn import(paths: &Paths, chosen: &[PathBuf]) -> Result<Imported, VpnError> {
-    if !paths.helper.exists() {
-        return Err(VpnError::NoHelper);
-    }
-    let work = work_dir();
-    fs::remove_dir_all(&work).ok();
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(PRIVATE_DIRECTORY)
-        .create(&work)?;
-    let outcome = import_through_helper(paths, chosen, &work);
-    fs::remove_dir_all(&work).ok();
-    let imported = outcome?;
+    root_helper::installed(paths)?;
+    let work = WorkDir::new("import")?;
+    let imported = import_through_helper(paths, chosen, work.path())?;
+    drop(work);
     if imported.names.iter().any(|n| model::is_mullvad_name(n))
         && let Err(e) = lookups::fetch_places(paths)
     {
@@ -166,7 +153,7 @@ fn import_through_helper(
     let (configs, mut skipped) = unpack(chosen, work);
     let mut names = Vec::new();
     let mut taken = BTreeSet::new();
-    let mut args: Vec<PathBuf> = Vec::new();
+    let mut args: Vec<OsString> = vec!["import".into()];
     for config in configs {
         let Ok(text) = fs::read_to_string(&config) else {
             skipped.push(file_name(&config));
@@ -182,37 +169,19 @@ fn import_through_helper(
             .unwrap_or_default();
         let name = profile_name(&stem, &taken);
         taken.insert(name.clone());
-        args.push(PathBuf::from(&name));
-        args.push(fs::canonicalize(&config).unwrap_or(config));
+        args.push(name.clone().into());
+        args.push(fs::canonicalize(&config).unwrap_or(config).into());
         names.push(name);
     }
-    if args.is_empty() {
+    if names.is_empty() {
         return Err(VpnError::Refused(if skipped.is_empty() {
             "Nothing to add".into()
         } else {
             format!("No WireGuard configs in {}", skipped.join(", "))
         }));
     }
-    let out = Command::new("pkexec")
-        .arg(&paths.helper)
-        .arg("import")
-        .args(&args)
-        .stdin(Stdio::null())
-        .output()?;
-    match out.status.code() {
-        Some(0) => Ok(Imported { names, skipped }),
-        Some(code) if PKEXEC_DISMISSED.contains(&code) => Err(VpnError::Cancelled),
-        _ => {
-            let err = String::from_utf8_lossy(&out.stderr);
-            let said = err.trim();
-            let said = said.strip_prefix(HELPER_PREFIX).unwrap_or(said);
-            Err(VpnError::Refused(if said.is_empty() {
-                "Adding failed".into()
-            } else {
-                said.to_string()
-            }))
-        }
-    }
+    root_helper::run(paths, &args, root_helper::ADDING_FAILED)?;
+    Ok(Imported { names, skipped })
 }
 
 #[must_use]

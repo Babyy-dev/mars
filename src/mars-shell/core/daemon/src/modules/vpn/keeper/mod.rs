@@ -3,9 +3,10 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
+use super::error::VpnError;
 use super::model::{self, Files};
 use super::state_file::Changes;
-use super::tunnel::{Started, VpnError};
+use super::tunnel::Started;
 use crate::util::py;
 
 const GRACE: Duration = Duration::from_secs(25);
@@ -258,15 +259,14 @@ impl Keeper {
     fn on_network(&mut self, w: &mut dyn Network, ssid: Option<&str>) {
         let files = w.files();
         let state = &files.state;
-        let auto = state.get("auto").is_none_or(py::truthy);
-        let Some(ssid) = ssid.filter(|s| !s.is_empty() && auto) else {
+        let Some(ssid) = ssid.filter(|s| !s.is_empty() && files.auto_on()) else {
             return;
         };
         let trusted = model::trusted(&files).iter().any(|t| t == ssid);
         let intended = text(state, "profile");
         if !trusted && intended.is_none() {
             let profiles = files.profiles();
-            let Some(key) = files.target(&profiles) else {
+            let Some(key) = files.auto_target(&profiles) else {
                 return;
             };
             w.log(&format!("{ssid} isn't trusted; connecting to {key}"));

@@ -4,14 +4,15 @@
 #   mars-vpn                    toggle the panel (in mars-shell)
 #   mars-vpn up [PLACE] | down | toggle
 #   mars-vpn import FILE... | remove NAME...
-#   mars-vpn killswitch on|off | auto on|off | trust|untrust [SSID]
+#   mars-vpn killswitch on|off | trust|untrust [SSID]
+#   mars-vpn auto on|off | most-used|last-used|PLACE   Auto-Connect, and the server it uses
 #   mars-vpn status             one line
 here="$(dirname "$(readlink -f "$0")")"
 [ $# -eq 0 ] && exec "$here/mars-shell" toggle vpn
 ctl=~/.local/bin/mars-core-ctl
 call() { "$ctl" call "$@" >/dev/null; }
 usage() {
-  sed -n '4,8p' "$0" | sed 's/^# *//' >&2
+  sed -n '4,9p' "$0" | sed 's/^# *//' >&2
   exit 2
 }
 switch() {
@@ -30,7 +31,11 @@ case "$cmd $#" in
   "down 0") call vpn.down ;;
   "toggle 0") call vpn.toggle ;;
   "killswitch 1") switch vpn.killswitch "$1" ;;
-  "auto 1") switch vpn.auto "$1" ;;
+  "auto 1")
+    case "$1" in
+      on | off) switch vpn.auto "$1" ;;
+      *) call vpn.auto_place "$(jq -nc --arg place "$1" '{place: $place}')" ;;
+    esac ;;
   "trust 0" | "untrust 0") call "vpn.$cmd" ;;
   "trust 1" | "untrust 1") call "vpn.$cmd" "$(jq -nc --arg ssid "$1" '{ssid: $ssid}')" ;;
   "remove "[1-9]*) call vpn.remove "$(jq -nc '{names: $ARGS.positional}' --args "$@")" ;;
