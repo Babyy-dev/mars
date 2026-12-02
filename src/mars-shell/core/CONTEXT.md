@@ -27,8 +27,12 @@ outside the repo: run cargo through the Makefile, or with
   Pillow's; the resize and quantizer are ported from Pillow instead (media/CONTEXT.md).
 - `toml_edit` (parse + display, already in the lock as a build dependency): settings.toml and
   the theme files. Not `toml`: a write must keep the tables, keys and comments core doesn't own.
-- `mars-picture` (our own, `picture/`): the PNG and JPEG decoding, box resize and encoding that
-  `mars-recolour` and `mars-depth` share.
+- `mars-picture` (our own, `picture/`): the PNG and JPEG decoding, box resize, cover and
+  encoding that `mars-recolour`, `mars-depth` and `mars-wallpaper-thumbs` share.
+- `mars-wallpaper-collections` (our own, `collections/`): what a wallpaper collection is, the
+  pictures a GitHub tree holds, made-ahead thumbnail names and the default collections, shared
+  by core and `mars-wallpaper-thumbs` (`wallthumbs/`, built and run only by the thumbs repo's
+  GitHub job).
 - `ort`, exact pin (it is a release candidate), `load-dynamic` and no default features:
   `mars-depth` runs its model on Arch's `onnxruntime-cpu` (ADR 0007). It opens
   `libonnxruntime.so` when it runs, so the workspace builds on a machine without the package and

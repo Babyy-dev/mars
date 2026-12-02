@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "daemon", "ctl", "bench", "picture", "recolour", "depth", "cleanup", "textmatch", "fetch", "storecat", "storebuild", "store"]
+members = ["proto", "daemon", "ctl", "bench", "picture", "recolour", "depth", "cleanup", "textmatch", "fetch", "storecat", "storebuild", "store", "collections", "wallthumbs"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ mars-textmatch = { path = "textmatch" }
 mars-fetch = { path = "fetch" }
 mars-store-catalog = { path = "storecat" }
 mars-picture = { path = "picture" }
+mars-wallpaper-collections = { path = "collections" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 anyhow = "1.0.104"
@@ -37,6 +38,8 @@ md-5 = "0.11.0"
 png = "0.18.1"
 jxl-oxide = { version = "0.11", default-features = false }
 kamadak-exif = { version = "0.6.2", default-features = false }
+lofty = "0.25.5"
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 zune-jpeg = { version = "0.4.21", default-features = false, features = ["std", "x86"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 toml_edit = { version = "0.25.19", default-features = false, features = ["parse", "display"] }

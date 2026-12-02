@@ -1,0 +1,20 @@
+[package]
+name = "mars-wallpaper-thumbs"
+description = "Makes the thumbnails of the wallpaper collections Mars offers by default, ahead of time, for the public thumbs repo"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+env_logger.workspace = true
+jiff.workspace = true
+log.workspace = true
+mars-fetch.workspace = true
+mars-picture.workspace = true
+mars-wallpaper-collections.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
