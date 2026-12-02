@@ -13,7 +13,6 @@ Grid {
     required property string current
     required property InFlight pictureTry
     required property ScrollBox box
-    property var listed: []
     signal picked(var picture)
     signal favourited(var picture, bool on)
 
@@ -25,13 +24,12 @@ Grid {
     readonly property real tileHeight: Math.round(tileWidth / Tokens.wallpaperAspect)
 
     function fill(): void {
-        const end = Math.min(shownCount, listed.length)
+        const end = Math.min(shownCount, pictures.length)
         for (let i = shown.count; i < end; ++i)
-            shown.append({ pictureUrl: listed[i].url })
+            shown.append({ pictureUrl: pictures[i].url, picture: pictures[i] })
     }
     function refill(): void {
         shown.clear()
-        listed = pictures
         fill()
     }
     onPicturesChanged: refill()
@@ -44,9 +42,8 @@ Grid {
         model: shown
         WallpaperTile {
             id: tile
-            required property int index
             required property string pictureUrl
-            readonly property var picture: grid.listed[index]
+            required property var picture
             AskWhenNear {
                 id: thumb
                 box: grid.box

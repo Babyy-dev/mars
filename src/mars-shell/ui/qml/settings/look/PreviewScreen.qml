@@ -12,7 +12,7 @@ Item {
     required property string panel
     required property var scheme
 
-    readonly property var note: ({ app: "WhatsApp", summary: "Mom", body: "Did you eat? Call me when you are free", time: "now",
+    readonly property var note: ({ app: "WhatsApp", summary: "Mom", body: "Did you eat? Call me when you are free", ts: Clock.minute * 60000,
         actions: [["reply", "Reply"], ["read", "Mark read"]] })
     readonly property rect usable: Qt.rect(Tokens.hyprGapsOut, Tokens.barHeight + Tokens.hyprGapsOut,
         width - 2 * Tokens.hyprGapsOut, height - Tokens.barHeight - 2 * Tokens.hyprGapsOut)
