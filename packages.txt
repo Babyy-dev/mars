@@ -85,7 +85,7 @@ hostapd dnsmasq qrencode
 bluez
 # VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS
 # through systemd-resolved (replaces openresolv: root/apply.sh swaps them)
-wireguard-tools nftables systemd-resolvconf
+wireguard-tools nftables systemd-resolvconf wgcf
 # Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
 keyd
 # building src/* (mars-press, mars-caret)

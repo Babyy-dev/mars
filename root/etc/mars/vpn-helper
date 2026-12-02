@@ -28,6 +28,8 @@ HOOKS = {"preup", "postup", "predown", "postdown"}
 INTERFACE_KEYS = {"privatekey", "listenport", "fwmark", "address", "dns", "mtu", "table", "saveconfig"} | HOOKS
 PEER_KEYS = {"publickey", "presharedkey", "allowedips", "endpoint", "persistentkeepalive"}
 PROTON_DNS, MULLVAD_NET = "10.2.0.1", ipaddress.ip_network("10.64.0.0/10")
+WARP_HOST = "engage.cloudflareclient.com"
+WARP_NETS = [ipaddress.ip_network("162.159.192.0/22"), ipaddress.ip_network("2606:4700:d0::/48")]
 
 
 def fail(msg: str) -> None:
@@ -76,13 +78,24 @@ def split(values: list[str]) -> list[str]:
     return [v.strip() for value in values for v in value.split(",") if v.strip()]
 
 
+def is_warp(endpoint: str) -> bool:
+    host = endpoint.rsplit(":", 1)[0].strip("[]").lower().rstrip(".")
+    try:
+        return host == WARP_HOST or any(ipaddress.ip_address(host) in net for net in WARP_NETS)
+    except ValueError:
+        return False
+
+
 def describe(name: str, text: str) -> dict:
     """The index entry: what mars-vpn shows and the kill switch needs, nothing secret."""
     iface, peers, comments = parse(text)
     address, dns = split(iface.get("address", [])), split(iface.get("dns", []))
     allowed = split(sum((p.get("allowedips", []) for p in peers), []))
+    endpoints = [p["endpoint"][0] for p in peers if "endpoint" in p]
     provider = ""
-    if PROTON_DNS in dns or any(c.lower().startswith(("netshield", "bouncing")) for c in comments):
+    if any(is_warp(e) for e in endpoints):
+        provider = "Cloudflare"
+    elif PROTON_DNS in dns or any(c.lower().startswith(("netshield", "bouncing")) for c in comments):
         provider = "Proton"
     else:
         for a in address:
@@ -94,7 +107,7 @@ def describe(name: str, text: str) -> dict:
     return {
         "name": name,
         "provider": provider,
-        "endpoints": [p["endpoint"][0] for p in peers if "endpoint" in p],
+        "endpoints": endpoints,
         "address": address,
         "dns": [d for d in dns if re.fullmatch(r"[0-9a-fA-F.:]+", d)],
         "full": "0.0.0.0/0" in allowed or "::/0" in allowed,  # all traffic, not just a subnet
