@@ -32,7 +32,9 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   behind). A headless output is
   told by its wl_output make and model, which Hyprland 0.57 copies from Aquamarine's output and
   which its headless backend never sets (`QScreen::manufacturer()` and `model()` both empty);
-  names are the tests' choice and mean nothing. A dev ui dresses every output, and one pinned with
+  test names mean nothing. The one exception is a linked device's extended display, also a
+  headless output: mars-link names it `MARSLINK-...` (`src/mars-link/display/src/mode.rs`), and
+  the shell dresses it like a real screen. A dev ui dresses every output, and one pinned with
   `--output` only that one, headless or not, so the test rigs keep working. A bare output still
   gets a black lock surface while locked: Hyprland sends `locked` only once every output has a
   lock frame (else after 5 s), and a headless output can be captured. The lists change only when

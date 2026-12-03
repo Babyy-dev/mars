@@ -71,7 +71,8 @@ included); they never reach the notice stream.
 - Order (a new output takes the lowest free workspace, 1-5, so the rule comes first): the
   workspace rule first (`hl.workspace_rule` 91-99, `default = true`, its handle kept in the Lua
   global `mars_link_displays[NAME]` so it can be disabled), then the monitor rule, then
-  `hyprctl output create headless NAME`, wait until `j/monitors all` lists it, the monitor rule
+  `hyprctl output create headless NAME` (`MARSLINK-...`: mars-ui dresses a headless output
+  with a wallpaper and bar only under that prefix), wait until `j/monitors all` lists it, the monitor rule
   again. Going: `hyprctl output remove`, then the workspace rule disabled. Hyprland moves the
   windows on it to another screen. A test (`hyprland.rs`) checks the order against a fake
   hyprctl.

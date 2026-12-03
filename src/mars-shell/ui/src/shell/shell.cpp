@@ -48,6 +48,7 @@ struct PictureType {
 constexpr std::array kPastedPictureTypes{PictureType{"image/png"_L1, "png"_L1}, PictureType{"image/jpeg"_L1, "jpg"_L1},
                                          PictureType{"image/gif"_L1, "gif"_L1}, PictureType{"image/webp"_L1, "webp"_L1}};
 constexpr auto kPastedFolder = "/mars/pasted"_L1;
+constexpr auto kLinkedScreenPrefix = "MARSLINK-"_L1;
 constexpr std::chrono::hours kPastedKeptFor{24};
 constexpr std::chrono::milliseconds kTrimAfterLastClose{500};
 constexpr double kBarHeight = 30;
@@ -119,7 +120,8 @@ bool Shell::dresses(const QScreen *screen) const
     if (!m_options.output.isEmpty())
         return screen->name() == m_options.output;
     const bool headless = screen->manufacturer().isEmpty() && screen->model().isEmpty();
-    return dev() || !headless;
+    const bool linkedScreen = screen->name().startsWith(kLinkedScreenPrefix);
+    return dev() || !headless || linkedScreen;
 }
 
 QString Shell::focusedOutput() const
