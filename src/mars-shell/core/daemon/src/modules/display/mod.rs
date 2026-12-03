@@ -1,11 +1,14 @@
 mod backlight;
 mod boost;
+mod idle;
+mod lights;
 
 #[cfg(test)]
 pub(crate) use backlight::floor_of;
 pub(crate) use backlight::{
     Backlight, Direction, Step, Stepped, brightnessctl, read_first, step_command,
 };
+pub(crate) use lights::{keyboard_light, panel_backlight};
 
 use std::fs::File;
 use std::io;
@@ -36,19 +39,22 @@ use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
 use backlight::BacklightError;
-use backlight::first_backlight;
+use backlight::read_keyboard;
 use backlight::sysroot;
 use boost::Boost;
+use idle::IdleDim;
+use idle::Light;
 
-const KBD_LED: &str = "samsung-galaxybook::kbd_backlight";
 const NIGHT_LIGHT_ON_FLAG: &str = "mars-nightlight-on";
 const NIGHT_LIGHT: &str = "mars-nightlight";
 const LOOK_FOR_BACKLIGHT_EVERY: Duration = Duration::from_secs(30);
-const VERBS: [&str; 4] = [
+const VERBS: [&str; 6] = [
     "display.brightness",
     "display.nightlight",
     "display.kbd",
     "display.boost",
+    "display.dim",
+    "display.undim",
 ];
 
 pub(super) struct Display;
@@ -70,10 +76,6 @@ impl Module for Display {
 #[must_use]
 pub(super) fn percent(level: i64, top: i64) -> Option<i64> {
     (top != 0).then(|| py::round(100.0 * level as f64 / top as f64))
-}
-
-fn keyboard_led(root: &Path) -> PathBuf {
-    root.join("sys/class/leds").join(KBD_LED)
 }
 
 fn backlight_state(dev: &Path) -> Option<Value> {
@@ -98,8 +100,8 @@ fn keyboard_state(led: &Path) -> Option<Value> {
 
 fn read(root: &Path, runtime: &Path) -> Value {
     json!({
-        "backlight": first_backlight(root).and_then(|dev| backlight_state(&dev)),
-        "kbd": keyboard_state(&keyboard_led(root)),
+        "backlight": panel_backlight(root).and_then(|dev| backlight_state(&dev)),
+        "kbd": keyboard_light(root).and_then(|led| keyboard_state(&led)),
         "nightlight": night_light_is_on(runtime),
     })
 }
@@ -155,12 +157,12 @@ struct Watches {
 
 impl Watches {
     fn open(root: &Path, ino: &Inotify) -> Watches {
-        let backlight = first_backlight(root);
+        let backlight = panel_backlight(root);
         let backlight_changed = backlight
             .as_ref()
             .and_then(|dev| KernelNotified::open(&dev.join("actual_brightness")).ok());
-        let keyboard_changed =
-            KernelNotified::open(&keyboard_led(root).join("brightness_hw_changed")).ok();
+        let keyboard_changed = keyboard_light(root)
+            .and_then(|led| KernelNotified::open(&led.join("brightness_hw_changed")).ok());
         let backlight_file_wds = if backlight_changed.is_none() {
             backlight
                 .iter()
@@ -224,13 +226,50 @@ async fn set_keyboard(args: &Value) -> Result<Value, CmdError> {
         .and_then(Value::as_i64)
         .filter(|level| *level >= 0)
         .ok_or_else(|| CmdError::bad_request("level: the keyboard light's step".into()))?;
-    let set: Vec<String> = ["-q", "-d", KBD_LED, "set"]
-        .map(String::from)
-        .into_iter()
-        .chain([level.to_string()])
-        .collect();
-    off_the_loop(move || brightnessctl(&set)).await?;
+    off_the_loop(move || {
+        let keyboard = read_keyboard()?.ok_or(BacklightError::NoKeyboardLight)?;
+        backlight::set_value(&keyboard, level)
+    })
+    .await?;
     Ok(json!({}))
+}
+
+async fn dim_while_idle(
+    args: &Value,
+    idle: &mut IdleDim,
+    runtime: &Path,
+) -> Result<Value, CmdError> {
+    let light = args
+        .get("light")
+        .and_then(Value::as_str)
+        .and_then(Light::parse)
+        .ok_or_else(|| CmdError::bad_request("light: screen or keyboard".into()))?;
+    let Some(now) = off_the_loop(move || light.read()).await? else {
+        return Ok(json!({}));
+    };
+    if let Some(dimmed) = idle.level_to_set(light, &now) {
+        keep_levels(idle, runtime);
+        off_the_loop(move || backlight::set_value(&now, dimmed)).await?;
+    }
+    Ok(json!({}))
+}
+
+async fn undim(idle: &mut IdleDim, runtime: &Path) -> Value {
+    let kept = idle.take_kept();
+    keep_levels(idle, runtime);
+    for light in kept {
+        let put_back = off_the_loop(move || backlight::set_level(&light.device, light.level));
+        if let Err(error) = put_back.await {
+            log::warn!("display: putting a light back after idle: {}", error.msg);
+        }
+    }
+    json!({})
+}
+
+fn keep_levels(idle: &IdleDim, runtime: &Path) {
+    if let Err(error) = idle.keep_in(runtime) {
+        log::warn!("display: keeping the levels from before idle: {error}");
+    }
 }
 
 async fn boost(args: &Value, boost: &mut Boost) -> Result<Value, CmdError> {
@@ -298,6 +337,7 @@ async fn answer_command(
     cmd: &Cmd,
     runtime: &Path,
     lightbox: &mut Boost,
+    idle: &mut IdleDim,
 ) -> Result<Value, CmdError> {
     let verb = cmd.verb.as_str();
     if !VERBS.contains(&verb) {
@@ -308,6 +348,8 @@ async fn answer_command(
         "display.brightness" => change_brightness(&cmd.args).await,
         "display.nightlight" => set_night_light(&cmd.args, runtime),
         "display.kbd" => set_keyboard(&cmd.args).await,
+        "display.dim" => dim_while_idle(&cmd.args, idle, runtime).await,
+        "display.undim" => Ok(undim(idle, runtime).await),
         _ => boost(&cmd.args, lightbox).await,
     }
 }
@@ -318,6 +360,7 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
     let ino = Inotify::new()?;
     let night_light_wd = ino.add(&runtime, inotify::dir_changes()).ok();
     let mut lightbox = Boost::default();
+    let mut idle = IdleDim::kept_in(&runtime);
     let mut ui = ctx.hub.follow(&["ui.shown"]);
     loop {
         let mut watches = Watches::open(&root, &ino);
@@ -349,7 +392,7 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
                     continue;
                 }
                 cmd = ctx.cmd() => {
-                    let reply = answer_command(&ctx, &cmd, &runtime, &mut lightbox).await;
+                    let reply = answer_command(&ctx, &cmd, &runtime, &mut lightbox, &mut idle).await;
                     if reply.is_ok() {
                         ctx.state("display", read_off_the_loop(&root, &runtime).await?);
                     }

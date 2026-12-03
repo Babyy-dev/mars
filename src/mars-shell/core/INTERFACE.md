@@ -2266,16 +2266,17 @@ placeholder. Nothing runs while the list is empty.
   read by envs.lua at login). pointer/CONTEXT.md has the files and the rules.
 
 ### 3.10 `display`
-- Owns: backlight (`/sys/class/backlight/*` first sorted; writes through logind
+- Owns: backlight (the connected built-in panel's, see the module's CONTEXT.md; writes through logind
   `Session.SetBrightness`, values computed as `brightnessctl` does, floor `max(1, round(max*0.01))`;
   golden-tested against `brightnessctl --pretend`), keyboard backlight
-  `samsung-galaxybook::kbd_backlight`, night light flag (inotify on
+  (the first `*kbd_backlight*` LED), night light flag (inotify on
   `$XDG_RUNTIME_DIR/mars-nightlight-on`; switching runs `mars-nightlight on|off`), the lightbox
   boost (brightness to max while held, restored on release or disconnect).
 - State `display {backlight: {device, value: i, max: i, level: f}?, kbd: {level: i, max: i}?,
   nightlight: b}`.
 - Commands: `display.brightness {step: "up"|"down"|"+N"|"-N"} | {set: f}`, `display.kbd {level}`,
-  `display.nightlight {on}`, `display.boost {on}`.
+  `display.nightlight {on}`, `display.boost {on}`, `display.dim {light: "screen"|"keyboard"}`,
+  `display.undim {}` (idle dimming: keep the level once, dim, put it back).
 - **Acting:** writes through `brightnessctl`, not logind.
   `display.brightness {set: f}`, `display.nightlight {on}` act. `{step}` is the OSD key's
   step without the pop-up; `display.kbd {level}` sets the keyboard LED; `display.boost {on}` eases

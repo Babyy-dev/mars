@@ -7,6 +7,7 @@ pub mod common;
 
 use std::env;
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -251,6 +252,108 @@ fn brightness_and_night_light_act_through_their_programs() {
     ui.sub(&["osd"]).unwrap().unwrap();
     brightness_from_the_panel_and_the_keys(&root, &mut ui, &bin);
     night_light_toggles_only_when_it_changes(&core, &mut ui, &bin);
+    drop(core);
+    for dir in [root, run, bin] {
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+fn make_two_gpu_tree(root: &Path) {
+    let connector = root.join("sys/devices/0000:04:00.0/drm/card1/card1-eDP-1");
+    write(&connector.join("status"), "connected\n");
+    fs::create_dir_all(root.join("sys/class/drm")).unwrap();
+    symlink(&connector, root.join("sys/class/drm/card1-eDP-1")).unwrap();
+    for (name, level, top) in [
+        ("amdgpu_bl0", "0\n", "255\n"),
+        ("amdgpu_bl1", "48000\n", "96000\n"),
+    ] {
+        let light = root.join("sys/class/backlight").join(name);
+        write(&light.join("brightness"), level);
+        write(&light.join("max_brightness"), top);
+        write(&light.join("actual_brightness"), level);
+    }
+    symlink(
+        &connector,
+        root.join("sys/class/backlight/amdgpu_bl1/device"),
+    )
+    .unwrap();
+    let led = root.join("sys/class/leds/asus::kbd_backlight_1");
+    write(&led.join("brightness"), "2\n");
+    write(&led.join("max_brightness"), "3\n");
+}
+
+#[test]
+fn idle_dimming_on_a_laptop_with_a_second_backlight() {
+    let root = scratch("sys-idle");
+    let run = scratch("run-idle");
+    let bin = scratch("bin-idle");
+    make_two_gpu_tree(&root);
+    common::logging_script(&bin, "brightnessctl", "");
+    let core = Core::start_with(
+        &["--modules", "display"],
+        &[
+            ("MARS_SYSROOT", root.to_str().unwrap()),
+            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
+            ("PATH", format!("{}:/usr/bin", bin.display()).as_str()),
+        ],
+    );
+    let shown = snap(&core.socket(), "display");
+    assert_eq!(shown["backlight"]["device"], "amdgpu_bl1");
+    assert_eq!(shown["kbd"], json!({"level": 2, "max": 3}));
+    let mut ui = core.client(Role::Ui);
+    for light in ["screen", "keyboard", "screen"] {
+        ui.call("display.dim", json!({"light": light}))
+            .unwrap()
+            .unwrap();
+    }
+    let wrong = ui.call("display.dim", json!({"light": "mouse"})).unwrap();
+    assert_eq!(wrong.unwrap_err().code, "bad_request");
+    for _ in 0..2 {
+        ui.call("display.undim", json!({})).unwrap().unwrap();
+    }
+    assert_eq!(
+        common::calls(&bin),
+        [
+            "brightnessctl -q -d amdgpu_bl1 set 2400",
+            "brightnessctl -q -d asus::kbd_backlight_1 set 0",
+            "brightnessctl -q -d amdgpu_bl1 set 48000",
+            "brightnessctl -q -d asus::kbd_backlight_1 set 2",
+        ]
+    );
+    drop(core);
+    for dir in [root, run, bin] {
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn a_machine_without_lights_shows_none_and_dims_nothing() {
+    let root = scratch("sys-bare");
+    let run = scratch("run-bare");
+    let bin = scratch("bin-bare");
+    common::logging_script(&bin, "brightnessctl", "");
+    let core = Core::start_with(
+        &["--modules", "display"],
+        &[
+            ("MARS_SYSROOT", root.to_str().unwrap()),
+            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
+            ("PATH", format!("{}:/usr/bin", bin.display()).as_str()),
+        ],
+    );
+    assert_eq!(
+        snap(&core.socket(), "display"),
+        json!({"nightlight": false})
+    );
+    let mut ui = core.client(Role::Ui);
+    for light in ["screen", "keyboard"] {
+        ui.call("display.dim", json!({"light": light}))
+            .unwrap()
+            .unwrap();
+    }
+    ui.call("display.undim", json!({})).unwrap().unwrap();
+    let no_light = ui.call("display.kbd", json!({"level": 1})).unwrap();
+    assert_eq!(no_light.unwrap_err().code, "failed");
+    assert_eq!(common::calls(&bin), Vec::<String>::new());
     drop(core);
     for dir in [root, run, bin] {
         fs::remove_dir_all(dir).unwrap();

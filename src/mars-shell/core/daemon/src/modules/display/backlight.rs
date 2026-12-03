@@ -1,13 +1,14 @@
 use std::env;
-use std::fs;
 use std::io;
-use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Stdio;
 
 use thiserror::Error;
 
+use super::lights::keyboard_light;
+use super::lights::name_of;
+use super::lights::panel_backlight;
 use crate::util::py;
 use crate::util::sysfs;
 
@@ -84,6 +85,8 @@ pub(crate) enum BacklightError {
     Spawn(io::Error),
     #[error("brightnessctl failed ({0})")]
     Failed(std::process::ExitStatus),
+    #[error("this machine has no keyboard light")]
+    NoKeyboardLight,
 }
 
 #[must_use]
@@ -94,22 +97,20 @@ pub(super) fn sysroot() -> PathBuf {
 }
 
 #[must_use]
-pub(super) fn first_backlight(root: &Path) -> Option<PathBuf> {
-    let mut all: Vec<PathBuf> = fs::read_dir(root.join("sys/class/backlight"))
-        .ok()?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .collect();
-    all.sort();
-    all.into_iter().next()
-}
-
-#[must_use]
 pub(crate) fn floor_of(top: i64) -> i64 {
     1.max(py::round(top as f64 * FLOOR_SHARE))
 }
 
 pub(crate) fn read_first() -> Result<Option<Backlight>, BacklightError> {
-    let Some(dev) = first_backlight(&sysroot()) else {
+    level_of(panel_backlight(&sysroot()))
+}
+
+pub(super) fn read_keyboard() -> Result<Option<Backlight>, BacklightError> {
+    level_of(keyboard_light(&sysroot()))
+}
+
+fn level_of(light: Option<PathBuf>) -> Result<Option<Backlight>, BacklightError> {
+    let Some(dev) = light else {
         return Ok(None);
     };
     let number = |file: &str| {
@@ -117,10 +118,7 @@ pub(crate) fn read_first() -> Result<Option<Backlight>, BacklightError> {
         sysfs::int(&path).ok_or(BacklightError::Unreadable(path))
     };
     Ok(Some(Backlight {
-        name: dev
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        name: name_of(&dev),
         brightness: number("brightness")?,
         max_brightness: number("max_brightness")?,
     }))
@@ -142,10 +140,14 @@ pub(crate) fn brightnessctl(args: &[String]) -> Result<(), BacklightError> {
 }
 
 pub(super) fn set_value(backlight: &Backlight, value: i64) -> Result<(), BacklightError> {
+    set_level(&backlight.name, value)
+}
+
+pub(super) fn set_level(device: &str, value: i64) -> Result<(), BacklightError> {
     brightnessctl(&[
         "-q".into(),
         "-d".into(),
-        backlight.name.clone(),
+        device.into(),
         "set".into(),
         value.to_string(),
     ])
