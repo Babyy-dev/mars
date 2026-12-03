@@ -680,7 +680,7 @@ QtObject {
     readonly property int propertiesWhereFolders: 3
     readonly property int settingsSide: 236
     readonly property int settingsSideX: 12
-    readonly property int settingsSideTop: 12
+    readonly property int settingsSideY: 12
     readonly property int settingsHero: 112
     readonly property int settingsHeroBelow: 14
     readonly property int settingsPaneX: 28

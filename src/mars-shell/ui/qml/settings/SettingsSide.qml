@@ -13,7 +13,7 @@ Item {
     FlowTile {
         id: hero
         x: Tokens.settingsSideX
-        y: Tokens.settingsSideTop
+        y: Tokens.settingsSideY
         width: side.width - 2 * Tokens.settingsSideX
         height: Tokens.settingsHero
         running: side.lively
@@ -21,17 +21,21 @@ Item {
         sub: side.schemeName
     }
 
-    Column {
+    ScrollBox {
+        id: scroll
         x: Tokens.settingsSideX
         y: hero.y + hero.height + Tokens.settingsHeroBelow
         width: side.width - 2 * Tokens.settingsSideX
+        height: side.height - y - Tokens.settingsSideY
         Repeater {
             model: side.sections
             Column {
                 id: entry
                 required property var modelData
                 required property int index
-                width: parent.width
+                readonly property bool chosen: modelData.key === side.current
+                width: scroll.width
+                onChosenChanged: if (chosen) scroll.reveal(entry, true)
                 Header {
                     visible: entry.index === 0 || side.sections[entry.index - 1].heading !== entry.modelData.heading
                     first: entry.index === 0
@@ -40,7 +44,7 @@ Item {
                 ListRow {
                     id: row
                     padX: Tokens.pad
-                    selected: entry.modelData.key === side.current
+                    selected: entry.chosen
                     onClicked: side.picked(entry.modelData.key)
                     SideLabel {
                         glyph: entry.modelData.glyph
