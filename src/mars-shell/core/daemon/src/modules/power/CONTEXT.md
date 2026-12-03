@@ -40,13 +40,19 @@ read runs on the blocking pool.
   file has no capacity (the kernel gives up on the whole file when one attribute fails), the
   attributes are read one by one.
 - On AC: any supply of type Mains that is online; USB supplies don't count.
-- Profile choices: the firmware's, in its order, only those with a mode here. Writable: whether
-  this user may write the profile file (the udev rule `setup.sh` installs).
+- Profile choices: the firmware's, in its order, only those with a mode here. Writable: there
+  is a profile file and this user may connect to the root side's socket (below), or, where
+  there is no socket, write the file.
 - The charger: the lowest-numbered typec port in `[sink]` role with a partner. UCSI here
   reports the PD contract and the current, not the voltage, so the label carries amps
   (`ucsi-source-psy-*:00N`, N = port + 1) and no wattage. On AC without such a port, it's the
   barrel adapter ("Adapter", counted as PD).
-- CPU temperature: the first hwmon named `coretemp`; a 0 reading is None.
+- CPU temperature (`util/cpu_sensor.rs`, shared with the lid-closed heat guard in
+  `claude/awake.rs`): the first hwmon named `coretemp` (Intel), `k10temp` or `zenpower` (AMD),
+  `cpu_thermal` (ARM) or `via_cputemp`. It reads the channel labelled `Tdie` when there is
+  one, else `temp1_input` (the package on Intel; Tctl on AMD, which some first Ryzens report
+  10 to 27 °C above the die). `fam15h_power` sits beside k10temp on old AMD and is a power
+  meter, not a sensor. A 0 reading is None, and so is a machine with none of them.
 - RAPL package energy (`intel-rapl:0`) is root-only on some kernels: then no watts. Watts come
   from the counter's growth since the panel's last reading, only once readings are over 0.3 s
   apart; a smaller counter means it wrapped at `max_energy_range_uj`.
@@ -97,18 +103,33 @@ read runs on the blocking pool.
 
 ## The panel's writes (apply.rs)
 
-Straight to the udev-granted sysfs files; a refusal (EACCES/EPERM) answers
-`failed` "No write access: run setup.sh to install the udev rule.", any other error "Couldn't
-apply: REASON". A mode also sets every `cpuN/cpufreq/energy_performance_preference` that
-differs (errors there are ignored) and is remembered in power.json only off AC.
+The mode, the charge limit and the firmware switches are root-only files, and the kernel gives
+no event a permission rule could hang on: each laptop maker's driver adds its own, a battery's
+limit with no uevent at all, and the legacy profile file is made again (root-only) whenever a
+driver registers. So core asks root: one line "FILE VALUE" to `/run/mars/power.sock`
+(root_writer.rs), which systemd answers by running `/etc/mars/power` once per connection
+(`mars-power.socket`, wheel may connect, about 40 ms). That script writes only those three
+kinds of file and only a value the machine offers (a mode from `platform_profile_choices`, a
+limit of 50 to 100, a switch 0 or 1), and answers "ok" or the reason, which is the kernel's own
+error text when the write fails. The daemon's half writes the same way. Where the socket
+isn't there (a recorded tree under `MARS_SYSROOT`, a machine whose root half isn't set up yet)
+the file is written directly, and the kernel's refusal is the no-access answer. The 50 is
+`LIMIT_MIN` here and `LOWEST_LIMIT` there. Rejected: pkexec (core is a user service outside
+any login session, so a polkit rule asking for an active local session never matches it), and
+power-profiles-daemon (three modes, and it writes the CPU's preference itself).
+
+A refused connect or write (EACCES/EPERM) answers `failed` "No write access: run setup.sh to
+set up power control.", any other error "Couldn't apply: REASON". A mode also sets every
+`cpuN/cpufreq/energy_performance_preference` that differs (errors there are ignored) and is
+remembered in power.json only off AC. That file is written directly, as the user: the input
+boost writes it on every burst of typing, and its udev rule
+(`root/etc/udev/rules.d/70-mars-power.rules`) matches any CPU.
 A new limit clears `full_once`; "100% once" writes 100 (or the saved limit back) and keeps
 `charge_limit`. The daemon's half reads those keys after sleep and on unplug: a dev core
 writes its own scratch power.json unless MARS_POWER_STATE_DIR says otherwise (options.rs
 refuses one outside the scratch dir with `--allow power`). Each write re-reads and publishes
 before the reply. `power.details_open` publishes before its reply, and only a core that may
-act saves it. Root never comes into it: the udev rule (`root/etc/udev/rules.d/70-mars-power.rules`,
-installed by root/apply.sh) gives wheel the profile, the limit, the EPP files and the firmware
-switches, and core writes them as the user.
+act saves it.
 
 ## The daemon's half (watch.rs)
 

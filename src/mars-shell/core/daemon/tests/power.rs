@@ -14,6 +14,7 @@ use std::process::{self, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::power::{after_power_caught_up, copy_recorded_laptop};
 use common::{Core, eventually, snap};
 use mars_core_proto::Role;
 use mars_core_proto::client::Client;
@@ -21,33 +22,27 @@ use serde_json::{Value, json};
 
 const PROFILE: &str = "sys/firmware/acpi/platform_profile";
 
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for e in fs::read_dir(from).unwrap().flatten() {
-        let p = to.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_tree(&e.path(), &p);
-        } else {
-            fs::copy(e.path(), &p).unwrap();
-        }
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Scratch {
+        let dir = env::temp_dir().join(format!("mars-core-power-{}-{name}", process::id()));
+        common::remove_dir_if_present(&dir);
+        Scratch(dir)
     }
 }
 
-fn world(name: &str) -> (PathBuf, PathBuf, PathBuf) {
-    let base = env::temp_dir().join(format!("mars-core-power-{}-{name}", process::id()));
-    fs::remove_dir_all(&base).unwrap_or_default();
-    let (root, state) = (base.join("root"), base.join("state"));
-    copy_tree(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sysroot"),
-        &root,
-    );
-    fs::create_dir_all(&state).unwrap();
-    fs::write(
-        state.join("power.json"),
-        r#"{"charge_limit": 80, "profile": "quiet"}"#,
-    )
-    .unwrap();
-    (base, root, state)
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        common::remove_dir_if_present(&self.0);
+    }
+}
+
+fn world(name: &str) -> (Scratch, PathBuf, PathBuf) {
+    let scratch = Scratch::new(name);
+    let (root, state) = (scratch.0.join("root"), scratch.0.join("state"));
+    copy_recorded_laptop(&root, &state);
+    (scratch, root, state)
 }
 
 fn start(root: &Path, state: &Path, extra: &[&str]) -> Core {
@@ -62,16 +57,8 @@ fn start(root: &Path, state: &Path, extra: &[&str]) -> Core {
     )
 }
 
-fn wait_for_first_read(core: &Core) {
-    eventually(Duration::from_secs(3), || {
-        snap(&core.socket(), "power.firmware")
-            .as_array()
-            .is_some_and(|switches| !switches.is_empty())
-    });
-}
-
 fn assert_recorded_topics(core: &Core) {
-    wait_for_first_read(core);
+    after_power_caught_up(core);
     let b = snap(&core.socket(), "power.battery");
     assert_eq!(b["battery"], 79);
     assert_eq!(b["ac"], true);
@@ -96,7 +83,7 @@ fn assert_recorded_topics(core: &Core) {
 
 #[test]
 fn the_recorded_battery_and_mode() {
-    let (base, root, state) = world("read");
+    let (_scratch, root, state) = world("read");
     let core = start(&root, &state, &[]);
     assert_recorded_topics(&core);
     fs::write(root.join(PROFILE), "quiet\n").unwrap();
@@ -106,7 +93,6 @@ fn the_recorded_battery_and_mode() {
     let mut c = core.client(Role::Ctl);
     let tip = c.call("power.cpu_now", json!({})).unwrap().unwrap();
     assert!(tip["text"].as_str().unwrap().starts_with("Load "), "{tip}");
-    fs::remove_dir_all(&base).unwrap();
 }
 
 const LIMIT_FILE: &str = "sys/class/power_supply/BAT1/charge_control_end_threshold";
@@ -116,7 +102,7 @@ const ADAPTER_ONLINE: &str = "sys/class/power_supply/ADP1/online";
 const CPUS: &str = "sys/devices/system/cpu";
 const CPUS_ENERGY_PREFERENCE: &str =
     "sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference";
-const NO_ACCESS: &str = "No write access: run setup.sh to install the udev rule.";
+const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
 
 fn energy_preference(root: &Path, cpu: &str) -> PathBuf {
     root.join(CPUS)
@@ -211,10 +197,10 @@ fn sets_the_limit_and_one_full_charge(c: &mut Client, core: &Core, root: &Path, 
 
 #[test]
 fn panel_writes_reach_the_tree_and_the_state_file() {
-    let (base, root, state) = world("writes");
+    let (_scratch, root, state) = world("writes");
     with_energy_preferences(&root);
     let core = start(&root, &state, &[]);
-    wait_for_first_read(&core);
+    after_power_caught_up(&core);
     let mut c = core.client(Role::Ctl);
     picks_a_mode_and_remembers_it_only_on_battery(&mut c, &root, &state);
     sets_the_limit_and_one_full_charge(&mut c, &core, &root, &state);
@@ -245,15 +231,14 @@ fn panel_writes_reach_the_tree_and_the_state_file() {
         (refused.code.as_str(), refused.msg.as_str()),
         ("failed", NO_ACCESS)
     );
-    fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]
 fn the_daemon_half_keeps_the_battery_mode_and_the_history() {
-    let (base, root, state) = world("daemon");
+    let (_scratch, root, state) = world("daemon");
     with_energy_preferences(&root);
     fs::write(root.join(ADAPTER_ONLINE), "0\n").unwrap();
-    let core = start(&root, &state, &[]);
+    let _core = start(&root, &state, &[]);
     eventually(Duration::from_secs(3), || {
         file(&root, PROFILE).trim() == "quiet"
     });
@@ -264,13 +249,11 @@ fn the_daemon_half_keeps_the_battery_mode_and_the_history() {
         fs::read_to_string(state.join("power-history.jsonl"))
             .is_ok_and(|history| history.contains(r#""ac":0"#))
     });
-    drop(core);
-    fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]
 fn a_mode_changed_elsewhere_pops_up_unless_the_panel_shows() {
-    let (base, root, state) = world("osd");
+    let (_scratch, root, state) = world("osd");
     let core = Core::start_with(
         &["--modules", "power,osd"],
         &[
@@ -278,7 +261,7 @@ fn a_mode_changed_elsewhere_pops_up_unless_the_panel_shows() {
             ("MARS_POWER_STATE_DIR", state.to_str().unwrap()),
         ],
     );
-    wait_for_first_read(&core);
+    after_power_caught_up(&core);
     let mut ui = core.client(Role::Ui);
     ui.sub(&["osd"]).unwrap().unwrap();
     ui.call("power.details_open", json!({"on": false}))
@@ -310,16 +293,14 @@ fn a_mode_changed_elsewhere_pops_up_unless_the_panel_shows() {
             "{heard:?}"
         );
     }
-    drop(core);
-    fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]
 fn observe_mode_denies_every_write() {
-    let (base, root, state) = world("observe");
+    let (_scratch, root, state) = world("observe");
     fs::set_permissions(root.join(PROFILE), fs::Permissions::from_mode(0o444)).unwrap();
     let core = start(&root, &state, &["--observe"]);
-    wait_for_first_read(&core);
+    after_power_caught_up(&core);
     let m = snap(&core.socket(), "power.mode");
     assert_eq!(
         (m["writable"].as_bool(), m["error"].as_str()),
@@ -338,12 +319,11 @@ fn observe_mode_denies_every_write() {
     assert_eq!(snap(&core.socket(), "power.awake"), json!({"on": false}));
     assert_eq!(file(&root, PROFILE), "performance\n", "nothing written");
     assert_eq!(file(&root, LIMIT_FILE), "80\n");
-    fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]
 fn the_panel_shown_reads_details_and_the_cpu_line() {
-    let (base, root, state) = world("panel");
+    let (_scratch, root, state) = world("panel");
     fs::write(
         state.join("power.json"),
         r#"{"charge_limit": 80, "details_open": true, "last_sleep": {"t": 1700000000, "hours": 7.6, "lost": 4.5, "deep": 0.62}}"#,
@@ -372,7 +352,6 @@ fn the_panel_shown_reads_details_and_the_cpu_line() {
             .as_str()
             .is_some_and(|t| t.starts_with("CPU  ") && t.ends_with(" °C"))
     });
-    fs::remove_dir_all(&base).unwrap();
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -428,8 +407,8 @@ fn refusal_of_dev_core(
 
 #[test]
 fn a_dev_core_that_may_write_refuses_a_state_dir_outside_its_own() {
-    let base = env::temp_dir().join(format!("mars-core-power-{}-guard", process::id()));
-    let (dir, elsewhere) = (base.join("dev"), base.join("elsewhere"));
+    let scratch = Scratch::new("guard");
+    let (dir, elsewhere) = (scratch.0.join("dev"), scratch.0.join("elsewhere"));
     fs::create_dir_all(dir.join("state")).unwrap();
     fs::create_dir_all(&elsewhere).unwrap();
     let (code, err) = refusal_of_dev_core(&dir, &elsewhere, &elsewhere, Allow::Power).unwrap();
@@ -443,13 +422,12 @@ fn a_dev_core_that_may_write_refuses_a_state_dir_outside_its_own() {
         refusal_of_dev_core(&dir, &elsewhere, &dir.join("state"), Allow::Power).is_none(),
         "its own scratch dir is fine"
     );
-    fs::remove_dir_all(&base).unwrap();
 }
 
 #[test]
 fn opening_the_details_publishes_them_before_the_reply() {
     for observe in [true, false] {
-        let (base, root, state) = world(if observe { "open-observe" } else { "open-act" });
+        let (_scratch, root, state) = world(if observe { "open-observe" } else { "open-act" });
         fs::write(state.join("power.json"), r#"{"charge_limit": 80}"#).unwrap();
         let core = start(
             &root,
@@ -486,8 +464,6 @@ fn opening_the_details_publishes_them_before_the_reply() {
                     .unwrap();
             assert_eq!(v, json!({"charge_limit": 80}), "closing removes the key");
         }
-        drop(core);
-        fs::remove_dir_all(&base).unwrap();
     }
 }
 

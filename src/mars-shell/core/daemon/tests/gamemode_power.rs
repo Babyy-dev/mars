@@ -6,7 +6,6 @@
 pub mod common;
 
 use std::fs;
-use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -15,6 +14,8 @@ use common::eventually;
 use common::game::Desk;
 use common::game::a_game;
 use common::game::another_window;
+use common::power::after_power_caught_up;
+use common::power::copy_recorded_laptop;
 use common::snap;
 use mars_core_proto::Role;
 use serde_json::Value;
@@ -38,33 +39,12 @@ struct Laptop {
     state: PathBuf,
 }
 
-fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap();
-    for entry in fs::read_dir(from).unwrap().flatten() {
-        let target = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            fs::copy(entry.path(), &target).unwrap();
-        }
-    }
-}
-
 impl Laptop {
     fn new(name: &str, plug: Plug) -> Laptop {
         let desk = Desk::new(name);
         let sysroot = desk.root.join("sysroot");
         let state = desk.root.join("power-state");
-        copy_tree(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sysroot"),
-            &sysroot,
-        );
-        fs::create_dir_all(&state).unwrap();
-        fs::write(
-            state.join("power.json"),
-            r#"{"charge_limit": 80, "profile": "quiet"}"#,
-        )
-        .unwrap();
+        copy_recorded_laptop(&sysroot, &state);
         let laptop = Laptop {
             desk,
             sysroot,
@@ -146,13 +126,6 @@ fn choose_performance_on_battery(core: &Core) {
 fn pick_by_hand(core: &Core, mode: &str) {
     core.client(Role::Ctl)
         .call("power.mode", json!({"name": mode}))
-        .unwrap()
-        .unwrap();
-}
-
-fn after_power_caught_up(core: &Core) {
-    core.client(Role::Ctl)
-        .call("power.cpu_now", json!({}))
         .unwrap()
         .unwrap();
 }

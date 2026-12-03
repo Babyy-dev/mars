@@ -8,7 +8,7 @@ pub(crate) use backlight::floor_of;
 pub(crate) use backlight::{
     Backlight, Direction, Step, Stepped, brightnessctl, read_first, step_command,
 };
-pub(crate) use lights::{keyboard_light, panel_backlight};
+pub(crate) use lights::{keyboard_light, name_of, panel_backlight};
 
 use std::fs::File;
 use std::io;

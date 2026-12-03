@@ -7,8 +7,7 @@
 # charge_control_end_threshold reads as "No such device or address", and because the kernel
 # gives up on the battery's whole uevent file when one attribute fails, anything that reads
 # the battery through that file (mars-shell did) sees nothing. The driver (7.2) has no resume hook.
-# Binding it again runs probe again; /etc/udev/rules.d/70-mars-power.rules then puts the
-# wheel-group permissions back on the files that come back with it.
+# Binding it again runs probe again.
 #   galaxybook check   say whether the interface is dead; exit 1 if it is (any user)
 #   galaxybook fix     re-probe the driver if it is dead; exit 1 if that didn't help (root).
 #                      mars-galaxybook.service runs this after every sleep,

@@ -6,15 +6,17 @@ use serde_json::Value;
 use thiserror::Error;
 
 use super::info;
+use super::root_writer::{self, WriteFailure};
 use super::sys::{FIRMWARE, PROFILE, Sys};
 
 const CPUS: &str = "sys/devices/system/cpu";
 const ENERGY_PREFERENCE: &str = "cpufreq/energy_performance_preference";
 const FULL: i64 = 100;
+pub(super) const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
 
 #[derive(Debug, Error)]
 pub(super) enum ApplyError {
-    #[error("No write access: run setup.sh to install the udev rule.")]
+    #[error("{NO_ACCESS}")]
     NoAccess,
     #[error("Couldn't apply: {0}")]
     Failed(String),
@@ -31,12 +33,19 @@ impl From<io::Error> for ApplyError {
     }
 }
 
-fn no_limit_file() -> ApplyError {
-    ApplyError::Failed("no charge_control_end_threshold on this battery".into())
+impl From<WriteFailure> for ApplyError {
+    fn from(failure: WriteFailure) -> ApplyError {
+        match failure {
+            WriteFailure::Io(error) => ApplyError::from(error),
+            WriteFailure::Refused(_) | WriteFailure::Unanswered => {
+                ApplyError::Failed(failure.to_string())
+            }
+        }
+    }
 }
 
-fn write(path: &Path, value: &str) -> Result<(), ApplyError> {
-    fs::write(path, value).map_err(ApplyError::from)
+fn no_limit_file() -> ApplyError {
+    ApplyError::Failed("no charge_control_end_threshold on this battery".into())
 }
 
 fn is_cpu_directory(name: &str) -> bool {
@@ -45,8 +54,16 @@ fn is_cpu_directory(name: &str) -> bool {
 }
 
 impl Sys {
+    pub(super) fn write(&self, file: &Path, value: &str) -> Result<(), WriteFailure> {
+        let socket = self.path(root_writer::SOCKET);
+        if socket.exists() {
+            return root_writer::write(&socket, file, value);
+        }
+        Ok(fs::write(file, value)?)
+    }
+
     pub(super) fn set_profile(&self, profile: &str) -> Result<(), ApplyError> {
-        write(&self.path(PROFILE), profile)?;
+        self.write(&self.path(PROFILE), profile)?;
         if let Some(mode) = info::mode(profile) {
             self.set_energy_preference_where_allowed(mode.energy_preference);
         }
@@ -77,7 +94,7 @@ impl Sys {
 
     pub(super) fn set_limit(&self, limit: i64) -> Result<(), ApplyError> {
         let path = self.limit_path().ok_or_else(no_limit_file)?;
-        write(&path, &limit.to_string())?;
+        self.write(&path, &limit.to_string())?;
         self.save_state(vec![
             ("charge_limit", limit.into()),
             ("full_once", Value::Null),
@@ -93,7 +110,7 @@ impl Sys {
         } else {
             limit.to_string()
         };
-        write(&path, &charge_to)?;
+        self.write(&path, &charge_to)?;
         self.save_state(vec![
             ("charge_limit", limit.into()),
             ("full_once", if on { true.into() } else { Value::Null }),
@@ -103,6 +120,6 @@ impl Sys {
 
     pub(super) fn set_firmware_switch(&self, id: &str, on: bool) -> Result<(), ApplyError> {
         let path = self.path(FIRMWARE).join(id).join("current_value");
-        write(&path, if on { "1" } else { "0" })
+        Ok(self.write(&path, if on { "1" } else { "0" })?)
     }
 }

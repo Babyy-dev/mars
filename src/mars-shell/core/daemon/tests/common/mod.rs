@@ -4,6 +4,7 @@ pub mod files;
 pub mod game;
 pub mod link;
 pub mod mpris;
+pub mod power;
 pub mod screens;
 pub mod user_manager;
 

@@ -238,8 +238,13 @@ notifications. The bus config has no DOCTYPE line; dbus-daemon doesn't need it.
 The core runs over a copy of the recorded tree (`tests/fixtures/sysroot`: BAT1 at 79 %, AC,
 charging at 0 A under an 80 % limit so "Charging" with no estimate yet, four profiles, two
 firmware switches, a USB-C PD charger at 3 A, no RAPL counter so the CPU line is the temperature
-alone) and a state dir of the test's own (`MARS_POWER_STATE_DIR`). A test waits for
-`power.firmware`, published last in a read, before reading the others. Fn+F11 is played by
+alone) and a state dir of the test's own (`MARS_POWER_STATE_DIR`); `common::power` lays both
+out, for gamemode_power.rs too. The module reads once, then starts its daemon half, which sets
+the mode the power source asks for (over one written meanwhile), and only then takes commands.
+So a test calls `after_power_caught_up` (a `power.cpu_now` call) before it reads a topic or
+writes the tree: the reply means the first read and that start are both behind it. The tree's
+folder is a `Scratch` that removes itself when dropped; a test binds it before it starts its
+core, so the core, which keeps writing its state dir, has stopped by then. Fn+F11 is played by
 writing the profile file, which a recorded tree has watched by inotify; write access is taken
 away with mode 0444 on that file. The writes test adds `cpu0`, `cpu1` and a `cpufreq` folder
 with energy preferences (only `cpuN` count) and plays unplugging with `ADP1/online`. The guard test starts a dev core that may act

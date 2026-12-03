@@ -278,7 +278,10 @@ if [ "$mode" = check ]; then
     systemctl is-enabled -q $unit 2>/dev/null || pending+=("enable $unit (the last boot's /tmp is deleted after the boot, not during it)")
   done
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
-  systemctl is-enabled -q mars-energy.socket 2>/dev/null || pending+=("enable mars-energy.socket (energy readings for Activity)")
+  for socket in "mars-energy.socket (energy readings for Activity)" "mars-power.socket (power mode and charge limit)"; do
+    systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
+    systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
+  done
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
     pending+=("/etc/systemd/zram-generator.conf (zram off from the next boot; zswap instead)")
   if ! can_hibernate; then
@@ -409,7 +412,7 @@ if [ -d $zen ]; then
   done
 fi
 
-# udev: power/charge-limit permissions for mars-power, Wi-Fi power save on battery, the card
+# udev: the CPU files the power module writes itself, Wi-Fi power save on battery, the card
 # reader's sleep, mars-link's USB accessories (root/etc/udev/rules.d; the power_supply trigger
 # below also sets the Wi-Fi's state now, and the last one replays "add" for the card reader
 # and what hangs off it)
@@ -420,8 +423,7 @@ done
 if [ $rules = 1 ]; then
   udevadm control --reload
   udevadm trigger --action=add --subsystem-match=intel-ipu7-psys
-  udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=platform-profile --subsystem-match=powercap
-  udevadm trigger --action=bind --subsystem-match=platform --property-match=DRIVER=samsung-galaxybook
+  udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=powercap
   for dev in /sys/bus/usb/devices/*; do
     [ "$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)" = 05e3:0747 ] &&
       udevadm trigger --action=add --parent-match="$dev"
@@ -517,11 +519,13 @@ for src in root/usr/share/polkit-1/actions/*.policy; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
 units=0
-energy_socket=0
+changed_sockets=" "
 for f in "${old_oomd_files[@]}"; do
   [ -e "$f" ] && rm -f "$f" && units=1
 done
-changed root/etc/systemd/system/mars-energy.socket && energy_socket=1
+for socket in mars-energy.socket mars-power.socket; do
+  changed root/etc/systemd/system/$socket && changed_sockets+="$socket "
+done
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
   [ -d "$src" ] && continue
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
@@ -538,13 +542,17 @@ systemctl is-enabled -q systemd-oomd.service || systemctl enable -q systemd-oomd
 if [ $oomd_conf = 1 ] || ! systemctl is-active -q systemd-oomd.service; then
   systemctl restart systemd-oomd.service || pkg_failed=1
 fi
-# Activity's energy readings: the counters stay root-only, and mars-energy.socket hands a
-# user one reading (/etc/mars/energy) per connection, at most once a second. Nothing runs
-# until something connects. A changed socket file takes effect once the socket restarts.
-systemctl is-enabled -q mars-energy.socket || systemctl enable -q mars-energy.socket
-if [ $energy_socket = 1 ] || ! systemctl is-active -q mars-energy.socket; then
-  systemctl restart mars-energy.socket || pkg_failed=1
-fi
+# What stays root-only, handed to users one connection at a time; nothing runs until something
+# connects. mars-energy.socket: one reading of the energy counters (/etc/mars/energy), at most
+# once a second, for Activity. mars-power.socket: the power mode, the charge limit and the
+# firmware switches, written for wheel (/etc/mars/power checks each against what the machine
+# offers), for the power panel. A changed socket file takes effect once the socket restarts.
+for socket in mars-energy.socket mars-power.socket; do
+  systemctl is-enabled -q $socket || systemctl enable -q $socket
+  if [[ $changed_sockets == *" $socket "* ]] || ! systemctl is-active -q $socket; then
+    systemctl restart $socket || pkg_failed=1
+  fi
+done
 # /tmp on the disk (root/etc/tmpfiles.d/tmp.conf, the empty tmp.mount above): both take effect
 # at the next boot, since the RAM disk can't come off while programs are using it.
 store_dirs=0

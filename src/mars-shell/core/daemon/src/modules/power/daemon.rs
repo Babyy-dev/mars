@@ -15,8 +15,9 @@ use super::boost::Boost;
 use super::info::{self, Eta, HISTORY_SPAN, Info, ReadTime};
 use super::sys::{self, Charger, Sys};
 use super::view;
-use super::watch::{Daemon, Notice, PerformanceFlag, Woke, World, WriteError};
+use super::watch::{Daemon, Lights, Notice, PerformanceFlag, Woke, World, WriteError};
 use crate::hub::{Hub, Shown};
+use crate::modules::display;
 use crate::util::{mono, now_s, sleep_until};
 
 const HISTORY: &str = "power-history.jsonl";
@@ -145,7 +146,9 @@ impl World for Machine {
             );
             return Ok(());
         }
-        fs::write(path, value).map_err(|e| WriteError::from_io(&e))
+        self.sys
+            .write(path, value)
+            .map_err(|failure| WriteError::from_failure(&failure))
     }
     fn write_profile(&mut self, profile: &str) -> Result<(), WriteError> {
         let path = self.sys.path(sys::PROFILE);
@@ -235,6 +238,13 @@ impl World for Machine {
     }
     fn log(&mut self, msg: &str) {
         log::info!("power: {msg}");
+    }
+    fn lights(&mut self) -> Lights {
+        let name = |light: Option<PathBuf>| light.map(|light| display::name_of(&light));
+        Lights {
+            screen: name(display::panel_backlight(&self.sys.root)),
+            keyboard: name(display::keyboard_light(&self.sys.root)),
+        }
     }
 }
 

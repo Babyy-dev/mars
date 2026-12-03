@@ -1,0 +1,14 @@
+[Unit]
+Description=mars power: the power mode, charge limit and firmware switches, for wheel
+Documentation=file:///etc/mars/power
+
+[Socket]
+ListenStream=/run/mars/power.sock
+SocketGroup=wheel
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

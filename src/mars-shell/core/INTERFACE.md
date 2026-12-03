@@ -2363,7 +2363,8 @@ placeholder. Nothing runs while the list is empty.
   `power.awake {on, for_s?}` (acting only; `failed` when logind refuses the inhibitor).
 - Files: `power.json`, `power-history.jsonl`, `power-health.jsonl` in `~/.local/state/mars`. Writes to
   them hold the `power.lock` flock.
-- Root: `70-mars-power.rules` (exists), `/etc/mars/galaxybook` (exists).
+- Root: `mars-power.socket` + `/etc/mars/power` (the mode, the limit, the firmware switches),
+  `70-mars-power.rules` (the CPU's energy preference), `/etc/mars/galaxybook`.
 - **As built:** `power.details_open {on}` publishes `power.details` (read now, the
   history too) before its `ok` while `power` is shown; closing merges `{open: false}`. Observe mode
   keeps the choice in memory only; a core that may act also saves `details_open` in power.json

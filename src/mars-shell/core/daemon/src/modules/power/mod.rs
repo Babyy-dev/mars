@@ -6,6 +6,7 @@ mod daemon;
 mod goldens;
 mod info;
 mod profile;
+mod root_writer;
 mod sys;
 mod view;
 mod watch;

@@ -8,6 +8,8 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use super::info::{self, FIRMWARE_SWITCHES, Limit};
+use super::root_writer;
+use crate::util::cpu_sensor;
 use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
@@ -18,7 +20,6 @@ const POWER_SUPPLY: &str = "sys/class/power_supply";
 pub(super) const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
 const TYPEC: &str = "sys/class/typec";
 const RAPL: &str = "sys/class/powercap/intel-rapl:0";
-const HWMON: &str = "sys/class/hwmon";
 const LOADAVG: &str = "proc/loadavg";
 const DEEP_SLEEP_MICROSECONDS: &str =
     "sys/devices/system/cpu/cpuidle/low_power_idle_system_residency_us";
@@ -204,7 +205,10 @@ impl Sys {
 
     #[must_use]
     pub(super) fn profile_writable(&self) -> bool {
-        rustix::fs::access(self.path(PROFILE), rustix::fs::Access::WRITE_OK).is_ok()
+        let profile = self.path(PROFILE);
+        let socket = self.path(root_writer::SOCKET);
+        let asked = if socket.exists() { &socket } else { &profile };
+        profile.exists() && rustix::fs::access(asked, rustix::fs::Access::WRITE_OK).is_ok()
     }
 
     #[must_use]
@@ -258,11 +262,7 @@ impl Sys {
 
     #[must_use]
     pub(super) fn cpu_temp(&self) -> Option<f64> {
-        let (_, coretemp) = entries_in_kernel_order(&self.path(HWMON))
-            .into_iter()
-            .find(|(_, h)| sysfs::text(&h.join("name")).as_deref() == Some("coretemp"))?;
-        let celsius = num(&coretemp.join("temp1_input"), 0) as f64 / 1000.0;
-        (celsius != 0.0).then_some(celsius)
+        cpu_sensor::cpu_celsius(&self.root)
     }
 
     #[must_use]

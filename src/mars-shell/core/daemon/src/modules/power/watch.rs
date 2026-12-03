@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use thiserror::Error;
 
 use super::info::{self, AC_PROFILE, Info, SAMPLE_EVERY, sleep_drained, sleep_rate};
+use super::root_writer::WriteFailure;
 use super::sys::Charger;
 use crate::util::age;
 use crate::util::charge::{self, LOW_AT};
@@ -28,6 +29,15 @@ impl WriteError {
             .to_string();
         WriteError { reason }
     }
+
+    pub(super) fn from_failure(failure: &WriteFailure) -> WriteError {
+        match failure {
+            WriteFailure::Io(error) => WriteError::from_io(error),
+            WriteFailure::Refused(_) | WriteFailure::Unanswered => WriteError {
+                reason: failure.to_string(),
+            },
+        }
+    }
 }
 
 const TICK_EVERY: Duration = Duration::from_secs(30);
@@ -42,7 +52,6 @@ const SAVER_SCREEN_PERCENT: i64 = 40;
 const BRIGHTNESSCTL_PERCENT_FIELD: usize = 3;
 const BATTERY_MODE_DEFAULT: &str = "balanced";
 const GAME_PROFILE: &str = "performance";
-const KBD_LED: &str = "samsung-galaxybook::kbd_backlight";
 const TAG: &str = "mars-power";
 const SLEEP_TAG: &str = "mars-power-sleep";
 const LOW_BATTERY_SOUND: &str = "battery-low";
@@ -86,6 +95,12 @@ pub(super) trait World {
     fn sound(&mut self, event: &str);
     fn run(&mut self, argv: &[&str]) -> String;
     fn log(&mut self, msg: &str);
+    fn lights(&mut self) -> Lights;
+}
+
+pub(super) struct Lights {
+    pub screen: Option<String>,
+    pub keyboard: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -470,19 +485,28 @@ impl Daemon {
         self.last_sample.unwrap_or(-SAMPLE_EVERY.as_secs_f64())
     }
 
+    fn dim_for_saver(w: &mut dyn World, screen: &str) {
+        let level = w.run(&["brightnessctl", "-m", "-d", screen]);
+        let percent = level
+            .split(',')
+            .nth(BRIGHTNESSCTL_PERCENT_FIELD)
+            .map(|field| py::int(field.trim_end_matches('%')).unwrap_or(0));
+        if percent.is_some_and(|percent| percent > SAVER_SCREEN_PERCENT) {
+            let dimmed = format!("{SAVER_SCREEN_PERCENT}%");
+            w.run(&["brightnessctl", "-q", "-d", screen, "set", &dimmed]);
+        }
+    }
+
     fn battery_saver(&mut self, w: &mut dyn World, info: &Info) {
         self.warned.saver = true;
         w.save_state(one("saver", true.into()));
         self.set_mode(w, "low-power", Osd::Hide);
-        w.run(&["brightnessctl", "-q", "-d", KBD_LED, "set", "0"]);
-        let screen = w.run(&["brightnessctl", "-m", "-c", "backlight"]);
-        let screen_percent = screen
-            .split(',')
-            .nth(BRIGHTNESSCTL_PERCENT_FIELD)
-            .map(|field| py::int(field.trim_end_matches('%')).unwrap_or(0));
-        if screen_percent.is_some_and(|percent| percent > SAVER_SCREEN_PERCENT) {
-            let dimmed = format!("{SAVER_SCREEN_PERCENT}%");
-            w.run(&["brightnessctl", "-q", "-c", "backlight", "set", &dimmed]);
+        let lights = w.lights();
+        if let Some(keyboard) = &lights.keyboard {
+            w.run(&["brightnessctl", "-q", "-d", keyboard, "set", "0"]);
+        }
+        if let Some(screen) = &lights.screen {
+            Self::dim_for_saver(w, screen);
         }
         let body = format!(
             "{}% left · Low power mode, screen and keyboard dimmed",
@@ -863,6 +887,12 @@ mod goldens {
             }
         }
         fn log(&mut self, _msg: &str) {}
+        fn lights(&mut self) -> Lights {
+            Lights {
+                screen: Some("intel_backlight".into()),
+                keyboard: Some("samsung-galaxybook::kbd_backlight".into()),
+            }
+        }
     }
 
     fn make_writable(path: &Path) {

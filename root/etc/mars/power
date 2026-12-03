@@ -1,0 +1,73 @@
+#!/usr/bin/python3 -I
+"""The power settings a user may change, written as root.
+
+mars-power.socket runs this once per connection (wheel may connect). It reads one line,
+"FILE VALUE", and answers one line: "ok", or why not. mars-core's power module is the caller.
+
+  /sys/firmware/acpi/platform_profile                    a mode the firmware lists
+  /sys/class/power_supply/NAME/charge_control_end_threshold    50 to 100, the panel's range
+                                                         (LIMIT_MIN in the power module)
+  /sys/class/firmware-attributes/samsung-galaxybook/attributes/NAME/current_value    0 or 1
+
+The kernel creates these files root-only, and each laptop maker's driver adds its own later
+with nothing udev can match (a battery's charge limit sends no event), so a permission rule
+only ever worked for the one driver it named. Nothing else can be written through here, and
+only values this machine offers: a mode must be in platform_profile_choices. A file the
+machine doesn't have is refused.
+"""
+
+import os
+import re
+import sys
+
+PROFILE = "/sys/firmware/acpi/platform_profile"
+PROFILE_CHOICES = "/sys/firmware/acpi/platform_profile_choices"
+CHARGE_LIMIT = re.compile(r"/sys/class/power_supply/[A-Za-z0-9_-]+/charge_control_end_threshold")
+FIRMWARE_SWITCH = re.compile(
+    r"/sys/class/firmware-attributes/samsung-galaxybook/attributes/[a-z0-9_]+/current_value"
+)
+LOWEST_LIMIT = 50
+REQUEST_BYTES = 512
+
+
+def offered_modes() -> list[str]:
+    try:
+        with open(PROFILE_CHOICES, encoding="ascii") as choices:
+            return choices.read().split()
+    except OSError:
+        return []
+
+
+def allowed(file: str, value: str) -> bool:
+    if file == PROFILE:
+        return value in offered_modes()
+    if CHARGE_LIMIT.fullmatch(file):
+        return value.isascii() and value.isdigit() and LOWEST_LIMIT <= int(value) <= 100
+    if FIRMWARE_SWITCH.fullmatch(file):
+        return value in ("0", "1")
+    return False
+
+
+def written(file: str, value: str) -> str:
+    try:
+        target = os.open(file, os.O_WRONLY | os.O_CLOEXEC)
+    except OSError as error:
+        return error.strerror
+    try:
+        os.write(target, value.encode("ascii"))
+    except OSError as error:
+        return error.strerror
+    finally:
+        os.close(target)
+    return "ok"
+
+
+def answer(request: str) -> str:
+    file, _, value = request.rstrip("\n").partition(" ")
+    if not allowed(file, value):
+        return "refused: not a power setting this machine offers"
+    return written(file, value)
+
+
+if __name__ == "__main__":
+    print(answer(sys.stdin.buffer.readline(REQUEST_BYTES).decode("ascii", "replace")))
