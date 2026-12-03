@@ -14,8 +14,9 @@
 # MARK names the profile whose table is in place, so mars-vpn can tell without asking systemd.
 set -euo pipefail
 PATH=/usr/bin
+. /etc/mars/vpn-lib.sh
 mode=${1:-} iface=${2:-}
-[[ $iface =~ ^[A-Za-z0-9_=+.-]{1,15}$ ]] || { echo "vpn-killswitch: bad interface name" >&2; exit 2; }
+[[ $iface =~ $profile_name ]] || { echo "vpn-killswitch: bad interface name" >&2; exit 2; }
 conf=/etc/wireguard/$iface.conf
 owner="mars-vpn:$iface"
 mark=/run/mars-vpn/killswitch
@@ -40,9 +41,7 @@ if ip link show dev "$iface" >/dev/null 2>&1; then
   done < <(wg show "$iface" endpoints 2>/dev/null)
 fi
 if [ ${#endpoints[@]} -eq 0 ]; then
-  while IFS='=' read -r key value; do
-    key=${key//[[:space:]]/} value=${value%%#*} value=${value//[[:space:]]/}
-    [ "${key,,}" = endpoint ] || continue
+  while read -r value; do
     host=${value%:*} port=${value##*:}
     host=${host#[} host=${host%]}
     if [[ $host =~ ^[0-9.]+$ || $host == *:* ]]; then
@@ -52,7 +51,7 @@ if [ ${#endpoints[@]} -eq 0 ]; then
         endpoints+=("$addr:$port")
       done < <(getent ahosts "$host" | awk '$2 == "DGRAM"' | sort -u)
     fi
-  done <"$conf"
+  done < <(config_values endpoint "$conf")
 fi
 
 handshake=""
@@ -67,7 +66,7 @@ for ep in "${endpoints[@]}"; do
   fi
 done
 fwmark=$(wg show "$iface" fwmark 2>/dev/null || true)
-[[ $fwmark =~ ^(0x[0-9a-f]+|[0-9]+)$ ]] && handshake+="    meta mark $fwmark accept"$'\n'
+[[ $fwmark =~ $fwmark_number ]] && handshake+="    meta mark $fwmark accept"$'\n'
 
 nft -f - <<EOF
 table inet mars_vpn
@@ -76,11 +75,11 @@ table inet mars_vpn {
   comment "$owner"
   set lan4 {
     type ipv4_addr; flags interval
-    elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 }
+    elements = { $(IFS=,; echo "${lan4[*]}") }
   }
   set lan6 {
     type ipv6_addr; flags interval
-    elements = { fc00::/7, fe80::/10, ff00::/8 }
+    elements = { $(IFS=,; echo "${lan6[*]}") }
   }
   chain output {
     type filter hook output priority filter; policy accept;

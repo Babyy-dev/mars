@@ -1,12 +1,13 @@
 // mars-vpn: wheel users connect and disconnect WireGuard profiles (wg-quick@NAME) and turn the
-// kill switch (mars-vpn-killswitch@NAME) on and off without a password. Only profiles that are
-// already in /etc/wireguard can be started; adding one (/etc/mars/vpn-helper through pkexec)
-// still asks, since a config can run commands as root.
+// kill switch (mars-vpn-killswitch@NAME) and Local Network (mars-vpn-lan) on and off without a
+// password. Only profiles that are already in /etc/wireguard can be started; adding one
+// (/etc/mars/vpn-helper through pkexec) still asks, since a config can run commands as root.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
     var unit = action.lookup("unit") || "";
     var verb = action.lookup("verb") || "";
-    if (/^(wg-quick|mars-vpn-killswitch)@[A-Za-z0-9_=+.-]{1,15}\.service$/.test(unit) &&
+    if ((/^(wg-quick|mars-vpn-killswitch)@[A-Za-z0-9_=+.-]{1,15}\.service$/.test(unit) ||
+         unit === "mars-vpn-lan.service") &&
         ["start", "stop", "restart", "reload", "try-restart",
          "reload-or-restart", "reload-or-try-restart"].indexOf(verb) >= 0 &&
         subject.isInGroup("wheel")) {
