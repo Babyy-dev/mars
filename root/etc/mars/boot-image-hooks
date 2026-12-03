@@ -1,0 +1,11 @@
+#!/bin/bash
+# The boot image's hooks on one line, read the way mkinitcpio reads them: its config and
+# then every drop-in, in version order, are shell that it sources (a drop-in may change
+# HOOKS in code, as mkinitcpio.conf.d/mars.conf does). Asked by root/apply.sh (hibernation
+# needs the systemd hook) and by /etc/default/grub.d/mars.cfg (the microcode hook).
+mapfile -d '' mars_drop_ins < <(LC_ALL=C.UTF-8 find /etc/mkinitcpio.conf.d -maxdepth 1 \
+  -xtype f -name '*.conf' -print0 2>/dev/null | LC_ALL=C.UTF-8 sort -zV)
+for mars_config in /etc/mkinitcpio.conf "${mars_drop_ins[@]}"; do
+  [[ -r $mars_config ]] && . "$mars_config"
+done 2>/dev/null
+echo "${HOOKS[*]}"

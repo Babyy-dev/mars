@@ -167,20 +167,10 @@ swap_gib=$(((mem_kb + 2097151) / 2097152))
 small_gib=$(((mem_kb + 1048575) / 1048576))
 [ $small_gib -gt 4 ] && small_gib=4
 [ $swap_gib -lt $small_gib ] && swap_gib=$small_gib
-# The boot image's hooks, read the way mkinitcpio reads them: its config and every drop-in
-# are shell, sourced in order (a drop-in may change HOOKS in code, as ours does)
-boot_image_hooks() {
-  (
-    for f in /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf; do
-      [ -e "$f" ] && . "$f"
-    done
-    echo "${HOOKS[*]}"
-  ) 2>/dev/null
-}
 can_hibernate() {
   [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
     [ "$(findmnt -no FSTYPE /)" = ext4 ] &&
-    [[ " $(boot_image_hooks) " == *" systemd "* ]]
+    [[ " $(root/etc/mars/boot-image-hooks) " == *" systemd "* ]]
 }
 # 0: the swap file fits, 2: it fits once the root reserve is 1%, 1: it doesn't
 swap_room() {
