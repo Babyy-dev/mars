@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::future;
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -12,14 +14,19 @@ use tokio::time::MissedTickBehavior;
 use super::actions::current_windows;
 use super::catalog::catalog_path;
 use super::catalog::read_catalog;
+use super::cpu_clock::CpuClock;
 use super::detail::feature_details;
 use super::energy::Energy;
 use super::energy::EnergyTick;
 use super::energy::RowUsage;
+use super::history::Contender;
+use super::history::GaugeLevels;
+use super::history::History;
 use super::layout;
 use super::layout::Lookup;
 use super::layout::Places;
 use super::layout::Window;
+use super::memory_info::MemoryBytes;
 use super::off_list::OffList;
 use super::pending::InFlight;
 use super::pending::Pending;
@@ -30,20 +37,24 @@ use super::sampler::Sampler;
 use super::smoothing::Smoothed;
 use super::summary;
 use super::summary::CpuTimes;
-use super::summary::LiveCpu;
+use super::summary::Live;
 use super::summary::Specs;
+use super::throughput::Throughput;
 use super::topic::RowsShown;
 use super::topic::activity_json;
 use crate::hub::Hub;
 use crate::mailbox::CmdError;
 use crate::modules::hypr;
 use crate::modules::theme::settings_file::settings_path;
+use crate::util::cpu_sensor;
 use crate::util::desktop;
 use crate::util::xdg;
 
 const TICK: Duration = Duration::from_secs(1);
 const LAY_OUT_EVERY: Duration = Duration::from_secs(3);
 const ENERGY_FOLDER: &str = "mars";
+const SYSTEM_ROOT: &str = "/";
+const FULL_SHARE: f64 = 100.0;
 
 pub(super) struct Watching {
     hub: Hub,
@@ -58,6 +69,10 @@ pub(super) struct Sampling {
     specs: Specs,
     cpu_times: Option<CpuTimes>,
     cpu_shown: Smoothed,
+    cpu_temperature: Option<PathBuf>,
+    cpu_clock: CpuClock,
+    throughput: Throughput,
+    history: History,
     pub rows: Vec<Row>,
     laid_out: Option<Instant>,
 }
@@ -73,15 +88,56 @@ impl Sampling {
     pub(super) fn open(screen: Value) -> Sampling {
         let specs = Specs::read(screen);
         let threads = u32::try_from(specs.threads).unwrap_or(u32::MAX);
+        let root = Path::new(SYSTEM_ROOT);
         Sampling {
             sampler: Sampler::new(Places::of_this_user(), threads),
             energy: Energy::open(&xdg::state().join(ENERGY_FOLDER)),
             specs,
             cpu_times: None,
             cpu_shown: Smoothed::default(),
+            cpu_temperature: cpu_sensor::cpu_input(root),
+            cpu_clock: CpuClock::open(root),
+            throughput: Throughput::open(root),
+            history: History::default(),
             rows: Vec::new(),
             laid_out: None,
         }
+    }
+
+    fn summary_now(&mut self, cpu_percent: f64, sample: &Sample) -> Value {
+        let memory = MemoryBytes::read();
+        let gauges = GaugeLevels {
+            cpu: cpu_percent / FULL_SHARE,
+            memory: memory.used_share(),
+            gpu: sample.gpu_share,
+        };
+        self.record_moment(gauges, sample);
+        let live = Live {
+            cpu_percent,
+            celsius: self
+                .cpu_temperature
+                .as_deref()
+                .and_then(cpu_sensor::celsius_at),
+            ghz: self.cpu_clock.ghz(),
+            memory,
+            rates: self.throughput.rates(sample.elapsed),
+            history: &self.history,
+        };
+        summary::summary_json(&self.specs, &live, sample)
+    }
+
+    fn record_moment(&mut self, gauges: GaugeLevels, sample: &Sample) {
+        let contenders: Vec<Contender<'_>> = self
+            .rows
+            .iter()
+            .zip(&sample.rows)
+            .map(|(row, measured)| Contender {
+                id: &row.id,
+                name: &row.name,
+                usage: measured.usage,
+            })
+            .collect();
+        self.history.record(gauges, &contenders, sample.elapsed);
     }
 
     pub(super) fn show_details(&mut self, mut details: HashMap<&'static str, String>) {
@@ -183,7 +239,7 @@ pub(super) fn measure(mut sampling: Sampling, windows: &[Window]) -> Measured {
         })
         .collect();
     let energy = sampling.energy.tick(sample.elapsed, &usages);
-    let summary = summary::summary_json(&sampling.specs, LiveCpu { percent }, &sample);
+    let summary = sampling.summary_now(percent, &sample);
     Measured {
         sampling,
         sample,

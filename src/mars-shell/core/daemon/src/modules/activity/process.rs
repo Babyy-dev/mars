@@ -5,6 +5,8 @@ use std::time::Duration;
 const USER_TIME_AFTER_NAME: usize = 11;
 const SYSTEM_TIME_AFTER_NAME: usize = 12;
 const REPLACED_EXECUTABLE: &str = " (deleted)";
+const KERNEL_NAME_BYTES: usize = 15;
+const ARGUMENT_END: char = '\0';
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ProcessReading {
@@ -27,9 +29,25 @@ impl ProcessReading {
 
 #[must_use]
 pub(super) fn process_name(proc_root: &Path, pid: u32) -> String {
-    fs::read_to_string(proc_root.join(pid.to_string()).join("comm"))
+    let process = proc_root.join(pid.to_string());
+    let kernel_name = fs::read_to_string(process.join("comm"))
         .map(|name| name.trim().to_string())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if kernel_name.len() < KERNEL_NAME_BYTES {
+        return kernel_name;
+    }
+    fs::read_to_string(process.join("cmdline"))
+        .ok()
+        .and_then(|command_line| uncut_name(&kernel_name, &command_line))
+        .unwrap_or(kernel_name)
+}
+
+fn uncut_name(kernel_name: &str, command_line: &str) -> Option<String> {
+    let program = command_line.split(ARGUMENT_END).next()?;
+    let program_name = Path::new(program).file_name()?.to_str()?;
+    program_name
+        .starts_with(kernel_name)
+        .then(|| program_name.to_string())
 }
 
 #[must_use]
@@ -67,6 +85,43 @@ fn private_bytes(statm: &str, page_bytes: u64) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn named(test: &str, kernel_name: &str, command_line: &str) -> String {
+        let proc_root =
+            std::env::temp_dir().join(format!("activity-process-{test}-{}", std::process::id()));
+        let process = proc_root.join("42");
+        fs::create_dir_all(&process).unwrap();
+        fs::write(process.join("comm"), format!("{kernel_name}\n")).unwrap();
+        fs::write(process.join("cmdline"), command_line).unwrap();
+        let name = process_name(&proc_root, 42);
+        fs::remove_dir_all(proc_root).unwrap();
+        name
+    }
+
+    #[test]
+    fn a_name_the_kernel_cut_shows_whole_from_the_command_line() {
+        assert_eq!(
+            named(
+                "cut",
+                "WebKitWebProces",
+                "/usr/lib/webkitgtk-6.0/WebKitWebProcess\x007\x00"
+            ),
+            "WebKitWebProcess"
+        );
+    }
+
+    #[test]
+    fn a_name_set_by_the_process_stays_when_the_command_line_differs() {
+        assert_eq!(
+            named(
+                "renamed",
+                "Isolated Web Co",
+                "/opt/zen/zen\x00-contentproc\x00"
+            ),
+            "Isolated Web Co"
+        );
+        assert_eq!(named("short", "sh", "/usr/bin/bash\x00"), "sh");
+    }
 
     #[test]
     fn cpu_time_reads_past_a_name_with_spaces_and_parentheses() {

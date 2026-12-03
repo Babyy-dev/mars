@@ -43,9 +43,13 @@ const SOUND_UNITS: [&str; 3] = [
 const PORTAL_UNIT: &str = "xdg-desktop-portal";
 const SYSTEM_ROW: &str = "system/";
 const APP_ROW: &str = "app/";
+const SERVICES_ROW: &str = "services";
+const OTHER_ROW: &str = "other";
+const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Places {
+    pub cgroup_root: PathBuf,
     pub user: PathBuf,
     pub system: PathBuf,
     pub proc: PathBuf,
@@ -55,12 +59,12 @@ impl Places {
     #[must_use]
     pub(super) fn of_this_user() -> Places {
         let uid = rustix::process::getuid().as_raw();
+        let cgroup_root = PathBuf::from(CGROUP_ROOT);
         Places {
-            user: PathBuf::from(format!(
-                "/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
-            )),
-            system: PathBuf::from("/sys/fs/cgroup/system.slice"),
+            user: cgroup_root.join(format!("user.slice/user-{uid}.slice/user@{uid}.service")),
+            system: cgroup_root.join("system.slice"),
             proc: PathBuf::from("/proc"),
+            cgroup_root,
         }
     }
 }
@@ -131,16 +135,7 @@ pub(super) fn rows(places: &Places, lookup: &Lookup<'_>) -> Vec<Row> {
     for unit in session_units.iter().filter(is_unclaimed) {
         add_system_unit(&mut system, unit);
     }
-    let background = places.user.join(BACKGROUND_SLICE);
-    if background.is_dir() {
-        let mut row = Row::plain(
-            "background".into(),
-            RowKind::System,
-            "Background tasks".into(),
-        );
-        row.add_unit(BACKGROUND_SLICE, background);
-        system.insert(row.id.clone(), row);
-    }
+    add_background_row(&mut system, &places.user);
     let mut all: Vec<Row> = mars
         .into_iter()
         .chain(apps)
@@ -149,7 +144,47 @@ pub(super) fn rows(places: &Places, lookup: &Lookup<'_>) -> Vec<Row> {
     for row in &mut all {
         list_processes(row);
     }
+    all.push(services_row(&places.system, &all));
+    all.push(other_row(places));
     all
+}
+
+fn add_background_row(system: &mut BTreeMap<String, Row>, user: &Path) {
+    let background = user.join(BACKGROUND_SLICE);
+    if !background.is_dir() {
+        return;
+    }
+    let mut row = Row::plain(
+        "background".into(),
+        RowKind::System,
+        "Background tasks".into(),
+    );
+    row.add_unit(BACKGROUND_SLICE, background);
+    system.insert(row.id.clone(), row);
+}
+
+fn services_row(system_slice: &Path, rows: &[Row]) -> Row {
+    let mut row = Row::plain(
+        SERVICES_ROW.into(),
+        RowKind::System,
+        "System services".into(),
+    );
+    row.counted_elsewhere = rows
+        .iter()
+        .flat_map(|row| &row.cgroups)
+        .filter(|cgroup| cgroup.starts_with(system_slice))
+        .cloned()
+        .collect();
+    row.cgroups = vec![system_slice.to_path_buf()];
+    row.busy_units_of = Some(system_slice.to_path_buf());
+    row
+}
+
+fn other_row(places: &Places) -> Row {
+    let mut row = Row::plain(OTHER_ROW.into(), RowKind::System, "Other".into());
+    row.cgroups = vec![places.cgroup_root.clone()];
+    row.counted_elsewhere = vec![places.user.clone(), places.system.clone()];
+    row
 }
 
 fn list_processes(row: &mut Row) {
@@ -354,10 +389,9 @@ fn app_of(
         .filter(|window| pids.contains(&window.pid))
         .map(|window| window.class.as_str())
         .collect();
-    let resolved = classes
-        .iter()
-        .copied()
-        .chain(shorter_guesses(identifier))
+    let resolved = shorter_guesses(identifier)
+        .into_iter()
+        .chain(classes.iter().copied())
         .chain(main_program.as_deref())
         .find_map(lookup.app_named);
     match resolved {
@@ -405,7 +439,7 @@ mod tests {
 
     use super::*;
 
-    const UNITS: [&str; 19] = [
+    const UNITS: [&str; 21] = [
         "user/app.slice/app-mars\\x2ddictation.slice/mars-dictate.service",
         "user/app.slice/app-mars\\x2dinbox.slice/mars-inbox@gmail.service",
         "user/app.slice/mars-camera.service",
@@ -420,11 +454,13 @@ mod tests {
         "user/app.slice/app-graphical.slice/app-Hyprland-wl\\x2dpaste-1a2b3c4d.scope",
         "user/app.slice/app-com.microsoft.VSCode-2498.scope",
         "user/app.slice/app-com.microsoft.VSCode-2498-work-300.scope",
+        "user/app.slice/app-Hyprland-com.mitchellh.ghostty-6c1f00aa.scope",
         "user/app.slice/xdg-desktop-portal-gtk.service",
         "user/session.slice/wayland-wm@hyprland.desktop.service",
         "user/session.slice/pipewire.service",
         "user/session.slice/wireplumber.service",
         "system/system-mars\\x2dvpn\\x2dkillswitch.slice/mars-vpn-killswitch@wg0.service",
+        "system/sshd.service",
     ];
 
     fn tree(test: &str) -> Places {
@@ -453,12 +489,18 @@ mod tests {
             "300\n",
         )
         .unwrap();
+        fs::write(
+            app_slice.join("app-Hyprland-com.mitchellh.ghostty-6c1f00aa.scope/cgroup.procs"),
+            "400\n",
+        )
+        .unwrap();
         fs::create_dir_all(root.join("proc/300")).unwrap();
         std::os::unix::fs::symlink("/opt/zen/zen", root.join("proc/300/exe")).unwrap();
         Places {
             user: root.join("user"),
             system: root.join("system"),
             proc: root.join("proc"),
+            cgroup_root: root,
         }
     }
 
@@ -514,6 +556,7 @@ mod tests {
         match identifier {
             "zen" => Some(app("Zen Browser", "zen-browser")),
             "code" => Some(app("Visual Studio Code", "vscode")),
+            "com.mitchellh.ghostty" => Some(app("Ghostty", "com.mitchellh.ghostty")),
             _ => None,
         }
     }
@@ -535,6 +578,12 @@ mod tests {
                 title: String::new(),
                 class: "code".into(),
             },
+            Window {
+                pid: 400,
+                address: "0x3".into(),
+                title: String::new(),
+                class: "zen".into(),
+            },
         ];
         let lookup = Lookup {
             features: &features(),
@@ -554,11 +603,15 @@ mod tests {
             .unwrap_or_else(|| panic!("no row {id}"))
     }
 
-    fn folders(row: &Row) -> Vec<String> {
-        row.cgroups
+    fn names(paths: &[PathBuf]) -> Vec<String> {
+        paths
             .iter()
             .map(|path| path.file_name().unwrap().to_string_lossy().to_string())
             .collect()
+    }
+
+    fn folders(row: &Row) -> Vec<String> {
+        names(&row.cgroups)
     }
 
     #[test]
@@ -624,7 +677,56 @@ mod tests {
             [Action::Quit, Action::ForceQuit]
         );
         let apps = rows.iter().filter(|row| row.kind == RowKind::App).count();
-        assert_eq!(apps, 2);
+        assert_eq!(apps, 3);
+    }
+
+    #[test]
+    fn a_terminal_scope_keeps_its_name_when_an_app_it_started_has_a_window() {
+        let rows = laid_out("terminal");
+        assert_eq!(
+            row(&rows, "app/ghostty").units,
+            ["app-Hyprland-com.mitchellh.ghostty-6c1f00aa.scope"]
+        );
+        assert_eq!(row(&rows, "app/ghostty").name, "Ghostty");
+    }
+
+    #[test]
+    fn a_scope_whose_identifier_names_no_app_is_named_by_its_window() {
+        let rows = laid_out("unknown-identifier");
+        assert!(
+            row(&rows, "app/visual studio code")
+                .units
+                .contains(&"app-com.microsoft.VSCode-2498.scope".to_string())
+        );
+    }
+
+    #[test]
+    fn system_services_and_other_come_last_and_leave_out_what_other_rows_count() {
+        let rows = laid_out("outside");
+        let system: Vec<&str> = rows
+            .iter()
+            .filter(|row| row.kind == RowKind::System)
+            .map(|row| row.id.as_str())
+            .collect();
+        assert_eq!(system[system.len() - 2..], ["services", "other"]);
+        let services = row(&rows, "services");
+        assert_eq!(services.name, "System services");
+        assert_eq!(folders(services), ["system"]);
+        assert_eq!(
+            names(&services.counted_elsewhere),
+            ["mars-vpn-killswitch@wg0.service"]
+        );
+        assert_eq!(services.busy_units_of, services.cgroups.first().cloned());
+        let other = row(&rows, "other");
+        assert_eq!(names(&other.counted_elsewhere), ["user", "system"]);
+        for counted in &other.counted_elsewhere {
+            assert_eq!(
+                counted.parent(),
+                other.cgroups.first().map(PathBuf::as_path)
+            );
+        }
+        assert!(services.pids.is_empty() && other.pids.is_empty());
+        assert!(services.actions.is_empty() && other.actions.is_empty());
     }
 
     #[test]

@@ -1,4 +1,5 @@
 const APP_PREFIX: &str = "app-";
+const FLATPAK_LAUNCHER: &str = "flatpak";
 const WORK_SCOPE: &str = "-work-";
 const UNIT_SUFFIXES: [&str; 3] = [".scope", ".service", ".slice"];
 const SHORTEST_RANDOM_SUFFIX: usize = 4;
@@ -48,7 +49,9 @@ pub(crate) fn app_identifier(unit: &str, desktops: &[String]) -> Option<String> 
     let name = name.split_once(WORK_SCOPE).map_or(name, |(app, _)| app);
     let name = desktops
         .iter()
-        .find_map(|desktop| name.strip_prefix(desktop.as_str())?.strip_prefix('-'))
+        .map(String::as_str)
+        .chain([FLATPAK_LAUNCHER])
+        .find_map(|launcher| name.strip_prefix(launcher)?.strip_prefix('-'))
         .unwrap_or(name);
     Some(name.to_string())
 }
@@ -103,6 +106,13 @@ mod tests {
             "ghostty-transient"
         );
         assert_eq!(app_identifier("dconf.service", &desktops()), None);
+    }
+
+    #[test]
+    fn a_flatpak_scope_names_its_app_id_without_the_launcher() {
+        let calculator =
+            app_identifier("app-flatpak-org.gnome.Calculator-81234.scope", &desktops());
+        assert_eq!(calculator.as_deref(), Some("org.gnome.Calculator-81234"));
     }
 
     #[test]

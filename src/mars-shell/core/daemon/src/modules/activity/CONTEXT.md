@@ -19,6 +19,10 @@ subscriber sees it before the first fresh tick replaces it.
   `cpu.stat`, `memory.stat` and `cgroup.procs` there are world-readable, so root units count
   without a helper. A unit that isn't running has no folder and counts as 0.
 - CPU: `usage_usec` of `cpu.stat` (it includes child cgroups), as a share of all CPU threads.
+  A share needs two readings of a cgroup, kept per cgroup: one that joins a row counts from its
+  second reading, one that leaves takes nothing with it, and a row is capped at every thread
+  busy. A row that leaves cgroups out (`counted_elsewhere`) shows no new value on the tick one
+  of them is first read: that tick's work is in the parent's counter and can't be told apart.
 - Memory: `anon` + `kernel` of `memory.stat`, not `memory.current`: that includes file cache,
   which read 6.5 GB for dictation, most of it its model files in the page cache.
 - GPU: DRM fdinfo (the kernel's `drm-usage-stats`) of every process in the cgroup tree
@@ -26,8 +30,14 @@ subscriber sees it before the first fresh tick replaces it.
   `/dev/dri/` count: a browser has hundreds of processes with ~100 descriptors each, and
   looking at every link of every process took 20 ms. So the links are looked at once for a new
   process (every new process on the first GPU read after the page opens, so GPU is complete at
-  once; later at most 12 new processes a tick, the rest on the next GPU read) and again after a
-  minute (at most 8 a tick; a process that opens the GPU late shows up within a minute or so).
+  once; later at most 12 new processes a tick, the rest on the next GPU read). A known process
+  is looked at again a minute after its last look, or 10 s after it when its open descriptor
+  count changed (a browser's changes on nearly every read, so a change alone is no trigger).
+  The count is the size `stat` gives `/proc/PID/fd` (Linux 6.2+): one cheap call per process
+  per GPU read, so a process that opens the GPU late shows up within about 10 s. A kernel that
+  gives 0 there leaves the minute as the only trigger. At most 8 are looked at again per GPU
+  read, those looked at longest ago first: browser processes open and close files all the time, and in row
+  order they would use up the 8 every read and a later row would never get its turn.
   The scan reads each DRM descriptor's fdinfo once and keeps one descriptor per
   `drm-client-id` (several descriptors of a process are often one client), so a GPU read opens
   one fdinfo per client, and a client already read for another process that tick is not read
@@ -35,12 +45,21 @@ subscriber sees it before the first fresh tick replaces it.
   the GT), so GPU is read only on layout ticks (every 3 s) and shown as the mean over those 3 s,
   held between reads; it is not averaged again.
   Each `drm-client-id` (per device) counts once per row: a forked process
-  shares its parent's client. Engine share is the busiest engine: xe gives
+  shares its parent's client. An engine's share: xe gives
   `drm-cycles-E` / `drm-total-cycles-E` (GPU timestamp cycles), i915 and amdgpu give
   `drm-engine-E` in ns against wall time; both divided by `drm-engine-capacity-E` when an engine
-  class has several instances. GPU memory is every `drm-resident-REGION` summed (on an iGPU the
-  GTT region is system RAM the GPU holds). A root process's fdinfo is not readable: no GPU for
-  system units, none of them use it.
+  class has several instances. A set of clients (a row, an account, a heavy process, the
+  machine) adds its shares per device and engine, each engine capped at fully busy, and shows
+  the busiest engine of any device: the compositor at 30% of render beside a player at 40% of
+  video is 40%, not 70%, and two GPUs are never added into one figure.
+  GPU memory is every `drm-resident-REGION` summed (on an iGPU the GTT region is system RAM the
+  GPU holds); rows show that. Resident includes buffers shared with another client
+  (`drm-shared-REGION`), so a window buffer the compositor imported is held by both. The machine
+  total counts it once: resident minus half the shared, assuming a shared buffer has two
+  holders (its app and the compositor); it is an estimate (a third holder, or a holder that
+  was not read, moves it by half a buffer). Shared also counts buffers that are not resident,
+  so a client's shared is taken as no more than its resident. A root process's fdinfo is not
+  readable: no GPU for system units, none of them use it.
 - CPU (each row's and the machine's) shows an exponential mean with a 4 s time constant: a
   3-tick mean that dropped to 0 on any quiet tick made bursty rows flicker between 0 and a
   number. Below 0.05% it shows 0. Memory and GPU are shown as read.
@@ -69,10 +88,14 @@ counters of what the last layout found.
   every scope named for Settings' entry (`dev.marsian.settings.desktop`, by
   the app-unit convention): its window's and the launcher's `mars-shell open settings`.
 - Apps: every other `app-*.scope`/`app-*.service` under `app.slice` (at any slice depth). The
-  unit name gives an identifier (escapes decoded, `app-`, the desktop name uwsm puts first and
-  focus's `-work-N` parts removed); the app is the first that `installed_apps` knows among the
-  classes of its windows, then the identifier and its shorter dash-cut forms
-  (`ghostty-transient-1089009` finds `ghostty`), then the executable of its first process.
+  unit name gives an identifier (escapes decoded, `app-`, the launcher put first (the desktop
+  name, or `flatpak`) and focus's `-work-N` parts removed); the app is the first that
+  `installed_apps` knows among the identifier and its shorter dash-cut forms
+  (`ghostty-transient-1089009` finds `ghostty`), then the classes of its windows, then the
+  executable of its first process. The identifier goes first because an app started from a
+  terminal lives in the terminal's scope: by windows first, the terminal's row took the name
+  of whichever window Hyprland listed first. Windows still name scopes whose identifier is no
+  installed app (`app-com.microsoft.VSCode-2498.scope` is `code`).
   `installed_apps` also knows an app by the program its `Exec` starts, so VS Code started from
   Hyprland (`app-Hyprland-code-HASH.scope`, no window of its own) joins the row of its windowed
   scope: rows are keyed by the app, so two scopes of one app are one row. focus's `<scope>-work-N.scope` take their
@@ -81,9 +104,38 @@ counters of what the last layout found.
 - System: session.slice (Hyprland's `wayland-wm@` unit is "Desktop"; pipewire, wireplumber and
   pipewire-pulse are one "Sound" row; every `xdg-desktop-portal*` unit, also the GTK one in
   app.slice, is "Portals"), background.slice as one row, and any other user unit by its name.
-  Only Sound and Portals restart. Hyprland and mars-core never do.
+  Only Sound and Portals restart. Hyprland and mars-core never do. Two rows close the group so
+  the groups add up to the machine: `services` ("System services") is the system manager's
+  system.slice less the units a feature counts, its busy units as children; `other` ("Other")
+  is the rest of the cgroup tree (the kernel's own work, TTY/SSH logins, other users). Neither
+  lists processes or acts.
 - An app's children are its windows (Hyprland clients whose pid is in its cgroups) and its
   processes over 1% CPU or 100 MB that own no window.
+
+## The last minute
+
+- Each gauge (CPU, Memory, GPU) keeps one moment per tick, at most 60, as
+  `summary.<gauge>.last_minute` (oldest first). It lives in the sampling, so it starts empty
+  each time the page opens and nothing is kept between opens.
+- The first tick after opening has no interval (no CPU or counter deltas yet) and records
+  nothing for any gauge, so the three lists stay the same length and an index is seconds ago.
+- A moment's top is the row with the largest CPU share, memory or GPU share that tick, in the
+  unit its row shows (percent of the machine, bytes, percent); none when every row reads 0.
+  A row's memory and GPU are read every 3 s, so those tops hold between layout ticks.
+
+## Disk, network, temperature
+
+- Disk: summed over `/sys/block` entries that have a `device` link. loop, zram, dm and md
+  devices have none: a dm or md device repeats its disks' bytes, zram is memory.
+- Network: `/sys/class/net` entries with a `device` link. lo, VPN tunnels and bridges have
+  none, and counting a tunnel would count each packet twice (once in it, once on the card).
+- The disk and interface lists, the CPU sensor's input file and the `scaling_cur_freq` files
+  are found once when the page opens; a tick reads only those files. A disk or adapter plugged
+  in while the page is open shows after reopening; a counter that goes backwards (one
+  unplugged) counts as nothing moved for that tick.
+- Clock speed is the mean of every thread's `scaling_cur_freq`.
+- No disk use per app: the user session's cgroups have only the `cpu`, `memory` and `pids`
+  controllers, so there is no `io.stat` to read.
 
 ## Detail
 
@@ -94,6 +146,16 @@ the `inbox.services` rows, Depth effects from `depth.model` ("Connection needed"
 `offline`, nothing while it downloads: that ends on its own). A topic no module publishes (a dev
 core running only `activity`) leaves it null. The page shows `detail` ahead of "Counted in Mars
 core", so a feature without a slice (Depth effects) can still say it.
+
+## Quitting
+
+- Quit asks each of the row's windows to close. A row with no window (a tray app, or one that
+  hid to the tray when its window closed) is asked to end instead: SIGTERM to every process of
+  each of its units, so a second Quit ends an app that hid. The reply is `closed` (windows
+  asked) and `asked_to_end`.
+- Force quit is SIGKILL to the whole unit tree (`KillUnit` with `all`).
+- Every window and unit is tried; one already gone doesn't stop the rest, and the first failure
+  is what the command reports.
 
 ## Switching features
 

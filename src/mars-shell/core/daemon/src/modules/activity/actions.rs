@@ -73,7 +73,11 @@ pub(super) fn row_with<'rows>(
     Ok(row)
 }
 
-pub(super) async fn quit(row: &Row) -> Result<Value, CmdError> {
+fn unit_failure(error: &zbus::Error) -> CmdError {
+    CmdError::new("failed", error.to_string())
+}
+
+pub(super) async fn quit(units: &UserUnits, row: &Row) -> Result<Value, CmdError> {
     let cgroups = row.cgroups.clone();
     let pids = tokio::task::spawn_blocking(move || {
         cgroups
@@ -88,19 +92,34 @@ pub(super) async fn quit(row: &Row) -> Result<Value, CmdError> {
         .into_iter()
         .filter(|window| pids.contains(&window.pid))
         .collect();
-    for window in &windows {
-        close_window(&window.address).await?;
+    if windows.is_empty() {
+        if row.units.is_empty() {
+            return Err(CmdError::not_found(format!(
+                "{} has nothing running",
+                row.name
+            )));
+        }
+        let mut asked = Ok(());
+        for unit in &row.units {
+            asked = asked.and(units.terminate(unit).await);
+        }
+        asked.map_err(|error| unit_failure(&error))?;
+        return Ok(json!({"closed": 0, "asked_to_end": true}));
     }
-    Ok(json!({"closed": windows.len()}))
+    let mut closed = Ok(());
+    for window in &windows {
+        closed = closed.and(close_window(&window.address).await);
+    }
+    closed?;
+    Ok(json!({"closed": windows.len(), "asked_to_end": false}))
 }
 
 pub(super) async fn force_quit(units: &UserUnits, row: &Row) -> Result<Value, CmdError> {
+    let mut stopped = Ok(());
     for unit in &row.units {
-        units
-            .kill(unit)
-            .await
-            .map_err(|error| CmdError::new("failed", error.to_string()))?;
+        stopped = stopped.and(units.kill(unit).await);
     }
+    stopped.map_err(|error| unit_failure(&error))?;
     Ok(json!({}))
 }
 

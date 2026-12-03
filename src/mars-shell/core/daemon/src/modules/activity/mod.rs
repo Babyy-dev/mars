@@ -1,10 +1,13 @@
 mod actions;
 mod catalog;
 mod cgroup;
+mod cpu_clock;
 mod detail;
 mod drm_client;
 mod energy;
+mod history;
 mod layout;
+mod memory_info;
 mod memory_kill;
 mod off_list;
 mod pending;
@@ -14,6 +17,7 @@ mod sampler;
 mod smoothing;
 mod summary;
 mod switching;
+mod throughput;
 #[cfg(test)]
 mod tick_cost;
 mod topic;
@@ -150,12 +154,8 @@ async fn act(ctx: &Ctx, cmd: &Cmd) -> Result<Value, CmdError> {
         }
         "activity.quit" => {
             let rows = watching::current_rows().await?;
-            actions::quit(actions::row_with(
-                &rows,
-                actions::id_arg(&cmd.args)?,
-                Action::Quit,
-            )?)
-            .await
+            let row = actions::row_with(&rows, actions::id_arg(&cmd.args)?, Action::Quit)?;
+            actions::quit(&units, row).await
         }
         "activity.force_quit" => {
             let rows = watching::current_rows().await?;

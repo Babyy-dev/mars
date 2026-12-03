@@ -85,6 +85,7 @@ fn row_json(
         "switchable": row.switchable,
         "requires": row.requires,
         "actions": row.actions.iter().map(|action| action.as_str()).collect::<Vec<_>>(),
+        "processes": Some(row.pids.len()).filter(|listed| *listed > 0),
         "children": children,
     })
 }
@@ -118,6 +119,11 @@ fn child_json(
         ChildKind::Window { address } => ("window", Some(address.as_str()), None),
         ChildKind::Process => (
             "process",
+            None,
+            share_of_watts(&child.usage, row_usage, row_watts),
+        ),
+        ChildKind::Unit => (
+            "unit",
             None,
             share_of_watts(&child.usage, row_usage, row_watts),
         ),

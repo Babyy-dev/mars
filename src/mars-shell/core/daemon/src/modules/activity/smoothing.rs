@@ -13,11 +13,14 @@ impl Smoothed {
             .mean
             .map_or(value, |mean| mean + weight * (value - mean));
         self.mean = Some(mean);
-        if mean < SHOWN_AS_ZERO_BELOW {
-            0.0
-        } else {
-            mean
-        }
+        self.shown()
+    }
+
+    #[must_use]
+    pub(super) fn shown(&self) -> f64 {
+        self.mean
+            .filter(|mean| *mean >= SHOWN_AS_ZERO_BELOW)
+            .unwrap_or(0.0)
     }
 }
 
@@ -39,6 +42,14 @@ mod tests {
         smoothed.add(0.1, 1.0);
         let spiked = smoothed.add(1.1, 1.0);
         assert!((spiked - 0.1 - (1.0 - (-0.25f64).exp())).abs() < 1e-9);
+    }
+
+    #[test]
+    fn nothing_shows_before_the_first_value() {
+        let mut smoothed = Smoothed::default();
+        assert!(smoothed.shown().abs() < 1e-12);
+        smoothed.add(0.4, 1.0);
+        assert!((smoothed.shown() - 0.4).abs() < 1e-9);
     }
 
     #[test]

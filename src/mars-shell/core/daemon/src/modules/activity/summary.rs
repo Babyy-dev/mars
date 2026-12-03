@@ -6,7 +6,10 @@ use std::path::PathBuf;
 use serde_json::Value;
 use serde_json::json;
 
+use super::history::History;
+use super::memory_info::MemoryBytes;
 use super::sampler::Sample;
+use super::throughput::Rates;
 use crate::util::sysfs;
 
 const PCI_IDS: &str = "/usr/share/hwdata/pci.ids";
@@ -182,20 +185,6 @@ impl CpuTimes {
 }
 
 #[must_use]
-pub(super) fn memory_json(meminfo: &str) -> Value {
-    let kib = |key: &str| -> u64 {
-        meminfo
-            .lines()
-            .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
-            .and_then(|value| value.split_whitespace().next()?.parse().ok())
-            .unwrap_or(0)
-    };
-    let total = kib("MemTotal") * 1024;
-    let available = kib("MemAvailable") * 1024;
-    json!({"total_bytes": total, "used_bytes": total.saturating_sub(available)})
-}
-
-#[must_use]
 pub(super) fn battery_json(power_supplies: &Path) -> Value {
     let Ok(entries) = fs::read_dir(power_supplies) else {
         return Value::Null;
@@ -229,34 +218,45 @@ pub(super) fn battery_json(power_supplies: &Path) -> Value {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct LiveCpu {
-    pub percent: f64,
+pub(super) struct Live<'tick> {
+    pub cpu_percent: f64,
+    pub celsius: Option<f64>,
+    pub ghz: Option<f64>,
+    pub memory: MemoryBytes,
+    pub rates: Option<Rates>,
+    pub history: &'tick History,
 }
 
 #[must_use]
-pub(super) fn summary_json(specs: &Specs, cpu: LiveCpu, sample: &Sample) -> Value {
-    let meminfo = fs::read_to_string("/proc/meminfo").unwrap_or_default();
+pub(super) fn summary_json(specs: &Specs, live: &Live<'_>, sample: &Sample) -> Value {
+    let mut memory = live.memory.to_json();
+    memory["last_minute"] = live.history.memory.to_json();
     json!({
         "cpu": {
             "model": specs.cpu_model,
             "cores": specs.cores,
             "threads": specs.threads,
-            "percent": cpu.percent,
+            "percent": live.cpu_percent,
+            "celsius": live.celsius,
+            "ghz": live.ghz,
+            "last_minute": live.history.cpu.to_json(),
         },
-        "memory": memory_json(&meminfo),
+        "memory": memory,
         "gpu": {
             "name": specs.gpu.clone().unwrap_or_default(),
             "busy_percent": sample.gpu_share * FULL_SHARE,
             "memory_bytes": sample.gpu_memory_bytes,
+            "last_minute": live.history.gpu.to_json(),
         },
         "npu": specs.npu.as_ref().map(|name| json!({"name": name})),
-        "disk": disk_json(&specs.disk_model),
+        "disk": disk_json(&specs.disk_model, live.rates),
+        "network": network_json(live.rates),
         "battery": battery_json(Path::new(BATTERIES)),
         "screen": specs.screen,
     })
 }
 
-fn disk_json(model: &str) -> Value {
+fn disk_json(model: &str, rates: Option<Rates>) -> Value {
     let (total, used) = rustix::fs::statvfs(ROOT)
         .map(|stats| {
             let block = stats.f_frsize;
@@ -266,7 +266,22 @@ fn disk_json(model: &str) -> Value {
             )
         })
         .unwrap_or_default();
-    json!({"model": model, "total_bytes": total, "used_bytes": used})
+    json!({
+        "model": model,
+        "total_bytes": total,
+        "used_bytes": used,
+        "bytes_per_second": rates.map(|rates| rates.disk_bytes_per_second),
+    })
+}
+
+fn network_json(rates: Option<Rates>) -> Value {
+    let Some(traffic) = rates.and_then(|rates| rates.network) else {
+        return Value::Null;
+    };
+    json!({
+        "down_bytes_per_second": traffic.down_bytes_per_second,
+        "up_bytes_per_second": traffic.up_bytes_per_second,
+    })
 }
 
 #[must_use]
@@ -316,14 +331,6 @@ mod tests {
         let before = CpuTimes::parse("cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 1 2 3\n").unwrap();
         let after = CpuTimes::parse("cpu  200 0 200 1300 300 0 0 0 0 0\n").unwrap();
         assert!((after.percent_since(before) - 20.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn used_memory_is_total_less_available() {
-        let memory = memory_json(
-            "MemTotal:       32000000 kB\nMemFree:  100 kB\nMemAvailable:   20000000 kB\n",
-        );
-        assert_eq!(memory["used_bytes"], 12_000_000u64 * 1024);
     }
 
     #[test]

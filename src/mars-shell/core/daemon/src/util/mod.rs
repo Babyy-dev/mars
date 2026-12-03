@@ -8,6 +8,7 @@ pub(super) mod bus_call;
 pub(super) mod charge;
 pub(super) mod clipboard;
 pub(super) mod colour;
+pub(super) mod cpu_sensor;
 #[cfg(test)]
 pub(super) mod dead_mount;
 pub(super) mod desktop;

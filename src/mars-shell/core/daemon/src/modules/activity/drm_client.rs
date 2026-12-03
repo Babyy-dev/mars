@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -12,6 +13,8 @@ const TOTAL_CYCLES: &str = "drm-total-cycles-";
 const ENGINE_CAPACITY: &str = "drm-engine-capacity-";
 const ENGINE_TIME: &str = "drm-engine-";
 const RESIDENT: &str = "drm-resident-";
+const SHARED: &str = "drm-shared-";
+const HOLDERS_OF_A_SHARED_BUFFER: u64 = 2;
 const DRM_DEVICES: &str = "/dev/dri/";
 const BYTES_PER_KIB: u64 = 1 << 10;
 const BYTES_PER_MIB: u64 = 1 << 20;
@@ -45,6 +48,7 @@ impl Default for Engine {
 pub(super) struct DrmClient {
     pub key: ClientKey,
     pub resident_bytes: u64,
+    pub shared_bytes: u64,
     engines: BTreeMap<String, Engine>,
 }
 
@@ -65,6 +69,7 @@ impl DrmClient {
                 id,
             },
             resident_bytes: 0,
+            shared_bytes: 0,
             engines: BTreeMap::new(),
         };
         for (key, value) in &fields {
@@ -77,6 +82,8 @@ impl DrmClient {
         let number = || leading_number(value);
         if key.starts_with(RESIDENT) {
             self.resident_bytes += bytes(value);
+        } else if key.starts_with(SHARED) {
+            self.shared_bytes += bytes(value);
         } else if let Some(engine) = key.strip_prefix(TOTAL_CYCLES) {
             self.engine(engine).total_cycles = Some(number());
         } else if let Some(engine) = key.strip_prefix(CYCLES) {
@@ -91,17 +98,56 @@ impl DrmClient {
     fn engine(&mut self, name: &str) -> &mut Engine {
         self.engines.entry(name.to_string()).or_default()
     }
+}
 
-    #[must_use]
-    pub(super) fn busy_share_since(&self, earlier: &DrmClient, elapsed: Duration) -> f64 {
-        self.engines
-            .iter()
-            .filter_map(|(name, now)| {
-                let before = earlier.engines.get(name)?;
-                Some(engine_share(before, now, elapsed))
-            })
-            .fold(0.0, f64::max)
+#[must_use]
+pub(super) fn busy_share<'client>(
+    now: impl IntoIterator<Item = &'client DrmClient>,
+    earlier: &HashMap<ClientKey, DrmClient>,
+    elapsed: Duration,
+) -> f64 {
+    let mut engines_busy: HashMap<(&str, &str), f64> = HashMap::new();
+    for client in now {
+        let Some(before) = earlier.get(&client.key) else {
+            continue;
+        };
+        for (name, engine) in &client.engines {
+            let Some(engine_before) = before.engines.get(name) else {
+                continue;
+            };
+            *engines_busy
+                .entry((client.key.device.as_str(), name.as_str()))
+                .or_default() += engine_share(engine_before, engine, elapsed);
+        }
     }
+    engines_busy
+        .into_values()
+        .map(|busy| busy.min(FULLY_BUSY))
+        .fold(0.0, f64::max)
+}
+
+#[must_use]
+pub(super) fn resident_bytes<'client>(
+    clients: impl IntoIterator<Item = &'client DrmClient>,
+) -> u64 {
+    clients
+        .into_iter()
+        .map(|client| client.resident_bytes)
+        .sum()
+}
+
+#[must_use]
+pub(super) fn resident_bytes_shared_once<'client>(
+    clients: impl IntoIterator<Item = &'client DrmClient>,
+) -> u64 {
+    let mut resident = 0;
+    let mut shared = 0;
+    for client in clients {
+        resident += client.resident_bytes;
+        shared += client.shared_bytes.min(client.resident_bytes);
+    }
+    let counted_by_the_other_holder = shared / HOLDERS_OF_A_SHARED_BUFFER;
+    resident.saturating_sub(counted_by_the_other_holder)
 }
 
 #[expect(
@@ -142,6 +188,12 @@ fn bytes(value: &str) -> u64 {
 pub(super) struct Descriptor {
     pub name: OsString,
     pub key: ClientKey,
+}
+
+#[must_use]
+pub(super) fn open_descriptor_count(proc_root: &Path, pid: u32) -> u64 {
+    let descriptors = proc_root.join(pid.to_string()).join("fd");
+    fs::metadata(descriptors).map_or(0, |metadata| metadata.len())
 }
 
 #[must_use]
@@ -193,14 +245,112 @@ mod tests {
         )
     }
 
+    fn client_on(device: &str, id: u64, engine: &str, cycles: u64, total: u64) -> DrmClient {
+        DrmClient::parse(&format!(
+            "drm-driver:\txe\ndrm-client-id:\t{id}\ndrm-pdev:\t{device}\n\
+             drm-cycles-{engine}:\t{cycles}\ndrm-total-cycles-{engine}:\t{total}\n"
+        ))
+        .unwrap()
+    }
+
+    fn share_between(before: &[DrmClient], now: &[DrmClient]) -> f64 {
+        let earlier: HashMap<ClientKey, DrmClient> = before
+            .iter()
+            .map(|client| (client.key.clone(), client.clone()))
+            .collect();
+        busy_share(now, &earlier, Duration::from_secs(1))
+    }
+
+    fn close(share: f64, expected: f64) -> bool {
+        (share - expected).abs() < 1e-9
+    }
+
     #[test]
     fn xe_share_is_the_busiest_engine_over_its_total_cycles() {
         let before = DrmClient::parse(&xe(1000, 10_000, 3_900_000)).unwrap();
         let now = DrmClient::parse(&xe(1500, 11_000, 3_900_000)).unwrap();
         assert_eq!(now.key.id, 1715);
         assert_eq!(now.resident_bytes, 3_900_000 * 1024);
-        let share = now.busy_share_since(&before, Duration::from_secs(1));
-        assert!((share - 0.5).abs() < 1e-9);
+        assert!(close(share_between(&[before], &[now]), 0.5));
+    }
+
+    #[test]
+    fn clients_busy_on_different_engines_show_the_busiest_engine_not_the_sum() {
+        let gpu = "0000:00:02.0";
+        let before = [
+            client_on(gpu, 1, "rcs", 0, 0),
+            client_on(gpu, 2, "vcs", 0, 0),
+        ];
+        let now = [
+            client_on(gpu, 1, "rcs", 300, 1000),
+            client_on(gpu, 2, "vcs", 400, 1000),
+        ];
+        let share = share_between(&before, &now);
+        assert!(close(share, 0.4), "{share}");
+    }
+
+    #[test]
+    fn clients_on_one_engine_add_up_to_fully_busy() {
+        let gpu = "0000:00:02.0";
+        let before = [
+            client_on(gpu, 1, "rcs", 0, 0),
+            client_on(gpu, 2, "rcs", 0, 0),
+        ];
+        let shared_engine = [
+            client_on(gpu, 1, "rcs", 300, 1000),
+            client_on(gpu, 2, "rcs", 400, 1000),
+        ];
+        assert!(close(share_between(&before, &shared_engine), 0.7));
+        let overfull = [
+            client_on(gpu, 1, "rcs", 700, 1000),
+            client_on(gpu, 2, "rcs", 600, 1000),
+        ];
+        assert!(close(share_between(&before, &overfull), FULLY_BUSY));
+    }
+
+    #[test]
+    fn two_gpus_show_the_busier_one_not_their_sum() {
+        let before = [
+            client_on("0000:00:02.0", 1, "rcs", 0, 0),
+            client_on("0000:03:00.0", 1, "rcs", 0, 0),
+        ];
+        let now = [
+            client_on("0000:00:02.0", 1, "rcs", 600, 1000),
+            client_on("0000:03:00.0", 1, "rcs", 500, 1000),
+        ];
+        let share = share_between(&before, &now);
+        assert!(close(share, 0.6), "{share}");
+    }
+
+    #[test]
+    fn a_buffer_shared_with_the_compositor_counts_once_in_the_machine_total() {
+        let app = DrmClient::parse(
+            "drm-driver:\txe\ndrm-client-id:\t1\n\
+             drm-resident-system:\t139540 KiB\ndrm-shared-system:\t40 MiB\n\
+             drm-resident-gtt:\t41420 KiB\ndrm-shared-gtt:\t40 MiB\n",
+        )
+        .unwrap();
+        let compositor = DrmClient::parse(
+            "drm-driver:\txe\ndrm-client-id:\t2\n\
+             drm-resident-system:\t80 MiB\ndrm-shared-system:\t80 MiB\n",
+        )
+        .unwrap();
+        let app_bytes = (139_540 + 41_420) << 10;
+        assert_eq!(app.resident_bytes, app_bytes);
+        assert_eq!(app.shared_bytes, 80 << 20);
+        assert_eq!(resident_bytes([&app]), app_bytes);
+        assert_eq!(resident_bytes([&app, &compositor]), app_bytes + (80 << 20));
+        assert_eq!(resident_bytes_shared_once([&app, &compositor]), app_bytes);
+    }
+
+    #[test]
+    fn shared_buffers_that_are_not_resident_take_nothing_more_off_than_is_held() {
+        let mostly_swapped_out = DrmClient::parse(
+            "drm-driver:\txe\ndrm-client-id:\t1\n\
+             drm-resident-system:\t10 MiB\ndrm-shared-system:\t80 MiB\n",
+        )
+        .unwrap();
+        assert_eq!(resident_bytes_shared_once([&mostly_swapped_out]), 5 << 20);
     }
 
     #[test]
@@ -215,8 +365,7 @@ mod tests {
         let before = DrmClient::parse(&fdinfo(0)).unwrap();
         let now = DrmClient::parse(&fdinfo(250_000_000)).unwrap();
         assert_eq!(now.resident_bytes, 2 << 20);
-        let share = now.busy_share_since(&before, Duration::from_secs(1));
-        assert!((share - 0.25).abs() < 1e-9);
+        assert!(close(share_between(&[before], &[now]), 0.25));
     }
 
     #[test]
