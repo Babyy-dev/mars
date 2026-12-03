@@ -63,6 +63,16 @@ shell_kept=/var/lib/mars/shell-kept
 shell_unseen() { [ ! -e $shell_kept ] && [ "$owner" != root ]; }
 has_bash() { [[ $(getent passwd "$owner" | cut -d: -f7) == */bash ]]; }
 to_zsh() { ! has_bash || { [ -x /usr/bin/zsh ] && usermod -s /usr/bin/zsh "$owner"; }; }
+# The desktop starts at boot, at the lock screen, with no login prompt
+# (root/etc/systemd/system/mars-session@.service, for the owner; a checkout that is root's
+# gets none). Enabled once, noted in $session_kept so a later `systemctl disable` stays. A
+# machine with a display manager keeps it, by the test the unit's own conditions make: systemd's
+# name for one, or ly, whose unit can't take that name.
+session_kept=/var/lib/mars/session-at-boot
+has_display_manager() {
+  [ -e /etc/systemd/system/display-manager.service ] || compgen -G '/etc/systemd/system/*.wants/ly@*.service' >/dev/null
+}
+session_at_boot() { [ ! -e $session_kept ] && [ "$owner" != root ] && ! has_display_manager; }
 # Hibernation, for mars-sleep's suspend-then-hibernate: a swap file of half the RAM (what
 # memory compresses to, typically; systemd falls back to suspend when it can't hold it). The
 # systemd initramfs resumes from the HibernateLocation EFI variable systemd writes when it
@@ -244,6 +254,7 @@ if [ "$mode" = check ]; then
   done
   in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
   shell_unseen && has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
+  session_at_boot && pending+=("start the desktop at boot, at the lock screen (mars-session@$owner; from the next restart)")
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
   systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
@@ -473,6 +484,7 @@ for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
 done
 [ $units = 1 ] && systemctl daemon-reload
+session_at_boot && once $session_kept systemctl enable -q "mars-session@$owner.service"
 # systemd-oomd: kills the app (app.slice) or build (background.slice) that keeps the desktop
 # stalled on memory; the limits are in root/etc/systemd/oomd.conf.d, read when it starts
 oomd_conf=0

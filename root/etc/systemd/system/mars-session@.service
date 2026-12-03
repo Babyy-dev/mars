@@ -1,0 +1,46 @@
+# The desktop at boot, with no login prompt: the session of the account after the @, on tty1
+# (root/apply.sh enables it for the repo's owner). Nobody typed a password, so Hyprland starts
+# locked (--locked-cmd: locked before it reads a key, black until a locker draws) and the
+# shell's lock screen is the login: mars-ui takes a locked compositor over when it starts.
+# - The command makes sure mars-ui runs. At boot it joins the start the session has queued.
+#   After a Hyprland crash start-hyprland runs it again with these arguments, so locked, and
+#   a mars-ui that gave up restarting meanwhile would leave the screen black.
+# - It waits for the display's driver (udev/rules.d/74-mars-display.rules) and not for the
+#   rest of the boot: uwsm's wait for graphical.target (-g) is for a start from a shell, and
+#   this unit is part of that target.
+# - A machine with a display manager keeps it: while one is enabled this unit is skipped
+#   (systemd's name for one, or ly, whose unit can't take that name). root/apply.sh makes the
+#   same test before enabling this, so the conditions are for one installed afterwards.
+# - Logging out starts the session again, locked. A session that can't start is tried five
+#   times (RestartMode=direct keeps OnFailure= for the last), then tty1 gets its login prompt.
+[Unit]
+Description=Mars desktop for %i
+ConditionPathExists=!/etc/systemd/system/display-manager.service
+ConditionPathExistsGlob=!/etc/systemd/system/*.wants/ly@*.service
+Wants=dev-mars-display.device
+After=dev-mars-display.device
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service getty@tty1.service
+Conflicts=getty@tty1.service
+OnFailure=getty@tty1.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+User=%i
+PAMName=login
+Environment=XDG_SESSION_TYPE=wayland
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+ExecStart=/usr/bin/uwsm start -g -1 -- hyprland.desktop -- --locked-cmd \
+    "systemctl --user reset-failed mars-ui.service; systemctl --user start mars-ui.service"
+Restart=always
+RestartMode=direct
+
+[Install]
+WantedBy=graphical.target
