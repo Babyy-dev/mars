@@ -606,12 +606,13 @@ initcpio=0
 for src in root/etc/mkinitcpio.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && initcpio=1
 done
-[ $initcpio = 1 ] && { mkinitcpio -P || pkg_failed=1; }
-# the boot menu stays hidden, the kernel waits less on a mute USB device
-# (root/etc/default/grub.d/mars.cfg); grub-mkconfig checks the new config before it
-# replaces the old one
+[ $initcpio = 1 ] && { mkinitcpio -P || { pkg_failed=1; initcpio=0; }; }
+# no boot menu where this is the only system, kernel options for a built-in card reader
+# (root/etc/default/grub.d/mars.cfg, which asks /etc/mars/boot-image-hooks, installed
+# above, so a boot image rebuilt with other hooks rewrites the menu too); grub-mkconfig checks the new
+# config before it replaces the old one
 if grub_here; then
-  grub=0
+  grub=$initcpio
   for src in root/etc/default/grub.d/*.cfg; do
     changed "$src" && install -Dm644 "$src" "/${src#root/}" && grub=1
   done
