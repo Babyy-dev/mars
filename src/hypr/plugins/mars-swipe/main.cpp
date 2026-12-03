@@ -2,6 +2,7 @@
 #include "common.hpp"
 #include "gesture.hpp"
 #include "pad.hpp"
+#include "report.hpp"
 #include "spring.hpp"
 #include "mars_hypr/hooks.hpp"
 #include "mars_hypr/version.hpp"
@@ -58,6 +59,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_renderListener = Event::bus()->m_events.render.pre.listen([](PHLMONITOR mon) {
         if (mon && workspaceMoving(mon))
             g_pHyprRenderer->damageMonitor(mon);
+        reportSwipe();
     });
 
     return {"mars-swipe", "workspace swipes follow the fingers and settle with a spring", "marsian", "0.1"};
@@ -66,6 +68,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 APICALL EXPORT void PLUGIN_EXIT() {
     g_renderListener.reset();
     g_swipe = {};
+    reportOver();
     closePad();
     releaseTracked();
 }

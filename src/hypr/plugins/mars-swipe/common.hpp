@@ -133,6 +133,14 @@ inline int sign(double v) {
     return v < 0 ? -1 : (v > 0 ? 1 : 0);
 }
 
+inline PHLWORKSPACE neighbor(const CUnifiedWorkspaceSwipeGesture& uni) {
+    for (const auto& p : uni.m_participants) {
+        if (const auto WS = p.workspace.lock(); WS && WS != uni.m_workspaceBegin)
+            return WS;
+    }
+    return nullptr;
+}
+
 inline double stretchLimit(double page) {
     return std::max<double>(g_stretch->value(), 0.01) * page;
 }

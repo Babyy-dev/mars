@@ -99,11 +99,7 @@ void onEnd(CWorkspaceSwipeGesture* self, const ITrackpadGesture::STrackpadGestur
         return;
     }
 
-    PHLWORKSPACE neighbor;
-    for (const auto& p : uni.m_participants) {
-        if (const auto WS = p.workspace.lock(); WS && WS != BEGIN)
-            neighbor = WS;
-    }
+    const auto NEIGHBOR = neighbor(uni);
 
     const bool     VERTICAL = verticalStyle(BEGIN);
     const double   PAGE     = pageSize(MON, VERTICAL);
@@ -154,8 +150,8 @@ void onEnd(CWorkspaceSwipeGesture* self, const ITrackpadGesture::STrackpadGestur
     }
 
     applySpring(BEGIN, FROM, SETTLE, VERTICAL, RUBBER);
-    if (neighbor && neighbor != BEGIN && neighbor->m_renderOffset && neighbor->m_renderOffset->isBeingAnimated())
-        applySpring(neighbor, FROM + neighbor->m_renderOffset->goal(), SETTLE, VERTICAL, false);
+    if (NEIGHBOR && NEIGHBOR->m_renderOffset && NEIGHBOR->m_renderOffset->isBeingAnimated())
+        applySpring(NEIGHBOR, FROM + NEIGHBOR->m_renderOffset->goal(), SETTLE, VERTICAL, false);
 }
 
 }

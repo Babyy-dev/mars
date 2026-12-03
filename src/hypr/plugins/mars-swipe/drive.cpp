@@ -97,12 +97,8 @@ void drive(double step, uint32_t timeUs) {
     if (swipeForever() || std::abs(g_swipe.raw) <= D || std::abs(uni.m_delta) < D)
         return;
 
-    PHLWORKSPACE neighbor;
-    for (const auto& p : uni.m_participants) {
-        if (const auto WS = p.workspace.lock(); WS && WS != BEGIN)
-            neighbor = WS;
-    }
-    if (!neighbor || !neighbor->m_renderOffset)
+    const auto NEIGHBOR = neighbor(uni);
+    if (!NEIGHBOR || !NEIGHBOR->m_renderOffset)
         return;
 
     const int    SIDE  = sign(g_swipe.raw);
@@ -110,9 +106,9 @@ void drive(double step, uint32_t timeUs) {
     const double SHOWN = -SIDE * (PAGE + OVER);
     g_swipe.beyond     = true;
     uni.setPreviewOffset(BEGIN, onAxis(SHOWN, VERTICAL));
-    uni.setPreviewOffset(neighbor, onAxis(SHOWN + SIDE * PAGE, VERTICAL));
+    uni.setPreviewOffset(NEIGHBOR, onAxis(SHOWN + SIDE * PAGE, VERTICAL));
     BEGIN->updateWindowDecos();
-    neighbor->updateWindowDecos();
+    NEIGHBOR->updateWindowDecos();
     g_pHyprRenderer->damageMonitor(MON);
 }
 

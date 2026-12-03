@@ -37,6 +37,15 @@ What changes compared to plain Hyprland:
   swipe is in progress there, the plugin marks that whole monitor for redrawing just before
   each frame. This covers keyboard switches too, and holds with `enabled = false`.
 
+- **Tells the shell where the page is.** Each frame Hyprland draws during a swipe it posts
+  `marsswipe>>move,SESSION,MONITOR,FROM,TO,SHIFT` on Hyprland's event socket: `SHIFT` is how
+  far the page has moved in pages, positive toward the next workspace and past 1 while
+  stretched; `TO` the workspace sliding in, `FROM` while none exists yet (a new one, or a
+  stretch at an end). `marsswipe>>end,MONITOR` comes the first frame the swipe is
+  over, however it ended (landed, cancelled, config reloaded, plugin unloaded).
+  The shell's wallpaper and bar follow these, so they move with the page, stretch included.
+  Also with `enabled = false`, from Hyprland's own page.
+
 Keyboard switches, the touchscreen edge swipe and everything else keep Hyprland's own
 animation. The spring is Hyprland's own (`spring:mars_swipe`): the plugin only gives the
 two workspaces a private copy of their animation settings with the curve swapped, starts
