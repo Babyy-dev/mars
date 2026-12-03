@@ -1,0 +1,10 @@
+# A USB disk plugged in after the boot is read after 1 s, the kernel's own wait.
+#
+# Where the laptop has a built-in USB card reader, the kernel command line makes that wait
+# 20 s (usb_storage.delay_use, root/etc/default/grub.d/mars.cfg says why), which is meant for
+# what the boot finds and would otherwise hold for every later disk too. The driver takes the
+# wait at the moment it finds a disk, and it has found the reader by the time this runs: the
+# driver loads in the boot image, which has none of these rules, and udev here goes over
+# what is already loaded a second or two into the boot. So the reader keeps its 20 s.
+# Only where the command line asks for a wait: one set another way is left as it is.
+ACTION=="add", SUBSYSTEM=="module", KERNEL=="usb_storage", IMPORT{cmdline}=="usb_storage.delay_use", ATTR{parameters/delay_use}="1"
