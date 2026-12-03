@@ -1,7 +1,10 @@
 # Changes require a restart to take effect.
 
 export MARS_PATH=$HOME/.local/share/mars
-export PATH=$MARS_PATH/shims:$MARS_PATH/bin/:$PATH
+# ~/.local/bin is where setup.sh installs what it builds (mars-core starts Settings as
+# `mars-ui`). A zsh login has it from .zshrc; a session started from another shell didn't,
+# and Settings never opened there.
+export PATH=$MARS_PATH/shims:$MARS_PATH/bin/:$HOME/.local/bin:$PATH
 
 # deafult apps
 export TERMINAL=ghostty
