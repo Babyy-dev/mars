@@ -114,8 +114,9 @@ if [ ${#aur_todo[@]} -gt 0 ]; then
   step "Building ${aur_todo[*]} from the AUR. Your password comes after."
   mkdir -p "$aur_cache"
   for pkg in "${aur_todo[@]}"; do
+    # (sed, not jq: a first run gets here before any package is installed)
     base=$(curl -fsS --max-time 15 "https://aur.archlinux.org/rpc/v5/info?arg[]=$pkg" |
-      jq -r '.results[0].PackageBase // empty' 2>/dev/null)
+      sed -n 's/.*"PackageBase":"\([^"]*\)".*/\1/p')
     dir=$aur_cache/${base:-$pkg}
     aur_dirs+=("$dir")
     if [ -n "$base" ] && [ -n "${aur_base_pid[$dir]}" ]; then
