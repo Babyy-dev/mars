@@ -496,6 +496,141 @@ fn no_makers_limit_switch_beside_a_level_or_without_long_life() {
     );
 }
 
+const START_FILE: &str = "sys/class/power_supply/BAT1/charge_control_start_threshold";
+
+fn picks_the_limit(client: &mut Client, value: i64) {
+    assert_eq!(
+        client.call("power.limit", json!({"value": value})).unwrap(),
+        Ok(json!({}))
+    );
+}
+
+#[test]
+fn a_start_level_the_laptop_has_set_follows_the_limit() {
+    let (_scratch, root, state) = world("start-level");
+    fs::write(root.join(START_FILE), "75\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let mut c = core.client(Role::Ctl);
+    picks_the_limit(&mut c, 60);
+    assert_eq!(
+        (file(&root, START_FILE), file(&root, LIMIT_FILE)),
+        ("50".into(), "60".into())
+    );
+    picks_the_limit(&mut c, 90);
+    assert_eq!(
+        (file(&root, START_FILE), file(&root, LIMIT_FILE)),
+        ("80".into(), "90".into())
+    );
+    c.call("power.full_once", json!({"on": true}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (file(&root, START_FILE), file(&root, LIMIT_FILE)),
+        ("99".into(), "100".into()),
+        "nothing under full holds the charge back"
+    );
+}
+
+#[test]
+fn a_start_level_moves_down_before_the_limit_and_up_after_it() {
+    let (_scratch, root, state) = world("start-level-order");
+    fs::write(root.join(START_FILE), "75\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    fs::set_permissions(root.join(LIMIT_FILE), fs::Permissions::from_mode(0o444)).unwrap();
+    let mut c = core.client(Role::Ctl);
+    assert_eq!(
+        refusal(&mut c, "power.limit", json!({"value": 60})),
+        "failed"
+    );
+    assert_eq!(file(&root, START_FILE), "50", "down before the limit");
+    assert_eq!(
+        refusal(&mut c, "power.limit", json!({"value": 90})),
+        "failed"
+    );
+    assert_eq!(file(&root, START_FILE), "50", "up only after the limit");
+}
+
+#[test]
+fn a_start_level_that_wont_move_doesnt_fail_the_limit() {
+    let (_scratch, root, state) = world("start-level-stuck");
+    fs::write(root.join(START_FILE), "75\n").unwrap();
+    fs::set_permissions(root.join(START_FILE), fs::Permissions::from_mode(0o444)).unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let mut c = core.client(Role::Ctl);
+    picks_the_limit(&mut c, 60);
+    assert_eq!(
+        (file(&root, START_FILE), file(&root, LIMIT_FILE)),
+        ("75\n".into(), "60".into())
+    );
+}
+
+#[test]
+fn the_saved_limit_is_put_back_under_custom_charging_at_start() {
+    let (_scratch, root, state) = world("custom-charging-kept");
+    fs::write(root.join(CHARGE_TYPES), "Standard [Adaptive] Custom\n").unwrap();
+    let _core = start(&root, &state, &[]);
+    eventually(Duration::from_secs(3), || {
+        file(&root, CHARGE_TYPES) == "Custom"
+    });
+    assert_eq!(file(&root, LIMIT_FILE), "80");
+}
+
+#[test]
+fn a_start_level_the_laptop_never_set_is_left_alone() {
+    let (_scratch, root, state) = world("start-level-unset");
+    fs::write(root.join(START_FILE), "0\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let mut c = core.client(Role::Ctl);
+    picks_the_limit(&mut c, 60);
+    assert_eq!(
+        (file(&root, START_FILE), file(&root, LIMIT_FILE)),
+        ("0\n".into(), "60".into())
+    );
+}
+
+#[test]
+fn a_limit_only_holds_under_custom_charging_where_the_battery_has_it() {
+    let (_scratch, root, state) = world("custom-charging");
+    fs::write(state.join("power.json"), "{}").unwrap();
+    fs::write(
+        root.join(CHARGE_TYPES),
+        "Trickle Fast Standard [Adaptive] Custom\n",
+    )
+    .unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    assert_eq!(file(&root, LIMIT_FILE), "80\n");
+    assert_eq!(snap(&core.socket(), "power.limit")["limit"], 100);
+    let mut c = core.client(Role::Ctl);
+    picks_the_limit(&mut c, 85);
+    assert_eq!(
+        (file(&root, LIMIT_FILE), file(&root, CHARGE_TYPES)),
+        ("85".into(), "Custom".into())
+    );
+}
+
+#[test]
+fn charging_to_full_leaves_custom_charging_for_standard() {
+    let (_scratch, root, state) = world("custom-charging-full");
+    fs::write(root.join(CHARGE_TYPES), "Standard Adaptive [Custom]\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let mut c = core.client(Role::Ctl);
+    picks_the_limit(&mut c, 100);
+    assert_eq!(file(&root, CHARGE_TYPES), "Standard");
+    fs::write(root.join(CHARGE_TYPES), "Standard [Adaptive] Custom\n").unwrap();
+    picks_the_limit(&mut c, 100);
+    assert_eq!(
+        file(&root, CHARGE_TYPES),
+        "Standard [Adaptive] Custom\n",
+        "only Custom is left for Standard"
+    );
+}
+
 #[test]
 fn the_daemon_half_keeps_the_battery_mode_and_the_history() {
     let (_scratch, root, state) = world("daemon");

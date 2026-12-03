@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
@@ -116,8 +116,8 @@ impl World for Machine {
     fn limit_path(&mut self) -> Option<PathBuf> {
         self.sys.limit_path()
     }
-    fn number_or_minus_one(&mut self, path: &Path) -> i64 {
-        sys::num(path, -1)
+    fn limit_in_effect(&mut self) -> Option<i64> {
+        self.sys.limit_in_effect()
     }
     fn profile(&mut self) -> String {
         self.sys.profile()
@@ -134,16 +134,13 @@ impl World for Machine {
     fn panel_open(&mut self) -> bool {
         self.shown.borrow().contains(super::PANEL)
     }
-    fn write(&mut self, path: &Path, value: &str) -> Result<(), WriteError> {
+    fn write_limit(&mut self, level: i64) -> Result<(), WriteError> {
         if self.acting().is_none() {
-            log::info!(
-                "power (observing): would write {value} to {}",
-                path.display()
-            );
+            log::info!("power (observing): would set the charge limit to {level}");
             return Ok(());
         }
         self.sys
-            .write(path, value)
+            .write_limit(level)
             .map_err(|failure| WriteError::from_failure(&failure))
     }
     fn write_profile(&mut self, profile: &str) -> Result<(), WriteError> {

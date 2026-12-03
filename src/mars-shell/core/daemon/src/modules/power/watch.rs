@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 use std::io::Error as IoError;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -77,13 +77,13 @@ pub(super) trait World {
     fn load_state(&mut self) -> Map<String, Value>;
     fn health_last_day(&mut self) -> Option<Value>;
     fn limit_path(&mut self) -> Option<PathBuf>;
-    fn number_or_minus_one(&mut self, path: &Path) -> i64;
+    fn limit_in_effect(&mut self) -> Option<i64>;
     fn profile(&mut self) -> String;
     fn profile_choices(&mut self) -> Vec<String>;
     fn charger(&mut self) -> Option<Charger>;
     fn deep_sleep_seconds(&mut self) -> Option<f64>;
     fn panel_open(&mut self) -> bool;
-    fn write(&mut self, path: &Path, value: &str) -> Result<(), WriteError>;
+    fn write_limit(&mut self, level: i64) -> Result<(), WriteError>;
     fn write_profile(&mut self, profile: &str) -> Result<(), WriteError>;
     fn save_state(&mut self, changes: Map<String, Value>);
     fn append_history(&mut self, entry: Value);
@@ -238,19 +238,21 @@ fn notice<'text>(title: &'text str, body: &'text str, icon: &'text str) -> Notic
 
 fn keep_limit(w: &mut dyn World, check: LimitCheck) {
     let (state, path) = (w.load_state(), w.limit_path());
-    let Some(path) = path else { return };
-    let Some(limit) = state.get("charge_limit").and_then(Value::as_i64) else {
+    if path.is_none() {
+        return;
+    }
+    let Some(limit) = info::saved_whole_limit(&state) else {
         return;
     };
     let want = if state.get("full_once").is_some_and(py::truthy) {
-        100
+        info::FULL
     } else {
         limit
     };
-    if w.number_or_minus_one(&path) == want {
+    if w.limit_in_effect() == Some(want) {
         return;
     }
-    let Err(e) = w.write(&path, &want.to_string()) else {
+    let Err(e) = w.write_limit(want) else {
         return;
     };
     w.log(&format!("restore charge limit: {e}"));
@@ -268,13 +270,11 @@ fn keep_limit(w: &mut dyn World, check: LimitCheck) {
 
 fn restore_limit_after_full_once(w: &mut dyn World) {
     let (state, path) = (w.load_state(), w.limit_path());
-    let (true, Some(path)) = (state.get("full_once").is_some_and(py::truthy), path) else {
+    let (true, Some(_)) = (state.get("full_once").is_some_and(py::truthy), path) else {
         return;
     };
-    let back = state
-        .get("charge_limit")
-        .map_or("100".to_string(), py::stringify);
-    if let Err(e) = w.write(&path, &back) {
+    let back = info::saved_whole_limit(&state).unwrap_or(info::FULL);
+    if let Err(e) = w.write_limit(back) {
         w.log(&format!("restore charge limit: {e}"));
     }
     w.save_state(one("full_once", Value::Null));
@@ -756,6 +756,12 @@ mod goldens {
     }
 
     impl Fake {
+        fn write(&mut self, path: &Path, value: &str) -> Result<(), WriteError> {
+            self.effects
+                .push(json!(["write", self.relative(path), value]));
+            fs::write(path, value).map_err(|e| WriteError::from_io(&e))
+        }
+
         fn relative(&self, p: &Path) -> String {
             p.strip_prefix(&self.sys.root)
                 .unwrap_or(p)
@@ -810,8 +816,8 @@ mod goldens {
         fn limit_path(&mut self) -> Option<PathBuf> {
             self.sys.limit_path()
         }
-        fn number_or_minus_one(&mut self, path: &Path) -> i64 {
-            sys::num(path, -1)
+        fn limit_in_effect(&mut self) -> Option<i64> {
+            self.sys.limit_in_effect()
         }
         fn profile(&mut self) -> String {
             self.sys.profile()
@@ -828,10 +834,9 @@ mod goldens {
         fn panel_open(&mut self) -> bool {
             self.panel_open
         }
-        fn write(&mut self, path: &Path, value: &str) -> Result<(), WriteError> {
-            self.effects
-                .push(json!(["write", self.relative(path), value]));
-            fs::write(path, value).map_err(|e| WriteError::from_io(&e))
+        fn write_limit(&mut self, level: i64) -> Result<(), WriteError> {
+            let path = self.sys.limit_path().expect("a limit file in the tree");
+            self.write(&path, &level.to_string())
         }
         fn write_profile(&mut self, profile: &str) -> Result<(), WriteError> {
             let path = self.sys.path(sys::PROFILE);

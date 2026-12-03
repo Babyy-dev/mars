@@ -5,12 +5,15 @@ use std::path::Path;
 use serde_json::Value;
 use thiserror::Error;
 
-use super::info;
-use super::info::FirmwareSwitch;
+use super::info::{
+    self, CHARGE_TYPE_CUSTOM, CHARGE_TYPE_STANDARD, ChargeTypes, FULL, FirmwareSwitch,
+};
 use super::root_writer::{self, WriteFailure};
-use super::sys::{self, ModeSource, PROFILE, Sys};
+use super::sys::{self, CHARGE_START, CHARGE_TYPES, ModeSource, PROFILE, Sys};
+use crate::util::sysfs;
 
-const FULL: i64 = 100;
+const START_BELOW_LIMIT: i64 = 10;
+const START_UNDER_FULL: i64 = 99;
 pub(super) const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
 
 #[derive(Debug, Error)]
@@ -47,8 +50,8 @@ fn not_a_mode(profile: &str) -> WriteFailure {
     WriteFailure::Refused(format!("{profile} is not a mode of this machine"))
 }
 
-fn no_limit_file() -> ApplyError {
-    ApplyError::Failed("no charge_control_end_threshold on this battery".into())
+fn no_limit_file() -> WriteFailure {
+    WriteFailure::Refused("no charge_control_end_threshold on this battery".into())
 }
 
 impl Sys {
@@ -104,9 +107,50 @@ impl Sys {
         self.rest_cpus_at(preference).ok();
     }
 
+    pub(super) fn write_limit(&self, level: i64) -> Result<(), WriteFailure> {
+        let limit = self.limit_path().ok_or_else(no_limit_file)?;
+        let start = limit.with_file_name(CHARGE_START);
+        let start_wanted = if level < FULL {
+            level - START_BELOW_LIMIT
+        } else {
+            START_UNDER_FULL
+        };
+        let start_set = sysfs::int(&start).filter(|at| *at > 0);
+        if start_set.is_some_and(|at| at > start_wanted) {
+            self.move_start_level(&start, start_wanted);
+        }
+        self.write(&limit, &level.to_string())?;
+        if start_set.is_some_and(|at| at < start_wanted) {
+            self.move_start_level(&start, start_wanted);
+        }
+        self.use_charge_type_for(&limit.with_file_name(CHARGE_TYPES), level)
+    }
+
+    fn move_start_level(&self, start: &Path, level: i64) {
+        if let Err(failure) = self.write(start, &level.to_string()) {
+            log::debug!("power: {}: {failure}", start.display());
+        }
+    }
+
+    fn use_charge_type_for(&self, charge_types: &Path, level: i64) -> Result<(), WriteFailure> {
+        let Some(content) = sysfs::text(charge_types) else {
+            return Ok(());
+        };
+        let types = ChargeTypes(&content);
+        let custom_active = types.active() == Some(CHARGE_TYPE_CUSTOM);
+        let change = match (level < FULL, custom_active) {
+            (true, false) => Some(CHARGE_TYPE_CUSTOM),
+            (false, true) => Some(CHARGE_TYPE_STANDARD),
+            _ => None,
+        };
+        match change.filter(|to| types.lists(to)) {
+            Some(to) => self.write(charge_types, to),
+            None => Ok(()),
+        }
+    }
+
     pub(super) fn set_limit(&self, limit: i64) -> Result<(), ApplyError> {
-        let path = self.limit_path().ok_or_else(no_limit_file)?;
-        self.write(&path, &limit.to_string())?;
+        self.write_limit(limit)?;
         self.save_state(vec![
             ("charge_limit", limit.into()),
             ("full_once", Value::Null),
@@ -115,14 +159,8 @@ impl Sys {
     }
 
     pub(super) fn set_full_once(&self, on: bool) -> Result<(), ApplyError> {
-        let path = self.limit_path().ok_or_else(no_limit_file)?;
         let limit = self.saved_limit(&self.load_state());
-        let charge_to = if on {
-            FULL.to_string()
-        } else {
-            limit.to_string()
-        };
-        self.write(&path, &charge_to)?;
+        self.write_limit(if on { FULL } else { limit.whole() })?;
         self.save_state(vec![
             ("charge_limit", limit.into()),
             ("full_once", if on { true.into() } else { Value::Null }),

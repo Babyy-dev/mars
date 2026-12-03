@@ -51,8 +51,28 @@ pub(super) enum SwitchFile {
     BatteryChargeTypes,
 }
 
-const CHARGE_TYPE_STANDARD: &str = "Standard";
+pub(super) const CHARGE_TYPE_STANDARD: &str = "Standard";
 const CHARGE_TYPE_LONG_LIFE: &str = "Long_Life";
+pub(super) const CHARGE_TYPE_CUSTOM: &str = "Custom";
+
+#[derive(Clone, Copy)]
+pub(super) struct ChargeTypes<'a>(pub &'a str);
+
+impl<'a> ChargeTypes<'a> {
+    #[must_use]
+    pub(super) fn lists(self, charge_type: &str) -> bool {
+        self.0
+            .split_whitespace()
+            .any(|listed| listed.trim_matches(['[', ']']) == charge_type)
+    }
+
+    #[must_use]
+    pub(super) fn active(self) -> Option<&'a str> {
+        self.0
+            .split_whitespace()
+            .find_map(|listed| listed.strip_prefix('[')?.strip_suffix(']'))
+    }
+}
 
 impl SwitchFile {
     #[must_use]
@@ -69,9 +89,9 @@ impl SwitchFile {
     pub(super) fn is_on(self, content: &str) -> bool {
         match self {
             SwitchFile::GalaxyBookAttribute => content == self.value(true),
-            SwitchFile::BatteryChargeTypes => py::split(content)
-                .into_iter()
-                .any(|listed| active_charge_type(listed) == Some(self.value(true))),
+            SwitchFile::BatteryChargeTypes => {
+                ChargeTypes(content).active() == Some(self.value(true))
+            }
         }
     }
 
@@ -79,17 +99,11 @@ impl SwitchFile {
     pub(super) fn can_be_switched(self, content: &str) -> bool {
         match self {
             SwitchFile::GalaxyBookAttribute => true,
-            SwitchFile::BatteryChargeTypes => [true, false].iter().all(|on| {
-                py::split(content)
-                    .into_iter()
-                    .any(|listed| listed.trim_matches(['[', ']']) == self.value(*on))
-            }),
+            SwitchFile::BatteryChargeTypes => [true, false]
+                .iter()
+                .all(|on| ChargeTypes(content).lists(self.value(*on))),
         }
     }
-}
-
-fn active_charge_type(listed: &str) -> Option<&str> {
-    listed.strip_prefix('[')?.strip_suffix(']')
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -126,6 +140,7 @@ pub(super) const FIRMWARE_SWITCHES: [FirmwareSwitch; 3] = [
 ];
 
 pub(super) const LIMIT_MIN: i64 = 50;
+pub(super) const FULL: i64 = 100;
 pub(super) const LIMIT_STEP: i64 = 5;
 pub(super) const AC_PROFILE: &str = "performance";
 pub(super) const SAMPLE_EVERY: Duration = Duration::from_mins(2);
@@ -199,12 +214,26 @@ impl Limit {
         }
     }
 
+    #[must_use]
+    pub(super) fn whole(self) -> i64 {
+        match self {
+            Limit::Int(i) => i,
+            Limit::Float(f) => py::round(f),
+        }
+    }
+
     fn charge_at(self, full: i64) -> f64 {
         match self {
             Limit::Int(i) => full.saturating_mul(i) as f64 / 100.0,
             Limit::Float(f) => full as f64 * f / 100.0,
         }
     }
+}
+
+#[must_use]
+pub(super) fn saved_whole_limit(state: &Map<String, Value>) -> Option<i64> {
+    let saved = state.get("charge_limit")?;
+    saved.as_i64().or_else(|| saved.as_f64().map(py::round))
 }
 
 impl From<Limit> for Value {

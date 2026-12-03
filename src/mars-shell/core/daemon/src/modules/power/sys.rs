@@ -7,7 +7,10 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::info::{self, FIRMWARE_SWITCHES, FirmwareSwitch, Limit, SwitchFile};
+use super::info::{
+    self, CHARGE_TYPE_CUSTOM, ChargeTypes, FIRMWARE_SWITCHES, FULL, FirmwareSwitch, Limit,
+    SwitchFile,
+};
 use super::profile::ProfileWatch;
 use super::root_writer;
 use crate::util::cpu_sensor;
@@ -23,7 +26,8 @@ const ENERGY_PREFERENCE: &str = "cpufreq/energy_performance_preference";
 const ENERGY_PREFERENCES_OFFERED: &str = "energy_performance_available_preferences";
 const POWER_SUPPLY: &str = "sys/class/power_supply";
 const CHARGE_LIMIT: &str = "charge_control_end_threshold";
-const CHARGE_TYPES: &str = "charge_types";
+pub(super) const CHARGE_START: &str = "charge_control_start_threshold";
+pub(super) const CHARGE_TYPES: &str = "charge_types";
 const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
 const TYPEC: &str = "sys/class/typec";
 const RAPL: &str = "sys/class/powercap/intel-rapl:0";
@@ -251,6 +255,19 @@ impl Sys {
         self.battery()
             .map(|b| b.join(CHARGE_LIMIT))
             .filter(|p| p.exists())
+    }
+
+    #[must_use]
+    pub(super) fn limit_in_effect(&self) -> Option<i64> {
+        let limit = self.limit_path()?;
+        let custom_unused = sysfs::text(&limit.with_file_name(CHARGE_TYPES)).is_some_and(|types| {
+            let types = ChargeTypes(&types);
+            types.lists(CHARGE_TYPE_CUSTOM) && types.active() != Some(CHARGE_TYPE_CUSTOM)
+        });
+        if custom_unused {
+            return Some(FULL);
+        }
+        sysfs::int(&limit)
     }
 
     #[must_use]
@@ -498,8 +515,8 @@ impl Sys {
                 None => Limit::Float(n.as_f64().unwrap_or(0.0)),
             };
         }
-        match self.limit_path().map_or(100, |p| num(&p, 0)) {
-            0 => Limit::Int(100),
+        match self.limit_in_effect().unwrap_or(0) {
+            0 => Limit::Int(FULL),
             firmware_limit => Limit::Int(firmware_limit),
         }
     }

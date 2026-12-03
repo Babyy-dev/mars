@@ -135,9 +135,34 @@ where it is asked to be is not written, so turning the limit off never replaces 
 active type (`Fast`) with `Standard`; turning it on does replace `Fast`, which the firmware
 can't combine with the limit, and off afterwards leaves `Standard`. A switch whose file
 can't be read is not listed. Nothing keeps or restores it (the firmware remembers), and
-"100% once" doesn't exist there. Not handled: Dell, where the level file only acts while the
-charge type is `Custom`, and a start threshold above the picked level (ThinkPad refuses the
-write, Dell moves the level); both need the machine to try on.
+"100% once" doesn't exist there.
+
+## What a picked limit needs besides its file (`Sys::write_limit`)
+
+Every write of the limit (the panel's, "100% once", the daemon half's restores) is
+`write_limit`, because on some laptops `charge_control_end_threshold` alone doesn't do it.
+Read from the kernel's drivers (7.3), not tried on these machines:
+
+- **A start level** (`charge_control_start_threshold`: ThinkPad, Dell, Huawei, MSI, System76):
+  charging only starts under it, so one left at 75 by Windows tools holds the battery under a
+  limit of 90, and a limit under it is refused (ThinkPad, Huawei) or pushed up (Dell). Where
+  the laptop has one set (above 0, which is "none" on ThinkPad), it follows the limit 10
+  below, and at 100 it is 99, so "100% once" charges from wherever the battery is. Lowering
+  writes it before the limit and raising after, as ThinkPad wants start <= limit at every
+  step. 10 and not 5 because on MSI the two files are one firmware byte, the start always
+  limit - 10: any other gap written after the limit would move the limit (MSI refuses the
+  99, with its byte already right). A start level that won't move is only logged; the
+  limit's own write is the answer.
+- **Dell** applies the level only while the battery's `charge_types` is `Custom`, and the
+  driver doesn't switch to it. So a limit under 100 makes `Custom` active where the file
+  lists it, and 100 leaves `Custom` for `Standard` (under `Custom` the battery would wait for
+  the start level before charging at all). A type other than `Custom` is never replaced at
+  100. `Sys::limit_in_effect` reads 100 while `Custom` is listed and not active, so a level
+  Dell stores but isn't using doesn't show as a limit, and the daemon half restores the saved
+  one. After a limit was picked and cleared, the type is `Standard`, not the `Adaptive` Dell
+  may have shipped with: nothing remembers it. Dell's lowest level is 55, so a saved 50
+  never reads back and the daemon half writes it again at each start and wake.
+- LG and Toshiba take only 80 or 100: another level is the kernel's refusal, shown as it is.
 
 ## The panel's writes (apply.rs)
 
@@ -146,13 +171,14 @@ no event a permission rule could hang on: each laptop maker's driver adds its ow
 limit with no uevent at all, and the legacy profile file is made again (root-only) whenever a
 driver registers. So core asks root: one line "FILE VALUE" to `/run/mars/power.sock`
 (root_writer.rs), which systemd answers by running `/etc/mars/power` once per connection
-(`mars-power.socket`, wheel may connect, about 40 ms). That script writes only those three
-kinds of file and only a value the machine offers (a mode from `platform_profile_choices`, a
-limit of 50 to 100, a switch 0 or 1, a charge type the battery lists), and answers "ok" or
-the reason, which is the kernel's own error text when the write fails. The daemon's half writes the same way. Where the socket
+(`mars-power.socket`, wheel may connect, about 40 ms). That script writes only the files
+its docstring lists and only a value the machine offers (a mode from
+`platform_profile_choices`, a limit of 50 to 100, a start level 10 under that range, a
+switch 0 or 1, a charge type the battery lists), and answers "ok" or the reason, which is
+the kernel's own error text when the write fails. The daemon's half writes the same way. Where the socket
 isn't there (a recorded tree under `MARS_SYSROOT`, a machine whose root half isn't set up yet)
 the file is written directly, and the kernel's refusal is the no-access answer. The 50 is
-`LIMIT_MIN` here and `LOWEST_LIMIT` there. Rejected: pkexec (core is a user service outside
+`LIMIT_MIN` here and `LOWEST_LIMIT` there, the 10 `START_BELOW_LIMIT` in both. Rejected: pkexec (core is a user service outside
 any login session, so a polkit rule asking for an active local session never matches it), and
 power-profiles-daemon (three modes, and it writes the CPU's preference itself).
 

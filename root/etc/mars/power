@@ -7,9 +7,15 @@ mars-power.socket runs this once per connection (wheel may connect). It reads on
   /sys/firmware/acpi/platform_profile                    a mode the firmware lists
   /sys/class/power_supply/NAME/charge_control_end_threshold    50 to 100, the panel's range
                                                          (LIMIT_MIN in the power module)
-  /sys/class/power_supply/NAME/charge_types              Standard or Long_Life, if the battery
-                                                         lists both and has no limit to set
-                                                         (the maker's own fixed limit)
+  /sys/class/power_supply/NAME/charge_control_start_threshold  10 under a limit below 100, or
+                                                         99: where a laptop has a start level,
+                                                         it follows the limit (write_limit)
+  /sys/class/power_supply/NAME/charge_types              on a battery with a limit to set,
+                                                         Custom (the type the limit acts in) or
+                                                         Standard; on one without, Long_Life
+                                                         (the maker's own fixed limit) or
+                                                         Standard, if it lists both. Always
+                                                         only a type the file lists.
   /sys/class/firmware-attributes/samsung-galaxybook/attributes/NAME/current_value    0 or 1
 
 The kernel creates these files root-only, and each laptop maker's driver adds its own later
@@ -27,12 +33,17 @@ PROFILE = "/sys/firmware/acpi/platform_profile"
 PROFILE_CHOICES = "/sys/firmware/acpi/platform_profile_choices"
 SETTABLE_LIMIT = "charge_control_end_threshold"
 CHARGE_LIMIT = re.compile(rf"/sys/class/power_supply/[A-Za-z0-9_-]+/{SETTABLE_LIMIT}")
+CHARGE_START = re.compile(r"/sys/class/power_supply/[A-Za-z0-9_-]+/charge_control_start_threshold")
+CHARGE_TYPES = re.compile(r"/sys/class/power_supply/[A-Za-z0-9_-]+/charge_types")
 FIRMWARE_SWITCH = re.compile(
     r"/sys/class/firmware-attributes/samsung-galaxybook/attributes/[a-z0-9_]+/current_value"
 )
 LOWEST_LIMIT = 50
-CHARGE_TYPES = re.compile(r"/sys/class/power_supply/[A-Za-z0-9_-]+/charge_types")
-LIMITING_CHARGE_TYPES = ("Standard", "Long_Life")
+START_BELOW_LIMIT = 10
+START_UNDER_FULL = 99
+NO_LIMIT_TYPE = "Standard"
+SETTABLE_LIMIT_TYPE = "Custom"
+FIXED_LIMIT_TYPE = "Long_Life"
 REQUEST_BYTES = 512
 
 
@@ -45,15 +56,24 @@ def listed(file: str) -> list[str]:
         return []
 
 
+def level(value: str, lowest: int, highest: int) -> bool:
+    return value.isascii() and value.isdigit() and lowest <= int(value) <= highest
+
+
 def allowed(file: str, value: str) -> bool:
     if file == PROFILE:
         return value in listed(PROFILE_CHOICES)
     if CHARGE_TYPES.fullmatch(file):
         settable = os.path.exists(os.path.join(os.path.dirname(file), SETTABLE_LIMIT))
-        switchable = set(LIMITING_CHARGE_TYPES) <= set(listed(file))
-        return not settable and switchable and value in LIMITING_CHARGE_TYPES
+        offered = set(listed(file))
+        if settable:
+            return value in (SETTABLE_LIMIT_TYPE, NO_LIMIT_TYPE) and {value, SETTABLE_LIMIT_TYPE} <= offered
+        return value in (FIXED_LIMIT_TYPE, NO_LIMIT_TYPE) and {FIXED_LIMIT_TYPE, NO_LIMIT_TYPE} <= offered
     if CHARGE_LIMIT.fullmatch(file):
-        return value.isascii() and value.isdigit() and LOWEST_LIMIT <= int(value) <= 100
+        return level(value, LOWEST_LIMIT, 100)
+    if CHARGE_START.fullmatch(file):
+        below_a_limit = level(value, LOWEST_LIMIT - START_BELOW_LIMIT, 99 - START_BELOW_LIMIT)
+        return below_a_limit or value == str(START_UNDER_FULL)
     if FIRMWARE_SWITCH.fullmatch(file):
         return value in ("0", "1")
     return False
