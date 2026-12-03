@@ -43,7 +43,7 @@ the Settings preview shows the same card. `following` gates the topics only an o
   out of it; it can be dragged off the bar (`Detach`), and then its bottom edge stays put so the
   lyrics open upward.
 - "Nothing playing" and a track crossfade (`Fade`) while the card takes the other page's height
-  on `FIT` (the card's own fit, design/CONTEXT.md "Cards fit their content"). Lyrics opening keeps its own slide, and the card follows it.
+  on `FIT` (the card's own fit, design/surfaces/CONTEXT.md "Cards fit their content"). Lyrics opening keeps its own slide, and the card follows it.
 - The cover settles to `mediaArtPaused` while paused, its shadow lowers with it.
 - The play glyph pops when it changes; the skip glyphs dart the way they point.
 - Lyrics: the current line ~40% down the view, gliding there; the user's own scroll holds the glide
