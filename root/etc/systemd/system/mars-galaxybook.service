@@ -5,6 +5,8 @@ Documentation=file:///etc/mars/galaxybook
 # every sleep. (A hook in /etc/systemd/system-sleep was the first try: systemd-sleep only
 # runs the ones in /usr/lib, so it never ran.)
 After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+# Only where the kernel loaded the Galaxy Book's driver: any other machine skips this unit
+ConditionPathExists=/sys/bus/platform/drivers/samsung-galaxybook
 
 [Service]
 Type=oneshot
