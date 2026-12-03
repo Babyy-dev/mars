@@ -18,8 +18,11 @@ use tokio::time::Instant;
 use super::child;
 use super::data;
 use super::data::Data;
+use super::data::Emoji;
+use super::data::Kao;
 use super::data::Kitchen;
 use super::data::State;
+use super::face;
 use super::output;
 use super::output::StickerUse;
 use super::paths;
@@ -153,7 +156,8 @@ fn whole_number(value: &Value) -> Option<i64> {
 }
 
 struct Loaded {
-    data: Data,
+    emoji: Vec<Emoji>,
+    kaomoji: Vec<Kao>,
     kitchen_bases: Option<HashSet<String>>,
 }
 
@@ -161,12 +165,13 @@ fn load_data() -> Loaded {
     let dir = paths::data_dir();
     let emoji = fs::read_to_string(dir.join("emoji.tsv")).unwrap_or_default();
     let kaomoji = fs::read_to_string(dir.join("kaomoji.tsv")).unwrap_or_default();
-    let data = Data::new(data::load_emoji(&emoji), data::load_kaomoji(&kaomoji));
-    if data.emoji.is_empty() {
+    let emoji = data::load_emoji(&emoji);
+    if emoji.is_empty() {
         log::info!("no emoji data at {}", dir.join("emoji.tsv").display());
     }
     Loaded {
-        data,
+        emoji,
+        kaomoji: data::load_kaomoji(&kaomoji),
         kitchen_bases: read_kitchen_bases(&paths::kitchen_file()),
     }
 }
@@ -189,10 +194,14 @@ pub(super) struct Picker {
 
 impl Picker {
     pub(super) async fn start(ctx: Ctx) -> anyhow::Result<Picker> {
+        let (emoji_face, loaded) =
+            tokio::join!(face::system_emoji_face(), task::spawn_blocking(load_data));
         let Loaded {
-            data,
+            emoji,
+            kaomoji,
             kitchen_bases,
-        } = task::spawn_blocking(load_data).await?;
+        } = loaded?;
+        let data = Data::new(face::drawable(emoji, emoji_face.as_ref()), kaomoji);
         let (kitchen_tx, kitchen_rx) = mpsc::unbounded_channel();
         let (bases_tx, bases_rx) = mpsc::unbounded_channel();
         let (fetched_tx, fetched_rx) = mpsc::unbounded_channel();

@@ -1,5 +1,6 @@
 mod child;
 mod data;
+mod face;
 #[cfg(test)]
 mod goldens;
 mod output;

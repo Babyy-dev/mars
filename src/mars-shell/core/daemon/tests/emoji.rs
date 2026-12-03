@@ -36,6 +36,10 @@ const CAT_GRINNING: &str = "u1f431/u1f431_u1f600";
 const CAT_FIRE: &str = "u1f431/u1f431_u1f525";
 const FOLLOW_FOR: Duration = Duration::from_secs(5);
 const POLL_EVERY: Duration = Duration::from_millis(100);
+const EVERY_CODE_POINT: &str = "0-10ffff";
+const EMOJI_LANGUAGE: &str = "und-zsye";
+const TEXT_FONT_LANGUAGES: &str = "aa|de|en|fr";
+const TEXT_FONT_SYMBOLS: &str = "20-7e a9 ae 2122 2194-2199";
 
 fn scratch(name: &str) -> PathBuf {
     let dir = env::temp_dir().join(format!("mars-core-emoji-{}-{name}", std::process::id()));
@@ -54,6 +58,28 @@ fn home_with_data(name: &str) -> PathBuf {
         fs::copy(repo_data.join(file), data.join(file)).unwrap();
     }
     home
+}
+
+fn family_resolving_to(bin: &Path, languages: &str, charset: &str) {
+    let script = format!(
+        "#!/bin/sh\n[ \"$*\" = \"--format %{{lang}}\n%{{charset}} emoji\" ] || exit 1\nprintf '%s\\n%s' '{languages}' '{charset}'\n"
+    );
+    let path = bin.join("fc-match");
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn emoji_face_drawing(bin: &Path, charset: &str) {
+    family_resolving_to(bin, EMOJI_LANGUAGE, charset);
+}
+
+fn table_ids(core: &Core) -> Vec<Value> {
+    snap(&core.socket(), "emoji.table")
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].clone())
+        .collect()
 }
 
 fn query(ui: &mut Client, asked: Value) {
@@ -145,10 +171,9 @@ fn kitchen_is_held_only_while_shown(core: &Core, ui: &mut Client) {
 #[test]
 fn search_tones_suggestions_and_the_kitchen() {
     let home = home_with_data("home");
-    let core = Core::start_with(
-        &["--modules", "emoji", "--observe"],
-        &[("HOME", home.to_str().unwrap())],
-    );
+    let bin = scratch("bin");
+    emoji_face_drawing(&bin, EVERY_CODE_POINT);
+    let core = observing_core(&home, &bin);
     let state = core.dir.join("state/mars");
     let cache = core.dir.join("cache/mars");
     fs::create_dir_all(&cache).unwrap();
@@ -164,7 +189,63 @@ fn search_tones_suggestions_and_the_kitchen() {
         assert_eq!(refused.code, "denied", "{verb}");
     }
     drop(core);
-    fs::remove_dir_all(&home).ok();
+    for dir in [home, bin] {
+        fs::remove_dir_all(dir).ok();
+    }
+}
+
+fn observing_core(home: &Path, bin: &Path) -> Core {
+    Core::start_with(
+        &["--modules", "emoji", "--observe"],
+        &[
+            ("HOME", home.to_str().unwrap()),
+            ("PATH", bin.to_str().unwrap()),
+        ],
+    )
+}
+
+#[test]
+fn emoji_the_system_emoji_face_cannot_draw_are_left_out() {
+    let home = home_with_data("home-face");
+    let bin = scratch("bin-face");
+    emoji_face_drawing(&bin, "1f431 1f44b 1f3fb-1f3fe 1f600");
+    let core = observing_core(&home, &bin);
+    assert_eq!(table_ids(&core), [json!("😀"), json!("👋"), json!("🐱")]);
+    assert_eq!(table_row(&core, "👋")["tones"], json!([]));
+    let mut ui = core.client(Role::Ui);
+    query(&mut ui, json!({"gen": 1, "text": "fire", "tab": "all"}));
+    let results = snap(&core.socket(), "emoji.results");
+    assert_eq!(results["gen"], 1);
+    assert!(!results.to_string().contains('🔥'), "{results}");
+    drop(core);
+    for dir in [home, bin] {
+        fs::remove_dir_all(dir).ok();
+    }
+}
+
+fn every_emoji_is_offered_whole(core: &Core) {
+    let offered = table_ids(core);
+    assert!(offered.len() > 1900);
+    assert!(offered.contains(&json!("🔥")));
+    assert_eq!(table_row(core, "👋")["tones"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn with_no_emoji_font_or_no_fontconfig_every_emoji_is_offered() {
+    let home = home_with_data("home-no-emoji-font");
+    let bin = scratch("bin-no-emoji-font");
+    family_resolving_to(&bin, TEXT_FONT_LANGUAGES, TEXT_FONT_SYMBOLS);
+    let core = observing_core(&home, &bin);
+    every_emoji_is_offered_whole(&core);
+    drop(core);
+
+    fs::remove_file(bin.join("fc-match")).unwrap();
+    let core = observing_core(&home, &bin);
+    every_emoji_is_offered_whole(&core);
+    drop(core);
+    for dir in [home, bin] {
+        fs::remove_dir_all(dir).ok();
+    }
 }
 
 fn fake_hyprland(run: &Path, answers: Arc<Mutex<Value>>) -> Arc<Mutex<Vec<String>>> {
@@ -242,6 +323,7 @@ impl Machine {
         let asked = fake_hyprland(&run, Arc::clone(&answers));
         let image_url = "https://stickers.test/{}.png".to_string();
         fake_sticker_server(&stickers);
+        emoji_face_drawing(&stickers, EVERY_CODE_POINT);
         Machine {
             home,
             run,
@@ -501,6 +583,7 @@ fn chosen_emoji_are_typed_copied_and_counted() {
     let bin = scratch("bin-act");
     common::logging_script(&bin, "wtype", "");
     common::logging_script(&bin, "wl-copy", "");
+    emoji_face_drawing(&bin, EVERY_CODE_POINT);
     let core = Core::start_with(
         &["--modules", "emoji"],
         &[
@@ -637,6 +720,7 @@ fn a_missing_kitchen_list_is_fetched_once_as_the_kitchen_opens() {
             bin.join("list.tsv").display()
         ),
     );
+    emoji_face_drawing(&bin, EVERY_CODE_POINT);
     let path = format!("{}:/usr/bin", bin.display());
     let core = Core::start_with(
         &["--modules", "emoji"],

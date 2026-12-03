@@ -8,13 +8,14 @@ use tokio::task::JoinSet;
 use super::catalog::{Catalog, Font};
 use super::choosing;
 use super::font_kind::FontKind;
-use super::fontconfig;
+use super::install_error::InstallError;
 use super::installing::{self, Installed, Job, Wanted};
 use crate::mailbox::{CmdError, Reply};
 use crate::module::Ctx;
 use crate::modules::theme::schemes;
 use crate::modules::theme::settings_file::FontsSetting;
 use crate::modules::theme::trial::SettingsFiles;
+use crate::util::fontconfig;
 use crate::util::inotify::{Inotify, dir_changes};
 
 const CATALOG_FILE: &str = "fonts.toml";
@@ -316,7 +317,9 @@ impl Runner {
 }
 
 async fn applied(fonts_folder: &Path, ctx: &Ctx) -> Result<(), CmdError> {
-    fontconfig::cache_refreshed(fonts_folder).await?;
+    fontconfig::cache_refreshed(fonts_folder)
+        .await
+        .map_err(InstallError::Cache)?;
     let asked = ctx.hub.ask("theme.apply", json!({})).await;
     asked.map_err(|_| CmdError::unavailable("the theme is restarting".into()))??;
     Ok(())

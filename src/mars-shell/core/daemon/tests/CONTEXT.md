@@ -103,6 +103,11 @@ test's own write.
 - The core gets a HOME of its own with the repo's `emoji.tsv` and `kaomoji.tsv` copied in;
   a test core keeps its state and cache under its own dir (`state/mars`, `cache/mars`), so the
   test writes `emoji.json` and the Kitchen list there the way the picker does.
+- Every core has a fake `fc-match` first on PATH that answers only
+  `--format %{lang}\n%{charset} emoji`: an emoji face drawing every code point unless the test
+  is about trimming, so the table is the same whatever emoji font the machine has. One test
+  answers like a text font (no emoji font installed) and then removes `fc-match`; both offer
+  the whole list.
 - A fake Hyprland listens on `$XDG_RUNTIME_DIR/hypr/SIG/.socket.sock`, answers `j/WHAT` from a
   table the test can change between calls, and records the questions in order (so the test
   sees that the pointer isn't asked once a caret is known). An answer that isn't JSON stands

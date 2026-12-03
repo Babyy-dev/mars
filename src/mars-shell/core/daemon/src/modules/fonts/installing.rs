@@ -7,10 +7,10 @@ use tokio::task::JoinSet;
 
 use super::catalog::{PICKED_FILE_ID, RemoteFile};
 use super::font_kind::FontKind;
-use super::fontconfig;
 use super::install_error::InstallError;
 use crate::modules::theme::settings_file::{Entry, FONT_FAMILY, FONT_ID, FontChoice};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
+use crate::util::fontconfig;
 use crate::util::xdg;
 use mars_fetch::download::{self, DownloadError};
 

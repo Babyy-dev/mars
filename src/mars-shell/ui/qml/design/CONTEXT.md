@@ -33,8 +33,9 @@ never changes how it is used. New parts go in the folder whose first line fits t
 ## Tokens
 
 - `bodyClass` 14.3 is 1.1 x body. Txt role `body` uses it, with fg at 0.75.
-- `emojiScale` 1.25: Noto Color Emoji draws smaller in Qt than in the original at the same
-  pixel size. Every emoji size goes through it.
+- `fontEmoji` is fontconfig's generic `emoji` family, so the system decides the face. Qt draws
+  an emoji face one em tall at the pixel size; `emojiScale` 1.25 is how much larger than its
+  nominal size an emoji is drawn. Every emoji size goes through it.
 - `weight` is regular, in the shell's Geist.
 - `placeholderAlpha` 0.25: an entry's placeholder is dimmer than TERTIARY_ALPHA. A
   multiline field's placeholder is a plain label at TERTIARY_ALPHA.

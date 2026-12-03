@@ -28,7 +28,7 @@ QtObject {
     readonly property int figure: 40
     readonly property real bodyClass: 14.3
     readonly property int glyph: 16
-    readonly property string fontEmoji: "Noto Color Emoji"
+    readonly property string fontEmoji: "emoji"
     readonly property string fontScript: "Noto Sans CJK JP"
     readonly property real emojiScale: 1.25
     readonly property int emojiLarge: 34

@@ -2,7 +2,6 @@ mod catalog;
 mod choosing;
 mod commands;
 mod font_kind;
-mod fontconfig;
 mod install_error;
 mod installing;
 mod runner;

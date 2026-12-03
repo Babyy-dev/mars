@@ -6,6 +6,7 @@ use tokio::task::JoinError;
 
 use crate::mailbox::CmdError;
 use crate::modules::theme::settings_file::SettingsError;
+use crate::util::fontconfig::CacheError;
 
 #[derive(Debug, Error)]
 pub(super) enum InstallError {
@@ -19,10 +20,8 @@ pub(super) enum InstallError {
     Io { path: PathBuf, source: io::Error },
     #[error("{0}")]
     Settings(#[from] SettingsError),
-    #[error("fc-cache: {0}")]
-    CacheNotStarted(io::Error),
-    #[error("fc-cache {}: {said}", folder.display())]
-    Cache { folder: PathBuf, said: String },
+    #[error(transparent)]
+    Cache(CacheError),
     #[error("installing a font stopped: {0}")]
     Stopped(#[from] JoinError),
 }

@@ -7,6 +7,18 @@ recorded over the repo's real data files.
 
 - `~/.local/share/mars/data/emoji.tsv` and `kaomoji.tsv` are stowed from the repo; emoji.tsv is
   built by hand with `mars-emoji-data --build-data`. A `#` line in kaomoji.tsv is a comment.
+- emoji.tsv is the whole list. Which emoji a machine can show is a fact about its emoji font,
+  so fontconfig's `emoji` family (what apps resolve emoji to) is asked once at start: a font
+  installed later counts from the next start. `fc-match` always names some face, falling back
+  to a text font, so the family resolving proves nothing; fontconfig's own mark for an emoji
+  font is the language `und-zsye`. A face with it: only what it draws is offered. A face
+  without it (no emoji font installed): what can be drawn is unknown, the whole list is offered
+  and logged as info. fontconfig not run or its answer unreadable: the whole list, a warning.
+  Joiners, selectors, the keycap mark and tag characters are drawn as part of a sequence, so
+  they need no glyph of their own. Coverage is per code point: a joined sequence (a ZWJ
+  sequence, a flag) whose parts the face has but which it has no single glyph for is still
+  offered, and draws as its parts.
+  The goldens build their data straight from the file, so they don't depend on any font.
 - What's remembered, `$XDG_STATE_HOME/mars/emoji.json`, is written by the Inbox and by core's
   `emoji.use` (a use counted, 20 kept per emoji, saved whole through a `.tmp`); core reads it again whenever it changes (inotify on its folder). The folder
   is made if missing: a dev or test core's scratch state dir
