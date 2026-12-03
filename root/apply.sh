@@ -2,22 +2,18 @@
 # The system-wide half of setup.sh: packages.txt and the root-owned files under root/etc
 # (and root/usr/share, for what is read only from there).
 #   root/apply.sh check [pkg-file...]   as the user: prints what's pending, exits 1 if anything is
+#                                       (2 or more: it couldn't check)
 #   root/apply.sh apply [pkg-file...]   as root (setup.sh runs it through pkexec, or sudo in a terminal)
 # pkg-files are AUR packages setup.sh just built (packages.txt "aur:" lines), to install.
 # Everything is idempotent, so setup.sh only asks for a password when check finds work.
-cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+cd "$(dirname "$(readlink -f "$0")")/.." || exit 2
 mode=${1:-check}
 shift
 aur_built=("$@")
 
-# packages.txt: "optional:" marks an app the Store may remove; once it has, it stays removed
-# (/var/lib/mars-store/removed, written by /etc/mars/store-helper)
-packages=$(awk -v removed=/var/lib/mars-store/removed '
-  BEGIN { while ((getline name < removed) > 0) gone[name] = 1 }
-  /^[[:space:]]*#/ { next }
-  { optional = sub(/^optional:[[:space:]]*/, "") }
-  /^(aur|gone):/ { next }
-  { for (i = 1; i <= NF; i++) if (!(optional && gone[$i])) print $i }' packages.txt)
+# packages.txt for this machine (root/packages reads it). A list that can't be read stops
+# here, in both modes: going on would find nothing to install and report nothing.
+packages=$(root/packages repo) || exit 2
 # DKMS builds against the running kernel's headers, whichever kernel package that is
 kernel_package=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null) &&
   packages+=" $kernel_package-headers"
@@ -30,7 +26,7 @@ as_deps=$(comm -12 <(printf '%s\n' $packages | sed 's/[<>=].*//' | sort -u) <(pa
 # packages.txt "gone:" lines: replaced, so removed where they're still installed ("name?":
 # only while it's an orphaned dependency)
 gone=""
-for p in $(sed -n 's/^gone:[[:space:]]*//p' packages.txt); do
+for p in $(root/packages gone); do
   if [[ $p == *\? ]]; then
     pacman -Qdtq "${p%\?}" >/dev/null 2>&1 && gone+="${p%\?} "
   else

@@ -4,6 +4,10 @@
 # root/apply.sh installs the result in the same password prompt.
 # "optional: <pkg>" (or "optional: aur: <pkg>") lines are apps the Store may remove: once it
 # has, setup.sh leaves them out. The Store shows the rest as part of Mars.
+# "gpu-intel: <pkg>", "gpu-amd: <pkg>", "gpu-nvidia: <pkg>" lines are for machines with a
+# graphics chip of that maker only. The mark comes first on its line, before "optional:",
+# "aur:" or "gone:". root/packages reads this file for setup.sh and root/apply.sh, and
+# refuses a mark it doesn't know.
 
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
 hyprland>=0.57 uwsm hypridle swaybg
@@ -11,9 +15,15 @@ hyprland>=0.57 uwsm hypridle swaybg
 # Hyprland's InputCapture portal; libei comes with Hyprland
 xdg-desktop-portal-hyprland
 # a phone or tablet as one more screen (mars-link's extended display): the picture is
-# encoded on the GPU (VA-API through GStreamer's va plugin, below with the inbox's), so
-# Intel's VA driver; GPU buffers come from mesa's gbm
-intel-media-driver mesa
+# encoded on the GPU (VA-API through GStreamer's va plugin, below with the inbox's); GPU
+# buffers come from mesa's gbm
+mesa
+# graphics, by the maker of the chips the machine has. The kernel and mesa drive Intel's and
+# AMD's; these are the parts beside them: each maker's Vulkan driver (games, GTK 4 apps),
+# and for Intel its VA driver (mesa has AMD's) and the GPU runtime dictation's models run
+# on (src/mars-dictate)
+gpu-intel: vulkan-intel intel-media-driver intel-compute-runtime ocl-icd
+gpu-amd: vulkan-radeon
 # a phone or tablet's speaker and microphone as sound devices (mars-link's sound): its PipeWire
 # nodes are C built into the daemon against libpipewire and Opus; combine-stream plays on several
 libpipewire opus
@@ -105,9 +115,9 @@ jkqtplotter
 pipewire-alsa
 # the calendar (mars-shell's): reading Google's (any) calendars from their iCal links
 python-icalendar python-recurring-ical-events
-# dictation (src/mars-dictate): the GPU runtime its models run on, and wtype for
-# typing where the input method can't (the clipboard and emoji panels use it too)
-intel-compute-runtime ocl-icd wtype
+# dictation (src/mars-dictate): wtype for typing where the input method can't (the
+# clipboard and emoji panels use it too)
+wtype
 # the inbox (src/mars-inbox): Rust to build its daemons (cmake, above, builds the
 # call codec into them); alsa-lib for a call's microphone and speakers; ffmpeg records
 # a voice message (Opus in Ogg, as WhatsApp plays it) and makes link previews' pictures;

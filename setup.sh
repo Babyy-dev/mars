@@ -103,11 +103,9 @@ aur_files() {
     [ "$name" = "$1" ] && echo "$f"
   done < <(makepkg --packagelist)
 }
-# ("optional:" ones the Store removed stay removed: /var/lib/mars-store/removed)
-for pkg in $(awk -v removed=/var/lib/mars-store/removed '
-  BEGIN { while ((getline name < removed) > 0) gone[name] = 1 }
-  { optional = sub(/^optional:[[:space:]]*/, "") }
-  sub(/^aur:[[:space:]]*/, "") { for (i = 1; i <= NF; i++) if (!(optional && gone[$i])) print $i }' packages.txt); do
+# (a packages.txt that can't be read gives no packages here, and the system half below
+# reports it)
+for pkg in $(root/packages aur 2>/dev/null); do
   pacman -T "$pkg" >/dev/null || aur_todo+=("$pkg")
 done
 if [ ${#aur_todo[@]} -gt 0 ]; then
@@ -160,7 +158,12 @@ fi
 # ── System half ──
 # root/apply.sh: missing packages.txt packages, root/etc files. Asks for a password only
 # when something is pending: a polkit dialog when run from the keybind, sudo in a terminal.
-if ! pending=$(root/apply.sh check "${aur_built[@]}"); then
+check_errors=$(mktemp)
+pending=$(root/apply.sh check "${aur_built[@]}" 2>"$check_errors")
+system_half=$?
+[ $system_half -gt 1 ] && problem "couldn't check the system changes" "$(head -c 400 "$check_errors")"
+rm -f "$check_errors"
+if [ $system_half = 1 ]; then
   # the sheet steps aside: the password prompt needs the screen and the keyboard
   [ -t 0 ] && echo "setup.sh: needs your password for: $(echo "$pending" | paste -sd ' ')"
   sheet pause
@@ -288,17 +291,13 @@ changed() {
 }
 theme=~/.config/mars/theme
 
-# What Mars installs (packages.txt), for the Store: "NAME" or "NAME optional" per line. It
-# offers Remove only for the optional ones and shows the rest as part of Mars.
+# What Mars installs here (root/packages store), for the Store: "NAME" or "NAME optional"
+# per line. It offers Remove only for the optional ones and shows the rest as part of Mars.
+# Written only when it differs; a list that can't be read leaves the last one in place.
 part_of_mars=${XDG_STATE_HOME:-$HOME/.local/state}/mars/store/part-of-mars
-if changed store-part-of-mars packages.txt || [ ! -f "$part_of_mars" ]; then
+if store_list=$(root/packages store 2>/dev/null) && [ "$store_list" != "$(cat "$part_of_mars" 2>/dev/null)" ]; then
   mkdir -p "${part_of_mars%/*}"
-  awk '/^[[:space:]]*#/ { next }
-    { optional = sub(/^optional:[[:space:]]*/, "") }
-    /^gone:/ { next }
-    { sub(/^aur:[[:space:]]*/, "")
-      for (i = 1; i <= NF; i++) { name = $i; sub(/[<>=].*/, "", name); print name (optional ? " optional" : "") } }' \
-    packages.txt >"$part_of_mars.new" && mv "$part_of_mars.new" "$part_of_mars"
+  echo "$store_list" >"$part_of_mars.new" && mv "$part_of_mars.new" "$part_of_mars"
 fi
 
 # feature_off ID: true when the machine's settings.toml lists the Mars feature ID under

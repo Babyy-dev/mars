@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# packages.txt as it reads on this machine, one name per line. The only reader of that file:
+#   root/packages repo    what pacman installs from the repos
+#   root/packages aur     the "aur:" packages, which setup.sh builds
+#   root/packages store   everything Mars installs here, as "NAME" or "NAME optional"
+#   root/packages gone    the "gone:" packages, to remove ("NAME?": see root/apply.sh)
+# repo and aur leave out an "optional:" package the Store has removed
+# (/var/lib/mars-store/removed, written by /etc/mars/store-helper).
+# A "gpu-MAKER:" line counts only where a graphics chip of that maker is. The chips are the
+# PCI devices of the display class, from sysfs (lspci would wake a graphics chip that is
+# asleep). MARS_SYSROOT stands in for / under test.
+# The marks of a line come in one order: "gpu-MAKER:", "optional:", "aur:"; or "gpu-MAKER:",
+# "gone:". Any other word with a colon in its name (a maker not known here, a mark out of
+# order or mistyped) fails the read on every machine, and nothing is printed: read as a package name
+# or left out quietly, it would go wrong on some machines only.
+case ${1:-} in
+  repo|aur|store|gone) ;;
+  *) echo "usage: root/packages repo|aur|store|gone" >&2; exit 2 ;;
+esac
+cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+declare -A maker_of=([0x8086]=intel [0x1002]=amd [0x10de]=nvidia)
+here=" "
+for chip in "${MARS_SYSROOT:-}"/sys/bus/pci/devices/*; do
+  [[ $(cat "$chip/class" 2>/dev/null) == 0x03* ]] || continue
+  vendor=$(cat "$chip/vendor" 2>/dev/null)
+  [[ -n $vendor && -n ${maker_of[$vendor]:-} ]] && here+="${maker_of[$vendor]} "
+done
+awk -v list="$1" -v here="$here" -v makers="${maker_of[*]}" -v removed=/var/lib/mars-store/removed '
+  BEGIN { while ((getline name < removed) > 0) removed_by_store[name] = 1 }
+  /^[[:space:]]*(#|$)/ { next }
+  {
+    line = $0
+    for_here = 1
+    maker = match($0, /^gpu-[a-z]+:/) ? " " substr($0, 5, RLENGTH - 5) " " : ""
+    if (maker && index(" " makers " ", maker)) {
+      for_here = index(here, maker)
+      sub(/^gpu-[a-z]+:[[:space:]]*/, "")
+    }
+    optional = sub(/^optional:[[:space:]]*/, "")
+    gone = !optional && sub(/^gone:[[:space:]]*/, "")
+    aur = !gone && sub(/^aur:[[:space:]]*/, "")
+    # a colon is in no package name, only in a version (pkg>=1:2.0)
+    for (i = 1; i <= NF; i++) if ($i ~ /^[^<>=]*:/) { bad = bad "\n  " line; next }
+    if (!for_here) next
+    for (i = 1; i <= NF; i++) {
+      if (gone) { if (list == "gone") out[n++] = $i }
+      else if (list == "store") { name = $i; sub(/[<>=].*/, "", name); out[n++] = name (optional ? " optional" : "") }
+      else if (list == (aur ? "aur" : "repo") && !(optional && removed_by_store[$i])) out[n++] = $i
+    }
+  }
+  END {
+    if (bad) {
+      print "packages.txt: mark not understood (the makers are " makers "):" bad >"/dev/stderr"
+      exit 1
+    }
+    for (i = 0; i < n; i++) print out[i]
+  }' packages.txt
