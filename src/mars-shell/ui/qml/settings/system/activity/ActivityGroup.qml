@@ -7,9 +7,10 @@ Column {
     required property string groupId
     required property string name
     required property ActivityView page
-    readonly property var rows: page.order.rowsOf(groupId)
+    readonly property var rows: page.order.shownOf(groupId)
     readonly property list<string> keys: page.order.keysOf(groupId)
     property bool open: true
+    readonly property bool unfolded: open || page.order.filtering
 
     visible: rows.length > 0
     onKeysChanged: order.follow(keys)
@@ -21,12 +22,12 @@ Column {
         width: group.width
         text: group.name
         trail: group.page.totalsOf(group.rows)
-        open: group.open
+        open: group.unfolded
         onToggled: group.open = !group.open
     }
     Grow {
         width: group.width
-        open: group.open
+        open: group.unfolded
         feel: Tokens.springy(Feels.fit)
         SettingsGroup {
             width: group.width

@@ -6,7 +6,6 @@ Column {
 
     required property ActivityView page
     readonly property var energy: page.energy
-    readonly property real wide: 320
     readonly property var meterNames: ({ package: "the processor's own counter", battery: "the battery" })
     readonly property list<string> meters: (energy.meters ?? []).map(meter => meterNames[meter] ?? meter)
     readonly property var facts: [
@@ -16,7 +15,7 @@ Column {
         ["Idle floor", page.format.watts(energy.idle_w)]
     ].filter(fact => fact[1] !== "")
 
-    width: wide
+    width: Tokens.activityInfoWidth
     padding: Tokens.pad
     spacing: Tokens.pad
 

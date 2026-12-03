@@ -11,7 +11,7 @@ Column {
     readonly property list<string> actions: sample.actions ?? []
     readonly property var shares: page.sharesOf(sample)
     readonly property var actionWords: ({
-        app: "Quit asks each window to close. Force quit stops the app and everything it started.",
+        app: "Quit asks each window to close, or the app itself when it has none. Force quit stops the app and everything it started.",
         sound: "Restarts the sound server and its helpers. Playing audio pauses for a second.",
         portals: "Restarts file pickers and screen sharing. Open pickers close."
     })

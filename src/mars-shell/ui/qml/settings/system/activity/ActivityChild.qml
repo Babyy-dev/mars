@@ -7,7 +7,7 @@ SettingsRow {
     required property ActivityView page
     required property var sample
     required property bool parentOff
-    readonly property var kindWords: ({ window: "Window", process: "Process" })
+    readonly property var kindWords: ({ window: "Window", process: "Process", unit: "Service" })
 
     nested: true
     title: sample.name ?? ""

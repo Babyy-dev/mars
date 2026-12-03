@@ -19,6 +19,17 @@ Group {
     readonly property real gaugeWidth: (inner.width - (gauges - 1) * Tokens.cardPad) / gauges
     readonly property real specWidth: (inner.width - (specColumns - 1) * specGap) / specColumns
     readonly property real specGap: 2 * Tokens.cardPad
+    readonly property var disk: summary.disk ?? ({})
+
+    function gaugeX(column: int): real {
+        return column * (gaugeWidth + Tokens.cardPad)
+    }
+    function memoryCaption(): string {
+        if (!(memory.total_bytes > 0))
+            return ""
+        const total = `of ${format.bytes(memory.total_bytes)}`
+        return memory.swap_used_bytes > 0 ? `${total} · ${format.bytes(memory.swap_used_bytes)} in swap` : total
+    }
 
     Item {
         width: card.width
@@ -32,29 +43,67 @@ Group {
 
             Row {
                 spacing: Tokens.cardPad
-                RingGauge {
+                ActivityGauge {
                     width: card.gaugeWidth
+                    page: card.page
+                    key: "cpu"
+                    lastMinute: card.cpu.last_minute
+                    whole: card.percent
                     level: (card.cpu.percent ?? 0) / card.percent
                     inside: `${Math.round(card.cpu.percent ?? 0)}%`
                     label: "CPU"
                     main: card.cpu.cores ? card.format.counted(card.cpu.cores, "core", "cores") : ""
                     caption: card.cpu.model ?? ""
                 }
-                RingGauge {
+                ActivityGauge {
+                    id: memoryGauge
                     width: card.gaugeWidth
+                    page: card.page
+                    key: "memory"
+                    lastMinute: card.memory.last_minute
+                    whole: card.memory.total_bytes ?? 0
                     level: card.memory.total_bytes > 0 ? card.memory.used_bytes / card.memory.total_bytes : 0
-                    inside: `${Math.round(level * card.percent)}%`
+                    inside: `${Math.round(memoryGauge.level * card.percent)}%`
                     label: "Memory"
                     main: `${card.format.bytes(card.memory.used_bytes ?? 0)} used`
-                    caption: card.memory.total_bytes > 0 ? `of ${card.format.bytes(card.memory.total_bytes)}` : ""
+                    caption: card.memoryCaption()
                 }
-                RingGauge {
+                ActivityGauge {
                     width: card.gaugeWidth
+                    page: card.page
+                    key: "gpu"
+                    lastMinute: card.gpu.last_minute
+                    whole: card.percent
                     level: (card.gpu.busy_percent ?? 0) / card.percent
                     inside: `${Math.round(card.gpu.busy_percent ?? 0)}%`
                     label: "GPU"
                     main: card.gpu.name ?? ""
                     caption: card.gpu.memory_bytes > 0 ? `${card.format.bytes(card.gpu.memory_bytes)} of memory held` : ""
+                }
+            }
+            Hairline { width: inner.width }
+            Item {
+                width: inner.width
+                height: diskFact.implicitHeight
+                NamedValue {
+                    id: diskFact
+                    width: card.gaugeWidth
+                    name: "Disk"
+                    value: card.format.diskRate(card.disk.bytes_per_second ?? null)
+                }
+                NamedValue {
+                    x: card.gaugeX(1)
+                    width: card.gaugeWidth
+                    visible: value !== ""
+                    name: "Network"
+                    value: card.format.network(card.summary.network ?? null)
+                }
+                NamedValue {
+                    x: card.gaugeX(2)
+                    width: card.gaugeWidth
+                    visible: value !== ""
+                    name: card.format.heatName(card.cpu.celsius ?? null)
+                    value: card.format.heat(card.cpu.celsius ?? null, card.cpu.ghz ?? null)
                 }
             }
             Hairline { width: inner.width }
@@ -118,27 +167,12 @@ Group {
                 rowSpacing: Tokens.controlGap
                 Repeater {
                     model: card.page.specs.length
-                    Item {
-                        id: spec
+                    NamedValue {
                         required property int index
                         readonly property var fact: card.page.specs[index] ?? ["", ""]
                         width: card.specWidth
-                        height: specName.implicitHeight
-                        Txt {
-                            id: specName
-                            role: "sub"
-                            text: spec.fact[0]
-                        }
-                        Txt {
-                            anchors.right: parent.right
-                            width: Math.min(implicitWidth, parent.width - specName.implicitWidth - Tokens.gap)
-                            horizontalAlignment: Text.AlignRight
-                            elide: Text.ElideRight
-                            role: "meta"
-                            color: Theme.fg
-                            num: true
-                            text: spec.fact[1]
-                        }
+                        name: fact[0]
+                        value: fact[1]
                     }
                 }
             }

@@ -141,8 +141,9 @@ Facts the code can't show:
 ## Activity
 
 - The page is `activity/ActivityView`, fed core's `activity` topic (core/daemon/src/modules/
-  activity) by `ActivityPage`. It subscribes only while the page shows (an empty topic name
-  otherwise): core samples only while someone subscribes. The page keeps the last snapshot
+  activity) by `ActivityPage`. It subscribes only while the page is on screen (`OnScreen.shown`;
+  an empty topic name otherwise), not merely visible, which stays true on a hidden workspace:
+  core samples only while someone subscribes. The page keeps the last snapshot
   while hidden, so coming back shows it at once (no rings filling from zero, rows keep their
   open state) and the next snapshot glides from there.
 - Rows come unsorted; the default order is the topic's. A column sorts at once, then re-sorts
@@ -169,6 +170,15 @@ Facts the code can't show:
   back if the menu closes without the choice; the choice sends `with_dependents: true`, as
   decided when it asked.
 - The energy info is the page's Menu with `overChoices` (`ActivityEnergyInfo`), its numbers live.
+  Force Quit's confirm is the same Menu with `ActivityQuitInfo` over its one choice: the windows
+  that close (at most six, then a count) and the row's `processes`, as they were when asked
+  (a list remade every second rebuilt the sheet under the pointer).
+- The filter field sits on the title's line (`SettingsPage.titleTrail`). The page takes focus when
+  it is shown and enabled (a section coming back mid fade was never hidden), so a letter typed
+  while nothing else takes text goes to the field (`ListKeys.typedLetter`, as the Store does).
+  Escape clears it wherever focus is in the page, then gives focus back. `ActivityOrder.matches`
+  keeps a row whose name or any child's name holds the text; a row kept only for a child opens
+  while it is, groups unfold, and group totals are of the rows shown. Hidden rows stay made.
 
 ## Play (the game page)
 

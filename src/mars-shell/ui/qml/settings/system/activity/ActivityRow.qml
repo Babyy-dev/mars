@@ -19,7 +19,10 @@ SettingsRow {
     readonly property bool restartShown: restarting || working === "restarting"
     property bool restarted: false
     property bool flipTakesOthers: false
+    readonly property bool foundInside: page.order.matchesOnlyInside(sample)
+    property bool openedToShowFound: false
 
+    visible: page.order.matches(sample)
     title: sample.name ?? ""
     lead: page.format.glyphOf(sample)
     iconNames: (sample.icon ?? "") !== "" ? [sample.icon] : null
@@ -31,6 +34,15 @@ SettingsRow {
     clickable: true
     onClicked: expanded = !expanded
     transform: Resorted { item: entry; index: entry.index }
+    onFoundInsideChanged: {
+        if (foundInside && !expanded) {
+            expanded = true
+            openedToShowFound = true
+        } else if (!foundInside && openedToShowFound) {
+            expanded = false
+            openedToShowFound = false
+        }
+    }
 
     function askFlip(on: bool, control: Switch, answered: var): void {
         flipTakesOthers = !on && offTakesOthers

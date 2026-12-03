@@ -7,6 +7,7 @@ SettingsPage {
     property var activity: ({})
     property bool live: true
     property string sortKey
+    property var quitAsked: ({})
     readonly property var summary: activity.summary ?? ({})
     readonly property var energy: activity.energy ?? ({})
     readonly property var groups: activity.groups ?? []
@@ -32,6 +33,30 @@ SettingsPage {
         groups: view.groups
         live: view.live
         sortKey: view.sortKey
+        filter: filterField.text
+    }
+
+    readonly property bool takesKeys: enabled && visible
+
+    Component.onCompleted: takeKeys()
+    onTakesKeysChanged: takeKeys()
+    Keys.onPressed: event => {
+        const letter = ListKeys.typedLetter(event)
+        if (letter === "")
+            return
+        event.accepted = true
+        filterField.setText(filterField.text + letter)
+        filterField.focusField()
+    }
+    Keys.onEscapePressed: event => {
+        event.accepted = filterField.text !== ""
+        if (event.accepted)
+            filterField.clear()
+    }
+
+    function takeKeys(): void {
+        if (takesKeys)
+            forceActiveFocus()
     }
 
     function cellsOf(row: var): var {
@@ -55,6 +80,17 @@ SettingsPage {
     }
     function shareOf(part: real, whole: real): real {
         return whole > 0 && part > 0 ? Math.min(1, part / whole) : 0
+    }
+    function rowWithId(id: string): var {
+        for (const group of groups) {
+            const row = (group.rows ?? []).find(row => row.id === id)
+            if (row)
+                return row
+        }
+        return null
+    }
+    function sortBy(key: string): void {
+        sortKey = sortKey === key ? "" : key
     }
     function sharesOf(row: var): var {
         const shares = [
@@ -86,8 +122,9 @@ SettingsPage {
                                `${others} ${dependents.length === 1 ? "needs" : "need"} ${name} and turn${dependents.length === 1 ? "s" : ""} off with it.`, answered)
     }
     function askForceQuit(row: var, button: Item): void {
-        menu.confirm(button, "Force Quit", `Force quit ${row.name}? Unsaved work is lost.`,
-                     () => view.run("activity.force_quit", { id: row.id }, null))
+        quitAsked = row
+        menu.overChoices = view.quitInfo
+        menu.confirm(button, "Force Quit", "", () => view.run("activity.force_quit", { id: row.id }, null))
     }
     function showEnergyInfo(button: Item): void {
         menu.overChoices = view.energyInfo
@@ -134,6 +171,24 @@ SettingsPage {
     readonly property Component energyInfo: Component {
         ActivityEnergyInfo { page: view }
     }
+    readonly property Component quitInfo: Component {
+        ActivityQuitInfo { row: view.quitAsked }
+    }
+
+    titleTrail: Field {
+        id: filterField
+        kind: "search"
+        placeholder: "Filter"
+        onKeyPressed: event => {
+            if (event.key !== Qt.Key_Escape)
+                return
+            event.accepted = true
+            if (filterField.text !== "")
+                filterField.clear()
+            else
+                filterField.focus = false
+        }
+    }
 
     ActivitySummary {
         width: parent.width
@@ -147,7 +202,12 @@ SettingsPage {
         pinLine: view.pinLine
         columns: view.columns
         sortKey: view.sortKey
-        onPicked: key => view.sortKey = view.sortKey === key ? "" : key
+        onPicked: key => view.sortBy(key)
+    }
+    EmptyState {
+        visible: view.order.filtering && !view.order.anyShown
+        glyph: Tokens.glyphSearch
+        text: `Nothing matches “${view.order.filter.trim()}”`
     }
     Repeater {
         model: view.groupNames

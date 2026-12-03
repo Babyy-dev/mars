@@ -734,6 +734,7 @@ QtObject {
     readonly property int spinMs: 900
     readonly property int settingsCardPad: 12
     readonly property int settingsContentMax: 900
+    readonly property int activityInfoWidth: 320
     readonly property int roomyRow: 52
     readonly property int roomyRowRoom: 12
     readonly property int keycapGap: 3
