@@ -56,9 +56,13 @@ stub_resolv() {
 owner=$(stat -c %U .)
 in_input() { id -nG "$owner" | tr ' ' '\n' | grep -qx input; }
 # The terminal's shell is zsh: zsh/.zshrc carries the prompt Settings picks and the aliases
-# Settings > Commands lists, and bash reads none of it. A new account has bash; any other
-# shell was picked by its owner and stays.
+# Settings > Commands lists, and bash reads none of it. A new account has bash and is switched.
+# The first apply notes in $shell_kept that the shell was looked at: any other shell stays,
+# and so does bash picked later. A checkout that is root's is not looked at.
+shell_kept=/var/lib/mars/shell-kept
+shell_unseen() { [ ! -e $shell_kept ] && [ "$owner" != root ]; }
 has_bash() { [[ $(getent passwd "$owner" | cut -d: -f7) == */bash ]]; }
+to_zsh() { ! has_bash || { [ -x /usr/bin/zsh ] && usermod -s /usr/bin/zsh "$owner"; }; }
 # Hibernation, for mars-sleep's suspend-then-hibernate: a swap file of half the RAM (what
 # memory compresses to, typically; systemd falls back to suspend when it can't hold it). The
 # systemd initramfs resumes from the HibernateLocation EFI variable systemd writes when it
@@ -239,7 +243,7 @@ if [ "$mode" = check ]; then
     changed_hidden "$f" && pending+=("${f#root}")
   done
   in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
-  has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
+  shell_unseen && has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
   systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
@@ -278,6 +282,13 @@ done
 # Packages can fail for reasons outside this repo (a mirror mid-sync 404s): note it, apply
 # everything else anyway, and exit 1 at the end so setup.sh reports it.
 pkg_failed=0
+# once MARKER CMD...: a step taken one time. MARKER notes that it is done, so what the person
+# changes afterwards stays; a failure is noted like a package's and tried again next run.
+once() {
+  local marker=$1
+  shift
+  if "$@"; then install -Dm644 /dev/null "$marker"; else pkg_failed=1; fi
+}
 for f in $(old_camera_build); do
   rm "$f"
 done
@@ -401,7 +412,7 @@ if [ $hwdb = 1 ]; then
 fi
 
 in_input || gpasswd -a "$owner" input >/dev/null
-if has_bash && [ -x /usr/bin/zsh ]; then usermod -s /usr/bin/zsh "$owner"; fi
+shell_unseen && once $shell_kept to_zsh
 # keyd turns the Copilot key into F24, dictation's key (root/etc/keyd)
 keyd=0
 for src in root/etc/keyd/*.conf; do
@@ -510,9 +521,7 @@ for src in $(network_dropins); do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && dropins=1
 done
 [ $dropins = 1 ] && networkctl reload
-if [ ! -e $address_kept ]; then
-  if /etc/mars/wifi-address keep-saved; then install -Dm644 /dev/null $address_kept; else pkg_failed=1; fi
-fi
+[ -e $address_kept ] || once $address_kept /etc/mars/wifi-address keep-saved
 if [ -e $address_kept ]; then
   iwd=0
   for src in root/etc/iwd/*.conf; do
