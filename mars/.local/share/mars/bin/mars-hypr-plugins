@@ -36,17 +36,30 @@ if [ "$mode" = after-update ]; then
   cmp -s "$headers" "$built_for" && exit 0
 fi
 
-pids=() names=()
+# At once, up to one per GB of RAM: a plugin's compiler takes about half a GB, and all of them
+# together on 4 GB got the build killed for stalling on memory
+at_once=$(awk '/^MemTotal/ { print int($2 / 1048576) + 1 }' /proc/meminfo)
+pids=() names=() running=0
+declare -A result
+reap() {
+  local pid
+  wait -n -p pid
+  result[$pid]=$?
+  running=$((running - 1))
+}
 for mk in "$repo"/src/hypr/plugins/*/Makefile; do
   grep -q 'mars/plugins' "$mk" || continue
   dir=${mk%/Makefile}
   names+=("${dir##*/}")
+  [ "$running" -ge "$at_once" ] && reap
   make -s -C "$dir" install >"$tmp/${dir##*/}.log" 2>&1 &
   pids+=($!)
+  running=$((running + 1))
 done
+while [ "$running" -gt 0 ]; do reap; done
 failed=()
 for i in "${!pids[@]}"; do
-  wait "${pids[i]}" && continue
+  [ "${result[${pids[i]}]}" = 0 ] && continue
   failed+=("${names[i]}")
   echo "${names[i]}:" >&2
   cat "$tmp/${names[i]}.log" >&2
