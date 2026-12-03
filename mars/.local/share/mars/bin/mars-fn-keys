@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # Fn-key actions the Samsung Galaxy Book only reports as ACPI notifications.
 #
-# These keys never become key events: the samsung_galaxybook driver passes the
-# notification to acpid, so read acpid's socket (world-readable, no root needed)
-# and act on them here, in the user session.
+# These keys never become key events: the samsung_galaxybook driver hands each
+# notification it has no key for to the kernel's ACPI event channel (the generic netlink
+# family "acpi_event", open to every user), so listen there and act on them here, in the
+# user session. On other laptops the kernel turns such keys into key events and Hyprland
+# binds them (bindings/media.lua); mars-fn-keys.service only starts on a Galaxy Book.
 #
 #   F1      0x7c         open or close Settings, when the top row is media keys (Fn lock off)
 #   Fn+F11  0x6f         toggle the camera (mars-toggle-camera)
@@ -15,25 +17,119 @@
 # Fn+F10 (mic mute) also sends 0x6e, but it arrives as XF86AudioMicMute too and
 # Hyprland handles it (bindings/media.lua).
 
+import errno
 import socket
+import struct
 import subprocess
 
-SOCKET = "/run/acpid.socket"
-
+DEVICE_CLASS = "samsung-galaxybook"
 ACTIONS = {
-    "0000007c": ["mars-shell", "toggle", "settings"],
-    "0000006f": ["mars-toggle-camera"],
-    "0000007f": ["mars-osd", "switch", "padlock", "off", "Fn lock off"],
-    "00000080": ["mars-osd", "switch", "padlock", "on", "Fn lock on"],
+    0x7C: ["mars-shell", "toggle", "settings"],
+    0x6F: ["mars-toggle-camera"],
+    0x7F: ["mars-osd", "switch", "padlock", "off", "Fn lock off"],
+    0x80: ["mars-osd", "switch", "padlock", "on", "Fn lock on"],
 }
 
-sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-sock.connect(SOCKET)
-# Lines look like: "samsung-galaxybook SAM0430:00 0000007f 00000001"
-for line in sock.makefile("r", encoding="utf-8", errors="replace"):
-    parts = line.split()
-    if len(parts) >= 3 and parts[0] == "samsung-galaxybook" and parts[2] in ACTIONS:
-        subprocess.Popen(ACTIONS[parts[2]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# linux/netlink.h, linux/genetlink.h
+NETLINK_GENERIC = 16
+SOL_NETLINK = 270
+NETLINK_ADD_MEMBERSHIP = 1
+NLM_F_REQUEST = 1
+NLMSG_ERROR = 2
+GENL_ID_CTRL = 16
+CTRL_CMD_GETFAMILY = 3
+CTRL_ATTR_FAMILY_ID = 1
+CTRL_ATTR_FAMILY_NAME = 2
+CTRL_ATTR_MCAST_GROUPS = 7
+CTRL_ATTR_MCAST_GRP_NAME = 1
+CTRL_ATTR_MCAST_GRP_ID = 2
+NLA_TYPE_MASK = 0x3FFF
+# drivers/acpi/event.c
+FAMILY = "acpi_event"
+GROUP = "acpi_mc_group"
+ACPI_GENL_ATTR_EVENT = 1
+# struct acpi_genl_event: device_class[20], bus_id[15], type, data
+EVENT = struct.Struct("=20s15sxII")
 
-# acpid closed the socket (restart): exit so systemd reconnects us.
-raise SystemExit(1)
+MESSAGE_HEADER = struct.Struct("=IHHII")  # nlmsghdr: length, type, flags, sequence, port
+GENERIC_HEADER = struct.Struct("=BBH")  # genlmsghdr: command, version, reserved
+ATTRIBUTE_HEADER = struct.Struct("=HH")  # nlattr: length, type
+HEADERS = MESSAGE_HEADER.size + GENERIC_HEADER.size
+
+
+def aligned(length):
+    return (length + 3) & ~3
+
+
+def attributes(data):
+    """The {type: payload} of a run of netlink attributes."""
+    found = {}
+    while len(data) >= ATTRIBUTE_HEADER.size:
+        length, kind = ATTRIBUTE_HEADER.unpack_from(data)
+        if length < ATTRIBUTE_HEADER.size:
+            break
+        found[kind & NLA_TYPE_MASK] = data[ATTRIBUTE_HEADER.size : length]
+        data = data[aligned(length) :]
+    return found
+
+
+def text(payload):
+    return payload.split(b"\0", 1)[0].decode(errors="replace")
+
+
+def messages(data):
+    """(type, body after the generic header) of each netlink message in one datagram."""
+    while len(data) >= MESSAGE_HEADER.size:
+        length, kind, _flags, _sequence, _port = MESSAGE_HEADER.unpack_from(data)
+        if length < MESSAGE_HEADER.size:
+            break
+        yield kind, data[HEADERS:length]
+        data = data[aligned(length) :]
+
+
+def family_and_group(sock):
+    """The numbers this kernel gave the ACPI event family and its one group."""
+    name = FAMILY.encode() + b"\0"
+    attribute = ATTRIBUTE_HEADER.pack(ATTRIBUTE_HEADER.size + len(name), CTRL_ATTR_FAMILY_NAME)
+    attribute += name + b"\0" * (aligned(len(name)) - len(name))
+    body = GENERIC_HEADER.pack(CTRL_CMD_GETFAMILY, 1, 0) + attribute
+    request = MESSAGE_HEADER.pack(MESSAGE_HEADER.size + len(body), GENL_ID_CTRL, NLM_F_REQUEST, 1, 0)
+    sock.send(request + body)
+    for kind, body in messages(sock.recv(65536)):
+        if kind == NLMSG_ERROR:
+            break
+        reply = attributes(body)
+        family = reply.get(CTRL_ATTR_FAMILY_ID, b"")
+        for group in attributes(reply.get(CTRL_ATTR_MCAST_GROUPS, b"")).values():
+            group = attributes(group)
+            number = group.get(CTRL_ATTR_MCAST_GRP_ID, b"")
+            named = text(group.get(CTRL_ATTR_MCAST_GRP_NAME, b"")) == GROUP
+            if named and len(family) >= 2 and len(number) >= 4:
+                return struct.unpack_from("=H", family)[0], struct.unpack_from("=I", number)[0]
+    raise SystemExit(f"mars-fn-keys: this kernel has no {FAMILY} events")
+
+
+def main():
+    sock = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, NETLINK_GENERIC)
+    sock.bind((0, 0))
+    family, group = family_and_group(sock)
+    sock.setsockopt(SOL_NETLINK, NETLINK_ADD_MEMBERSHIP, group)
+    while True:
+        try:
+            data = sock.recv(65536)
+        except OSError as error:
+            if error.errno == errno.ENOBUFS:  # more events than we read: some were dropped
+                continue
+            raise
+        for kind, body in messages(data):
+            event = attributes(body).get(ACPI_GENL_ATTR_EVENT) if kind == family else None
+            if event is None or len(event) < EVENT.size:
+                continue
+            device_class, _bus_id, code, _data = EVENT.unpack_from(event)
+            if text(device_class) == DEVICE_CLASS and code in ACTIONS:
+                subprocess.Popen(
+                    ACTIONS[code], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+
+
+main()

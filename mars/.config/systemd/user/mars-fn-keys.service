@@ -4,12 +4,13 @@ Description=Fn-key actions the Galaxy Book only reports over ACPI (camera, Fn lo
 # which mars-osd and mars-toggle-camera need to show anything.
 After=graphical-session.target
 PartOf=graphical-session.target
-ConditionPathExists=/run/acpid.socket
+# Only where the kernel loaded the Galaxy Book's driver: any other machine skips this unit
+ConditionPathExists=/sys/bus/platform/drivers/samsung-galaxybook
 
 [Service]
 Slice=app-mars\x2dlaptop.slice
 Type=simple
-Restart=always
+Restart=on-failure
 RestartSec=2
 ExecStart=%h/.local/share/mars/bin/mars-fn-keys
 StandardOutput=journal
