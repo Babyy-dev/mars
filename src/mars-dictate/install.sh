@@ -8,6 +8,10 @@ here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 data=${XDG_DATA_HOME:-$HOME/.local/share}/mars-dictate
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/mars-dictate
 venv=$data/venv
+# Switched off in Settings: nothing is installed (the next setup.sh run after it is switched
+# on does). And not at all under 8 GB of RAM: its two models hold about 3 GB while it runs.
+feature_off dictation 2>/dev/null && exit 0
+[ "$(awk '/^MemTotal/ { print int($2 / 1048576) }' /proc/meminfo)" -ge 7 ] || exit 0
 mkdir -p "$data/models" "$cache"
 exec 9>"$cache/install.lock"
 flock -n 9 || exit 0 # one at a time; the one running finishes the job
@@ -82,9 +86,7 @@ touch "$data/ready"
 # The service waits for "ready". One already running restarts if it's on an old venv's
 # libraries, or a model changed under it: setup.sh restarts it for new code at once, and
 # that code may want a model this run only now made.
-if feature_off dictation 2>/dev/null; then
-  :
-elif [ $rebuilt = 1 ] || [ $converted = 1 ]; then
+if [ $rebuilt = 1 ] || [ $converted = 1 ]; then
   systemctl --user restart mars-dictate.service
 else
   systemctl --user start mars-dictate.service
