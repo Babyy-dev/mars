@@ -102,6 +102,32 @@ grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ];
 # that decision in $docker_kept so check stops asking.
 docker_kept=/var/lib/mars/docker-at-boot
 docker_at_boot() { systemctl is-enabled -q docker.service 2>/dev/null && [ ! -e $docker_kept ]; }
+# The boot partition (the EFI one: vfat on /boot, /efi or /boot/efi) is mounted when something
+# first reads it and let go two minutes after the last use, where /etc/fstab mounted it at
+# every boot; that is how systemd mounts one fstab doesn't list. Nothing reads it
+# while the system starts, and everything else waited for its check and its mount (0.7 s
+# where the driver for it loaded late). Unmounted, a power cut can't damage it either. A
+# kernel update still finds the driver: kernel-modules-hook keeps the running kernel's.
+# Done once, noted in $boot_part_kept, so a line changed back by hand stays;
+# /etc/fstab.mars-old is the file as it was. Only the rewritten lines are checked (findmnt
+# fails the whole file for any disk that isn't plugged in), and the new file takes the old
+# one's place in one rename.
+boot_part_kept=/var/lib/mars/boot-partition-on-demand
+boot_part_line='^[^#[:space:]]+[[:space:]]+/(boot|efi|boot/efi)/?[[:space:]]+vfat[[:space:]]+[^[:space:]]+'
+boot_part_lazy='noauto|x-systemd\.automount'
+boot_part_at_boot() {
+  [ ! -e $boot_part_kept ] &&
+    grep -E "$boot_part_line" /etc/fstab 2>/dev/null | grep -qvE "$boot_part_lazy"
+}
+boot_part_on_demand() {
+  local new=/etc/fstab.mars-new ok=0
+  sed -E "/$boot_part_lazy/!s@($boot_part_line)@\\1,noauto,x-systemd.automount,x-systemd.idle-timeout=2min@" /etc/fstab >$new &&
+    grep -E "$boot_part_line" $new >$new.lines && findmnt --verify --tab-file $new.lines >/dev/null &&
+    chmod --reference=/etc/fstab $new && cp -p /etc/fstab /etc/fstab.mars-old &&
+    mv $new /etc/fstab && systemctl daemon-reload || ok=1
+  rm -f $new $new.lines
+  return $ok
+}
 # Wi-Fi privacy: each network sees its own hardware address (root/etc/iwd/main.conf), and the
 # hostname and the machine-wide DHCP identity stay off the networks the laptop joins
 # (drop-ins for the installer's .network files, only where those files are). Networks saved
@@ -234,6 +260,7 @@ if [ "$mode" = check ]; then
     done
   fi
   docker_at_boot && pending+=("Docker starts on first use, not at every boot")
+  boot_part_at_boot && pending+=("/etc/fstab: the boot partition is mounted when first read, not at every boot (from the next restart)")
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
   systemctl is-enabled -q mars-energy.socket 2>/dev/null || pending+=("enable mars-energy.socket (energy readings for Activity)")
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
@@ -573,6 +600,7 @@ if grub_here; then
   done
   [ $grub = 1 ] && { grub-mkconfig -o /boot/grub/grub.cfg || pkg_failed=1; }
 fi
+boot_part_at_boot && once $boot_part_kept boot_part_on_demand
 if docker_at_boot; then
   if grep -qsE '"RestartPolicy":\{"Name":"(always|unless-stopped|on-failure)"' /var/lib/docker/containers/*/hostconfig.json /dev/null; then
     install -Dm644 /dev/null $docker_kept
