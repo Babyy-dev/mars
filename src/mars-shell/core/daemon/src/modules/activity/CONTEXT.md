@@ -172,6 +172,15 @@ core", so a feature without a slice (Depth effects) can still say it.
   of its `core_modules` gets `$XDG_RUNTIME_DIR/mars/<module>-off`, the file focus already
   follows; core puts those back from the off list before any module starts (the runtime dir is
   gone after a reboot, and a module reading its file first would see the feature on).
+- systemd counts a unit file that is itself a symlink in `$XDG_CONFIG_HOME/systemd/user` as
+  linked, and `DisableUnitFiles` removes a linked unit's file along with its `.wants` links.
+  Every Mars unit file is such a link (stow), so a plain disable left "no such unit" for the
+  next "on". The links read before the call that its reply lists as unlinked are put back with
+  the same target text, so stow still owns them; a link whose name differs from its target's
+  is an alias that enabling made, and stays removed. No reload is needed: the manager finds the
+  file again on the next start.
+- A plan runs step by step. A step that fails leaves the off list as it was before that step
+  and the earlier steps written, and the row's "stopping"/"starting" ends with the refusal.
 - On: `EnableUnitFiles` + `StartUnit`, `start` commands run as apps in `<slice>` (spawn's scope),
   module files removed. Features it `requires` that are off come on first.
 - Either way each of the feature's `core_modules` whose file really appeared or went is then

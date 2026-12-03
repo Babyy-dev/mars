@@ -95,6 +95,10 @@ impl InFlight {
         self.rows.insert(id, (pending, Instant::now()));
     }
 
+    pub(super) fn end(&mut self, id: &str) {
+        self.rows.remove(id);
+    }
+
     pub(super) fn settle(&mut self, rows: &[Row]) {
         self.rows.retain(|id, (pending, since)| {
             !pending.settled(presence_of(rows, id), since.elapsed())

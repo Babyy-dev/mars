@@ -93,15 +93,20 @@ impl Module for Activity {
                 match (woke, watching.as_mut()) {
                     (Woke::Subscription, _) | (Woke::Tick, None) => {}
                     (Woke::Tick, Some(open)) => ctx.state(topic::TOPIC, open.tick().await?),
-                    (Woke::Command(cmd), None) => answer(&ctx, cmd).await,
+                    (Woke::Command(cmd), None) => {
+                        answer(&ctx, cmd).await;
+                    }
                     (Woke::Command(cmd), Some(open)) => {
                         let pending = Pending::of_command(&cmd.verb, &cmd.args)
                             .filter(|_| ctx.acting().is_ok());
-                        if let Some((id, pending)) = pending {
-                            open.begin(id, pending);
+                        if let Some((id, pending)) = &pending {
+                            open.begin(id.clone(), *pending);
                             ctx.state(topic::TOPIC, open.tick().await?);
                         }
-                        answer(&ctx, cmd).await;
+                        let acted = answer(&ctx, cmd).await;
+                        if let Some((id, _)) = pending.filter(|_| !acted) {
+                            open.end(&id);
+                        }
                         open.lay_out_again();
                     }
                 }
@@ -131,12 +136,14 @@ pub(super) fn mark_modules_of_off_features() {
     }
 }
 
-async fn answer(ctx: &Ctx, cmd: Cmd) {
+async fn answer(ctx: &Ctx, cmd: Cmd) -> bool {
     let answer = match ctx.acting() {
         Err(denied) => Err(denied),
         Ok(()) => act(ctx, &cmd).await,
     };
+    let acted = answer.is_ok();
     cmd.reply.send(answer);
+    acted
 }
 
 async fn act(ctx: &Ctx, cmd: &Cmd) -> Result<Value, CmdError> {
@@ -193,10 +200,14 @@ async fn switch_all(
     plan: &switching::Plan,
 ) -> Result<(), CmdError> {
     for id in &plan.turn_off {
-        switcher.turn_off(off, id).await?;
+        let mut after = off.clone();
+        switcher.turn_off(&mut after, id).await?;
+        *off = after;
     }
     for id in &plan.turn_on {
-        switcher.turn_on(off, id).await?;
+        let mut after = off.clone();
+        switcher.turn_on(&mut after, id).await?;
+        *off = after;
     }
     Ok(())
 }

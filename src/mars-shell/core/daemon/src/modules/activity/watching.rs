@@ -203,6 +203,10 @@ impl Watching {
         self.in_flight.begin(id, pending);
     }
 
+    pub(super) fn end(&mut self, id: &str) {
+        self.in_flight.end(id);
+    }
+
     pub(super) fn lay_out_again(&mut self) {
         if let Some(sampling) = self.sampling.as_mut() {
             sampling.laid_out = None;
