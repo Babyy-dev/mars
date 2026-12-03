@@ -11,6 +11,7 @@ use tokio::time::Instant;
 use crate::module::Ctx;
 use crate::options::Profile;
 use crate::util::charge;
+use crate::util::cpu_sensor::cpu_celsius;
 use crate::util::remove_if_present;
 use crate::util::spawn_detached;
 use crate::util::sysfs;
@@ -24,11 +25,9 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 const HOLD_AT_MOST: Duration = Duration::from_hours(3);
 const HOT_CELSIUS: f64 = 90.0;
 const HOT_CHECKS_IN_A_ROW: u32 = 3;
-const MILLIDEGREES_PER_DEGREE: f64 = 1000.0;
 const POWER_SUPPLIES: &str = "/sys/class/power_supply";
 const LID_BUTTONS: &str = "/proc/acpi/button/lid";
-const THERMAL_ZONES: &str = "/sys/class/thermal";
-const CPU_PACKAGE_ZONE: &str = "x86_pkg_temp";
+const SYSTEM_ROOT: &str = "/";
 
 #[derive(PartialEq, Eq)]
 enum BusyFile {
@@ -130,7 +129,8 @@ impl Awake {
             self.check_at = None;
             return;
         };
-        let hot = lid_closed() && cpu_celsius().is_some_and(|c| c >= HOT_CELSIUS);
+        let hot =
+            lid_closed() && cpu_celsius(Path::new(SYSTEM_ROOT)).is_some_and(|c| c >= HOT_CELSIUS);
         self.hot_checks = if hot { self.hot_checks + 1 } else { 0 };
         if held > HOLD_AT_MOST || battery_low() || self.hot_checks >= HOT_CHECKS_IN_A_ROW {
             self.check_at = None;
@@ -189,18 +189,4 @@ fn lid_closed() -> bool {
         .flatten()
         .find_map(|button| fs::read_to_string(button.path().join("state")).ok())
         .is_some_and(|state| state.contains("closed"))
-}
-
-fn cpu_celsius() -> Option<f64> {
-    fs::read_dir(THERMAL_ZONES)
-        .ok()?
-        .flatten()
-        .filter(|zone| {
-            zone.file_name()
-                .to_string_lossy()
-                .starts_with("thermal_zone")
-        })
-        .find(|zone| sysfs::text(&zone.path().join("type")).as_deref() == Some(CPU_PACKAGE_ZONE))
-        .and_then(|zone| sysfs::text(&zone.path().join("temp"))?.parse::<f64>().ok())
-        .map(|millidegrees| millidegrees / MILLIDEGREES_PER_DEGREE)
 }

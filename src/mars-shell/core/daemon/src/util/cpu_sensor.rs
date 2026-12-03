@@ -17,6 +17,13 @@ const WHOLE_CPU_INPUT: &str = "temp1_input";
 const MILLIDEGREES_PER_DEGREE: f64 = 1000.0;
 
 #[must_use]
+pub(crate) fn cpu_celsius(root: &Path) -> Option<f64> {
+    cpu_sensors(root)?
+        .iter()
+        .find_map(|sensor| celsius_at(&input_of(sensor)))
+}
+
+#[must_use]
 pub(crate) fn cpu_input(root: &Path) -> Option<PathBuf> {
     cpu_sensors(root)?
         .iter()
@@ -78,7 +85,7 @@ mod tests {
 
     fn read(case: &str, sensors: &[(&str, &[(&str, &str)])]) -> Option<f64> {
         let root = machine(case, sensors);
-        let celsius = cpu_input(&root).as_deref().and_then(celsius_at);
+        let celsius = cpu_celsius(&root);
         drop(fs::remove_dir_all(&root));
         celsius
     }
