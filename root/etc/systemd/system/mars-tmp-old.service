@@ -1,0 +1,14 @@
+# Deletes what mars-tmp.service set aside, started by mars-tmp-old.timer once the boot is
+# over. It takes the processor only when nothing else wants it, and the disk too where the
+# disk's scheduler has an idle class (bfq, mq-deadline); elsewhere it shares the disk, which
+# a minute in costs the desktop little. A filesystem that was mounted inside the old /tmp
+# is not gone into (--one-file-system).
+[Unit]
+Description=Delete the last boot's /tmp
+ConditionPathExists=/.tmp-old
+
+[Service]
+Type=oneshot
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+ExecStart=/usr/bin/rm -rf --one-file-system /.tmp-old

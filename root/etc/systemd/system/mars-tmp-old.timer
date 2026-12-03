@@ -1,0 +1,10 @@
+# A minute into the boot, when the desktop is up: mars-tmp-old.service
+[Unit]
+Description=Delete the last boot's /tmp, after the boot
+
+[Timer]
+OnBootSec=1min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

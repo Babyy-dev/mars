@@ -128,6 +128,9 @@ boot_part_on_demand() {
   rm -f $new $new.lines
   return $ok
 }
+# What the last boot left in /tmp is set aside in one rename at boot and deleted a minute in;
+# emptying it in place held every boot (root/etc/systemd/system/mars-tmp.service)
+tmp_units=(mars-tmp.service mars-tmp-old.timer)
 # Wi-Fi privacy: each network sees its own hardware address (root/etc/iwd/main.conf), and the
 # hostname and the machine-wide DHCP identity stay off the networks the laptop joins
 # (drop-ins for the installer's .network files, only where those files are). Networks saved
@@ -261,6 +264,9 @@ if [ "$mode" = check ]; then
   fi
   docker_at_boot && pending+=("Docker starts on first use, not at every boot")
   boot_part_at_boot && pending+=("/etc/fstab: the boot partition is mounted when first read, not at every boot (from the next restart)")
+  for unit in "${tmp_units[@]}"; do
+    systemctl is-enabled -q $unit 2>/dev/null || pending+=("enable $unit (the last boot's /tmp is deleted after the boot, not during it)")
+  done
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
   systemctl is-enabled -q mars-energy.socket 2>/dev/null || pending+=("enable mars-energy.socket (energy readings for Activity)")
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
@@ -535,6 +541,9 @@ store_dirs=0
 changed root/etc/tmpfiles.d/mars-store.conf && store_dirs=1
 for src in root/etc/tmpfiles.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
+for unit in "${tmp_units[@]}"; do
+  systemctl is-enabled -q $unit || systemctl enable -q $unit || pkg_failed=1
 done
 # The Store's lock and folders (root/etc/tmpfiles.d/mars-store.conf) are needed now, not at the
 # next boot; only that file is applied, so /tmp above still waits for the boot
