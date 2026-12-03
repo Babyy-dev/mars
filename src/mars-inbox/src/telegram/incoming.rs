@@ -71,12 +71,7 @@ pub fn as_emoji(emoticon: &str) -> String {
     out
 }
 
-/// What Telegram knows a reaction by: the same emoji without the emoji-style mark.
-pub fn as_telegram(emoji: &str) -> String {
-    emoji.chars().filter(|&c| c != '\u{fe0f}').collect()
-}
-
-fn emoji_of(reaction: &tl::enums::Reaction) -> Option<String> {
+pub(super) fn emoji_of(reaction: &tl::enums::Reaction) -> Option<String> {
     match reaction {
         tl::enums::Reaction::Emoji(emoji) => Some(as_emoji(&emoji.emoticon)),
         tl::enums::Reaction::Paid => Some("⭐".to_string()),
@@ -289,7 +284,8 @@ pub fn line(group: bool, who: &str, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{as_emoji, as_telegram};
+    use super::as_emoji;
+    use crate::bus::unmarked_emoji;
 
     #[test]
     fn hearts_are_marked_as_emoji_and_unmarked_for_telegram() {
@@ -297,8 +293,8 @@ mod tests {
         assert_eq!(as_emoji("❤\u{fe0f}"), "❤\u{fe0f}");
         assert_eq!(as_emoji("❤\u{200d}🔥"), "❤\u{fe0f}\u{200d}🔥");
         assert_eq!(as_emoji("👍"), "👍");
-        assert_eq!(as_telegram("❤\u{fe0f}"), "❤");
-        assert_eq!(as_telegram("❤\u{fe0f}\u{200d}🔥"), "❤\u{200d}🔥");
+        assert_eq!(unmarked_emoji("❤\u{fe0f}"), "❤");
+        assert_eq!(unmarked_emoji("❤\u{fe0f}\u{200d}🔥"), "❤\u{200d}🔥");
     }
 
     #[test]

@@ -139,12 +139,8 @@ FocusScope {
     function react(messageId: string, emoji: string): void { act("react", { message: messageId, emoji: emoji }, null, null) }
     function askReactors(message: var, then: var): void {
         Core.call("inbox.call_method", { service: service, method: "Reactors", args: [chatId, message.id] }, (ok, answer) => {
-            if (ok)
-                then((answer.result ?? []).reduce((lines, [emoji, names]) => (lines[emoji] = conversation.namesLine(names), lines), {}))
+            then(ok ? answer.result ?? [] : null)
         })
-    }
-    function namesLine(names: var): string {
-        return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
     }
     function vote(message: var, options: var): void { act("vote", { message: message.id, options: options }, null, null) }
     function press(message: var, row: int, column: int): void {

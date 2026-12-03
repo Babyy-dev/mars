@@ -5,14 +5,16 @@
 //! Ids: a chat is its Bot API id as text ("12345" a person, "-12345" a small group,
 //! "-100…" a channel or supergroup); a message is its number within the chat.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::{Result, anyhow};
 use grammers_client::Client;
 use grammers_client::media::Media;
 use grammers_client::message::Message;
-use grammers_client::peer::{Dialog, Peer};
-use grammers_session::types::{PeerId, PeerRef};
+use grammers_client::peer::{Dialog, Peer, User};
+use grammers_session::Session;
+use grammers_session::types::{PeerId, PeerInfo, PeerRef};
 use grammers_tl_types::{self as tl, Deserializable, Serializable};
 use log::{info, warn};
 
@@ -380,4 +382,36 @@ pub async fn page(tg: &Tg, client: &Client, chat: &str, before: i32, limit: usiz
 /// Where a chat's picture is kept.
 pub fn picture_path(pictures: &Path, chat: &str) -> std::path::PathBuf {
     pictures.join(format!("{chat}.jpg"))
+}
+
+/// The people and channels a listing names: kept where they can be addressed, and by name.
+pub async fn remember_peers(tg: &Tg, client: &Client, users: Vec<tl::enums::User>, chats: Vec<tl::enums::Chat>) -> HashMap<String, String> {
+    let mut names = HashMap::new();
+    let mut usable = Vec::new();
+    for raw in users {
+        let whole = matches!(&raw, tl::enums::User::User(user) if !user.min && user.access_hash.is_some());
+        let peer = Peer::User(User::from_raw(client, raw));
+        if let Peer::User(user) = &peer
+            && !user.is_self()
+        {
+            names.insert(chat_id(peer.id()), user.full_name().trim().to_string());
+        }
+        if whole {
+            remember(tg, &peer);
+            usable.push(PeerInfo::from(&peer));
+        }
+    }
+    for raw in chats {
+        let whole = matches!(&raw, tl::enums::Chat::Channel(channel) if !channel.min && channel.access_hash.is_some());
+        let peer = Peer::from_raw(client, raw);
+        names.insert(chat_id(peer.id()), peer.name().unwrap_or_default().to_string());
+        if whole {
+            remember(tg, &peer);
+            usable.push(PeerInfo::from(&peer));
+        }
+    }
+    if let Err(e) = tg.session.cache_peers(usable).await {
+        warn!("keeping the peers of a listing: {e}");
+    }
+    names
 }

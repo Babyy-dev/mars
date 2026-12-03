@@ -837,6 +837,17 @@ impl Store {
         .flatten()
     }
 
+    /// A message's reactions as (sender, emoji), ours first: for a service that keeps who
+    /// sent each.
+    pub fn reactions_by(&self, chat: &str, message: &str) -> Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare(
+            "SELECT sender, emoji FROM reactions WHERE chat = ?1 AND message = ?2 ORDER BY sender <> '', sender",
+        )?;
+        let rows = query.query_map(params![chat, message], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// All of a message's reactions at once, as (sender, emoji), for a service that tells
     /// them as a whole (Telegram: counts, and who only in small chats). True if we have it.
     pub fn set_reactions(&self, chat: &str, message: &str, reactions: &[(String, String)]) -> Result<bool> {

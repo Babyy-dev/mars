@@ -8,6 +8,7 @@ Item {
     property var message: ({})
     property Item anchorRow: null
     property var infoRows: []
+    property var reactors: []
 
     function prepare(about: var, row: Item): void {
         message = about
@@ -33,6 +34,14 @@ Item {
         infoRows = rows
         menu.overChoices = infoCard
         menu.under(anchorRow ?? chatView, [], "")
+    }
+    function showReactors(about: var, pill: Item, list: var): void {
+        message = about
+        anchorRow = null
+        menu.held = null
+        reactors = list
+        menu.overChoices = reactorsCard
+        menu.under(pill, [], "")
     }
     function sendable(about: var): bool {
         const id = about.id ?? ""
@@ -153,6 +162,17 @@ Item {
     Component {
         id: infoCard
         MessageInfoCard { rows: messageMenu.infoRows }
+    }
+    Component {
+        id: reactorsCard
+        ReactorsCard {
+            reactors: messageMenu.reactors
+            yours: (messageMenu.message.reaction_pills ?? []).filter(pill => pill.mine).map(pill => pill.emoji)
+            onTakeBack: emoji => {
+                messageMenu.chatView.react(messageMenu.message.id, emoji)
+                menu.leave()
+            }
+        }
     }
     Component {
         id: senderCard

@@ -98,7 +98,15 @@ MessageBubble {
         reactions: bubble.message.reaction_pills ?? []
         answerable: bubble.answerable
         onPicked: emoji => bubble.chatView.react(bubble.message.id, emoji)
-        onWhoWanted: if (bubble.chatView.repliesOffered) bubble.chatView.askReactors(bubble.message, answer => pills.who = answer)
+        onWhoWanted: {
+            const askedAbout = pills.reactionsKey
+            bubble.chatView.askReactors(bubble.message, answer => {
+                if (pills.reactionsKey === askedAbout)
+                    pills.answered(answer)
+            })
+        }
+        onListWanted: (pill, who) => bubble.chatView.messageMenu.showReactors(bubble.message, pill, who)
+        onMenuWanted: (pill, x, y) => bubble.askMenu(pill, x, y)
     }
 
     SecondaryTap { onAsked: (x, y) => bubble.askMenu(bubble, x, y) }

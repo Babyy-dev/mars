@@ -45,7 +45,7 @@ use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::waproto::codec;
 use whatsapp_rust::{AppStateResyncMode, Client, EventDelivery, PresencePolicy, WAPatchName};
 
-use crate::bus::{Backend, Bus, Call, Reply, State};
+use crate::bus::{Backend, Bus, Call, Reply, State, reactors_by_emoji};
 use crate::chat_notes;
 use crate::notify::{self, Notification};
 use crate::store::{Message, Store, status};
@@ -373,6 +373,16 @@ impl Backend for Wa {
                 bus.message(chat, shown).await;
             }
             Ok(())
+        })
+    }
+
+    fn reactors<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, Vec<(String, Vec<String>)>> {
+        Box::pin(async move {
+            let named = self.store.reactions_by(chat, message)?.into_iter().map(|(sender, emoji)| {
+                let name = if sender.is_empty() { "You".to_string() } else { self.store.name_of(&sender, "", is_group(chat)) };
+                (emoji, name)
+            });
+            Ok(reactors_by_emoji(named))
         })
     }
 

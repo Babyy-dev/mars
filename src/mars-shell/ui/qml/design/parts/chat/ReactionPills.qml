@@ -6,12 +6,62 @@ Flow {
 
     property var reactions: []
     property bool answerable: true
-    property var who: ({})
+    property var who: null
+    property bool asked: false
+    property var listAskedAt: null
     signal picked(string emoji)
     signal whoWanted()
+    signal listWanted(Item pill, var who)
+    signal menuWanted(Item pill, real x, real y)
 
+    readonly property int namesAtMost: 3
+
+    readonly property string reactionsKey: JSON.stringify(reactions)
+    onReactionsKeyChanged: {
+        who = null
+        asked = false
+        listAskedAt = null
+    }
+
+    function askWho(): void {
+        if (asked)
+            return
+        asked = true
+        whoWanted()
+    }
+    function answered(names: var): void {
+        asked = names !== null
+        who = names
+        const at = listAskedAt
+        listAskedAt = null
+        if (at === null || !pointed.hovered)
+            return
+        if (names !== null && names.length > 0)
+            listWanted(at.pill, names)
+        else
+            menuWanted(at.pill, at.x, at.y)
+    }
+    function showList(pill: Item, x: real, y: real): void {
+        if (who === null) {
+            listAskedAt = { pill: pill, x: x, y: y }
+            askWho()
+        } else if (who.length > 0) {
+            listWanted(pill, who)
+        } else {
+            menuWanted(pill, x, y)
+        }
+    }
+
+    function namesLine(names: var, count: int): string {
+        const shown = names.slice(0, namesAtMost)
+        const others = Math.max(count, names.length) - shown.length
+        if (others > 0)
+            return `${shown.join(", ")} and ${others} ${others === 1 ? "other" : "others"}`
+        return shown.length < 2 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`
+    }
     function tipOf(pill: var): string {
-        const named = who[pill.modelData.emoji] ?? ""
+        const names = (who ?? []).find(([emoji]) => emoji === pill.modelData.emoji)?.[1] ?? []
+        const named = names.length > 0 ? namesLine(names, pill.modelData.count) : ""
         const act = pill.mine ? "Take yours back" : `React ${pill.modelData.emoji}`
         return named !== "" ? `${named}\n${act}` : act
     }
@@ -29,6 +79,11 @@ Flow {
     spacing: Tokens.chatMarkGap
     topPadding: above
     bottomPadding: below
+
+    HoverHandler {
+        id: pointed
+        onHoveredChanged: if (!hovered) pills.listAskedAt = null
+    }
 
     Repeater {
         model: pills.reactions
@@ -74,12 +129,16 @@ Flow {
                 enabled: pills.answerable
                 text: pills.tipOf(pill)
                 cursorShape: Qt.PointingHandCursor
-                onHoveredChanged: if (hovered) pills.whoWanted()
+                onHoveredChanged: if (hovered) pills.askWho()
             }
             TapHandler {
                 enabled: pills.answerable
                 gesturePolicy: TapHandler.ReleaseWithinBounds
-                onTapped: pills.picked(pill.mine ? "" : pill.modelData.emoji)
+                onTapped: pills.picked(pill.modelData.emoji)
+            }
+            SecondaryTap {
+                enabled: pills.answerable
+                onAsked: (x, y) => pills.showList(pill, x, y)
             }
         }
     }

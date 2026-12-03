@@ -15,6 +15,7 @@ mod media;
 mod notes;
 mod pins;
 mod polls;
+mod reactors;
 mod search;
 mod session;
 mod share;
@@ -37,7 +38,7 @@ use grammers_tl_types as tl;
 use log::{error, info, warn};
 use tokio::sync::oneshot;
 
-use crate::bus::{Backend, Bus, Reply, State};
+use crate::bus::{Backend, Bus, Reply, State, unmarked_emoji};
 use crate::chat_notes;
 use crate::notify::{self, Notification};
 use crate::store::{STATUS_CHAT, Store};
@@ -502,15 +503,19 @@ impl Backend for Tg {
             let reactions = if emoji.is_empty() {
                 grammers_client::message::InputReactions::from(Vec::new())
             } else {
-                grammers_client::message::InputReactions::from(incoming::as_telegram(emoji))
+                grammers_client::message::InputReactions::from(unmarked_emoji(emoji))
             };
             client.send_reactions(peer, sync::message_id(message)?, reactions).await?;
             // (Telegram's update with the new counts follows; ours shows at once)
-            if self.store.set_reaction(chat, message, "", emoji)? {
+            if self.store.set_reaction(chat, message, "", &incoming::as_emoji(emoji))? {
                 self.announce_message(chat, message).await;
             }
             Ok(())
         })
+    }
+
+    fn reactors<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, Vec<(String, Vec<String>)>> {
+        Box::pin(async move { reactors::reactors(self, chat, message).await })
     }
 
     fn edit<'a>(&'a self, chat: &'a str, message: &'a str, text: &'a str) -> Reply<'a, ()> {

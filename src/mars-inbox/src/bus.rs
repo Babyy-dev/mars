@@ -152,6 +152,24 @@ impl Call {
 
 pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
+/// An emoji without the emoji-style mark (U+FE0F): one spelling for "❤" and "❤️".
+pub fn unmarked_emoji(emoji: &str) -> String {
+    emoji.chars().filter(|&c| c != '\u{fe0f}').collect()
+}
+
+/// (emoji, name) pairs as `reactors` answers them: each emoji once, in the order first met,
+/// with everyone who used it.
+pub fn reactors_by_emoji(pairs: impl IntoIterator<Item = (String, String)>) -> Vec<(String, Vec<String>)> {
+    let mut by_emoji: Vec<(String, Vec<String>)> = Vec::new();
+    for (emoji, name) in pairs {
+        match by_emoji.iter_mut().find(|(shown, _)| *shown == emoji) {
+            Some((_, names)) => names.push(name),
+            None => by_emoji.push((emoji, vec![name])),
+        }
+    }
+    by_emoji
+}
+
 /// A mail not sent yet: a thread's answer being written, or a new mail.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Draft {
@@ -495,7 +513,9 @@ pub trait Backend: Send + Sync + 'static {
         Box::pin(async { bail!("this service can't mark chats unread") })
     }
 
-    /// Answers a message with an emoji (an empty one takes yours back).
+    /// Answers a message with an emoji (an empty one takes all of yours back). An emoji the
+    /// store holds as yours arrives here as empty; a service that keeps its reactions
+    /// elsewhere takes back one of yours itself.
     fn react<'a>(&'a self, _chat: &'a str, _message: &'a str, _emoji: &'a str) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service has no reactions") })
     }
@@ -941,6 +961,8 @@ impl Inbox {
     }
 
     async fn react(&self, chat: &str, message: &str, emoji: &str) -> fdo::Result<()> {
+        let yours_already = self.store.own_reaction(chat, message).is_some_and(|own| unmarked_emoji(&own) == unmarked_emoji(emoji));
+        let emoji = if yours_already { "" } else { emoji };
         self.backend.react(chat, message, emoji).await.map_err(failed)
     }
 

@@ -20,9 +20,7 @@ use anyhow::{Result, anyhow, bail};
 use grammers_client::Client;
 use grammers_client::media::Media;
 use grammers_client::message::{InputMessage, Message};
-use grammers_client::peer::{Peer, User};
-use grammers_session::Session;
-use grammers_session::types::{PeerId, PeerInfo, PeerRef};
+use grammers_session::types::{PeerId, PeerRef};
 use grammers_tl_types::{self as tl, Deserializable, Serializable};
 use log::{info, warn};
 use tokio::sync::Notify;
@@ -218,44 +216,12 @@ pub fn dress(tg: &Tg, shown: &mut Shown) {
     }
 }
 
-/// The people and channels a listing names: kept where they can be addressed, and by name.
-async fn remember_peers(tg: &Tg, client: &Client, users: Vec<tl::enums::User>, chats: Vec<tl::enums::Chat>) -> HashMap<String, String> {
-    let mut names = HashMap::new();
-    let mut usable = Vec::new();
-    for raw in users {
-        let whole = matches!(&raw, tl::enums::User::User(user) if !user.min && user.access_hash.is_some());
-        let peer = Peer::User(User::from_raw(client, raw));
-        if let Peer::User(user) = &peer
-            && !user.is_self()
-        {
-            names.insert(sync::chat_id(peer.id()), user.full_name().trim().to_string());
-        }
-        if whole {
-            sync::remember(tg, &peer);
-            usable.push(PeerInfo::from(&peer));
-        }
-    }
-    for raw in chats {
-        let whole = matches!(&raw, tl::enums::Chat::Channel(channel) if !channel.min && channel.access_hash.is_some());
-        let peer = Peer::from_raw(client, raw);
-        names.insert(sync::chat_id(peer.id()), peer.name().unwrap_or_default().to_string());
-        if whole {
-            sync::remember(tg, &peer);
-            usable.push(PeerInfo::from(&peer));
-        }
-    }
-    if let Err(e) = tg.session.cache_peers(usable).await {
-        warn!("keeping story posters: {e}");
-    }
-    names
-}
-
 /// Full stories of `poster` by number (a listing leaves some out, "skipped").
 async fn by_number(tg: &Tg, client: &Client, poster: &str, numbers: Vec<i32>) -> Result<Vec<tl::enums::StoryItem>> {
     let peer = if poster == tg.me() { tl::enums::InputPeer::PeerSelf } else { sync::peer_ref(tg, poster).await?.into() };
     let tl::enums::stories::Stories::Stories(found) =
         client.invoke(&tl::functions::stories::GetStoriesById { peer, id: numbers }).await?;
-    remember_peers(tg, client, found.users, found.chats).await;
+    sync::remember_peers(tg, client, found.users, found.chats).await;
     Ok(found.stories)
 }
 
@@ -324,7 +290,7 @@ pub async fn list(tg: &Tg) -> Result<()> {
                 .invoke(&tl::functions::stories::GetAllStories { next: state.is_some(), hidden: hidden_ones, state: state.clone() })
                 .await?;
             let tl::enums::stories::AllStories::Stories(all) = answer else { break };
-            let names = remember_peers(tg, client, all.users, all.chats).await;
+            let names = sync::remember_peers(tg, client, all.users, all.chats).await;
             for stories in all.peer_stories {
                 let (poster, ids, news) = take_poster(tg, client, stories, &names).await;
                 listed.extend(ids);
@@ -343,7 +309,7 @@ pub async fn list(tg: &Tg) -> Result<()> {
     }
     let tl::enums::stories::PeerStories::Stories(ours) =
         client.invoke(&tl::functions::stories::GetPeerStories { peer: tl::enums::InputPeer::PeerSelf }).await?;
-    let names = remember_peers(tg, client, ours.users, ours.chats).await;
+    let names = sync::remember_peers(tg, client, ours.users, ours.chats).await;
     let (_, ids, news) = take_poster(tg, client, ours.stories, &names).await;
     listed.extend(ids);
     changed.extend(news);
