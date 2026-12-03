@@ -18,13 +18,14 @@ use mars_core_proto::client::Client;
 use serde_json::{Value, json};
 
 const TUNNEL: &str = "se-sto-wg-001";
-const ACTING_VERBS: [&str; 10] = [
+const ACTING_VERBS: [&str; 11] = [
     "vpn.up",
     "vpn.down",
     "vpn.toggle",
     "vpn.pick",
     "vpn.killswitch",
     "vpn.auto",
+    "vpn.lan",
     "vpn.trust",
     "vpn.untrust",
     "vpn.import",

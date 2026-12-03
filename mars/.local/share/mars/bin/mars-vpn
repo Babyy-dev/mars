@@ -5,6 +5,7 @@
 #   mars-vpn up [PLACE] | down | toggle
 #   mars-vpn import FILE... | remove NAME...
 #   mars-vpn killswitch on|off | trust|untrust [SSID]
+#   mars-vpn lan on|off         Local Network: private addresses skip the VPN
 #   mars-vpn auto on|off | most-used|last-used|PLACE   Auto-Connect, and the server it uses
 #   mars-vpn status             one line
 here="$(dirname "$(readlink -f "$0")")"
@@ -12,7 +13,7 @@ here="$(dirname "$(readlink -f "$0")")"
 ctl=~/.local/bin/mars-core-ctl
 call() { "$ctl" call "$@" >/dev/null; }
 usage() {
-  sed -n '4,9p' "$0" | sed 's/^# *//' >&2
+  sed -n '4,10p' "$0" | sed 's/^# *//' >&2
   exit 2
 }
 switch() {
@@ -31,6 +32,7 @@ case "$cmd $#" in
   "down 0") call vpn.down ;;
   "toggle 0") call vpn.toggle ;;
   "killswitch 1") switch vpn.killswitch "$1" ;;
+  "lan 1") switch vpn.lan "$1" ;;
   "auto 1")
     case "$1" in
       on | off) switch vpn.auto "$1" ;;

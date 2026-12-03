@@ -284,6 +284,7 @@ fn main_page(
     fields.insert("target".into(), target.into());
     fields.insert("helper_missing".into(), (!files.helper).into());
     fields.extend(model::auto_connect(files, profiles));
+    fields.insert("lan".into(), files.lan_in_effect.into());
     fields.insert("warp".into(), model::warp(profiles, status));
     if let Value::Object(acting) = activity.fields(Instant::now()) {
         fields.extend(acting);

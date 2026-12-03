@@ -2374,7 +2374,7 @@ placeholder. Nothing runs while the list is empty.
 - Owns: `ip -o monitor link rule` (child), the SSID from `wifi` (in-process), its timers (tick 10 s
   connected / 3 s verifying, grace 25 s, stall 75 s, silent restart 45 s, backoff 10-300 s),
   `systemctl --no-ask-password start|stop|restart|reload-or-restart wg-quick@NAME` and
-  `mars-vpn-killswitch@NAME`, `wg`, `ip route`, `journalctl` for the last error,
+  `mars-vpn-killswitch@NAME`, `start|stop mars-vpn-lan.service` (Local Network), `wg`, `ip route`, `journalctl` for the last error,
   `pkexec /etc/mars/vpn-helper import|remove` (its password arrives as an `auth` prompt), exit lookup
   (`am.i.mullvad.net`, then `ipinfo.io`), Mullvad relay list, latency
   pings (`ping -c 1 -W 1`, up to 6 in parallel), import work dir in tmpfs 0700.
@@ -2386,7 +2386,7 @@ placeholder. Nothing runs while the list is empty.
   kind: "provider"|"country"|"city"|"server", parent: s?, title, glyph, provider, search: s,
   here: b, pending: b}`. List `vpn.servers {id, title, sub, glyph}`.
 - Commands: `vpn.up {place?}`, `vpn.down`, `vpn.toggle`, `vpn.pick {place}`, `vpn.killswitch {on}`,
-  `vpn.auto {on}`, `vpn.auto_place {place}` ("most-used", "last-used" or a place key: Auto-Connect's
+  `vpn.auto {on}`, `vpn.lan {on}`, `vpn.auto_place {place}` ("most-used", "last-used" or a place key: Auto-Connect's
   server), `vpn.trust|untrust {ssid?}`, `vpn.import {paths}` (paths from the ui's file
   dialog), `vpn.remove {names}`, `vpn.status` -> `{kind, text}`. `vpn.up|pick {place: "offer/warp"}`
   signs up for Cloudflare WARP (`wgcf`, then `vpn-helper import`), then picks it. A dismissed
@@ -2394,14 +2394,14 @@ placeholder. Nothing runs while the list is empty.
 - Files: `~/.local/state/mars/vpn.json`, `vpn-places.json` (same formats, atomic, the "unreadable
   file moved aside" rule). Root: the helpers, units, polkit rule and networkd drop-in are separate.
 - **Read side:** reads (/sys/class/net, /var/lib/mars-vpn/profiles.json, ~/.local/state/mars/vpn.json and
-  vpn-places.json, /run/mars-vpn/killswitch), woken by `SUBSYSTEM=net` uevents (not `ip
+  vpn-places.json, /run/mars-vpn/killswitch and lan), woken by `SUBSYSTEM=net` uevents (not `ip
   monitor`), inotify, a 3 s look at a silent tunnel's counters and its 12 s edge, 1 s while
   `vpn` is shown. State `vpn {ready, kind, name, cli, bar: {glyph, class, alt, tooltip}, badge,
   badge_on, badge_alert, line, line_error, line_tip?, power, power_sensitive, location, ip,
   server: {title, glyph, value}, here, killswitch, auto, on_demand, manage, servers: i, exit:
   {ip, city, country, cc, org, at, fresh}?, trusted: [s], ssid?, trust_offer?, helper_missing,
   auto_row, auto_choice, auto_title, auto_choices: [{id, title, value}] (empty with no servers),
-  auto_footer, warp: {place, action}}`
+  auto_footer, warp: {place, action}, lan}`
   (`vpn.places` rows also carry `value`, `about` and `offer`, the WARP offer while it isn't set up):
   the panel's main page (the field names are its widgets'), golden-
   tested with the bar's JSON, `mars-vpn status` and the places logic (`goldens/vpn.jsonl`).
@@ -2409,7 +2409,7 @@ placeholder. Nothing runs while the list is empty.
   `{id: key, kind: "country"|"city"|"server", parent?, provider, title, glyph, search, cities: i,
   here, pending}` and `vpn.servers {id, title, sub, glyph, names: [s]}`, both only while `vpn` is
   shown. The exit is core's own lookup (vpn/CONTEXT.md). `vpn.status` answers; the rest is `denied` in observe mode.
-  **Acting:** up, down, toggle, pick, killswitch, auto, trust, untrust
+  **Acting:** up, down, toggle, pick, killswitch, auto, lan, trust, untrust
   and remove act as the panel and CLI do (vpn/CONTEXT.md), answering `{}` or `failed`.
 
 ### 3.16 `session`
@@ -2913,7 +2913,7 @@ State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_
 ### 3.26 Command lines (ctl)
 `mars-core-ctl` (Rust, std only, fast start): `sub TOPIC…` (prints JSON lines), `call CMD [k=v…|JSON]`,
 `snap TOPIC`, `topics`, plus the old command lines as subcommands so the shims become one line each:
-`mars-vpn up|down|toggle|import|remove|killswitch|auto|trust|untrust|status`,
+`mars-vpn up|down|toggle|import|remove|killswitch|lan|auto|trust|untrust|status`,
 `mars-power mode|limit|full-once`, `mars-media play-pause|next|previous`, `ring ID`, `snooze KIND
 LABEL`, `emoji build-data FILE|update-kitchen`. `mars-shell-send` (C) stays for the front door.
 

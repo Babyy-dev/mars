@@ -62,6 +62,17 @@ Page {
                 }
             }
             SettingsRow {
+                title: "Local Network"
+                tip: "Local addresses skip the VPN, including other networks behind your router"
+                trail: Component {
+                    Switch {
+                        objectName: "vpn.lan"
+                        checked: !!page.panel.s.lan
+                        act: (on, done) => Core.call("vpn.lan", { on: on }, page.panel.reply("lan", done))
+                    }
+                }
+            }
+            SettingsRow {
                 objectName: "vpn.row.auto"
                 title: "Auto-Connect"
                 value: page.panel.s.auto_row ?? ""

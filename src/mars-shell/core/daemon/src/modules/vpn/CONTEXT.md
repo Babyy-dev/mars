@@ -16,6 +16,7 @@ one moment, `now` the clock. Golden-tested by `goldens/vpn.jsonl`.
   `vpn-places.json` (Mullvad hostname → `[cc, country, city]`). A dev core reads the real ones
   too: read, never written.
 - `/run/mars-vpn/killswitch`: the kill switch's owner, stripped (none when missing or empty).
+- `/run/mars-vpn/lan`: there while Local Network is in effect.
 - `/etc/mars/vpn-helper`: present means the helper is set up; missing gives NO_HELPER.
 - All system paths sit under `MARS_SYSROOT` (default `/`); tests point it at a made-up tree.
 
@@ -45,6 +46,7 @@ and the keeper run programs (below).
 - `vpn`'s `auto_*` fields (from `model::auto_connect`) and `warp` (`{place, action}`: the
   WARP page's button, "" while on WARP) are added outside
   `model::panel`, so the goldens (recorded before Auto-Connect had its own server) still hold.
+- `lan` is whether Local Network is in effect (below).
 - `vpn.status` answers {kind, text}. Acting verbs: see below; `denied` in observe mode.
 
 ## Acting (act.rs, tunnel.rs, state_file.rs)
@@ -64,6 +66,27 @@ the tunnel it removes under `OneChange`'s turn, but asks for the password outsid
 It runs `pkexec /etc/mars/vpn-helper remove NAMES` (asks for the password: core's
 polkit agent), "Cancelled" on 126/127, other failures also as a notification. A cancelled
 password never stands as `error`.
+
+## Local Network
+
+While it's on, local addresses (other subnets behind the router, link-local, multicast: the
+ranges in `root/etc/mars/vpn-lib.sh`, which the kill switch lets through too) skip a tunnel
+that carries everything. The root side is `/etc/mars/vpn-lan` (its header says how):
+`mars-vpn-lan.service` is the switch, and a wg-quick@ drop-in redoes the routes after every
+tunnel start and stop, so a tunnel brought up by anything gets them. Core only starts and stops
+the unit: `vpn.lan` (saved as `lan`, on unless false) and the keeper's start (the unit is gone
+after a reboot, the setting isn't). The panel's `lan` is the unit's mark
+(`/run/mars-vpn/lan`), so it reads Off while the unit isn't installed or failed.
+
+- The attached subnet always skipped wg-quick's tunnel (its route in main wins over the
+  tunnel's default); the switch adds the rest. Off is how it always was.
+- Throw routes in the tunnel's own table, not ip rules: wg-quick adds its rules without a
+  priority, so the kernel puts them ahead of the first rule there is (the hotspot's 5200, for
+  one), and a rule of ours could end up behind them.
+- The tunnel's DNS servers keep a route into the tunnel: Mullvad's 10.64.0.1 and Proton's
+  10.2.0.1 are local addresses, so a throw would send DNS around the VPN.
+- On by default: a server at home that hands out a full tunnel then no longer reaches the home
+  LAN's other subnets from away. Turning it off is that case.
 
 ## Auto-Connect and WARP (warp.rs)
 

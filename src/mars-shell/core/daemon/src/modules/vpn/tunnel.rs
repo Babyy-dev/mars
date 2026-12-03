@@ -15,6 +15,7 @@ use crate::util::py;
 
 const PICK_FROM: usize = 6;
 const JOURNAL_LINES: &str = "8";
+const LAN_UNIT: &str = "mars-vpn-lan.service";
 
 static AVERAGE_ROUND_TRIP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"= [\d.]+/([\d.]+)/").expect("a valid pattern"));
@@ -85,6 +86,11 @@ pub(super) fn lower_killswitches(keep: Option<&str>) -> Result<(), VpnError> {
         .map(String::from)
         .collect();
     systemctl("stop", &units)
+}
+
+pub(super) fn switch_lan(on: bool) -> Result<(), VpnError> {
+    let verb = if on { "start" } else { "stop" };
+    systemctl(verb, &[LAN_UNIT.to_string()])
 }
 
 pub(super) fn restart(name: &str) -> Result<(), VpnError> {
@@ -293,6 +299,11 @@ pub(super) fn set_killswitch(paths: &Paths, on: bool) -> Result<(), VpnError> {
 
 pub(super) fn set_auto(paths: &Paths, on: bool) -> Result<(), VpnError> {
     save(paths, vec![("auto", on.into())])
+}
+
+pub(super) fn set_lan(paths: &Paths, on: bool) -> Result<(), VpnError> {
+    switch_lan(on)?;
+    save(paths, vec![("lan", on.into())])
 }
 
 pub(super) fn set_auto_place(paths: &Paths, place: &str) -> Result<(), VpnError> {

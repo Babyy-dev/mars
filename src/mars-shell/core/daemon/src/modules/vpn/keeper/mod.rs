@@ -52,6 +52,7 @@ pub(super) trait Network {
     fn wg_error(&mut self, name: &str, fallback: VpnError) -> VpnError;
     fn raise_killswitch(&mut self, name: &str);
     fn lower_killswitches(&mut self);
+    fn switch_lan(&mut self, on: bool);
     fn bypassed(&mut self, name: &str) -> bool;
     fn traffic(&mut self, name: &str) -> Traffic;
     fn notify(&mut self, title: &str, body: &str, icon: &str, urgency: Urgency);
@@ -224,6 +225,7 @@ impl Keeper {
 
     fn start(&mut self, w: &mut dyn Network) {
         let files = w.files();
+        w.switch_lan(files.lan_on());
         self.up = files.tunnel().map(|t| t.name.clone());
         if let Some(intended) = text(&files.state, "profile") {
             if self.up.is_none() {

@@ -242,6 +242,11 @@ Cloudflare's free VPN, offered in the Server list before it is set up. It hides 
 from the Wi-Fi you're on, but not your country.
 _Avoid_: WARP alone in UI text, free VPN
 
+**Local Network**:
+The VPN option that lets private addresses (the home or office network, other subnets behind
+its router) skip the VPN. On unless turned off. The VPN's own DNS server stays inside it.
+_Avoid_: LAN passthrough, split tunnel (that is choosing per app or per address)
+
 ## Settings
 
 **In effect**:

@@ -155,6 +155,7 @@ pub(super) struct Paths {
     pub net: PathBuf,
     pub index: PathBuf,
     pub ks_mark: PathBuf,
+    pub lan_mark: PathBuf,
     pub helper: PathBuf,
     pub state_dir: PathBuf,
 }
@@ -173,6 +174,7 @@ impl Paths {
             net: root.join("sys/class/net"),
             index: root.join("var/lib/mars-vpn/profiles.json"),
             ks_mark: root.join("run/mars-vpn/killswitch"),
+            lan_mark: root.join("run/mars-vpn/lan"),
             helper: root.join("etc/mars/vpn-helper"),
             state_dir: state_dir.to_path_buf(),
         }
@@ -200,6 +202,7 @@ pub(super) struct Files {
     pub state: Map<String, Value>,
     pub places: Map<String, Value>,
     pub killswitch: Option<String>,
+    pub lan_in_effect: bool,
     pub net: Vec<Iface>,
     pub helper: bool,
 }
@@ -241,6 +244,7 @@ pub(super) fn read(p: &Paths) -> Files {
         state: obj(read_json(&p.state())),
         places: obj(read_json(&p.places())),
         killswitch,
+        lan_in_effect: p.lan_mark.exists(),
         net,
         helper: p.helper.exists(),
     }
@@ -512,8 +516,16 @@ impl Files {
         Some(full.key())
     }
 
+    fn on_unless_turned_off(&self, setting: &str) -> bool {
+        self.state.get(setting).is_none_or(py::truthy)
+    }
+
     pub(super) fn auto_on(&self) -> bool {
-        self.state.get("auto").is_none_or(py::truthy)
+        self.on_unless_turned_off("auto")
+    }
+
+    pub(super) fn lan_on(&self) -> bool {
+        self.on_unless_turned_off("lan")
     }
 
     pub(super) fn auto_choice(&self, ps: &[Profile]) -> &str {

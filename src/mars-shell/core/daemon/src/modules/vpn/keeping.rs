@@ -89,6 +89,9 @@ impl Network for LiveNetwork {
     fn lower_killswitches(&mut self) {
         log_failure("kill switch", tunnel::lower_killswitches(None));
     }
+    fn switch_lan(&mut self, on: bool) {
+        log_failure("local network", tunnel::switch_lan(on));
+    }
     fn bypassed(&mut self, name: &str) -> bool {
         PROBES.iter().any(|(family, probe)| {
             let carries_everything = ip(&[

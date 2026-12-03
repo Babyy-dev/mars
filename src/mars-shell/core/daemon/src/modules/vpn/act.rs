@@ -26,6 +26,7 @@ pub(super) enum Action {
     Killswitch(bool),
     Auto(bool),
     AutoPlace(String),
+    Lan(bool),
     Trust { ssid: String, trusted: bool },
     Remove(Vec<String>),
 }
@@ -66,6 +67,7 @@ impl Action {
                 choice if choice == model::MOST_USED || choice == model::LAST_USED => choice,
                 place => place_key(place),
             }),
+            "vpn.lan" => Action::Lan(on()?),
             "vpn.trust" => trust(true)?,
             "vpn.untrust" => trust(false)?,
             "vpn.remove" => Action::Remove(names(&cmd.args)?),
@@ -77,7 +79,9 @@ impl Action {
         match self {
             Action::Up(_) | Action::Down | Action::Toggle | Action::Pick(_) => Work::Tunnel,
             Action::Killswitch(_) => Work::Killswitch,
-            Action::Auto(_) | Action::AutoPlace(_) | Action::Trust { .. } => Work::Quick,
+            Action::Auto(_) | Action::AutoPlace(_) | Action::Lan(_) | Action::Trust { .. } => {
+                Work::Quick
+            }
             Action::Remove(_) => Work::AsksPassword,
         }
     }
@@ -125,6 +129,7 @@ impl Action {
             Action::Killswitch(on) => tunnel::set_killswitch(paths, on),
             Action::Auto(on) => tunnel::set_auto(paths, on),
             Action::AutoPlace(place) => tunnel::set_auto_place(paths, &place),
+            Action::Lan(on) => tunnel::set_lan(paths, on),
             Action::Trust { ssid, trusted } => tunnel::set_trusted(paths, &ssid, trusted),
             Action::Remove(names) => remove(paths, &names, one_change),
         }

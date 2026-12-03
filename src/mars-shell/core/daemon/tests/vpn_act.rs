@@ -118,11 +118,15 @@ for unit in "$@"; do
       if [ -e {deny} ]; then echo "Failed to reload-or-restart $unit: Access denied" >&2; exit 4; fi
       grep -qx "$unit" "$ACTIVE" 2>/dev/null || echo "$unit" >> "$ACTIVE";;
     "stop mars-vpn-killswitch@"*) grep -vx "$unit" "$ACTIVE" > "$ACTIVE.new"; mv "$ACTIVE.new" "$ACTIVE";;
+    *" mars-vpn-lan.service")
+      if [ -e {deny} ]; then echo "Failed to $verb $unit: Access denied" >&2; exit 4; fi
+      mkdir -p {run}; if [ "$verb" = start ]; then touch {run}/lan; else rm -f {run}/lan; fi;;
   esac
 done"#,
                 net = net.display(),
                 active = active.display(),
                 deny = deny.display(),
+                run = self.root.join("run/mars-vpn").display(),
                 hold = bin.join("hold-starts").display()
             ),
         );
@@ -220,10 +224,15 @@ fn killswitch(verb: &str, name: &str) -> String {
     format!("systemctl --no-ask-password {verb} mars-vpn-killswitch@{name}.service")
 }
 
+fn lan(verb: &str) -> String {
+    format!("systemctl --no-ask-password {verb} mars-vpn-lan.service")
+}
+
 fn switching_on_goes_to_the_last_server(world: &World, core: &Core, c: &mut Client) {
+    let before = calls(&world.bin()).len();
     assert_eq!(act(c, "vpn.up", json!({})), Ok(json!({})));
     assert_eq!(
-        world.calls_since(0),
+        world.calls_since(before),
         [wg("start", STOCKHOLM_1), LIST_KILLSWITCHES.to_string()]
     );
     let state = world.vpn_json();
@@ -387,6 +396,35 @@ fn trusts_networks_and_sets_auto(world: &World, c: &mut Client) {
     assert_eq!(world.vpn_json()["auto"], false);
 }
 
+fn local_network_starts_and_stops_its_unit(world: &World, core: &Core, c: &mut Client) {
+    let lan_shown = |on: bool| {
+        eventually(Duration::from_secs(3), || {
+            snap(&core.socket(), "vpn")["lan"] == on
+        });
+    };
+    let before = calls(&world.bin()).len();
+    act(c, "vpn.lan", json!({"on": false})).unwrap();
+    assert_eq!(world.vpn_json()["lan"], false);
+    lan_shown(false);
+    act(c, "vpn.lan", json!({"on": true})).unwrap();
+    assert_eq!(world.vpn_json()["lan"], true);
+    lan_shown(true);
+    assert_eq!(world.calls_since(before), [lan("stop"), lan("start")]);
+
+    fs::write(world.bin().join("deny"), "").unwrap();
+    assert_eq!(
+        failure(c, "vpn.lan", json!({"on": false})),
+        ("failed".to_string(), NO_ACCESS.to_string())
+    );
+    fs::remove_file(world.bin().join("deny")).unwrap();
+    assert_eq!(
+        world.vpn_json()["lan"],
+        true,
+        "a refused switch saves nothing"
+    );
+    lan_shown(true);
+}
+
 fn removing_goes_through_the_helper(world: &World, c: &mut Client) {
     let bin = world.bin();
     fs::write(bin.join("pkexec-exit"), "126").unwrap();
@@ -460,6 +498,9 @@ fn panel_verbs_run_the_same_units_and_files_as_mars_vpn() {
     eventually(Duration::from_secs(3), || {
         snap(&core.socket(), "vpn")["ready"] == true
     });
+    eventually(Duration::from_secs(3), || {
+        calls(&world.bin()).contains(&lan("start"))
+    });
     let mut c = core.client(Role::Ctl);
     switching_on_goes_to_the_last_server(&world, &core, &mut c);
     the_kill_switch_follows_the_tunnel(&world, &mut c);
@@ -469,6 +510,7 @@ fn panel_verbs_run_the_same_units_and_files_as_mars_vpn() {
     toggles_on_and_off(&world, &mut c);
     a_refused_kill_switch_is_not_left_armed(&world, &mut c);
     trusts_networks_and_sets_auto(&world, &mut c);
+    local_network_starts_and_stops_its_unit(&world, &core, &mut c);
     removing_goes_through_the_helper(&world, &mut c);
     importing_goes_through_the_helper(&world, &mut c);
 }

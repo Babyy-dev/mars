@@ -23,6 +23,7 @@ struct Fake {
     sent: i64,
     bypassed: bool,
     restart_fails: bool,
+    lan: Option<bool>,
     done: Vec<String>,
 }
 
@@ -38,6 +39,7 @@ impl Fake {
             sent: 0,
             bypassed: false,
             restart_fails: false,
+            lan: None,
             done: Vec::new(),
         }
     }
@@ -72,6 +74,7 @@ impl Network for Fake {
             state: self.state.clone(),
             places: Map::new(),
             killswitch: None,
+            lan_in_effect: self.lan == Some(true),
             net: self
                 .tunnel
                 .iter()
@@ -137,6 +140,9 @@ impl Network for Fake {
     }
     fn lower_killswitches(&mut self) {
         self.done.push("lower killswitches".into());
+    }
+    fn switch_lan(&mut self, on: bool) {
+        self.lan = Some(on);
     }
     fn bypassed(&mut self, _name: &str) -> bool {
         self.bypassed
@@ -398,4 +404,14 @@ fn a_removed_server_is_forgotten() {
     started(&mut fake);
     assert!(fake.state.get("profile").is_none());
     assert!(fake.state.get("auto_on").is_none());
+}
+
+#[test]
+fn local_network_follows_its_setting_from_the_start() {
+    let mut on_by_default = Fake::new(&json!({}));
+    started(&mut on_by_default);
+    assert_eq!(on_by_default.lan, Some(true));
+    let mut turned_off = Fake::new(&json!({"lan": false}));
+    started(&mut turned_off);
+    assert_eq!(turned_off.lan, Some(false));
 }
