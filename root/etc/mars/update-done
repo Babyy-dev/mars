@@ -1,0 +1,49 @@
+#!/bin/sh
+# What the next boot would rebuild after an update, rebuilt now. pacman runs this after
+# every transaction that changed /usr (zz-mars-update-done.hook).
+#
+# pacman marks /usr as changed after each transaction (35-systemd-update.hook), and the next
+# boot then runs every unit with ConditionNeedsUpdate= before the desktop may start: the
+# hardware database (udev waits for it), the library cache, the accounts packages ask for,
+# the journal's message catalog. Here that was 0.2-0.5 s on 14 of 19 boots. The same units
+# run now instead, while pacman is taking its time anyway, and systemd-update-done then
+# notes the update as handled, the way it does at the end of that boot work. pacman's own
+# hooks have rebuilt most of it by then, but not all (the hardware database's copy in /etc,
+# which udev reads first and which exists where /etc/udev/hwdb.d has entries, is rebuilt by
+# its unit alone), so the units run: noting the update as handled without them would leave
+# that undone.
+#
+# Which units: the ones ordered before systemd-update-done.service that carry the condition,
+# which is how systemd asks for such a unit to be written, so one a package brings is
+# included. Each still decides by its own conditions whether it has work. Nothing is noted
+# as handled when one of them fails, in a chroot, or on a root that isn't the running
+# system: the next boot does the work then, as it always did.
+systemd-detect-virt --quiet --chroot && exit 0
+systemd-notify --booted || exit 0
+
+units=
+for unit in $(systemctl show systemd-update-done.service --property=After --value); do
+  case $unit in
+    *.service)
+      if systemctl cat "$unit" 2>/dev/null | grep -qE '^[[:space:]]*(Condition|Assert)NeedsUpdate[[:space:]]*='; then
+        units="$units $unit"
+      fi
+      ;;
+  esac
+done
+
+if [ -z "$units" ]; then
+  echo "  Left for the next boot: found no unit that rebuilds after an update." >&2
+  exit 0
+fi
+# A unit may start five times in ten seconds, which a row of small transactions can reach;
+# the count starts over here, since each of these starts is asked for.
+# shellcheck disable=SC2086  # a list of unit names
+systemctl reset-failed $units 2>/dev/null
+# shellcheck disable=SC2086
+if systemctl restart $units; then
+  systemctl restart systemd-update-done.service
+else
+  echo "  Left for the next boot: a rebuild failed (systemctl status$units)." >&2
+fi
+exit 0

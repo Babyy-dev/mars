@@ -1,0 +1,16 @@
+# What the next boot would rebuild after this transaction (hardware database, library cache,
+# accounts, message catalog) is rebuilt now, so that boot doesn't wait for it.
+# /etc/mars/update-done says how. The trigger is the one 35-systemd-update.hook has, which
+# is what asks the next boot for those rebuilds; the name sorts this after it and after
+# the other hooks there are, so the rebuilds see what the whole transaction left.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/
+
+[Action]
+Description = Rebuilding now what the next boot would...
+When = PostTransaction
+Exec = /etc/mars/update-done
