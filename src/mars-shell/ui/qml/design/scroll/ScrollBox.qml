@@ -23,13 +23,11 @@ Elastic {
             top += at.y
         return top
     }
-    function intoView(y0: real, y1: real, animate: bool): void {
-        const top = glide.running ? glide.destination : scroller.contentY
-        const bottom = top + scroller.height
-        if (y0 < top)
-            glide.to(y0, animate)
-        else if (y1 > bottom)
-            glide.to(Math.min(y0, y1 - scroller.height), animate)
+    function intoView(top: real, bottom: real, animate: bool): void { glide.intoView(top, bottom, animate) }
+    function reveal(item: Item, animate: bool): void {
+        column.forceLayout()
+        const top = topOf(item)
+        intoView(top, top + item.height, animate)
     }
     function toTop(): void { glide.stop(); scroller.contentY = 0 }
 

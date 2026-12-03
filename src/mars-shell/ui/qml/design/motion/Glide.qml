@@ -7,13 +7,17 @@ Item {
 
     property Flickable flickable
     readonly property bool running: spring.running
-    readonly property real destination: spring.target
 
-    function to(y: real, animate: bool): void {
+    function within(y: real): real {
         const f = flickable
         const top = f.originY - f.topMargin
         const bottom = top + Math.max(0, f.topMargin + f.contentHeight + f.bottomMargin - f.height)
-        y = Math.max(top, Math.min(y, bottom))
+        return Math.max(top, Math.min(y, bottom))
+    }
+
+    function to(y: real, animate: bool): void {
+        const f = flickable
+        y = within(y)
         if (animate === false || !f.Window.window || !f.Window.window.visible) {
             spring.jump(y)
             f.contentY = y
@@ -25,11 +29,11 @@ Item {
     }
 
     function intoView(top: real, bottom: real, animate: bool): void {
-        const view = spring.running ? spring.target : flickable.contentY
+        const view = spring.running ? within(spring.target) : flickable.contentY
         if (top < view)
             to(top, animate)
         else if (bottom > view + flickable.height)
-            to(bottom - flickable.height, animate)
+            to(Math.min(top, bottom - flickable.height), animate)
     }
 
     function stop(): void { spring.stop() }
@@ -37,6 +41,6 @@ Item {
     Spring {
         id: spring
         feel: Feels.glide
-        onValueChanged: if (running) glide.flickable.contentY = value
+        onValueChanged: if (running) glide.flickable.contentY = glide.within(value)
     }
 }

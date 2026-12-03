@@ -14,8 +14,7 @@ RowGroup {
     onMoved: row => {
         if (!side.holds(scroll, row))
             return
-        const top = row.mapToItem(scroll.flick.contentItem, 0, 0).y
-        scroll.intoView(top, top + row.height, true)
+        scroll.reveal(row, true)
     }
 
     ScrollBox {

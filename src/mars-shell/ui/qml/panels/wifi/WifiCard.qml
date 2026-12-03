@@ -197,9 +197,8 @@ PanelCard {
                 f.focusField()
             }
             const row = wifi.asker
-            const r = row ? row.mapToItem(mainPage.list.flick.contentItem, 0, 0, row.width, row.height) : null
-            if (r)
-                mainPage.list.intoView(r.y, r.y + r.height, false)
+            if (row)
+                mainPage.list.reveal(row, false)
         }
     }
 

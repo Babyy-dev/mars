@@ -55,9 +55,8 @@ Popover {
             const box = row ? row.belowItem as PairingAsk : null
             if (box)
                 box.focusAnswer()
-            const r = row ? row.mapToItem(list.flick.contentItem, 0, 0, row.width, row.height) : null
-            if (r)
-                list.intoView(r.y, r.y + r.height, false)
+            if (row)
+                list.reveal(row, false)
         }
     }
     function openDetails(d: var): void {
