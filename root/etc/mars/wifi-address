@@ -124,14 +124,17 @@ def rewrite(path: Path, address: str | None) -> None:
 
 
 def keep_saved() -> None:
-    address = real_address()
+    """With nothing saved there is nothing to pin, and a machine without a Wi-Fi card is fine."""
     folder = networks_dir()
     if not folder.is_dir():
         return
-    for kind in TYPES:
-        for path in sorted(folder.glob(f"*.{kind}")):
-            if not overridden(path.read_text()):
-                rewrite(path, address)
+    saved = [path for kind in TYPES for path in sorted(folder.glob(f"*.{kind}"))]
+    unpinned = [path for path in saved if not overridden(path.read_text())]
+    if not unpinned:
+        return
+    address = real_address()
+    for path in unpinned:
+        rewrite(path, address)
 
 
 def main(argv: list[str]) -> None:
