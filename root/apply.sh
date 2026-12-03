@@ -113,7 +113,13 @@ network_dropins() {
     [ -f "${base%.d}" ] && echo "$f"
   done
 }
-swap_gib=$((($(awk '/^MemTotal/{print $2}' /proc/meminfo) + 2097151) / 2097152))
+# The swap file: half the RAM, and with 8 GB or less all of it, up to 4 GiB (on 4 GB the
+# first builds alone put 2.4 GB in swap)
+mem_kb=$(awk '/^MemTotal/{print $2}' /proc/meminfo)
+swap_gib=$(((mem_kb + 2097151) / 2097152))
+small_gib=$(((mem_kb + 1048575) / 1048576))
+[ $small_gib -gt 4 ] && small_gib=4
+[ $swap_gib -lt $small_gib ] && swap_gib=$small_gib
 can_hibernate() {
   [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
     [ "$(findmnt -no FSTYPE /)" = ext4 ] &&
