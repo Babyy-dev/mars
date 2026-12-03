@@ -45,8 +45,10 @@ read runs on the blocking pool.
   there is no socket, write the file.
 - A machine whose firmware has no profile file (most laptops without a maker's driver, every
   desktop) still has modes when its CPU driver takes an energy preference (intel_pstate with
-  HWP, amd_pstate in active mode): the choices are the modes whose preference is in the first
-  CPU's `energy_performance_available_preferences`, and the mode itself is kept in
+  HWP, amd_pstate in active mode): the choices are the modes that need no firmware (Quiet does:
+  it is the firmware's fan curve, and a CPU's preference can't make a fan quiet) and whose
+  preferences are all in the first CPU's
+  `energy_performance_available_preferences`, and the mode itself is kept in
   `power-mode` in the core's own folder (`opts.dir`: the runtime dir when live, so the record
   lasts one boot, as the CPUs' setting does; a record that outlived a reboot would name a mode
   the CPUs aren't in, and the daemon's half would see nothing to set). The preference can't
@@ -57,8 +59,10 @@ read runs on the blocking pool.
   running core. The cost: a core started in the moment the driver is unbound runs on the
   CPU's modes until it is restarted. Picking a mode there sets every CPU first and records it
   only when all took it (one that refuses is the missing-permission case, and the pick fails
-  with it; with the `performance` governor intel_pstate answers "busy" to any other
-  preference), so the record never names a mode the machine isn't in. The record is replaced
+  with it; with the `performance` governor intel_pstate and amd_pstate answer "busy" to any
+  other preference, and the pick fails saying the governor is "performance": we never set
+  it, a game tool such as Feral's gamemode or a boot setting does, and nothing short of root
+  takes it back), so the record never names a mode the machine isn't in. The record is replaced
   by rename and watched with `StateFileWatch`, so no file has to exist before the first pick
   (until then the mode reads as none; the daemon's half sets one at start). The record is
   ours and is written directly, never through the root side. Writable there: the first CPU's
@@ -185,7 +189,11 @@ power-profiles-daemon (three modes, and it writes the CPU's preference itself).
 A refused connect or write (EACCES/EPERM) answers `failed` "No write access: run setup.sh to
 set up power control.", any other error "Couldn't apply: REASON". A mode also sets every
 `cpuN/cpufreq/energy_performance_preference` that differs (errors there are ignored) and is
-remembered in power.json only off AC. That file is written directly, as the user: the input
+remembered in power.json only off AC. The preference a mode rests at is the table's
+(`info::resting_preference`), by what the laptop is powered by: Balanced rests at
+"balance_power" on battery and "balance_performance" on the charger, as power-profiles-daemon
+does by default, the others at one preference; the input boost is what keeps Balanced quick on
+battery. That file is written directly, as the user: the input
 boost writes it on every burst of typing, and its udev rule
 (`root/etc/udev/rules.d/70-mars-power.rules`) matches any CPU.
 A new limit clears `full_once`; "100% once" writes 100 (or the saved limit back) and keeps
@@ -220,6 +228,11 @@ The recorded cases differ from the old shell's recording in this one thing, chan
 the old start left its mark standing, and the first mode change from outside took that mark's
 "no OSD". 97 recorded states have `forced` null where the recording had the start's mode, and 4
 steps gained their OSD.
+A second hand change: a remembered battery mode this machine doesn't offer counts as none
+remembered, so Balanced is set (a laptop on its CPU's modes that remembers Quiet, a state file
+from another laptop). The old shell set nothing then and left whatever mode it found. The three
+recorded scenarios that remember "cool" (20, 33, 36) changed in 23 steps: 7 in their effects,
+the rest only in the mode last seen.
 
 It handles: the start (full-once cleared if unplugged, the limit kept, the mode for the power
 source, the history trimmed to two spans), the power source changing (performance on AC, the
@@ -262,7 +275,9 @@ start power before gamemode publishes; it then applies the battery mode, and per
 ## The input boost (boost.rs)
 
 In every mode the first key, click or touch puts every CPU's EPP at "performance", and 1.5 s
-after the last one it goes back to the mode's own (a terminal opened in 107 ms at
+after the last one it goes back to the mode's own for the power source (daemon.rs gives it
+the mode and the source after every turn, and it rests again when either changed, so pulling
+the charger with the mode unchanged still moves it; a terminal opened in 107 ms at
 "performance", 307 ms at Low power's hint, 2026-11-12). The devices are the
 `/sys/class/input/event*` whose udev record (`/run/udev/data/cMAJOR:MINOR`) says keyboard,
 mouse, touchpad, touchscreen or tablet, read beside the compositor (the `input` group, never

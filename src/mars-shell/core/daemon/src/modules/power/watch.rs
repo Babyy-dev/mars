@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use thiserror::Error;
 
-use super::info::{self, AC_PROFILE, Info, SAMPLE_EVERY, sleep_drained, sleep_rate};
+use super::info::{self, AC_PROFILE, Info, PoweredBy, SAMPLE_EVERY, sleep_drained, sleep_rate};
 use super::root_writer::WriteFailure;
 use super::sys::Charger;
 use crate::util::age;
@@ -385,24 +385,29 @@ impl Daemon {
         }
     }
 
-    fn wanted_mode(&self, w: &mut dyn World) -> Option<String> {
+    fn wanted_mode(&self, w: &mut dyn World) -> String {
         if self.ac {
-            return Some(AC_PROFILE.into());
+            return AC_PROFILE.into();
         }
         if self.game == GameHold::Holding {
-            return Some(GAME_PROFILE.into());
+            return GAME_PROFILE.into();
         }
-        match w.load_state().get("profile") {
-            None => Some(BATTERY_MODE_DEFAULT.into()),
-            Some(Value::String(profile)) => Some(profile.clone()),
-            Some(_) => None,
-        }
+        let offered = w.profile_choices();
+        w.load_state()
+            .get("profile")
+            .and_then(Value::as_str)
+            .filter(|remembered| offered.iter().any(|choice| choice == remembered))
+            .unwrap_or(BATTERY_MODE_DEFAULT)
+            .to_owned()
     }
 
     fn apply_wanted_mode(&mut self, w: &mut dyn World, osd: Osd) {
-        if let Some(profile) = self.wanted_mode(w) {
-            self.set_mode(w, &profile, osd);
-        }
+        let profile = self.wanted_mode(w);
+        self.set_mode(w, &profile, osd);
+    }
+
+    pub(super) fn powered_by(&self) -> PoweredBy {
+        PoweredBy::from_on_ac(self.ac)
     }
 
     pub(super) fn follow_performance_flag(&mut self, w: &mut dyn World, flag: PerformanceFlag) {
@@ -1095,7 +1100,7 @@ mod goldens {
     }
 
     #[test]
-    fn the_daemon_against_its_python() {
+    fn the_daemon_against_its_recorded_cases() {
         let base =
             std::env::temp_dir().join(format!("mars-core-power-daemon-{}", std::process::id()));
         let _removed = RemovedOnDrop(base.clone());

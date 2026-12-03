@@ -300,8 +300,9 @@ impl Background {
 
     async fn follow_profile(&mut self) {
         self.boost.rescan().await;
-        let profile = self.daemon().last_profile.clone();
-        self.boost.follow(&profile).await;
+        let daemon = self.daemon();
+        let (profile, powered_by) = (daemon.last_profile.clone(), daemon.powered_by());
+        self.boost.follow(&profile, powered_by).await;
     }
 
     pub(super) async fn turn(&mut self, woke: Woke) -> anyhow::Result<()> {

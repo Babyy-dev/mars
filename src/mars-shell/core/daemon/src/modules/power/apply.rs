@@ -6,7 +6,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use super::info::{
-    self, CHARGE_TYPE_CUSTOM, CHARGE_TYPE_STANDARD, ChargeTypes, FULL, FirmwareSwitch,
+    self, CHARGE_TYPE_CUSTOM, CHARGE_TYPE_STANDARD, ChargeTypes, FULL, FirmwareSwitch, PoweredBy,
 };
 use super::root_writer::{self, WriteFailure};
 use super::sys::{self, CHARGE_START, CHARGE_TYPES, ModeSource, PROFILE, Sys};
@@ -15,6 +15,7 @@ use crate::util::sysfs;
 const START_BELOW_LIMIT: i64 = 10;
 const START_UNDER_FULL: i64 = 99;
 pub(super) const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
+const HELD_AT_FULL_SPEED: &str = "the CPU's governor is set to \"performance\", which runs it at full speed, so only Performance works until that changes";
 
 #[derive(Debug, Error)]
 pub(super) enum ApplyError {
@@ -50,6 +51,13 @@ fn not_a_mode(profile: &str) -> WriteFailure {
     WriteFailure::Refused(format!("{profile} is not a mode of this machine"))
 }
 
+fn preference_write_failure(error: io::Error) -> WriteFailure {
+    if error.kind() == io::ErrorKind::ResourceBusy {
+        return WriteFailure::Refused(HELD_AT_FULL_SPEED.into());
+    }
+    WriteFailure::Io(error)
+}
+
 fn no_limit_file() -> WriteFailure {
     WriteFailure::Refused("no charge_control_end_threshold on this battery".into())
 }
@@ -68,10 +76,12 @@ impl Sys {
             ModeSource::Firmware => self.write(&self.path(PROFILE), profile),
             ModeSource::CpuPreference(cpu) => {
                 let offered = cpu.choices.iter().any(|choice| choice == profile);
-                let Some(mode) = info::mode(profile).filter(|_| offered) else {
+                let preference = info::resting_preference(profile, self.powered_by());
+                let Some(preference) = preference.filter(|_| offered) else {
                     return Err(not_a_mode(profile));
                 };
-                self.rest_cpus_at(mode.energy_preference)?;
+                self.rest_cpus_at(preference)
+                    .map_err(preference_write_failure)?;
                 Ok(sys::replace_file(&self.kept_mode_file(), profile)?)
             }
             ModeSource::Absent => Err(not_a_mode(profile)),
@@ -94,10 +104,13 @@ impl Sys {
 
     pub(super) fn set_profile(&self, profile: &str) -> Result<(), ApplyError> {
         self.write_mode(profile)?;
-        if let (ModeSource::Firmware, Some(mode)) = (&self.modes, info::mode(profile)) {
-            self.set_energy_preference_where_allowed(mode.energy_preference);
+        let powered_by = self.powered_by();
+        if matches!(self.modes, ModeSource::Firmware)
+            && let Some(preference) = info::resting_preference(profile, powered_by)
+        {
+            self.set_energy_preference_where_allowed(preference);
         }
-        if !self.on_ac() {
+        if powered_by == PoweredBy::Battery {
             self.save_state(vec![("profile", profile.into())])?;
         }
         Ok(())
@@ -180,5 +193,30 @@ impl Sys {
             return Ok(());
         }
         Ok(self.write(&file, switch.file.value(on))?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rustix::io::Errno;
+
+    use super::*;
+
+    #[test]
+    fn a_preference_the_kernel_calls_busy_names_what_holds_the_cpu() {
+        let busy = io::Error::from_raw_os_error(Errno::BUSY.raw_os_error());
+        assert_eq!(
+            ApplyError::from(preference_write_failure(busy)).to_string(),
+            format!("Couldn't apply: {HELD_AT_FULL_SPEED}")
+        );
+    }
+
+    #[test]
+    fn any_other_failed_preference_write_keeps_its_own_reason() {
+        let denied = io::Error::from_raw_os_error(Errno::ACCESS.raw_os_error());
+        assert_eq!(
+            ApplyError::from(preference_write_failure(denied)).to_string(),
+            NO_ACCESS
+        );
     }
 }

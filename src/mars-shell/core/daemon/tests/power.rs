@@ -158,6 +158,11 @@ fn picks_a_mode_and_remembers_it_only_on_battery(c: &mut Client, root: &Path, st
         "balanced",
         "on battery: remembered"
     );
+    assert_eq!(
+        fs::read_to_string(energy_preference(root, "cpu0")).unwrap(),
+        "balance_power",
+        "on battery: balanced rests lower"
+    );
     fs::write(root.join(ADAPTER_ONLINE), "1\n").unwrap();
 }
 
@@ -261,7 +266,7 @@ fn without_firmware_modes_the_cpus_preferences_are_the_modes() {
         .iter()
         .map(|profile| profile["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["quiet", "balanced", "performance"]);
+    assert_eq!(ids, ["balanced", "performance"], "quiet is a firmware mode");
     assert_eq!(offered["writable"], true);
     eventually(Duration::from_secs(3), || {
         snap(&core.socket(), "power.mode")["current"] == "performance"
@@ -322,18 +327,40 @@ fn a_cpu_mode_picked_outside_the_panel_pops_up() {
 fn on_battery_a_cpu_mode_is_the_remembered_one_and_a_pick_is_remembered() {
     let (_scratch, root, state) = world_with_cpu_modes_only("cpu-modes-battery");
     fs::write(root.join(ADAPTER_ONLINE), "0\n").unwrap();
+    for cpu in ["cpu0", "cpu1"] {
+        fs::write(
+            energy_preference(&root, cpu)
+                .with_file_name("energy_performance_available_preferences"),
+            "default performance balance_performance balance_power power \n",
+        )
+        .unwrap();
+    }
+    fs::write(state.join("power.json"), r#"{"profile": "low-power"}"#).unwrap();
     let core = start(&root, &state, &[]);
     eventually(Duration::from_secs(3), || {
-        snap(&core.socket(), "power.mode")["current"] == "quiet"
-            && file(&root, CPUS_ENERGY_PREFERENCE) == "balance_power"
+        snap(&core.socket(), "power.mode")["current"] == "low-power"
+            && file(&root, CPUS_ENERGY_PREFERENCE) == "power"
     });
     let mut c = core.client(Role::Ctl);
     c.call("power.mode", json!({"name": "balanced"}))
         .unwrap()
         .unwrap();
     assert_eq!(file(&core.dir, KEPT_MODE), "balanced");
-    assert_eq!(file(&root, CPUS_ENERGY_PREFERENCE), "balance_performance");
+    assert_eq!(file(&root, CPUS_ENERGY_PREFERENCE), "balance_power");
     assert_eq!(saved_state(&state)["profile"], "balanced");
+}
+
+#[test]
+fn a_remembered_mode_this_machine_lacks_gives_way_to_balanced() {
+    let (_scratch, root, state) = world_with_cpu_modes_only("cpu-modes-lacking");
+    fs::write(root.join(ADAPTER_ONLINE), "0\n").unwrap();
+    assert_eq!(saved_state(&state)["profile"], "quiet");
+    let core = start(&root, &state, &[]);
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "power.mode")["current"] == "balanced"
+            && file(&root, CPUS_ENERGY_PREFERENCE) == "balance_power"
+    });
+    assert_eq!(saved_state(&state)["profile"], "quiet");
 }
 
 #[test]
@@ -351,7 +378,7 @@ fn a_cpu_mode_the_cpus_refuse_is_not_recorded() {
     assert_eq!(snap(&core.socket(), "power.mode")["writable"], false);
     let mut c = core.client(Role::Ctl);
     let refused = c
-        .call("power.mode", json!({"name": "quiet"}))
+        .call("power.mode", json!({"name": "performance"}))
         .unwrap()
         .unwrap_err();
     assert_eq!(
@@ -641,6 +668,27 @@ fn the_daemon_half_keeps_the_battery_mode_and_the_history() {
         fs::read_to_string(state.join("power-history.jsonl"))
             .is_ok_and(|history| history.contains(r#""ac":0"#))
     });
+}
+
+const NEXT_DAEMON_TICK: Duration = Duration::from_secs(40);
+
+#[test]
+fn balanced_rests_the_cpus_lower_once_the_charger_is_pulled() {
+    let (_scratch, root, state) = world("unplugged-balanced");
+    with_energy_preferences(&root);
+    fs::write(state.join("power.json"), r#"{"profile": "balanced"}"#).unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let mut c = core.client(Role::Ctl);
+    c.call("power.mode", json!({"name": "balanced"}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(file(&root, CPUS_ENERGY_PREFERENCE), "balance_performance");
+    fs::write(root.join(ADAPTER_ONLINE), "0\n").unwrap();
+    eventually(NEXT_DAEMON_TICK, || {
+        file(&root, CPUS_ENERGY_PREFERENCE) == "balance_power"
+    });
+    assert_eq!(file(&root, PROFILE), "balanced");
 }
 
 #[test]

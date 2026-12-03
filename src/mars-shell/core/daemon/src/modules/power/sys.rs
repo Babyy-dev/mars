@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use super::info::{
     self, CHARGE_TYPE_CUSTOM, ChargeTypes, FIRMWARE_SWITCHES, FULL, FirmwareSwitch, Limit,
-    SwitchFile,
+    PoweredBy, SwitchFile,
 };
 use super::profile::ProfileWatch;
 use super::root_writer;
@@ -190,7 +190,7 @@ fn cpu_modes(root: &Path) -> Option<CpuModes> {
     let first_preference = energy_preference_files(root).next()?;
     let offered = sysfs::text(&first_preference.with_file_name(ENERGY_PREFERENCES_OFFERED))
         .unwrap_or_default();
-    let choices: Vec<String> = info::modes_resting_at(&py::split(&offered))
+    let choices: Vec<String> = info::modes_without_firmware(&py::split(&offered))
         .map(|mode| mode.profile.to_string())
         .collect();
     (!choices.is_empty()).then_some(CpuModes {
@@ -278,6 +278,11 @@ impl Sys {
                 sysfs::text(&p.join("type")).as_deref() == Some("Mains")
                     && sysfs::text(&p.join("online")).as_deref() == Some("1")
             })
+    }
+
+    #[must_use]
+    pub(super) fn powered_by(&self) -> PoweredBy {
+        PoweredBy::from_on_ac(self.on_ac())
     }
 
     fn mode_record(&self) -> Option<PathBuf> {

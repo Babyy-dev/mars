@@ -13,7 +13,7 @@ use tokio::io::unix::AsyncFd;
 use tokio::time::Instant;
 
 use super::daemon::Effects;
-use super::info;
+use super::info::{self, PoweredBy};
 use super::sys::Sys;
 
 const BOOST_PREFERENCE: &str = "performance";
@@ -73,7 +73,7 @@ impl Device {
 pub(super) struct Boost {
     sys: Arc<Sys>,
     acting: bool,
-    profile: String,
+    following: Option<(String, PoweredBy)>,
     devices: Vec<Device>,
     rest: Option<&'static str>,
     until: Option<Instant>,
@@ -85,7 +85,7 @@ impl Boost {
         Boost {
             sys,
             acting: matches!(effects, Effects::Act(_)),
-            profile: String::new(),
+            following: None,
             devices: Vec::new(),
             rest: None,
             until: None,
@@ -112,16 +112,16 @@ impl Boost {
         self.devices = nodes.into_iter().filter_map(Device::open).collect();
     }
 
-    pub(super) async fn follow(&mut self, profile: &str) {
-        if !self.acting || self.profile == profile {
+    pub(super) async fn follow(&mut self, profile: &str, powered_by: PoweredBy) {
+        let followed = self
+            .following
+            .as_ref()
+            .is_some_and(|(mode, source)| mode == profile && *source == powered_by);
+        if !self.acting || followed {
             return;
         }
-        profile.clone_into(&mut self.profile);
-        self.set_rest(profile).await;
-    }
-
-    async fn set_rest(&mut self, profile: &str) {
-        self.rest = info::mode(profile).map(|m| m.energy_preference);
+        self.following = Some((profile.to_owned(), powered_by));
+        self.rest = info::resting_preference(profile, powered_by);
         let Some(rest) = self.rest else { return };
         let now = if self.until.is_none() {
             rest
