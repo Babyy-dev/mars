@@ -65,8 +65,7 @@ commands; its drag uses its own copy of `snap` (geometry.rs), and both copies ar
   a core that died mid-trial mends what differs.
 - `CMonitorRule::compare` ignores `vrr`, so a rule whose only change is `vrr` is not applied
   until the next login. `smooth.at_next_login` says so; a change that also touches another
-  field of that screen's rule (or lights it) is applied whole and clears it. hdr.lua's notes
-  have the measurements behind `vrr = 3` (on only for fullscreen video and games).
+  field of that screen's rule (or lights it) is applied whole and clears it.
 - `j/monitors all` lists turned-off screens too. Unverified: whether it keeps make, model and
   serial for a disabled output. One that comes without them takes the id of the screen saved
   on that connector, or it would come back as a new screen and be lit again. Only connectors with a DRM node
@@ -78,8 +77,21 @@ commands; its drag uses its own copy of `snap` (geometry.rs), and both copies ar
   echo back as events; only a change of the connected screens (an id, or the port an id is on)
   is acted on, so they end there.
 - Colour: no `cm` is the vivid default, `cm = "edid"` the screen's own primaries,
-  `cm = "hdr"` with `bitdepth = 10` HDR. `bitdepth` and `vrr` are always written, so hdr.lua's
-  wrapper only fills them for rules written by hand.
+  `cm = "hdr"` with `bitdepth = 10` HDR. `bitdepth` and `vrr` are always written; nothing in
+  the Hyprland config adds them.
+- A screen seen for the first time is 8-bit with variable refresh off, the built-in one too,
+  and a hand-written rule imports as what it says. Both are for the user to turn on: a
+  10-bit rule blanks the screen once while it is applied, and fullscreen variable refresh
+  blanks or flickers on some Intel and AMD panels.
+- Smooth is `vrr = 3`: on only while a fullscreen window says it is video or a game. While it
+  is on, the kernel refuses panel self refresh ("PSR doesn't work reliably with VRR",
+  intel_psr.c), and self refresh is what makes a still screen cheap. Measured on a 48-120 Hz
+  OLED laptop panel on battery, 2026-11-12: still screen with it always on, chip 1.9 W and
+  self refresh off; with it off, 0.9-1.2 W and PSR2 on (a fixed 48 or 60 Hz mode saved nothing
+  more). 24 fps video fullscreen: fixed 120 Hz 10.05 W, variable 9.44 W. Self refresh comes
+  back when the fullscreen window goes. `vrr = 2` would also turn it on for a still fullscreen
+  window, which costs self refresh for nothing. mpv says "video"; browsers say nothing, so
+  their fullscreen video stays at the fixed rate.
 
 ## The lid boundary
 

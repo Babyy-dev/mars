@@ -76,16 +76,27 @@ fn todays_file_imports_with_the_panel_at_the_origin_and_the_mirror_waiting() {
     assert_eq!(screen.at, Point::default());
     assert!((screen.scale - 1.6).abs() < 1e-9);
     assert_eq!(screen.mode.to_string(), "2880x1800@120.00");
-    assert!(
-        screen.smooth,
-        "the panel's vrr was 3 whatever the file said"
-    );
-    assert_eq!(screen.depth, Depth::Ten);
+    assert!(screen.smooth);
+    assert_eq!(screen.depth, Depth::Eight);
     let waiting = &imported.waiting["DP-1"];
     assert_eq!(waiting.use_as, Use::Mirror);
     assert_eq!(waiting.at, Point { x: -794, y: -2489 });
     assert_eq!(waiting.mode.to_string(), "3840x2160@60.00");
     assert!(!waiting.smooth);
+}
+
+#[test]
+fn a_built_in_screen_is_eight_bit_and_steady_until_a_rule_says_otherwise() {
+    let without_a_rule = imported("", &fixture("laptop.json"));
+    let with_a_plain_rule = imported(
+        r#"hl.monitor({ output = "eDP-1", mode = "2880x1800@120.0", position = "0x0", scale = 1.6 })"#,
+        &fixture("laptop.json"),
+    );
+    for imported in [without_a_rule, with_a_plain_rule] {
+        let screen = &imported.layout.screens[&panel()];
+        assert!(!screen.smooth);
+        assert_eq!(screen.depth, Depth::Eight);
+    }
 }
 
 #[test]
@@ -112,7 +123,8 @@ fn a_waiting_rule_is_used_when_its_connector_comes() {
 
 #[test]
 fn monitors_lua_is_written_in_todays_shape() {
-    let layout = desk_layout();
+    let smooth = changed(&desk_layout(), panel(), What::Smooth(true));
+    let layout = changed(&smooth, panel(), What::Depth(Depth::Ten));
     let text = monitors_lua::text_of(&layout);
     let expected = r#"-- Written by mars-core from Settings > Arrangement (~/.config/mars/arrangement.toml). Edits here are replaced.
 
@@ -226,7 +238,6 @@ fn colour_hdr_and_profile_become_rule_fields() {
         code.contains(r#"icc = "/home/someone/panel \"x\".icc""#),
         "{code}"
     );
-    let layout = changed(&layout, panel(), What::Depth(Depth::Eight));
     let layout = changed(&layout, panel(), What::Hdr(true));
     let code = rules_for(&layout, NOW).eval_code(&[], &[]).unwrap();
     assert!(code.contains(r#"bitdepth = 10, cm = "hdr""#), "{code}");
@@ -301,14 +312,14 @@ fn only_resolution_rate_depth_hdr_mirror_and_off_are_tried() {
 fn smooth_alone_waits_for_the_next_login_and_a_full_apply_takes_it() {
     let before = desk_layout();
     let mut smooth = SmoothAtLogin::read("", "LOGIN");
-    let after = changed(&before, panel(), What::Smooth(false));
+    let after = changed(&before, panel(), What::Smooth(true));
     smooth.applied(&before, &after, NOW);
     assert!(smooth.waits_for_login(&panel()));
     assert!(!smooth.waits_for_login(&dell()));
     let again = SmoothAtLogin::read(&smooth.text(), "LOGIN");
     assert!(again.waits_for_login(&panel()));
     assert!(!SmoothAtLogin::read(&smooth.text(), "NEXT").waits_for_login(&panel()));
-    let back = changed(&after, panel(), What::Smooth(true));
+    let back = changed(&after, panel(), What::Smooth(false));
     smooth.applied(&after, &back, NOW);
     assert!(
         !smooth.waits_for_login(&panel()),

@@ -13,7 +13,7 @@ function source(name)
     end
 end
 
--- the laptop panel at 10 bits, auto-HDR off (before monitors: it wraps hl.monitor)
+-- auto-HDR off
 source("hdr")
 -- per machine, not in git: Settings > Arrangement writes it, setup.sh starts new machines on a default
 source("monitors")

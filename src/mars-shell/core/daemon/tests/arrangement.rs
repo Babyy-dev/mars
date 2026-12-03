@@ -71,7 +71,7 @@ fn todays_monitors_lua_is_imported_and_rewritten() {
         json!({"capable": true, "on": true, "at_next_login": false})
     );
     assert_eq!(panel["hdr"], json!({"capable": true, "on": false}));
-    assert_eq!(panel["depth"], 10);
+    assert_eq!(panel["depth"], 8);
     assert_eq!(panel["colour"], "vivid");
     assert_eq!(panel["workspaces"], "any");
     assert_eq!(panel["backlight"], true);

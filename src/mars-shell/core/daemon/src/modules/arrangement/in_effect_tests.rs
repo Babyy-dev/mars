@@ -7,7 +7,7 @@ use super::monitors_lua::imported;
 use super::observed::observed;
 use super::output::outputs_in;
 use super::rules::{Lid, Purpose, rules_for};
-use super::screen::{Use, Workspaces};
+use super::screen::{Depth, Use, Workspaces};
 use super::tests::{NOW, TODAYS_FILE, changed, dell, desk_layout, fixture, fixture_answer, panel};
 
 const SHUT: Purpose = Purpose::Now(Lid::Shut);
@@ -25,6 +25,10 @@ fn hyprland_showing(layout: &Layout) -> Value {
         shown["scale"] = json!(screen.scale + 0.000_000_02);
         shown["refreshRate"] = json!(screen.mode.rate + 0.001);
         shown["disabled"] = json!(screen.use_as == Use::Off);
+        shown["currentFormat"] = json!(match screen.depth {
+            Depth::Ten => "XRGB2101010",
+            Depth::Eight => "XRGB8888",
+        });
     }
     answer
 }

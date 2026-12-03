@@ -166,7 +166,7 @@ fn overlay(screen: &mut Screen, rule: &Fields) {
     if let Some(transform) = field("transform").and_then(|text| text.parse::<u8>().ok()) {
         screen.rotation = Rotation::from_transform(transform);
     }
-    screen.smooth = screen.internal() || number("vrr").is_some_and(|vrr| vrr != 0.0);
+    screen.smooth = number("vrr").is_some_and(|vrr| vrr != 0.0);
     match field("bitdepth") {
         Some("10") => screen.depth = Depth::Ten,
         Some("8") => screen.depth = Depth::Eight,

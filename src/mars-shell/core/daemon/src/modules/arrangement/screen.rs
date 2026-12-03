@@ -188,13 +188,9 @@ impl Screen {
             scale: density::best_scale(mode.resolution, output.physical_width, distance_of(output)),
             mode,
             rotation: Rotation::Upright,
-            smooth: output.vrr_capable(),
+            smooth: false,
             colour: Colour::Vivid,
-            depth: if output.internal() {
-                Depth::Ten
-            } else {
-                Depth::Eight
-            },
+            depth: Depth::Eight,
             hdr: false,
             profile: None,
             workspaces: Workspaces::Any,
