@@ -2,22 +2,18 @@
 # The system-wide half of setup.sh: packages.txt and the root-owned files under root/etc
 # (and root/usr/share, for what is read only from there).
 #   root/apply.sh check [pkg-file...]   as the user: prints what's pending, exits 1 if anything is
+#                                       (2 or more: it couldn't check)
 #   root/apply.sh apply [pkg-file...]   as root (setup.sh runs it through pkexec, or sudo in a terminal)
 # pkg-files are AUR packages setup.sh just built (packages.txt "aur:" lines), to install.
 # Everything is idempotent, so setup.sh only asks for a password when check finds work.
-cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+cd "$(dirname "$(readlink -f "$0")")/.." || exit 2
 mode=${1:-check}
 shift
 aur_built=("$@")
 
-# packages.txt: "optional:" marks an app the Store may remove; once it has, it stays removed
-# (/var/lib/mars-store/removed, written by /etc/mars/store-helper)
-packages=$(awk -v removed=/var/lib/mars-store/removed '
-  BEGIN { while ((getline name < removed) > 0) gone[name] = 1 }
-  /^[[:space:]]*#/ { next }
-  { optional = sub(/^optional:[[:space:]]*/, "") }
-  /^(aur|gone):/ { next }
-  { for (i = 1; i <= NF; i++) if (!(optional && gone[$i])) print $i }' packages.txt)
+# packages.txt for this machine (root/packages reads it). A list that can't be read stops
+# here, in both modes: going on would find nothing to install and report nothing.
+packages=$(root/packages repo) || exit 2
 # DKMS builds against the running kernel's headers, whichever kernel package that is
 kernel_package=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null) &&
   packages+=" $kernel_package-headers"
@@ -30,7 +26,7 @@ as_deps=$(comm -12 <(printf '%s\n' $packages | sed 's/[<>=].*//' | sort -u) <(pa
 # packages.txt "gone:" lines: replaced, so removed where they're still installed ("name?":
 # only while it's an orphaned dependency)
 gone=""
-for p in $(sed -n 's/^gone:[[:space:]]*//p' packages.txt); do
+for p in $(root/packages gone); do
   if [[ $p == *\? ]]; then
     pacman -Qdtq "${p%\?}" >/dev/null 2>&1 && gone+="${p%\?} "
   else
@@ -92,6 +88,18 @@ old_oomd_files=(/etc/systemd/system/user@.service.d/90-oomd-hangfix.conf
 # /etc/mars/sleep-hook (the sleep log; Bluetooth and the card reader off while asleep), linked where
 # systemd-sleep looks
 sleep_hook=/usr/lib/systemd/system-sleep/mars
+# The system's logo, named by LOGO= in root/etc/os-release and found in /usr/share/pixmaps, where
+# Arch keeps its own
+os_logo=mars/.local/share/mars/brand/mars-mark.svg
+os_logo_dest=/usr/share/pixmaps/mars-logo.svg
+# Until fastfetch has Mars among its built-in logos (ID=mars picks it then, with no setting): the
+# logo where a named lookup finds it (fetch asks for "mars"), and a system-wide default naming it
+# for fastfetch's own choice. Both go once a fastfetch release carries the logo. fetch reads the
+# logo through `fastfetch -c none`, which skips that default, so the copy carries its colours
+# itself: $1 becomes the sky's, $2 the ground's
+fetch_logo_text=$(sed -e 's/\$1/\x1b[38;2;244;122;77m/g' -e 's/\$2/\x1b[38;2;185;52;27m/g' \
+  mars/.local/share/mars/brand/mars-mark.txt)
+fetch_logo_dest=/usr/share/fastfetch/logos/mars
 # the boot menu settings (root/etc/default/grub.d), only where GRUB is the bootloader
 grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ]; }
 # Docker, where it's installed, starts with the first `docker` command (docker.socket) and
@@ -131,9 +139,13 @@ boot_part_on_demand() {
 # What the last boot left in /tmp is set aside in one rename at boot and deleted a minute in;
 # emptying it in place held every boot (root/etc/systemd/system/mars-tmp.service)
 tmp_units=(mars-tmp.service mars-tmp-old.timer)
+# Networks: networkd asks for an address on every cable, Wi-Fi card and modem, preferring a
+# cable over Wi-Fi over a modem (root/etc/systemd/network/*.network, the installer's files with
+# our header). Only where networkd is enabled and /etc/systemd/network holds no .network file
+# but these: a machine whose networking was set up another way keeps it.
 # Wi-Fi privacy: each network sees its own hardware address (root/etc/iwd/main.conf), and the
 # hostname and the machine-wide DHCP identity stay off the networks the laptop joins
-# (drop-ins for the installer's .network files, only where those files are). Networks saved
+# (the .network files' drop-ins). Networks saved
 # before this keep seeing the real address: /etc/mars/wifi-address keep-saved pins them
 # once, noted in $address_kept, and main.conf goes in only after that.
 # mars-link: paired phones and tablets reach the laptop on ports 41000-41255 (beacons over
@@ -152,13 +164,17 @@ link_rule_missing() {
   return 1
 }
 address_kept=/var/lib/mars/wifi-address-kept
-network_dropins() {
-  local f base
-  for f in root/etc/systemd/network/*.network.d/*.conf; do
-    base=${f%/*}
-    base=/${base#root/}
-    [ -f "${base%.d}" ] && echo "$f"
+networkd_is_ours() {
+  systemctl is-enabled -q systemd-networkd 2>/dev/null || return 1
+  local f
+  for f in /etc/systemd/network/*.network; do
+    [ -e "$f" ] || continue
+    [ -f "root$f" ] || return 1
   done
+}
+network_files() {
+  networkd_is_ours || return 0
+  printf '%s\n' root/etc/systemd/network/*.network root/etc/systemd/network/*.network.d/*.conf
 }
 # The swap file: half the RAM, and with 8 GB or less all of it, up to 4 GiB (on 4 GB the
 # first builds alone put 2.4 GB in swap)
@@ -167,20 +183,10 @@ swap_gib=$(((mem_kb + 2097151) / 2097152))
 small_gib=$(((mem_kb + 1048575) / 1048576))
 [ $small_gib -gt 4 ] && small_gib=4
 [ $swap_gib -lt $small_gib ] && swap_gib=$small_gib
-# The boot image's hooks, read the way mkinitcpio reads them: its config and every drop-in
-# are shell, sourced in order (a drop-in may change HOOKS in code, as ours does)
-boot_image_hooks() {
-  (
-    for f in /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf; do
-      [ -e "$f" ] && . "$f"
-    done
-    echo "${HOOKS[*]}"
-  ) 2>/dev/null
-}
 can_hibernate() {
   [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
     [ "$(findmnt -no FSTYPE /)" = ext4 ] &&
-    [[ " $(boot_image_hooks) " == *" systemd "* ]]
+    [[ " $(root/etc/mars/boot-image-hooks) " == *" systemd "* ]]
 }
 # 0: the swap file fits, 2: it fits once the root reserve is 1%, 1: it doesn't
 swap_room() {
@@ -245,6 +251,11 @@ if [ "$mode" = check ]; then
     [ -d "$f" ] && continue
     changed "$f" && pending+=("${f#root}")
   done
+  changed root/etc/os-release && pending+=("/etc/os-release (the system names itself Mars)")
+  cmp -s $os_logo $os_logo_dest || pending+=("$os_logo_dest (the logo os-release names)")
+  [[ $(cat $fetch_logo_dest 2>/dev/null) == "$fetch_logo_text" ]] ||
+    pending+=("$fetch_logo_dest (the logo fetch tools show)")
+  changed root/etc/xdg/fastfetch/config.jsonc && pending+=("/etc/xdg/fastfetch/config.jsonc (fastfetch shows the Mars logo)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
@@ -309,8 +320,8 @@ if [ "$mode" = check ]; then
   for f in root/etc/iwd/*.conf; do
     changed "$f" && pending+=("${f#root} (a private address on new Wi-Fi networks; Wi-Fi restarts)")
   done
-  for f in $(network_dropins); do
-    changed "$f" && pending+=("${f#root} (the hostname stays off the network)")
+  for f in $(network_files); do
+    changed "$f" && pending+=("${f#root} (addresses on cables, Wi-Fi and modems; the hostname stays off the network)")
   done
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   link_rule_missing && pending+=("firewall: phones and tablets reach mars-link on $link_ports")
@@ -404,6 +415,15 @@ fi
 
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
 /etc/mars/vscode-patch
+
+# The system's name: /etc/os-release overrides the filesystem package's /usr/lib/os-release,
+# and replaces the symlink systemd-tmpfiles makes to it only when nothing is there
+changed root/etc/os-release && install -Dm644 root/etc/os-release /etc/os-release
+cmp -s $os_logo $os_logo_dest || install -Dm644 $os_logo $os_logo_dest
+[[ $(cat $fetch_logo_dest 2>/dev/null) == "$fetch_logo_text" ]] ||
+  printf '%s\n' "$fetch_logo_text" | install -Dm644 /dev/stdin $fetch_logo_dest
+changed root/etc/xdg/fastfetch/config.jsonc &&
+  install -Dm644 root/etc/xdg/fastfetch/config.jsonc /etc/xdg/fastfetch/config.jsonc
 
 # Zen's startup hook; a running Zen picks it up at its next start
 if [ -d $zen ]; then
@@ -579,14 +599,15 @@ for src in root/etc/systemd/networkd.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && networkd=1
 done
 [ $networkd = 1 ] && systemctl try-restart systemd-networkd
-# Wi-Fi privacy. The drop-ins first (networkctl reload asks DHCP again, a second's blip),
-# then the saved networks pinned, then main.conf: iwd only reads it at start, so Wi-Fi is
-# away for a few seconds and comes back on the same network with the same address.
-dropins=0
-for src in $(network_dropins); do
-  changed "$src" && install -Dm644 "$src" "/${src#root/}" && dropins=1
+# The .network files and their Wi-Fi privacy drop-ins first (networkctl reload asks DHCP
+# again, a second's blip), then the saved networks pinned, then main.conf: iwd only reads it
+# at start, so Wi-Fi is away for a few seconds and comes back on the same network with the
+# same address.
+network_reload=0
+for src in $(network_files); do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && network_reload=1
 done
-[ $dropins = 1 ] && networkctl reload
+[ $network_reload = 1 ] && networkctl reload
 [ -e $address_kept ] || once $address_kept /etc/mars/wifi-address keep-saved
 if [ -e $address_kept ]; then
   iwd=0
@@ -617,11 +638,12 @@ for src in root/etc/mkinitcpio.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && initcpio=1
 done
 [ $initcpio = 1 ] && { mkinitcpio -P || pkg_failed=1; }
-# the boot menu stays hidden, the kernel waits less on a mute USB device
-# (root/etc/default/grub.d/mars.cfg); grub-mkconfig checks the new config before it
-# replaces the old one
+# no boot menu where this is the only system, kernel options for a built-in card reader
+# (root/etc/default/grub.d/mars.cfg, which asks /etc/mars/boot-image-hooks, installed
+# above, so a changed boot image rewrites the menu too); grub-mkconfig checks the new
+# config before it replaces the old one
 if grub_here; then
-  grub=0
+  grub=$initcpio
   for src in root/etc/default/grub.d/*.cfg; do
     changed "$src" && install -Dm644 "$src" "/${src#root/}" && grub=1
   done
