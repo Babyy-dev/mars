@@ -30,9 +30,9 @@ SettingsPage {
     function tryAccent(role: string): void {
         accentPick.choose(role, (accent, done) => page.run("theme.try", { accent: accent }, done))
     }
-    function tryPicture(picture: var, strength: real): void {
+    function tryPicture(picture: var): void {
         const key = picture.url ?? picture.path ?? ""
-        tryingPicture.run(key, done => page.run("wallpaper.try", Object.assign({ strength: strength }, picture), done))
+        tryingPicture.run(key, done => page.run("wallpaper.try", picture, done))
     }
 
     HeldPick { id: schemePick; inEffect: page.schemeId }
@@ -82,11 +82,10 @@ SettingsPage {
         scheme: page.scheme
         recolourCollections: page.recolourCollections
         colours: page.colours
-        strength: page.strength
         wallpaper: page.wallpaper
         pictureTry: tryingPicture
         box: page.scroller
         run: page.run
-        onChosen: (picture, strength) => page.tryPicture(picture, strength)
+        onChosen: picture => page.tryPicture(picture)
     }
 }

@@ -53,6 +53,12 @@ one; no theme folder; a scheme `theme.schemes` doesn't list) the picture stays a
 The topic's `recolour` is what is shown (`made_for` is kept exactly while the file is a
 recolour), not the rule: with follow off, a picture placed as made for one scheme stays its
 original after a switch to another scheme, though the rule now says "recolour".
+`strength` belongs to the picture it was placed with: a set that sends none (a gallery tile, a
+scheme pick, a favourite) is placed at the default, never at the strength the picture before
+it had, which was chosen for that picture alone (0 in the Yours editor means "as it is").
+`wallpaper.strength` changes it for the picture in effect. The topic's `default_strength` is
+that default, so Settings draws a tile and starts the Yours slider at what a pick gives and
+keeps no number of its own for it.
 Every write of `[wallpaper]` also drops `recolour`, a key callers used to send and core
 stored, so a stale one goes the next time the table is written.
 

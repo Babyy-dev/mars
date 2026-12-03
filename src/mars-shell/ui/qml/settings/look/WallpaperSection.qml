@@ -7,12 +7,11 @@ SettingsGroup {
     required property var scheme
     required property list<string> recolourCollections
     required property list<string> colours
-    required property real strength
     required property var wallpaper
     required property InFlight pictureTry
     required property ScrollBox box
     required property var run
-    signal chosen(var picture, real strength)
+    signal chosen(var picture)
 
     readonly property list<string> schemeCollections: scheme ? (scheme.wallpapers ?? []) : []
     readonly property string schemeId: scheme ? scheme.id : ""
@@ -33,6 +32,7 @@ SettingsGroup {
     readonly property bool coreConnected: Core.connected
     readonly property bool loading: collections.some(repo => catalogs.replyOf({ repo: repo }) === undefined && catalogs.failureOf({ repo: repo }) === "")
     readonly property var recolourWhen: wallpaper.recolours ?? ({})
+    readonly property real defaultStrength: wallpaper.default_strength ?? Tokens.recolourStrength
     readonly property var pictures: tab === "fav" ? favourites.map(url => savedFavouriteRows.find(row => row.url === url) ?? favouredRows[url])
         : collections.reduce((all, repo) => all.concat(catalogs.replyOf({ repo: repo })?.pictures ?? []), [])
     readonly property string fetchError: collections.map(repo => catalogs.failureOf({ repo: repo })).filter(error => error !== "")[0] ?? ""
@@ -49,7 +49,7 @@ SettingsGroup {
         return picture.made_for.includes(schemeId) ? recolourWhen.made_for_scheme === true : recolourWhen.other === true
     }
     function choose(picture: var): void {
-        chosen({ url: picture.url }, strength)
+        chosen({ url: picture.url })
     }
     function favour(picture: var, on: bool): void {
         const scheme = schemeId
@@ -102,7 +102,7 @@ SettingsGroup {
         colours: section.colours
         recolours: section.recolours
         favourites: section.favourites
-        strength: section.strength
+        defaultStrength: section.defaultStrength
         current: section.wallpaper.origin ?? ""
         pictureTry: section.pictureTry
         box: section.box
@@ -146,14 +146,14 @@ SettingsGroup {
         visible: section.tab === "mine"
         wallpaper: section.wallpaper
         colours: section.colours
-        strength: section.strength
+        defaultStrength: section.defaultStrength
         schemeName: section.scheme ? section.scheme.name : ""
         editing: section.editing
         onOpened: path => section.editing = path
         onCancelled: section.editing = ""
         onUsed: (path, strength) => {
             section.editing = ""
-            section.chosen({ path: path }, strength)
+            section.chosen({ path: path, strength: strength })
         }
     }
 }

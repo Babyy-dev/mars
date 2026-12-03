@@ -74,6 +74,7 @@ fn state_of(
         "recolour": setting.made_for.is_some(),
         "follow": setting.follow,
         "strength": setting.strength,
+        "default_strength": settings_file::DEFAULT_STRENGTH,
         "favourites": favourites_of(setting, scheme_collections),
         "recolours": {
             "made_for_scheme": Fit::MadeForScheme.recoloured(settings),

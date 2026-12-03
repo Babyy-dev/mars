@@ -137,7 +137,8 @@ Topics:
   original back (the rule in "Recolour or not", wallpaper CONTEXT.md). `follow`
   defaults to true. `busy` is true while a `wallpaper.set` or a follow-recolour runs. `bytes`
   = what is kept on disk (original + current, once if they are the same file).
-  `"strength": r` (0..1, `[wallpaper] strength` in settings.toml, 0.85 when absent).
+  `"strength": r` (0..1, `[wallpaper] strength` in settings.toml, 0.85 when absent), the
+  strength of the picture in effect; `"default_strength": r`, what a set without one is placed at.
   `"depth": {"file": path|null, "verdict": "ready"|"flat"|"working"|"failed"}|null` (INTERFACE
   3.1a; the wallpaper module's CONTEXT.md).
   `"favourites": {scheme id: [{"url": s, "name": s, "origin": s, "made_for": [scheme id]}]}`,
@@ -206,7 +207,8 @@ Commands (every one replies once; errors use the usual codes):
   GitHub token, and still refused → the kept listing however old, else `failed` "GitHub is
   busy. Try again later."; no network → the kept listing however old, else `unavailable`.
 - `wallpaper.set {"url": "https://…"} | {"path": "/abs/file"}, "strength"?: r` →
-  `{}` (`strength` optional, 0..1, saved as the new strength; recoloured as `recolours` says,
+  `{}` (`strength` optional, 0..1, the placed picture's strength, 0.85 when not sent whatever
+  the picture before it had; recoloured as `recolours` says,
   a path never being made for a scheme) once the
   new wallpaper is showing (mars-theme ran). Only .jpg/.jpeg/.png (checked by content too).
   A second set while one runs waits its turn. Acting. Timeout 180 s.

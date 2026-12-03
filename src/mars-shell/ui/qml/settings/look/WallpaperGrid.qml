@@ -9,7 +9,7 @@ Grid {
     required property list<string> colours
     required property var recolours
     required property list<string> favourites
-    required property real strength
+    required property real defaultStrength
     required property string current
     required property InFlight pictureTry
     required property ScrollBox box
@@ -62,7 +62,7 @@ Grid {
             favourable: true
             favourite: grid.favourites.indexOf(pictureUrl) >= 0
             onFavourited: on => grid.favourited(picture, on)
-            strength: grid.strength
+            strength: grid.defaultStrength
             name: picture.name
             chosen: picture.origin === grid.current
             busy: grid.pictureTry.runsFor(pictureUrl)

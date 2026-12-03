@@ -6,7 +6,7 @@ Column {
 
     required property var wallpaper
     required property list<string> colours
-    required property real strength
+    required property real defaultStrength
     required property string schemeName
     required property string editing
     required property var run
@@ -56,7 +56,7 @@ Column {
         visible: yours.editing !== ""
         path: yours.editing
         colours: yours.colours
-        startStrength: yours.strength
+        startStrength: yours.defaultStrength
         schemeName: yours.schemeName
         onCancelled: yours.cancelled()
         onUsed: strength => yours.used(yours.editing, strength)

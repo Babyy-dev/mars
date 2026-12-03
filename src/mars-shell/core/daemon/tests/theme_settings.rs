@@ -1225,6 +1225,51 @@ fn a_new_strength_recolours_the_kept_original() {
     );
 }
 
+#[test]
+fn a_pick_without_a_strength_never_takes_the_one_of_the_picture_before_it() {
+    let home = Home::new("strength-per-picture");
+    let core = home.core("theme,wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let own = home.path("mine.png");
+    fs::write(&own, b"\x89PNG\r\n\x1a\nmine").unwrap();
+    client
+        .call(
+            "wallpaper.set",
+            json!({"path": own.to_str().unwrap(), "strength": 0.0}),
+        )
+        .unwrap()
+        .unwrap();
+    assert!(
+        last_recolour(&home).ends_with("--strength 0"),
+        "{}",
+        last_recolour(&home)
+    );
+    client
+        .call(
+            "wallpaper.favourite",
+            json!({"scheme": "ember", "url": PICTURE_URL, "on": true}),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        scheme_picked(&core, "ember"),
+        json!({"wallpaper": "changed"})
+    );
+    assert!(
+        last_recolour(&home).ends_with("--strength 0.85"),
+        "a scheme's favourite: {}",
+        last_recolour(&home)
+    );
+    client
+        .call("wallpaper.strength", json!({"value": 0.2}))
+        .unwrap()
+        .unwrap();
+    set_from_github(&mut client);
+    let shown = snap(&core.socket(), "wallpaper");
+    assert_eq!(shown["default_strength"], 0.85);
+    assert_eq!(shown["strength"], 0.85, "a set: {shown}");
+}
+
 fn bg_of(socket: &Path) -> Value {
     snap(socket, "theme")["colors"]["bg"].clone()
 }

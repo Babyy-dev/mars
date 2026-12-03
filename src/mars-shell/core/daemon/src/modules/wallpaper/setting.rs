@@ -15,7 +15,9 @@ use super::state::{self, file_origin, wallpaper_dir};
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::modules::theme::schemes;
-use crate::modules::theme::settings_file::{Entry, Settings, SettingsError, WallpaperSetting};
+use crate::modules::theme::settings_file::{
+    DEFAULT_STRENGTH, Entry, Settings, SettingsError, WallpaperSetting,
+};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::now_ms;
 
@@ -318,7 +320,7 @@ impl Change<'_> {
             .await
             .map_err(|error| CmdError::new("failed", format!("{}: {error}", folder.display())))?;
         let stamp = now_ms();
-        let strength = request.strength.unwrap_or(in_effect.wallpaper.strength);
+        let strength = request.strength.unwrap_or(DEFAULT_STRENGTH);
         let origin = request.origin();
         let recipe = if Fit::of(&origin, scheme_collections).recoloured(&in_effect) {
             Some(Recipe {

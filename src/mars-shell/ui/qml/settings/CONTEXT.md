@@ -85,8 +85,10 @@ Facts the code can't show:
   The colours the preview and the tiles are recoloured to are the `theme` topic's `palette`.
 - Every failed call shows its message in one line pinned under the preview, so it is in view
   wherever the pick was made; a core without a command answers `unknown`, which shows too.
-- There is no current-wallpaper card: the preview shows it. Follow and strength stay as saved;
-  only the Yours editor has a strength slider.
+- There is no current-wallpaper card: the preview shows it. Follow stays as saved.
+  Strength is the placed picture's: only the Yours editor has a slider, and a tile or a scheme
+  pick sends none, so core places it at its default. That default is the `wallpaper` topic's
+  `default_strength`: the tiles draw at it and the slider starts at it for each picture.
 
 ## Apps
 
