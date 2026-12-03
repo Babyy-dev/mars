@@ -43,6 +43,27 @@ read runs on the blocking pool.
 - Profile choices: the firmware's, in its order, only those with a mode here. Writable: there
   is a profile file and this user may connect to the root side's socket (below), or, where
   there is no socket, write the file.
+- A machine whose firmware has no profile file (most laptops without a maker's driver, every
+  desktop) still has modes when its CPU driver takes an energy preference (intel_pstate with
+  HWP, amd_pstate in active mode): the choices are the modes whose preference is in the first
+  CPU's `energy_performance_available_preferences`, and the mode itself is kept in
+  `power-mode` in the core's own folder (`opts.dir`: the runtime dir when live, so the record
+  lasts one boot, as the CPUs' setting does; a record that outlived a reboot would name a mode
+  the CPUs aren't in, and the daemon's half would see nothing to set). The preference can't
+  be the record: the input boost moves it. Which of the two a machine has is decided once,
+  when the core starts (`ModeSource`, which carries the CPU's choices), and everything that
+  reads, writes or watches the mode asks that; a maker's driver that loads later counts from
+  the next start, so a driver re-binding (after hibernate here) can't flip the source under a
+  running core. The cost: a core started in the moment the driver is unbound runs on the
+  CPU's modes until it is restarted. Picking a mode there sets every CPU first and records it
+  only when all took it (one that refuses is the missing-permission case, and the pick fails
+  with it; with the `performance` governor intel_pstate answers "busy" to any other
+  preference), so the record never names a mode the machine isn't in. The record is replaced
+  by rename and watched with `StateFileWatch`, so no file has to exist before the first pick
+  (until then the mode reads as none; the daemon's half sets one at start). The record is
+  ours and is written directly, never through the root side. Writable there: the first CPU's
+  preference file is. No preference file at all (a VM, acpi-cpufreq, amd_pstate passive): no
+  modes, nothing is kept, and the section stays away.
 - The charger: the lowest-numbered typec port in `[sink]` role with a partner. UCSI here
   reports the PD contract and the current, not the voltage, so the label carries amps
   (`ucsi-source-psy-*:00N`, N = port + 1) and no wattage. On AC without such a port, it's the

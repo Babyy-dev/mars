@@ -263,9 +263,10 @@ struct Watcher {
 
 impl Watcher {
     fn new(ctx: Ctx) -> Watcher {
+        let sys = Arc::new(Sys::from_env(ctx.opts.dir.clone()));
         Watcher {
             ctx,
-            sys: Arc::new(Sys::from_env()),
+            sys,
             eta: Eta::default(),
             tz: TimeZone::try_system().unwrap_or(TimeZone::UTC),
             shown: false,
@@ -278,9 +279,12 @@ impl Watcher {
 
     async fn run(mut self) -> anyhow::Result<()> {
         let uevents = open_uevents();
-        let profile = profile::ProfileWatch::open(&self.sys.path(sys::PROFILE))
-            .map_err(|e| log::info!("platform profile: {e}"))
-            .ok();
+        let mut profile = self
+            .sys
+            .mode_watch()
+            .map_err(|e| log::info!("power mode: {e}"))
+            .ok()
+            .flatten();
         let mut shown_rx = self.ctx.shown();
         self.shown = shown_rx.borrow().contains(PANEL);
         self.first_read().await;
@@ -318,7 +322,7 @@ impl Watcher {
                     self.read(Reader::Panel).await;
                     panel_at = self.shown.then(|| Instant::now() + PANEL_READ_EVERY);
                 }
-                r = profile_changed(profile.as_ref()) => {
+                r = profile_changed(profile.as_mut()) => {
                     r?;
                     let woke = Woke { profile_notified: true, ..Woke::default() };
                     background.turn(woke).await?;
@@ -599,7 +603,7 @@ async fn power_event(u: Option<&Uevents>) -> io::Result<()> {
     }
 }
 
-async fn profile_changed(p: Option<&profile::ProfileWatch>) -> io::Result<()> {
+async fn profile_changed(p: Option<&mut profile::ProfileWatch>) -> io::Result<()> {
     match p {
         Some(p) => p.changed().await,
         None => future::pending().await,

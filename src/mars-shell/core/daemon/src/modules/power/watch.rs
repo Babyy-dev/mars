@@ -951,10 +951,7 @@ mod goldens {
             fs::write(state.join("power-health.jsonl"), health).unwrap();
         }
         let mut fake = Fake {
-            sys: Sys {
-                root,
-                state_dir: state,
-            },
+            sys: Sys::new(root, state.clone(), state),
             eta: Eta::default(),
             clock: clock_of(case),
             effects: Vec::new(),

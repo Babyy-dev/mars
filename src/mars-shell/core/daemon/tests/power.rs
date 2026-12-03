@@ -102,6 +102,7 @@ const ADAPTER_ONLINE: &str = "sys/class/power_supply/ADP1/online";
 const CPUS: &str = "sys/devices/system/cpu";
 const CPUS_ENERGY_PREFERENCE: &str =
     "sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference";
+const KEPT_MODE: &str = "power-mode";
 const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
 
 fn energy_preference(root: &Path, cpu: &str) -> PathBuf {
@@ -231,6 +232,157 @@ fn panel_writes_reach_the_tree_and_the_state_file() {
         (refused.code.as_str(), refused.msg.as_str()),
         ("failed", NO_ACCESS)
     );
+}
+
+fn world_with_cpu_modes_only(name: &str) -> (Scratch, PathBuf, PathBuf) {
+    let (scratch, root, state) = world(name);
+    fs::remove_file(root.join(PROFILE)).unwrap();
+    with_energy_preferences(&root);
+    for cpu in ["cpu0", "cpu1"] {
+        fs::write(
+            energy_preference(&root, cpu)
+                .with_file_name("energy_performance_available_preferences"),
+            "default performance balance_performance balance_power \n",
+        )
+        .unwrap();
+    }
+    (scratch, root, state)
+}
+
+#[test]
+fn without_firmware_modes_the_cpus_preferences_are_the_modes() {
+    let (_scratch, root, state) = world_with_cpu_modes_only("cpu-modes");
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let offered = snap(&core.socket(), "power.mode");
+    let ids: Vec<&str> = offered["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|profile| profile["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["quiet", "balanced", "performance"]);
+    assert_eq!(offered["writable"], true);
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "power.mode")["current"] == "performance"
+            && file(&root, CPUS_ENERGY_PREFERENCE) == "performance"
+    });
+    let mut c = core.client(Role::Ctl);
+    assert_eq!(
+        c.call("power.mode", json!({"name": "balanced"})).unwrap(),
+        Ok(json!({}))
+    );
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "power.mode")["current"] == "balanced"
+            && file(&root, CPUS_ENERGY_PREFERENCE) == "balance_performance"
+    });
+    assert_eq!(file(&core.dir, KEPT_MODE), "balanced");
+    assert_eq!(
+        saved_state(&state)["profile"],
+        "quiet",
+        "on AC: not remembered"
+    );
+    assert_eq!(
+        refusal(&mut c, "power.mode", json!({"name": "low-power"})),
+        "failed",
+        "these CPUs take no preference that low-power rests at"
+    );
+    assert_eq!(file(&core.dir, KEPT_MODE), "balanced");
+}
+
+#[test]
+fn a_cpu_mode_picked_outside_the_panel_pops_up() {
+    let (_scratch, root, state) = world_with_cpu_modes_only("cpu-modes-osd");
+    let core = Core::start_with(
+        &["--modules", "power,osd"],
+        &[
+            ("MARS_SYSROOT", root.to_str().unwrap()),
+            ("MARS_POWER_STATE_DIR", state.to_str().unwrap()),
+        ],
+    );
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "power.mode")["current"] == "performance"
+    });
+    let mut ui = core.client(Role::Ui);
+    ui.sub(&["osd"]).unwrap().unwrap();
+    let mut c = core.client(Role::Ctl);
+    c.call("power.mode", json!({"name": "quiet"}))
+        .unwrap()
+        .unwrap();
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "power.mode")["current"] == "quiet"
+    });
+    c.call("power.mode", json!({"name": "balanced"}))
+        .unwrap()
+        .unwrap();
+    let popup = common::until(&mut ui, Duration::from_secs(3), |m| {
+        matches!(m, mars_core_proto::FromCore::Ev { .. })
+    });
+    let mars_core_proto::FromCore::Ev { data, .. } = popup else {
+        unreachable!()
+    };
+    assert_eq!(data.into_owned()["text"], "Balanced");
+}
+
+#[test]
+fn on_battery_a_cpu_mode_is_the_remembered_one_and_a_pick_is_remembered() {
+    let (_scratch, root, state) = world_with_cpu_modes_only("cpu-modes-battery");
+    fs::write(root.join(ADAPTER_ONLINE), "0\n").unwrap();
+    let core = start(&root, &state, &[]);
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "power.mode")["current"] == "quiet"
+            && file(&root, CPUS_ENERGY_PREFERENCE) == "balance_power"
+    });
+    let mut c = core.client(Role::Ctl);
+    c.call("power.mode", json!({"name": "balanced"}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(file(&core.dir, KEPT_MODE), "balanced");
+    assert_eq!(file(&root, CPUS_ENERGY_PREFERENCE), "balance_performance");
+    assert_eq!(saved_state(&state)["profile"], "balanced");
+}
+
+#[test]
+fn a_cpu_mode_the_cpus_refuse_is_not_recorded() {
+    let (_scratch, root, state) = world_with_cpu_modes_only("cpu-modes-refused");
+    for cpu in ["cpu0", "cpu1"] {
+        fs::set_permissions(
+            energy_preference(&root, cpu),
+            fs::Permissions::from_mode(0o444),
+        )
+        .unwrap();
+    }
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    assert_eq!(snap(&core.socket(), "power.mode")["writable"], false);
+    let mut c = core.client(Role::Ctl);
+    let refused = c
+        .call("power.mode", json!({"name": "quiet"}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        (refused.code.as_str(), refused.msg.as_str()),
+        ("failed", NO_ACCESS)
+    );
+    assert!(!core.dir.join(KEPT_MODE).exists());
+    assert_eq!(file(&root, CPUS_ENERGY_PREFERENCE), "balance_performance\n");
+}
+
+#[test]
+fn without_firmware_modes_or_cpu_preferences_there_are_no_modes() {
+    let (_scratch, root, state) = world("no-modes");
+    fs::remove_file(root.join(PROFILE)).unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    let offered = snap(&core.socket(), "power.mode");
+    assert_eq!(offered["profiles"], json!([]));
+    assert_eq!(offered["writable"], false);
+    let mut c = core.client(Role::Ctl);
+    assert_eq!(
+        refusal(&mut c, "power.mode", json!({"name": "quiet"})),
+        "failed"
+    );
+    assert!(!core.dir.join(KEPT_MODE).exists());
 }
 
 #[test]

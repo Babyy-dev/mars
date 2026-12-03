@@ -38,10 +38,7 @@ impl World {
     }
 
     fn sys(&self) -> Sys {
-        Sys {
-            root: self.root(),
-            state_dir: self.state(),
-        }
+        Sys::new(self.root(), self.state(), self.state())
     }
 
     fn build(
@@ -396,10 +393,8 @@ fn readings_against_the_panel_and_the_bar() {
 #[test]
 fn the_recorded_tree_reads() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sysroot");
-    let sys = Sys {
-        root,
-        state_dir: env::temp_dir().join("mars-core-power-none"),
-    };
+    let nowhere = env::temp_dir().join("mars-core-power-none");
+    let sys = Sys::new(root, nowhere.clone(), nowhere);
     let mut eta = Eta::default();
     let at = ReadTime {
         mono: 1000.0,

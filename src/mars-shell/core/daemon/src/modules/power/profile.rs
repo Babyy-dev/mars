@@ -1,18 +1,20 @@
 use std::io;
 use std::os::fd::OwnedFd;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{Mode, OFlags};
 use tokio::io::Interest;
 use tokio::io::unix::AsyncFd;
 
 use crate::util::inotify::{Inotify, Watch};
+use crate::util::state_file_watch::StateFileWatch;
 
 const REARM_READ_BYTES: usize = 64;
 
 pub(super) enum ProfileWatch {
     Priority(AsyncFd<OwnedFd>),
     RecordedFile(Inotify),
+    KeptFile(StateFileWatch),
 }
 
 impl ProfileWatch {
@@ -32,7 +34,11 @@ impl ProfileWatch {
         Ok(ProfileWatch::RecordedFile(inotify))
     }
 
-    pub(super) async fn changed(&self) -> io::Result<()> {
+    pub(super) fn of_kept_file(folder: PathBuf, file: &'static str) -> io::Result<ProfileWatch> {
+        StateFileWatch::new(folder, file).map(ProfileWatch::KeptFile)
+    }
+
+    pub(super) async fn changed(&mut self) -> io::Result<()> {
         match self {
             ProfileWatch::Priority(fd) => {
                 let mut guard = fd.ready(Interest::PRIORITY).await?;
@@ -41,6 +47,7 @@ impl ProfileWatch {
                 Ok(())
             }
             ProfileWatch::RecordedFile(inotify) => inotify.events().await.map(drop),
+            ProfileWatch::KeptFile(kept) => kept.changed().await,
         }
     }
 }

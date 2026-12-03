@@ -71,16 +71,12 @@ impl Machine {
     }
 
     fn rewrite_history(&self, keep: &[Value]) -> std::io::Result<()> {
-        let path = self.sys.state_file(HISTORY);
-        let temporary = path.with_extension("tmp");
         let mut text = String::new();
         for sample in keep {
             text.push_str(&sample.to_string());
             text.push('\n');
         }
-        fs::create_dir_all(&self.sys.state_dir)?;
-        fs::write(&temporary, text)?;
-        fs::rename(&temporary, &path)
+        sys::replace_file(&self.sys.state_file(HISTORY), &text)
     }
 }
 
@@ -151,8 +147,13 @@ impl World for Machine {
             .map_err(|failure| WriteError::from_failure(&failure))
     }
     fn write_profile(&mut self, profile: &str) -> Result<(), WriteError> {
-        let path = self.sys.path(sys::PROFILE);
-        self.write(&path, profile)
+        if self.acting().is_none() {
+            log::info!("power (observing): would set the mode {profile}");
+            return Ok(());
+        }
+        self.sys
+            .write_mode(profile)
+            .map_err(|failure| WriteError::from_failure(&failure))
     }
     fn save_state(&mut self, changes: Map<String, Value>) {
         if self.acting().is_none() {

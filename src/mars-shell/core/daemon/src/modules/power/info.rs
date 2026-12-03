@@ -90,6 +90,14 @@ pub(super) fn mode(profile: &str) -> Option<&'static PowerMode> {
     MODES.iter().find(|m| m.profile == profile)
 }
 
+pub(super) fn modes_resting_at<'a>(
+    energy_preferences: &'a [&'a str],
+) -> impl Iterator<Item = &'static PowerMode> + 'a {
+    MODES
+        .iter()
+        .filter(|mode| energy_preferences.contains(&mode.energy_preference))
+}
+
 #[must_use]
 pub(super) fn glyph(set: &[&'static str; 10], capacity: i64) -> &'static str {
     let level = py::floordiv(capacity, 10).min(9);

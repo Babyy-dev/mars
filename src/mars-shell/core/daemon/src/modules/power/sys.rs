@@ -8,6 +8,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use super::info::{self, FIRMWARE_SWITCHES, Limit};
+use super::profile::ProfileWatch;
 use super::root_writer;
 use crate::util::cpu_sensor;
 use crate::util::py;
@@ -16,6 +17,10 @@ use crate::util::xdg;
 
 pub(super) const PROFILE: &str = "sys/firmware/acpi/platform_profile";
 const PROFILE_CHOICES: &str = "sys/firmware/acpi/platform_profile_choices";
+const CPU_MODE: &str = "power-mode";
+const CPUS: &str = "sys/devices/system/cpu";
+const ENERGY_PREFERENCE: &str = "cpufreq/energy_performance_preference";
+const ENERGY_PREFERENCES_OFFERED: &str = "energy_performance_available_preferences";
 const POWER_SUPPLY: &str = "sys/class/power_supply";
 pub(super) const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
 const TYPEC: &str = "sys/class/typec";
@@ -58,9 +63,24 @@ pub(super) struct EnergyCounter {
 }
 
 #[derive(Clone, Debug)]
+pub(super) enum ModeSource {
+    Firmware,
+    CpuPreference(CpuModes),
+    Absent,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct CpuModes {
+    pub choices: Vec<String>,
+    first_preference: PathBuf,
+}
+
+#[derive(Clone, Debug)]
 pub(super) struct Sys {
     pub root: PathBuf,
     pub state_dir: PathBuf,
+    core_dir: PathBuf,
+    pub modes: ModeSource,
 }
 
 fn non_empty_env(name: &str) -> Option<PathBuf> {
@@ -75,10 +95,26 @@ fn default_state_dir() -> PathBuf {
 
 impl Sys {
     #[must_use]
-    pub(super) fn from_env() -> Sys {
+    pub(super) fn from_env(core_dir: PathBuf) -> Sys {
+        Sys::new(
+            non_empty_env("MARS_SYSROOT").unwrap_or_else(|| PathBuf::from("/")),
+            non_empty_env("MARS_POWER_STATE_DIR").unwrap_or_else(default_state_dir),
+            core_dir,
+        )
+    }
+
+    #[must_use]
+    pub(super) fn new(root: PathBuf, state_dir: PathBuf, core_dir: PathBuf) -> Sys {
+        let modes = if root.join(PROFILE).exists() {
+            ModeSource::Firmware
+        } else {
+            cpu_modes(&root).map_or(ModeSource::Absent, ModeSource::CpuPreference)
+        };
         Sys {
-            root: non_empty_env("MARS_SYSROOT").unwrap_or_else(|| PathBuf::from("/")),
-            state_dir: non_empty_env("MARS_POWER_STATE_DIR").unwrap_or_else(default_state_dir),
+            root,
+            state_dir,
+            core_dir,
+            modes,
         }
     }
 
@@ -136,6 +172,42 @@ fn entries_in_kernel_order(dir: &Path) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+pub(super) fn energy_preference_files(root: &Path) -> impl Iterator<Item = PathBuf> {
+    entries_in_kernel_order(&root.join(CPUS))
+        .into_iter()
+        .filter(|(name, _)| is_cpu_directory(name))
+        .map(|(_, cpu)| cpu.join(ENERGY_PREFERENCE))
+        .filter(|file| file.exists())
+}
+
+fn cpu_modes(root: &Path) -> Option<CpuModes> {
+    let first_preference = energy_preference_files(root).next()?;
+    let offered = sysfs::text(&first_preference.with_file_name(ENERGY_PREFERENCES_OFFERED))
+        .unwrap_or_default();
+    let choices: Vec<String> = info::modes_resting_at(&py::split(&offered))
+        .map(|mode| mode.profile.to_string())
+        .collect();
+    (!choices.is_empty()).then_some(CpuModes {
+        choices,
+        first_preference,
+    })
+}
+
+pub(super) fn replace_file(file: &Path, text: &str) -> io::Result<()> {
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    fs::create_dir_all(folder)?;
+    let draft = folder.join(format!(".{}.{}", name.to_string_lossy(), process::id()));
+    fs::write(&draft, text)?;
+    fs::rename(draft, file)
+}
+
+fn is_cpu_directory(name: &str) -> bool {
+    name.strip_prefix("cpu")
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 fn is_glob_visible(name: &str) -> bool {
     !name.starts_with('.')
 }
@@ -189,26 +261,66 @@ impl Sys {
             })
     }
 
+    fn mode_record(&self) -> Option<PathBuf> {
+        match self.modes {
+            ModeSource::Firmware => Some(self.path(PROFILE)),
+            ModeSource::CpuPreference(_) => Some(self.kept_mode_file()),
+            ModeSource::Absent => None,
+        }
+    }
+
+    #[must_use]
+    pub(super) fn kept_mode_file(&self) -> PathBuf {
+        self.core_dir.join(CPU_MODE)
+    }
+
+    pub(super) fn mode_watch(&self) -> io::Result<Option<ProfileWatch>> {
+        match self.modes {
+            ModeSource::Firmware => ProfileWatch::open(&self.path(PROFILE)).map(Some),
+            ModeSource::CpuPreference(_) => {
+                ProfileWatch::of_kept_file(self.core_dir.clone(), CPU_MODE).map(Some)
+            }
+            ModeSource::Absent => Ok(None),
+        }
+    }
+
     #[must_use]
     pub(super) fn profile(&self) -> String {
-        sysfs::text(&self.path(PROFILE)).unwrap_or_default()
+        self.mode_record()
+            .and_then(|record| sysfs::text(&record))
+            .unwrap_or_default()
     }
 
     #[must_use]
     pub(super) fn profile_choices(&self) -> Vec<String> {
-        py::split(&sysfs::text(&self.path(PROFILE_CHOICES)).unwrap_or_default())
-            .into_iter()
-            .filter(|p| info::mode(p).is_some())
-            .map(String::from)
-            .collect()
+        match &self.modes {
+            ModeSource::Firmware => {
+                py::split(&sysfs::text(&self.path(PROFILE_CHOICES)).unwrap_or_default())
+                    .into_iter()
+                    .filter(|p| info::mode(p).is_some())
+                    .map(String::from)
+                    .collect()
+            }
+            ModeSource::CpuPreference(cpu) => cpu.choices.clone(),
+            ModeSource::Absent => Vec::new(),
+        }
     }
 
     #[must_use]
     pub(super) fn profile_writable(&self) -> bool {
-        let profile = self.path(PROFILE);
-        let socket = self.path(root_writer::SOCKET);
-        let asked = if socket.exists() { &socket } else { &profile };
-        profile.exists() && rustix::fs::access(asked, rustix::fs::Access::WRITE_OK).is_ok()
+        let asked = match &self.modes {
+            ModeSource::Firmware => {
+                let socket = self.path(root_writer::SOCKET);
+                Some(if socket.exists() {
+                    socket
+                } else {
+                    self.path(PROFILE)
+                })
+            }
+            ModeSource::CpuPreference(cpu) => Some(cpu.first_preference.clone()),
+            ModeSource::Absent => None,
+        };
+        asked.is_some_and(|asked| rustix::fs::access(asked, rustix::fs::Access::WRITE_OK).is_ok())
     }
 
     #[must_use]
@@ -304,7 +416,6 @@ impl Sys {
     }
 
     pub(super) fn save_state(&self, changes: Vec<(&str, Value)>) -> io::Result<()> {
-        use std::io::Write;
         fs::create_dir_all(&self.state_dir)?;
         let lock = fs::File::create(self.state_file("power.lock"))?;
         rustix::fs::flock(&lock, rustix::fs::FlockOperation::LockExclusive)?;
@@ -313,12 +424,8 @@ impl Sys {
             state.insert(key.to_string(), value);
         }
         state.retain(|_, v| !v.is_null());
-        let path = self.state_file("power.json");
-        let temporary = self.state_file(&format!(".power.json.{}", process::id()));
-        let mut file = fs::File::create(&temporary)?;
-        writeln!(file, "{}", py::dumps(&Value::Object(state), PYTHON_INDENT))?;
-        drop(file);
-        fs::rename(&temporary, &path)
+        let text = format!("{}\n", py::dumps(&Value::Object(state), PYTHON_INDENT));
+        replace_file(&self.state_file("power.json"), &text)
     }
 
     #[must_use]

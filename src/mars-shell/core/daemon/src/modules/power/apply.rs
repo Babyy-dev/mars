@@ -7,10 +7,8 @@ use thiserror::Error;
 
 use super::info;
 use super::root_writer::{self, WriteFailure};
-use super::sys::{FIRMWARE, PROFILE, Sys};
+use super::sys::{self, FIRMWARE, ModeSource, PROFILE, Sys};
 
-const CPUS: &str = "sys/devices/system/cpu";
-const ENERGY_PREFERENCE: &str = "cpufreq/energy_performance_preference";
 const FULL: i64 = 100;
 pub(super) const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
 
@@ -44,13 +42,12 @@ impl From<WriteFailure> for ApplyError {
     }
 }
 
-fn no_limit_file() -> ApplyError {
-    ApplyError::Failed("no charge_control_end_threshold on this battery".into())
+fn not_a_mode(profile: &str) -> WriteFailure {
+    WriteFailure::Refused(format!("{profile} is not a mode of this machine"))
 }
 
-fn is_cpu_directory(name: &str) -> bool {
-    name.strip_prefix("cpu")
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+fn no_limit_file() -> ApplyError {
+    ApplyError::Failed("no charge_control_end_threshold on this battery".into())
 }
 
 impl Sys {
@@ -62,9 +59,38 @@ impl Sys {
         Ok(fs::write(file, value)?)
     }
 
+    pub(super) fn write_mode(&self, profile: &str) -> Result<(), WriteFailure> {
+        match &self.modes {
+            ModeSource::Firmware => self.write(&self.path(PROFILE), profile),
+            ModeSource::CpuPreference(cpu) => {
+                let offered = cpu.choices.iter().any(|choice| choice == profile);
+                let Some(mode) = info::mode(profile).filter(|_| offered) else {
+                    return Err(not_a_mode(profile));
+                };
+                self.rest_cpus_at(mode.energy_preference)?;
+                Ok(sys::replace_file(&self.kept_mode_file(), profile)?)
+            }
+            ModeSource::Absent => Err(not_a_mode(profile)),
+        }
+    }
+
+    fn rest_cpus_at(&self, preference: &str) -> io::Result<()> {
+        let mut rested = Ok(());
+        for file in sys::energy_preference_files(&self.root) {
+            if fs::read_to_string(&file).is_ok_and(|c| c.trim() == preference) {
+                continue;
+            }
+            if let Err(error) = fs::write(&file, preference) {
+                log::debug!("power: {}: {error}", file.display());
+                rested = Err(error);
+            }
+        }
+        rested
+    }
+
     pub(super) fn set_profile(&self, profile: &str) -> Result<(), ApplyError> {
-        self.write(&self.path(PROFILE), profile)?;
-        if let Some(mode) = info::mode(profile) {
+        self.write_mode(profile)?;
+        if let (ModeSource::Firmware, Some(mode)) = (&self.modes, info::mode(profile)) {
             self.set_energy_preference_where_allowed(mode.energy_preference);
         }
         if !self.on_ac() {
@@ -74,22 +100,7 @@ impl Sys {
     }
 
     pub(super) fn set_energy_preference_where_allowed(&self, preference: &str) {
-        let Ok(listing) = fs::read_dir(self.path(CPUS)) else {
-            return;
-        };
-        for entry in listing.flatten() {
-            if !is_cpu_directory(&entry.file_name().to_string_lossy()) {
-                continue;
-            }
-            let path = entry.path().join(ENERGY_PREFERENCE);
-            let already = fs::read_to_string(&path).is_ok_and(|c| c.trim() == preference);
-            if already || !path.exists() {
-                continue;
-            }
-            if let Err(e) = fs::write(&path, preference) {
-                log::debug!("power: {}: {e}", path.display());
-            }
-        }
+        self.rest_cpus_at(preference).ok();
     }
 
     pub(super) fn set_limit(&self, limit: i64) -> Result<(), ApplyError> {
