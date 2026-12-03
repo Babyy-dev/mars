@@ -179,6 +179,13 @@ if ! pending=$(root/apply.sh check "${aur_built[@]}"); then
     notify-send -u critical "Hyprland was updated" "Log out and back in: the plugins are built for the new version."
   step "Linking configs and restarting what changed"
 fi
+# Once every AUR package is installed, what makepkg downloaded and made goes (5 GB for
+# Proton); the clones stay for the next update
+if [ ${#aur_todo[@]} -eq 0 ] || pacman -T "${aur_todo[@]}" >/dev/null; then
+  for clone in "$aur_cache"/*/.git; do
+    git -C "${clone%/.git}" clean -qfdx 2>/dev/null
+  done
+fi
 
 # Render the chosen theme scheme first: the configs stowed below import its output.
 if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
