@@ -43,6 +43,13 @@ AppWindow {
     function revert(): void {
         shownPage.run("settings.revert", {}, null)
     }
+    function open(key: string): void {
+        if (key === current)
+            return
+        if (trying)
+            revert()
+        current = key
+    }
 
     Topic { id: themeTopic; name: "theme" }
     Topic { id: schemesTopic; name: "theme.schemes" }
@@ -56,7 +63,7 @@ AppWindow {
             app.pageSession = Core.session
             const key = data.page ?? ""
             if (app.sections.some(section => section.key === key))
-                app.current = key
+                app.open(key)
         }
     }
     Topic {
@@ -160,7 +167,7 @@ AppWindow {
             current: app.current
             schemeName: app.scheme ? app.scheme.name : ""
             lively: app.active
-            onPicked: key => app.current = key
+            onPicked: key => app.open(key)
         }
 
         Item {

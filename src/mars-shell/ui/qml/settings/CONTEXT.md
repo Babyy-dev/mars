@@ -41,7 +41,8 @@ Facts the code can't show:
   `wallpaper.try`, `wallpaper.strength`/`follow` with `try: true`); `theme.trying` is on while a
   tried choice is in effect, and the Save bar shows then. Save is `settings.save`; Cancel and
   Escape are `settings.revert`. Closing the window needs nothing: core reverts when the
-  process exits.
+  process exits. Going to another page reverts too (`SettingsApp.open`): the rest of the shell
+  shows only what is saved, and another page's own trial would share the one Save bar.
 - The preview stays pinned at the top (about `previewShare` of the window) while the schemes and
   wallpapers scroll under it. It is the shell's own parts on a scene the size of this window's
   output: the wallpaper file, an editor, terminal and inbox window laid out as a desk,
