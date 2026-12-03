@@ -122,6 +122,23 @@ read runs on the blocking pool.
 - The health trend compares against the newest entry at least 30 days old (else the oldest),
   and says nothing with under two entries or when that entry is under a week old.
 
+## The maker's own charge limit
+
+Some laptops can't hold the battery at a chosen level, only at one their maker fixed
+(IdeaPad's conservation mode, older Samsungs' life extender). The kernel shows all of them the
+same way, the battery's `charge_types` ("Fast [Standard] Long_Life", the active one in
+brackets): `Long_Life` is the limit, `Standard` is none. The level isn't told, so there is no
+slider for it: it is one more of the panel's switches ("Limit charging", `SwitchFile::
+BatteryChargeTypes`), listed only when the battery has no `charge_control_end_threshold` and
+its `charge_types` lists both (`/etc/mars/power` applies the same rule). A switch already
+where it is asked to be is not written, so turning the limit off never replaces another
+active type (`Fast`) with `Standard`; turning it on does replace `Fast`, which the firmware
+can't combine with the limit, and off afterwards leaves `Standard`. A switch whose file
+can't be read is not listed. Nothing keeps or restores it (the firmware remembers), and
+"100% once" doesn't exist there. Not handled: Dell, where the level file only acts while the
+charge type is `Custom`, and a start threshold above the picked level (ThinkPad refuses the
+write, Dell moves the level); both need the machine to try on.
+
 ## The panel's writes (apply.rs)
 
 The mode, the charge limit and the firmware switches are root-only files, and the kernel gives
@@ -131,8 +148,8 @@ driver registers. So core asks root: one line "FILE VALUE" to `/run/mars/power.s
 (root_writer.rs), which systemd answers by running `/etc/mars/power` once per connection
 (`mars-power.socket`, wheel may connect, about 40 ms). That script writes only those three
 kinds of file and only a value the machine offers (a mode from `platform_profile_choices`, a
-limit of 50 to 100, a switch 0 or 1), and answers "ok" or the reason, which is the kernel's own
-error text when the write fails. The daemon's half writes the same way. Where the socket
+limit of 50 to 100, a switch 0 or 1, a charge type the battery lists), and answers "ok" or
+the reason, which is the kernel's own error text when the write fails. The daemon's half writes the same way. Where the socket
 isn't there (a recorded tree under `MARS_SYSROOT`, a machine whose root half isn't set up yet)
 the file is written directly, and the kernel's refusal is the no-access answer. The 50 is
 `LIMIT_MIN` here and `LOWEST_LIMIT` there. Rejected: pkexec (core is a user service outside

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::info::{self, FIRMWARE_SWITCHES, Limit};
+use super::info::{self, FIRMWARE_SWITCHES, FirmwareSwitch, Limit, SwitchFile};
 use super::profile::ProfileWatch;
 use super::root_writer;
 use crate::util::cpu_sensor;
@@ -22,7 +22,9 @@ const CPUS: &str = "sys/devices/system/cpu";
 const ENERGY_PREFERENCE: &str = "cpufreq/energy_performance_preference";
 const ENERGY_PREFERENCES_OFFERED: &str = "energy_performance_available_preferences";
 const POWER_SUPPLY: &str = "sys/class/power_supply";
-pub(super) const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
+const CHARGE_LIMIT: &str = "charge_control_end_threshold";
+const CHARGE_TYPES: &str = "charge_types";
+const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
 const TYPEC: &str = "sys/class/typec";
 const RAPL: &str = "sys/class/powercap/intel-rapl:0";
 const LOADAVG: &str = "proc/loadavg";
@@ -247,7 +249,7 @@ impl Sys {
     #[must_use]
     pub(super) fn limit_path(&self) -> Option<PathBuf> {
         self.battery()
-            .map(|b| b.join("charge_control_end_threshold"))
+            .map(|b| b.join(CHARGE_LIMIT))
             .filter(|p| p.exists())
     }
 
@@ -382,13 +384,34 @@ impl Sys {
         FIRMWARE_SWITCHES
             .iter()
             .filter_map(|switch| {
-                let p = self.path(FIRMWARE).join(switch.id).join("current_value");
-                p.exists().then(|| SwitchState {
+                let (_, content) = self.switch_file(switch)?;
+                Some(SwitchState {
                     id: switch.id,
-                    on: sysfs::text(&p).as_deref() == Some("1"),
+                    on: switch.file.is_on(&content),
                 })
             })
             .collect()
+    }
+
+    #[must_use]
+    pub(super) fn switch_file(&self, switch: &FirmwareSwitch) -> Option<(PathBuf, String)> {
+        let file = match switch.file {
+            SwitchFile::GalaxyBookAttribute => {
+                self.path(FIRMWARE).join(switch.id).join("current_value")
+            }
+            SwitchFile::BatteryChargeTypes => {
+                let battery = self.battery()?;
+                if battery.join(CHARGE_LIMIT).exists() {
+                    return None;
+                }
+                battery.join(CHARGE_TYPES)
+            }
+        };
+        let content = sysfs::text(&file)?;
+        switch
+            .file
+            .can_be_switched(&content)
+            .then_some((file, content))
     }
 
     #[must_use]

@@ -462,8 +462,9 @@ impl Watcher {
             ) {
                 (Some(id), Some(on)) => match FIRMWARE_SWITCHES.iter().find(|s| s.id == id) {
                     Some(switch) => {
-                        let id = switch.id;
-                        self.apply(move |sys| sys.set_firmware_switch(id, on)).await
+                        let switch = *switch;
+                        self.apply(move |sys| sys.set_firmware_switch(&switch, on))
+                            .await
                     }
                     None => Err(firmware_usage()),
                 },
@@ -582,7 +583,8 @@ fn performance_flag(hub: &Hub) -> PerformanceFlag {
 }
 
 fn firmware_usage() -> CmdError {
-    CmdError::bad_request("id: usb_charging or power_on_lid_open; on: true or false".into())
+    let ids: Vec<&str> = FIRMWARE_SWITCHES.iter().map(|switch| switch.id).collect();
+    CmdError::bad_request(format!("id: {}; on: true or false", ids.join(", ")))
 }
 
 fn open_uevents() -> Option<Uevents> {

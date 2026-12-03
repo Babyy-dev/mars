@@ -7,13 +7,16 @@ mars-power.socket runs this once per connection (wheel may connect). It reads on
   /sys/firmware/acpi/platform_profile                    a mode the firmware lists
   /sys/class/power_supply/NAME/charge_control_end_threshold    50 to 100, the panel's range
                                                          (LIMIT_MIN in the power module)
+  /sys/class/power_supply/NAME/charge_types              Standard or Long_Life, if the battery
+                                                         lists both and has no limit to set
+                                                         (the maker's own fixed limit)
   /sys/class/firmware-attributes/samsung-galaxybook/attributes/NAME/current_value    0 or 1
 
 The kernel creates these files root-only, and each laptop maker's driver adds its own later
 with nothing udev can match (a battery's charge limit sends no event), so a permission rule
 only ever worked for the one driver it named. Nothing else can be written through here, and
-only values this machine offers: a mode must be in platform_profile_choices. A file the
-machine doesn't have is refused.
+only values this machine offers: a mode must be in platform_profile_choices, a charge type
+in charge_types. A file the machine doesn't have is refused.
 """
 
 import os
@@ -22,25 +25,33 @@ import sys
 
 PROFILE = "/sys/firmware/acpi/platform_profile"
 PROFILE_CHOICES = "/sys/firmware/acpi/platform_profile_choices"
-CHARGE_LIMIT = re.compile(r"/sys/class/power_supply/[A-Za-z0-9_-]+/charge_control_end_threshold")
+SETTABLE_LIMIT = "charge_control_end_threshold"
+CHARGE_LIMIT = re.compile(rf"/sys/class/power_supply/[A-Za-z0-9_-]+/{SETTABLE_LIMIT}")
 FIRMWARE_SWITCH = re.compile(
     r"/sys/class/firmware-attributes/samsung-galaxybook/attributes/[a-z0-9_]+/current_value"
 )
 LOWEST_LIMIT = 50
+CHARGE_TYPES = re.compile(r"/sys/class/power_supply/[A-Za-z0-9_-]+/charge_types")
+LIMITING_CHARGE_TYPES = ("Standard", "Long_Life")
 REQUEST_BYTES = 512
 
 
-def offered_modes() -> list[str]:
+def listed(file: str) -> list[str]:
+    """The choices a kernel file lists; the active one may be in [brackets]."""
     try:
-        with open(PROFILE_CHOICES, encoding="ascii") as choices:
-            return choices.read().split()
+        with open(file, encoding="ascii") as choices:
+            return [choice.strip("[]") for choice in choices.read().split()]
     except OSError:
         return []
 
 
 def allowed(file: str, value: str) -> bool:
     if file == PROFILE:
-        return value in offered_modes()
+        return value in listed(PROFILE_CHOICES)
+    if CHARGE_TYPES.fullmatch(file):
+        settable = os.path.exists(os.path.join(os.path.dirname(file), SETTABLE_LIMIT))
+        switchable = set(LIMITING_CHARGE_TYPES) <= set(listed(file))
+        return not settable and switchable and value in LIMITING_CHARGE_TYPES
     if CHARGE_LIMIT.fullmatch(file):
         return value.isascii() and value.isdigit() and LOWEST_LIMIT <= int(value) <= 100
     if FIRMWARE_SWITCH.fullmatch(file):

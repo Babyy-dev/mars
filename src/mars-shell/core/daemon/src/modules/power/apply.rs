@@ -6,8 +6,9 @@ use serde_json::Value;
 use thiserror::Error;
 
 use super::info;
+use super::info::FirmwareSwitch;
 use super::root_writer::{self, WriteFailure};
-use super::sys::{self, FIRMWARE, ModeSource, PROFILE, Sys};
+use super::sys::{self, ModeSource, PROFILE, Sys};
 
 const FULL: i64 = 100;
 pub(super) const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
@@ -129,8 +130,17 @@ impl Sys {
         Ok(())
     }
 
-    pub(super) fn set_firmware_switch(&self, id: &str, on: bool) -> Result<(), ApplyError> {
-        let path = self.path(FIRMWARE).join(id).join("current_value");
-        Ok(self.write(&path, if on { "1" } else { "0" })?)
+    pub(super) fn set_firmware_switch(
+        &self,
+        switch: &FirmwareSwitch,
+        on: bool,
+    ) -> Result<(), ApplyError> {
+        let (file, content) = self.switch_file(switch).ok_or_else(|| {
+            ApplyError::Failed(format!("this machine has no {} switch", switch.id))
+        })?;
+        if switch.file.is_on(&content) == on {
+            return Ok(());
+        }
+        Ok(self.write(&file, switch.file.value(on))?)
     }
 }

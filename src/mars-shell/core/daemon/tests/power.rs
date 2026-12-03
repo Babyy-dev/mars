@@ -385,6 +385,117 @@ fn without_firmware_modes_or_cpu_preferences_there_are_no_modes() {
     assert!(!core.dir.join(KEPT_MODE).exists());
 }
 
+const CHARGE_TYPES: &str = "sys/class/power_supply/BAT1/charge_types";
+const MAKERS_LIMIT: &str = "long_life_charging";
+
+fn makers_limit_switch(core: &Core) -> Option<Value> {
+    snap(&core.socket(), "power.firmware")
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|switch| switch["id"] == MAKERS_LIMIT)
+        .cloned()
+}
+
+#[test]
+fn a_battery_with_only_its_makers_limit_gets_a_switch_for_it() {
+    let (_scratch, root, state) = world("makers-limit");
+    fs::remove_file(root.join(LIMIT_FILE)).unwrap();
+    fs::write(root.join(CHARGE_TYPES), "Fast [Standard] Long_Life\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    assert_eq!(makers_limit_switch(&core).unwrap()["on"], false);
+    assert_eq!(snap(&core.socket(), "power.limit")["supported"], false);
+    let mut c = core.client(Role::Ctl);
+    assert_eq!(
+        c.call("power.firmware", json!({"id": MAKERS_LIMIT, "on": true}))
+            .unwrap(),
+        Ok(json!({}))
+    );
+    assert_eq!(file(&root, CHARGE_TYPES), "Long_Life");
+}
+
+#[test]
+fn the_makers_limit_is_on_while_long_life_is_the_active_charge_type() {
+    let (_scratch, root, state) = world("makers-limit-on");
+    fs::remove_file(root.join(LIMIT_FILE)).unwrap();
+    fs::write(root.join(CHARGE_TYPES), "Standard [Long_Life]\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    assert_eq!(makers_limit_switch(&core).unwrap()["on"], true);
+    let mut c = core.client(Role::Ctl);
+    assert_eq!(
+        c.call("power.firmware", json!({"id": MAKERS_LIMIT, "on": false}))
+            .unwrap(),
+        Ok(json!({}))
+    );
+    assert_eq!(file(&root, CHARGE_TYPES), "Standard");
+}
+
+#[test]
+fn turning_the_makers_limit_off_leaves_another_charge_type_alone() {
+    let (_scratch, root, state) = world("makers-limit-fast");
+    fs::remove_file(root.join(LIMIT_FILE)).unwrap();
+    fs::write(root.join(CHARGE_TYPES), "[Fast] Standard Long_Life\n").unwrap();
+    let core = start(&root, &state, &[]);
+    after_power_caught_up(&core);
+    assert_eq!(makers_limit_switch(&core).unwrap()["on"], false);
+    let mut c = core.client(Role::Ctl);
+    assert_eq!(
+        c.call("power.firmware", json!({"id": MAKERS_LIMIT, "on": false}))
+            .unwrap(),
+        Ok(json!({}))
+    );
+    assert_eq!(file(&root, CHARGE_TYPES), "[Fast] Standard Long_Life\n");
+}
+
+#[test]
+fn no_makers_limit_switch_beside_a_level_or_without_long_life() {
+    let (_scratch, root, state) = world("makers-limit-level");
+    fs::write(root.join(CHARGE_TYPES), "[Standard] Long_Life\n").unwrap();
+    let beside_a_level = start(&root, &state, &[]);
+    after_power_caught_up(&beside_a_level);
+    assert_eq!(makers_limit_switch(&beside_a_level), None);
+    assert_eq!(
+        snap(&beside_a_level.socket(), "power.limit")["supported"],
+        true
+    );
+    let mut c = beside_a_level.client(Role::Ctl);
+    assert_eq!(
+        refusal(
+            &mut c,
+            "power.firmware",
+            json!({"id": MAKERS_LIMIT, "on": true})
+        ),
+        "failed"
+    );
+    assert_eq!(file(&root, CHARGE_TYPES), "[Standard] Long_Life\n");
+    drop(c);
+    drop(beside_a_level);
+    fs::remove_file(root.join(LIMIT_FILE)).unwrap();
+    fs::write(
+        root.join(CHARGE_TYPES),
+        "Trickle Fast [Standard] Adaptive\n",
+    )
+    .unwrap();
+    let without_long_life = start(&root, &state, &[]);
+    after_power_caught_up(&without_long_life);
+    assert_eq!(makers_limit_switch(&without_long_life), None);
+    let mut c = without_long_life.client(Role::Ctl);
+    assert_eq!(
+        refusal(
+            &mut c,
+            "power.firmware",
+            json!({"id": MAKERS_LIMIT, "on": true})
+        ),
+        "failed"
+    );
+    assert_eq!(
+        file(&root, CHARGE_TYPES),
+        "Trickle Fast [Standard] Adaptive\n"
+    );
+}
+
 #[test]
 fn the_daemon_half_keeps_the_battery_mode_and_the_history() {
     let (_scratch, root, state) = world("daemon");
