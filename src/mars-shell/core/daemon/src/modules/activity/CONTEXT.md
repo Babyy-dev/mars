@@ -3,14 +3,17 @@
 What runs and what it costs, for Settings > Activity: topic `activity` and the `activity.*`
 commands (INTERFACE 3.1m).
 
-## Nothing runs while nobody looks
+## Nothing runs once nobody has looked for a minute
 
-The module samples only while some client subscribes to `activity`: the hub's
-`Hub::subscribed(topic)` watch says when the first client comes and the last one goes (the hub
-tells modules about topics with arguments only, through `topic.open`/`topic.close`). Opening
-reads the machine's specs once and opens the energy estimate; closing drops both. Between
-subscriptions there is no timer and no read. The last value stays in the topic, so the next
-subscriber sees it before the first fresh tick replaces it.
+The module samples while some client subscribes to `activity` and for a minute after the last
+one goes (`KEPT_UNWATCHED`): the hub's `Hub::subscribed(topic)` watch says when the first
+client comes and the last one goes (the hub tells modules about topics with arguments only,
+through `topic.open`/`topic.close`). The page unsubscribes whenever it leaves the screen, a
+workspace switch included, and what an app did meanwhile is what the user comes back to see;
+the minute bounds what an unseen page costs at 60 ticks. Opening reads the machine's specs
+once and opens the energy estimate; closing drops both, and from then on there is no timer
+and no read. The last value stays in the topic, so the next subscriber sees it before the
+first fresh tick replaces it.
 
 ## Where the numbers come from
 
@@ -115,8 +118,8 @@ counters of what the last layout found.
 ## The last minute
 
 - Each gauge (CPU, Memory, GPU) keeps one moment per tick, at most 60, as
-  `summary.<gauge>.last_minute` (oldest first). It lives in the sampling, so it starts empty
-  each time the page opens and nothing is kept between opens.
+  `summary.<gauge>.last_minute` (oldest first). It lives in the sampling, so it goes on
+  through a look away of under a minute and starts empty after a longer one.
 - The first tick after opening has no interval (no CPU or counter deltas yet) and records
   nothing for any gauge, so the three lists stay the same length and an index is seconds ago.
 - A moment's top is the row with the largest CPU share, memory or GPU share that tick, in the

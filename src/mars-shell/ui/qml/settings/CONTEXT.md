@@ -143,7 +143,8 @@ Facts the code can't show:
 - The page is `activity/ActivityView`, fed core's `activity` topic (core/daemon/src/modules/
   activity) by `ActivityPage`. It subscribes only while the page is on screen (`OnScreen.shown`;
   an empty topic name otherwise), not merely visible, which stays true on a hidden workspace:
-  core samples only while someone subscribes. The page keeps the last snapshot
+  core samples while someone subscribes and for a minute after, so a short look away leaves
+  no hole in the traces and a longer one starts them empty. The page keeps the last snapshot
   while hidden, so coming back shows it at once (no rings filling from zero, rows keep their
   open state) and the next snapshot glides from there.
 - Rows come unsorted; the default order is the topic's. A column sorts at once, then re-sorts

@@ -51,6 +51,7 @@ use crate::util::desktop;
 use crate::util::xdg;
 
 const TICK: Duration = Duration::from_secs(1);
+const KEPT_UNWATCHED: Duration = Duration::from_mins(1);
 const LAY_OUT_EVERY: Duration = Duration::from_secs(3);
 const ENERGY_FOLDER: &str = "mars";
 const SYSTEM_ROOT: &str = "/";
@@ -61,6 +62,23 @@ pub(super) struct Watching {
     sampling: Option<Sampling>,
     in_flight: InFlight,
     ticks: Interval,
+    last_look: LastLook,
+}
+
+#[derive(Default)]
+struct LastLook {
+    ended: Option<Instant>,
+}
+
+impl LastLook {
+    fn keeps_watching(&mut self, looked_at: bool, now: Instant) -> bool {
+        if looked_at {
+            self.ended = None;
+            return true;
+        }
+        let ended = *self.ended.get_or_insert(now);
+        now.saturating_duration_since(ended) < KEPT_UNWATCHED
+    }
 }
 
 pub(super) struct Sampling {
@@ -161,10 +179,19 @@ impl Watching {
             sampling: Some(sampling),
             in_flight: InFlight::default(),
             ticks,
+            last_look: LastLook::default(),
         }
     }
 
-    pub(super) fn close(mut open: Watching) {
+    pub(super) fn kept(mut self, looked_at: bool) -> Option<Watching> {
+        if self.last_look.keeps_watching(looked_at, Instant::now()) {
+            return Some(self);
+        }
+        Watching::close(self);
+        None
+    }
+
+    fn close(mut open: Watching) {
         open.sampling
             .as_mut()
             .expect("the sampling is put back after every tick")
@@ -280,5 +307,33 @@ pub(super) async fn next_tick(watching: Option<&mut Watching>) {
             open.ticks.tick().await;
         }
         None => future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watching_goes_on_for_a_minute_after_the_last_look() {
+        let opened = Instant::now();
+        let mut last_look = LastLook::default();
+
+        assert!(last_look.keeps_watching(true, opened));
+        assert!(last_look.keeps_watching(false, opened + Duration::from_secs(5)));
+        assert!(last_look.keeps_watching(false, opened + Duration::from_secs(64)));
+        assert!(!last_look.keeps_watching(false, opened + Duration::from_secs(65)));
+    }
+
+    #[test]
+    fn a_new_look_starts_the_minute_over() {
+        let opened = Instant::now();
+        let mut last_look = LastLook::default();
+
+        assert!(last_look.keeps_watching(false, opened));
+        assert!(last_look.keeps_watching(true, opened + Duration::from_secs(50)));
+        assert!(last_look.keeps_watching(false, opened + Duration::from_secs(55)));
+        assert!(last_look.keeps_watching(false, opened + Duration::from_secs(110)));
+        assert!(!last_look.keeps_watching(false, opened + Duration::from_secs(115)));
     }
 }

@@ -74,17 +74,14 @@ impl Module for Activity {
             if ctx.acting().is_ok() {
                 ctx.spawn(memory_kill::watch(ctx.hub.clone()));
             }
-            let mut watching = None;
+            let mut watching: Option<Watching> = None;
             loop {
-                if *subscribed.borrow_and_update() != watching.is_some() {
-                    watching = match watching.take() {
-                        Some(open) => {
-                            Watching::close(open);
-                            None
-                        }
-                        None => Some(Watching::open(ctx.hub.clone()).await),
-                    };
-                }
+                let looked_at = *subscribed.borrow_and_update();
+                watching = match watching.take() {
+                    Some(open) => open.kept(looked_at),
+                    None if looked_at => Some(Watching::open(ctx.hub.clone()).await),
+                    None => None,
+                };
                 let woke = tokio::select! {
                     changed = subscribed.changed() => {
                         changed?;
