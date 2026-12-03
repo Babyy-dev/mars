@@ -43,6 +43,8 @@ LayerSurface {
             return
         }
         isOpen = true
+        if (hangs)
+            HungPanels.opened(name)
         Shell.setShown(name, true)
         opening(words)
         if (shown || readyToAppear) {
@@ -85,6 +87,13 @@ LayerSurface {
         })
     }
 
+    function pressedOutside(output: string, button: int, x: real, y: real): void {
+        const other = button === Qt.LeftButton ? Shell.panelAt(output, x, y) : ""
+        close()
+        if (other !== "" && other !== name)
+            Shell.dispatch("open", other)
+    }
+
     function rehang(): void {
         const wasX = entrance.x
         const wasWidth = hungWidth
@@ -117,16 +126,41 @@ LayerSurface {
         onTriggered: popover.appearOnceWaited()
     }
 
+    property Connections otherHungPanels: Connections {
+        target: HungPanels
+        function onOpened(other: string): void {
+            if (popover.hangs && !popover.floating && other !== popover.name)
+                popover.close()
+        }
+    }
+
+    property Instantiator otherScreens: Instantiator {
+        active: popover.isOpen && !popover.floating && popover.screenName !== ""
+        model: Shell.outputs.filter(output => output !== popover.screenName)
+        delegate: LayerSurface {
+            id: elsewhere
+            required property string modelData
+            name: popover.name + ".elsewhere"
+            output: modelData
+            layer: LayerSurface.Overlay
+            anchors: LayerSurface.AnchorTop | LayerSurface.AnchorBottom | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
+            exclusiveZone: -1
+            keyboard: LayerSurface.KeyboardNone
+            shown: true
+            MouseArea {
+                width: elsewhere.width
+                height: elsewhere.height
+                acceptedButtons: Qt.AllButtons
+                onPressed: mouse => popover.pressedOutside(elsewhere.modelData, mouse.button, mouse.x, mouse.y)
+            }
+        }
+    }
+
     MouseArea {
         width: popover.width
         height: popover.height
         acceptedButtons: Qt.AllButtons
-        onPressed: mouse => {
-            const other = mouse.button === Qt.LeftButton ? Shell.panelAt(popover.screenName, mouse.x, mouse.y) : ""
-            popover.close()
-            if (other !== "" && other !== popover.name)
-                Shell.dispatch("open", other)
-        }
+        onPressed: mouse => popover.pressedOutside(popover.screenName, mouse.button, mouse.x, mouse.y)
     }
 
     FocusScope {

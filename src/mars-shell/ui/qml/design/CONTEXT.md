@@ -295,9 +295,16 @@ differs from the drawn card.
 - Popover `placing`: a panel that must ask where it opens (the emoji picker) calls `placed()`
   in `opening`; the window shows then, or after `appearWaitMs`.
 - Popover: a left press on another bar icon closes this panel and opens that one; on its own icon
-  it only closes. With the bar hidden the card hangs at its side's corner; under the bar's right
-  half it is held by its right edge. `seenUntilGone`: the panel stays in `ui.shown` until its
-  leave ends, for data core drops when it goes (clipboard history).
+  it only closes. One hung panel shows at a time: opening one (`HungPanels.opened`) closes the
+  others whatever asked for it, since the press only reaches a panel whose surface is already
+  mapped, and a second bar click before that, a key or a launcher row never does. A panel off the
+  bar (`floating`) stays, and so does what is under a picker that doesn't hang (emoji, clipboard,
+  launcher): it pastes into the field below. A press on any other output counts like one here
+  (`pressedOutside`), a bar icon there included: while open it puts a click catcher on each,
+  since its keyboard is exclusive and a press there would never reach it. A `floating` panel has
+  none, so it stays. With the bar hidden the card hangs at its side's corner; under the bar's
+  right half it is held by its right edge. `seenUntilGone`: the panel stays in `ui.shown` until
+  its leave ends, for data core drops when it goes (clipboard history).
 - Sheet and Frost: the frost is its own layer, drawn once; the sheet comes after its first frame
   or a fallback timer. Hyprland fades both layers on the way out (animate_leave False). Sheet
   closes on a press outside its card and hands keys out as `keyPressed`, as Popover.
