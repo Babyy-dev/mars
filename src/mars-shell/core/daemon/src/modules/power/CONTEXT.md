@@ -212,6 +212,15 @@ watch at the moment it would show the OSD, not a copy taken when its turn starte
 already running on the pool when the panel opened must not show the OSD over it. Its battery reads keep their own
 ETA average, apart from the bar's.
 
+A mode the daemon writes is marked as its own (`forced`) until the next time it reads the mode
+(`read_profile`, the one place a mark is taken), and counts only if that read shows the marked
+mode. So a mode set from outside always gets its OSD and is remembered, also when it comes right
+after a start, after a game hold that changed nothing, or ahead of the daemon's own write.
+The recorded cases differ from the old shell's recording in this one thing, changed by hand:
+the old start left its mark standing, and the first mode change from outside took that mark's
+"no OSD". 97 recorded states have `forced` null where the recording had the start's mode, and 4
+steps gained their OSD.
+
 It handles: the start (full-once cleared if unplugged, the limit kept, the mode for the power
 source, the history trimmed to two spans), the power source changing (performance on AC, the
 remembered battery mode, default balanced, back on battery; the limit restored on unplug after

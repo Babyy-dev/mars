@@ -306,12 +306,6 @@ fn a_cpu_mode_picked_outside_the_panel_pops_up() {
     let mut ui = core.client(Role::Ui);
     ui.sub(&["osd"]).unwrap().unwrap();
     let mut c = core.client(Role::Ctl);
-    c.call("power.mode", json!({"name": "quiet"}))
-        .unwrap()
-        .unwrap();
-    eventually(Duration::from_secs(3), || {
-        snap(&core.socket(), "power.mode")["current"] == "quiet"
-    });
     c.call("power.mode", json!({"name": "balanced"}))
         .unwrap()
         .unwrap();
@@ -652,6 +646,7 @@ fn the_daemon_half_keeps_the_battery_mode_and_the_history() {
 #[test]
 fn a_mode_changed_elsewhere_pops_up_unless_the_panel_shows() {
     let (_scratch, root, state) = world("osd");
+    fs::write(root.join(PROFILE), "quiet\n").unwrap();
     let core = Core::start_with(
         &["--modules", "power,osd"],
         &[

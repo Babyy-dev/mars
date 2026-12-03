@@ -156,6 +156,11 @@ struct ForcedMode {
     pub osd: Osd,
 }
 
+struct ProfileRead {
+    profile: String,
+    own_write: Option<Osd>,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Clocks {
     mono: f64,
@@ -416,7 +421,17 @@ impl Daemon {
         keep_limit(w, LimitCheck::Start);
         self.apply_wanted_mode(w, Osd::Hide);
         w.trim_history();
-        self.last_profile = w.profile();
+        self.last_profile = self.read_profile(w).profile;
+    }
+
+    fn read_profile(&mut self, w: &mut dyn World) -> ProfileRead {
+        let profile = w.profile();
+        let own_write = self
+            .forced
+            .take()
+            .filter(|forced| forced.profile == profile)
+            .map(|forced| forced.osd);
+        ProfileRead { profile, own_write }
     }
 
     fn on_power_source(&mut self, w: &mut dyn World) {
@@ -442,18 +457,16 @@ impl Daemon {
         self.sample(w, Sample::Now);
     }
 
-    fn on_profile_change(&mut self, w: &mut dyn World, profile: &str) {
-        let forced = self.forced.take();
-        let ours = forced.as_ref().is_some_and(|f| f.profile == profile);
+    fn on_profile_change(&mut self, w: &mut dyn World, read: &ProfileRead) {
+        let profile = read.profile.as_str();
         let on_battery = !w.on_ac();
-        if !ours && on_battery {
+        if read.own_write.is_none() && on_battery {
             w.save_state(one("profile", profile.into()));
         }
         if on_battery && self.game == GameHold::Holding && profile != GAME_PROFILE {
             self.game = GameHold::GivenWay;
         }
-        let osd = forced.map_or(Osd::Show, |f| f.osd);
-        if osd == Osd::Show && !w.panel_open() {
+        if read.own_write.unwrap_or(Osd::Show) == Osd::Show && !w.panel_open() {
             w.osd(profile);
         }
     }
@@ -683,10 +696,10 @@ impl Daemon {
         } else if !woke.profile_notified {
             return;
         }
-        let profile = w.profile();
-        if profile != self.last_profile && info::mode(&profile).is_some() {
-            self.last_profile.clone_from(&profile);
-            self.on_profile_change(w, &profile);
+        let read = self.read_profile(w);
+        if read.profile != self.last_profile && info::mode(&read.profile).is_some() {
+            self.last_profile.clone_from(&read.profile);
+            self.on_profile_change(w, &read);
         }
     }
 
@@ -1007,6 +1020,78 @@ mod goldens {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).unwrap_or_default();
         }
+    }
+
+    fn on_battery_in_balanced(base: &Path) -> (Fake, Daemon) {
+        let case = json!({
+            "files": {
+                "sys/firmware/acpi/platform_profile": "balanced\n",
+                "sys/firmware/acpi/platform_profile_choices": "low-power balanced performance\n",
+                "sys/class/power_supply/ADP1/type": "Mains\n",
+                "sys/class/power_supply/ADP1/online": "0\n",
+            },
+            "health": [],
+            "screen": "bad",
+            "panel_open": false,
+            "clock": {"mono": 5000.0, "boot": 9000.0, "wall": 1_795_000_000.0},
+        });
+        start(base, &case)
+    }
+
+    fn a_game_hold_comes_and_goes(fake: &mut Fake, daemon: &mut Daemon) {
+        daemon.follow_performance_flag(fake, PerformanceFlag::Up);
+        assert_eq!(fake.sys.profile(), GAME_PROFILE);
+        daemon.follow_performance_flag(fake, PerformanceFlag::Down);
+        assert_eq!(fake.sys.profile(), "balanced");
+    }
+
+    fn popups_after_low_power_is_set_outside(fake: &mut Fake, daemon: &mut Daemon) -> Vec<Value> {
+        fake.effects.clear();
+        fs::write(
+            fake.sys.root.join("sys/firmware/acpi/platform_profile"),
+            "low-power\n",
+        )
+        .unwrap();
+        daemon.turn(fake, PROFILE_NOTIFIED);
+        fake.effects
+            .iter()
+            .filter(|effect| effect[0] == "osd")
+            .cloned()
+            .collect()
+    }
+
+    const PROFILE_NOTIFIED: Woke = Woke {
+        power_supply_event: false,
+        profile_notified: true,
+    };
+
+    #[test]
+    fn a_mode_set_outside_pops_up_after_a_game_hold_that_changed_nothing() {
+        let base =
+            std::env::temp_dir().join(format!("mars-core-power-hold-seen-{}", std::process::id()));
+        let _removed = RemovedOnDrop(base.clone());
+        let (mut fake, mut daemon) = on_battery_in_balanced(&base);
+        a_game_hold_comes_and_goes(&mut fake, &mut daemon);
+        daemon.turn(&mut fake, PROFILE_NOTIFIED);
+        assert_eq!(
+            popups_after_low_power_is_set_outside(&mut fake, &mut daemon),
+            [json!(["osd", "low-power"])]
+        );
+    }
+
+    #[test]
+    fn a_mode_set_outside_pops_up_when_it_overtakes_the_daemons_own_write() {
+        let base = std::env::temp_dir().join(format!(
+            "mars-core-power-hold-overtaken-{}",
+            std::process::id()
+        ));
+        let _removed = RemovedOnDrop(base.clone());
+        let (mut fake, mut daemon) = on_battery_in_balanced(&base);
+        a_game_hold_comes_and_goes(&mut fake, &mut daemon);
+        assert_eq!(
+            popups_after_low_power_is_set_outside(&mut fake, &mut daemon),
+            [json!(["osd", "low-power"])]
+        );
     }
 
     #[test]
