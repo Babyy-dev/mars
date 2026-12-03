@@ -32,13 +32,16 @@ export GDK_WAYLAND_DISABLE=ext_background_effect_manager_v1
 # Rust builds: sccache keeps compiled crates in one cache every build folder shares, so a
 # new folder doesn't compile every dependency again; mold links faster than the default.
 # Empty until installed (packages.txt), and cargo then runs without them.
+# Both caches may fill a share of the disk, up to 40 and 20 GB (1 GB each on a 32 GB disk).
 export RUSTC_WRAPPER=$(command -v sccache)
-export SCCACHE_CACHE_SIZE=40G
+disk_gb=$(df --output=size -BG "$HOME" | tail -1 | tr -dc 0-9)
+export SCCACHE_CACHE_SIZE=$((disk_gb / 20 > 40 ? 40 : disk_gb / 20 > 0 ? disk_gb / 20 : 1))G
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=$(command -v mold >/dev/null && echo "-C link-arg=-fuse-ld=mold")
 # C++ builds (mars-ui): ccache hits across build folders, which agents make one each of
 export CCACHE_BASEDIR=$HOME
 export CCACHE_NOHASHDIR=1
-export CCACHE_MAXSIZE=20G
+export CCACHE_MAXSIZE=$((disk_gb / 40 > 20 ? 20 : disk_gb / 40 > 0 ? disk_gb / 40 : 1))G
+unset disk_gb
 
 # GLib (GTK apps opening links and files, the desktop portal, gio open) starts every app
 # through this helper, which asks the shell's core for the app's own scope and launch card,
