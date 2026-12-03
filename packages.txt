@@ -18,12 +18,14 @@ xdg-desktop-portal-hyprland
 # encoded on the GPU (VA-API through GStreamer's va plugin, below with the inbox's); GPU
 # buffers come from mesa's gbm
 mesa
-# graphics, by the maker of the chips the machine has. The kernel and mesa drive Intel's and
-# AMD's; these are the parts beside them: each maker's Vulkan driver (games, GTK 4 apps),
+# graphics, by the maker of the chips the machine has. The kernel and mesa drive all three
+# (NVIDIA's through nouveau); these are the parts beside them: each maker's Vulkan driver
+# (games, GTK 4 apps; on NVIDIA from Turing on, mesa runs OpenGL on it too, through zink),
 # and for Intel its VA driver (mesa has AMD's) and the GPU runtime dictation's models run
 # on (src/mars-dictate)
 gpu-intel: vulkan-intel intel-media-driver intel-compute-runtime ocl-icd
 gpu-amd: vulkan-radeon
+gpu-nvidia: vulkan-nouveau
 # a phone or tablet's speaker and microphone as sound devices (mars-link's sound): its PipeWire
 # nodes are C built into the daemon against libpipewire and Opus; combine-stream plays on several
 libpipewire opus
