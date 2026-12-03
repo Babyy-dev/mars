@@ -55,6 +55,10 @@ stub_resolv() {
 # whether check runs as them or apply through pkexec or sudo. It takes effect at next login.
 owner=$(stat -c %U .)
 in_input() { id -nG "$owner" | tr ' ' '\n' | grep -qx input; }
+# The terminal's shell is zsh: zsh/.zshrc carries the prompt Settings picks and the aliases
+# Settings > Commands lists, and bash reads none of it. A new account has bash; any other
+# shell was picked by its owner and stays.
+has_bash() { [[ $(getent passwd "$owner" | cut -d: -f7) == */bash ]]; }
 # Hibernation, for mars-sleep's suspend-then-hibernate: a swap file of half the RAM (what
 # memory compresses to, typically; systemd falls back to suspend when it can't hold it). The
 # systemd initramfs resumes from the HibernateLocation EFI variable systemd writes when it
@@ -235,6 +239,7 @@ if [ "$mode" = check ]; then
     changed_hidden "$f" && pending+=("${f#root}")
   done
   in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
+  has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
   systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
@@ -396,6 +401,7 @@ if [ $hwdb = 1 ]; then
 fi
 
 in_input || gpasswd -a "$owner" input >/dev/null
+if has_bash && [ -x /usr/bin/zsh ]; then usermod -s /usr/bin/zsh "$owner"; fi
 # keyd turns the Copilot key into F24, dictation's key (root/etc/keyd)
 keyd=0
 for src in root/etc/keyd/*.conf; do
