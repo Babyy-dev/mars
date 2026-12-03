@@ -105,6 +105,7 @@ qt_add_qml_module(mars-ui
         src/design/clawd.h src/design/clawd.cpp
         src/design/coffeecup.h src/design/coffeecup.cpp
         src/design/arc.h src/design/arc.cpp
+        src/design/leveltrace.h src/design/leveltrace.cpp
         src/design/icons.h src/design/icons.cpp
         src/design/paletteimage.h src/design/paletteimage.cpp
         src/design/blurhashimage.h src/design/blurhashimage.cpp

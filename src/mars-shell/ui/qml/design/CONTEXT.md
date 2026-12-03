@@ -194,7 +194,8 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   call on that thing (the verb, for `run`). The banner stays until the next call on its thing or
   another failure (`showFailure(thing, text)`). Rows sit in a column `contentWidth` wide at
   `inset` and fill it (`SettingsGroup`, `Header` by themselves; a text line is a `PageNote`);
-  `head` (preview, title, search) is that wide; `aside` takes
+  `head` (preview, title, search) is that wide; `titleTrail` sits at the end of the title's
+  line, right-aligned with the column, at its own size (Activity's filter field); `aside` takes
   menus and dialogs. Below the rows: `settingsPaneBottom`, plus `saveBarRoom` while
   `saveBarShown` (SettingsApp binds it). Also the top margin and the scroll box (`scroller`,
   `reach`, `endReached`, `listShown`).
@@ -444,6 +445,16 @@ Made for Settings > Activity; any page showing levels or a table of rows can opt
 - `RingGauge` is a `FillRing` (an `Arc` level with its number inside) and three lines beside it.
   The ring turns orange above `hotAbove`. Its first value jumps, later ones glide, so nothing
   fills from zero when a page opens.
+- `LevelHistory`: a caption line (caption left, `readout` right, set by the page) over a
+  `LevelTrace` of `levels` on a fixed 0 to 1 scale, newest at the right edge, `span` samples
+  across the width, so a short history starts part-way. It doesn't glide between samples: a new
+  one shifts it. Hovering gives `hoveredIndex` (-1 off the trace or left of the first sample);
+  the crosshair and dot sit on that sample by plain bindings and fade on `stateMs`. The pointer
+  never repaints the curve: `LevelTrace` works out the sample on its own signal.
+- `LeaderRow`: a `ListRow` 28 px tall naming who leads a measure: label left, a small icon or
+  glyph, the name (elided) and its amount right. No name shows a quiet "—" at the same height.
+  It overhangs its column by its `padX` so the words line up with the column's edges.
+- `NamedValue`: a "sub" name left and its value right in fg, tabular, elided first.
 - `SplitBar`: parts (`name`, `value`, `text`, `look`: strong, medium, light, hatched, plain) laid
   side by side by share, with a legend that lists every part, also those at 0. Edges glide on
   `GLIDE` when the values change; a part at 0 keeps its delegate at zero width. `Hatch` is a Canvas drawn at the part's

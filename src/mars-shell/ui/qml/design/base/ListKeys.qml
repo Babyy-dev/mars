@@ -21,7 +21,7 @@ QtObject {
     }
     function typedLetter(event: var): string {
         const printable = event.text.length === 1 && event.text > " " && event.text !== "\u007f"
-        return printable && !(event.modifiers & Qt.AltModifier) ? event.text : ""
+        return printable && !(event.modifiers & (Qt.AltModifier | Qt.ControlModifier | Qt.MetaModifier)) ? event.text : ""
     }
     function asksMenu(event: var): bool {
         return event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier) !== 0)

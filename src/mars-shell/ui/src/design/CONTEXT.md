@@ -17,6 +17,10 @@ Painted items and the singletons QML styles itself with.
   when the path has a current point). The slash cuts a gap through the icon, so everything is
   drawn into a layer of its own first.
 - `Arc`: the spinner's stroke. It starts at 3 o'clock and runs clockwise on a y-down canvas.
+- `LevelTrace`: a history of levels (0 to 1, oldest first) as a line with a fill under it, over
+  guide lines at 1 and 0.5 (dashed) and a floor. Sample i sits `span - 1` gaps wide from the
+  right edge back. `pointerX` (-1 for none) picks `pointedIndex` and `pointedAt` on their own
+  signal, without a repaint; `pointedAt` keeps the last sample while the mark fades out.
 - `Theme`: the colour roles from core's `theme` topic (colors.css as mars-theme renders it), and
   the colour functions: `alpha()`, `shade()` (gtk_hsla_shade: HLS, lightness and
   saturation scaled and clamped), `mix()`. An unknown role is white. Before core's first snapshot the process reads colors.css itself, so a

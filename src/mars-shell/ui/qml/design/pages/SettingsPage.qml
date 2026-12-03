@@ -15,6 +15,7 @@ FocusScope {
     property var lastSent: ({})
     default property alias rows: content.data
     property alias head: headBox.data
+    property alias titleTrail: titleTrailBox.data
     property alias aside: asideBox.data
     readonly property ScrollBox scroller: list
     readonly property Item pin: pinBox
@@ -112,6 +113,14 @@ FocusScope {
             width: page.contentWidth
             height: childrenRect.height
         }
+    }
+    Item {
+        id: titleTrailBox
+        x: page.inset + page.contentWidth - width
+        y: pageTitle.y + (pageTitle.height - height) / 2
+        width: childrenRect.x + childrenRect.width
+        height: childrenRect.y + childrenRect.height
+        visible: pageTitle.visible
     }
     Item {
         id: asideBox
