@@ -7,6 +7,8 @@ const SYSTEM_TIME_AFTER_NAME: usize = 12;
 const REPLACED_EXECUTABLE: &str = " (deleted)";
 const KERNEL_NAME_BYTES: usize = 15;
 const ARGUMENT_END: char = '\0';
+const LINE_END: char = '\n';
+const CUT_MARK: char = '…';
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ProcessReading {
@@ -31,7 +33,7 @@ impl ProcessReading {
 pub(super) fn process_name(proc_root: &Path, pid: u32) -> String {
     let process = proc_root.join(pid.to_string());
     let kernel_name = fs::read_to_string(process.join("comm"))
-        .map(|name| name.trim().to_string())
+        .map(|name| name.trim_end_matches(LINE_END).to_string())
         .unwrap_or_default();
     if kernel_name.len() < KERNEL_NAME_BYTES {
         return kernel_name;
@@ -39,7 +41,7 @@ pub(super) fn process_name(proc_root: &Path, pid: u32) -> String {
     fs::read_to_string(process.join("cmdline"))
         .ok()
         .and_then(|command_line| uncut_name(&kernel_name, &command_line))
-        .unwrap_or(kernel_name)
+        .unwrap_or_else(|| format!("{}{CUT_MARK}", kernel_name.trim_end()))
 }
 
 fn uncut_name(kernel_name: &str, command_line: &str) -> Option<String> {
@@ -111,16 +113,25 @@ mod tests {
     }
 
     #[test]
-    fn a_name_set_by_the_process_stays_when_the_command_line_differs() {
+    fn a_cut_name_the_command_line_cannot_complete_is_marked_as_cut() {
+        let content_process = "/opt/zen/zen\x00-contentproc\x00";
         assert_eq!(
-            named(
-                "renamed",
-                "Isolated Web Co",
-                "/opt/zen/zen\x00-contentproc\x00"
-            ),
-            "Isolated Web Co"
+            named("renamed", "Isolated Web Co", content_process),
+            "Isolated Web Co…"
         );
+        assert_eq!(
+            named("cut-at-a-space", "Socket Process ", content_process),
+            "Socket Process…"
+        );
+    }
+
+    #[test]
+    fn a_name_shorter_than_the_kernel_keeps_shows_as_it_is() {
         assert_eq!(named("short", "sh", "/usr/bin/bash\x00"), "sh");
+        assert_eq!(
+            named("fits", "exactly15bytes!", "/usr/bin/exactly15bytes!\x00"),
+            "exactly15bytes!"
+        );
     }
 
     #[test]

@@ -114,6 +114,11 @@ counters of what the last layout found.
   lists processes or acts.
 - An app's children are its windows (Hyprland clients whose pid is in its cgroups) and its
   processes over 1% CPU or 100 MB that own no window.
+- The kernel keeps 15 bytes of a process's name (`comm`). A name that long is completed from
+  the command line when the program's file name starts with it; a process that renamed itself
+  (a browser's "Isolated Web Co") has nowhere to read the rest from, and shows with "…" so it
+  doesn't read as the whole name. A name of exactly 15 bytes that a process set itself gets the
+  mark too: the two can't be told apart.
 
 ## The last minute
 
