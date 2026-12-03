@@ -84,7 +84,8 @@ where it can and libcamera where it can't.
   move the submodule here to the new commit.
 
 Also: `root/etc/modules-load.d/mars-camera.conf` and `root/etc/modprobe.d/mars-camera.conf`
-(the vision chip that powers the sensor, the loopback device's options),
+(the loopback device and its options; the kernel loads every driver of the camera itself by
+its hardware id),
 `root/etc/udev/rules.d/73-mars-camera.rules` (psys for the logged-in user), and
 `mars/.config/wireplumber/wireplumber.conf.d/50-mars-camera.conf` (PipeWire offers the
 loopback camera only, not libcamera's view of the sensor or the IPU7's raw nodes).

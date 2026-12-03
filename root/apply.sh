@@ -418,9 +418,9 @@ if [ $rules = 1 ]; then
   done
 fi
 
-# The camera: its modules at boot (root/etc/modules-load.d, root/etc/modprobe.d, loaded now as
-# well), then its drivers. A new ipu-bridge takes over at the next boot; the processing
-# unit's driver loads right away.
+# The camera: its loopback device (root/etc/modules-load.d loads it at boot and now,
+# root/etc/modprobe.d holds its options), then its drivers. A new ipu-bridge takes over at
+# the next boot; the processing unit's driver loads right away.
 modules=0
 for f in "${old_camera_files[@]}"; do
   [ -e "$f" ] && rm "$f" && modules=1
