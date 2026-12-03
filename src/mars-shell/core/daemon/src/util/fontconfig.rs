@@ -1,4 +1,5 @@
 use std::io;
+use std::num::ParseIntError;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -8,17 +9,15 @@ use thiserror::Error;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
-use super::charset::Charset;
-use super::charset::ParseCharsetError;
-
 const SFNT_MAGICS: [[u8; 4]; 3] = [[0x00, 0x01, 0x00, 0x00], *b"OTTO", *b"true"];
 const FC_SCAN: &str = "fc-scan";
 const FC_CACHE: &str = "fc-cache";
 const FC_MATCH: &str = "fc-match";
 const RESCAN_EVEN_IF_CACHED: &str = "--force";
 const FIRST_FAMILY_PER_FACE: &str = "%{family[0]}\n";
-const LANGUAGES_THEN_CHARACTERS_DRAWN: &str = "%{lang}\n%{charset}";
+const LANGUAGES_FILE_AND_INDEX: &str = "%{lang}\n%{file}\n%{index}";
 const LANGUAGE_SEPARATOR: char = '|';
+const INDEX_IN_FILE_BITS: u32 = 0xffff;
 
 #[derive(Debug, Error)]
 pub(crate) enum CacheError {
@@ -43,16 +42,20 @@ pub(crate) enum ResolveError {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub(crate) enum ParseFaceError {
-    #[error("no charset line after the languages")]
-    NoCharsetLine,
-    #[error(transparent)]
-    Charset(#[from] ParseCharsetError),
+    #[error("expected the languages, the file and the index on lines of their own")]
+    MissingLines,
+    #[error("index {index:?}: {source}")]
+    Index {
+        index: String,
+        source: ParseIntError,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedFace {
     languages: Vec<String>,
-    pub(crate) charset: Charset,
+    pub(crate) file: PathBuf,
+    pub(crate) index_in_file: u32,
 }
 
 impl ResolvedFace {
@@ -66,9 +69,16 @@ impl FromStr for ResolvedFace {
     type Err = ParseFaceError;
 
     fn from_str(printed: &str) -> Result<ResolvedFace, ParseFaceError> {
-        let (languages, charset) = printed
-            .split_once('\n')
-            .ok_or(ParseFaceError::NoCharsetLine)?;
+        let mut lines = printed.splitn(3, '\n');
+        let (Some(languages), Some(file), Some(index)) = (lines.next(), lines.next(), lines.next())
+        else {
+            return Err(ParseFaceError::MissingLines);
+        };
+        let index = index.trim();
+        let fontconfig_index: u32 = index.parse().map_err(|source| ParseFaceError::Index {
+            index: index.to_string(),
+            source,
+        })?;
         Ok(ResolvedFace {
             languages: languages
                 .split(LANGUAGE_SEPARATOR)
@@ -76,7 +86,8 @@ impl FromStr for ResolvedFace {
                 .filter(|language| !language.is_empty())
                 .map(String::from)
                 .collect(),
-            charset: charset.parse()?,
+            file: PathBuf::from(file),
+            index_in_file: fontconfig_index & INDEX_IN_FILE_BITS,
         })
     }
 }
@@ -138,7 +149,7 @@ pub(crate) async fn cache_refreshed(folder: &Path) -> Result<(), CacheError> {
 pub(crate) async fn resolved_face(family: &str) -> Result<ResolvedFace, ResolveError> {
     let matched = Command::new(FC_MATCH)
         .arg("--format")
-        .arg(LANGUAGES_THEN_CHARACTERS_DRAWN)
+        .arg(LANGUAGES_FILE_AND_INDEX)
         .arg(family)
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
@@ -165,31 +176,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_resolved_face_has_its_languages_and_charset() {
-        let face: ResolvedFace = "aa|ab|und-zsye\n23 30-39 1f600".parse().unwrap();
+    fn a_resolved_face_has_its_languages_file_and_index() {
+        let face: ResolvedFace = "aa|ab|und-zsye\n/fonts/Emoji.ttf\n0".parse().unwrap();
         assert_eq!(face.languages, ["aa", "ab", "und-zsye"]);
         assert!(face.has_language("und-zsye"));
         assert!(!face.has_language("und"));
-        assert!(face.charset.covers('😀'));
-        assert!(!face.charset.covers('A'));
+        assert_eq!(face.file, Path::new("/fonts/Emoji.ttf"));
+        assert_eq!(face.index_in_file, 0);
     }
 
     #[test]
     fn a_face_with_no_languages_has_none() {
-        let face: ResolvedFace = "\n41-5a".parse().unwrap();
+        let face: ResolvedFace = "\n/fonts/Sans.ttf\n0".parse().unwrap();
         assert!(face.languages.is_empty());
-        assert!(face.charset.covers('A'));
     }
 
     #[test]
-    fn an_answer_without_a_charset_line_or_with_a_bad_charset_is_unreadable() {
+    fn a_named_instance_in_the_high_bits_leaves_the_index_in_the_file() {
+        let in_collection: ResolvedFace = "en\n/fonts/Sans.ttc\n3".parse().unwrap();
+        assert_eq!(in_collection.index_in_file, 3);
+        let named_instance: ResolvedFace = "en\n/fonts/Sans.ttc\n131075".parse().unwrap();
+        assert_eq!(named_instance.index_in_file, 3);
+    }
+
+    #[test]
+    fn an_answer_without_a_file_or_with_a_bad_index_is_unreadable() {
         assert_eq!(
-            "aa|ab".parse::<ResolvedFace>(),
-            Err(ParseFaceError::NoCharsetLine)
+            "aa|ab\n/fonts/Emoji.ttf".parse::<ResolvedFace>(),
+            Err(ParseFaceError::MissingLines)
         );
         assert!(matches!(
-            "aa\n23 zz".parse::<ResolvedFace>(),
-            Err(ParseFaceError::Charset(_))
+            "aa\n/fonts/Emoji.ttf\nfirst".parse::<ResolvedFace>(),
+            Err(ParseFaceError::Index { .. })
         ));
     }
 }

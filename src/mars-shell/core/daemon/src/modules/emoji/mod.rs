@@ -3,6 +3,7 @@ mod data;
 mod face;
 #[cfg(test)]
 mod goldens;
+mod one_glyph;
 mod output;
 mod paths;
 mod picker;

@@ -12,7 +12,7 @@ Item {
     readonly property real gapAbove: 4
     readonly property real tabHeight: 30
     readonly property int symbolSize: 17
-    readonly property int scriptSize: 15
+    readonly property int textSize: 15
     readonly property real restingOpacity: 0.5
 
     implicitHeight: 1 + gapAbove + tabHeight
@@ -49,9 +49,9 @@ Item {
                         anchors.centerIn: parent
                         text: tab.modelData.glyph
                         color: Theme.fg
-                        font.family: tab.face === "symbol" ? Tokens.fontGlyph : tab.face === "script" ? Tokens.fontScript : Tokens.fontEmoji
-                        font.pixelSize: tab.face === "symbol" ? tabs.symbolSize : tab.face === "script" ? tabs.scriptSize : Math.round(Tokens.glyph * Tokens.emojiScale)
-                        font.weight: tab.face === "script" ? Font.DemiBold : Font.Normal
+                        font.family: tab.face === "symbol" ? Tokens.fontGlyph : tab.face === "text" ? Tokens.fontText : Tokens.fontEmoji
+                        font.pixelSize: tab.face === "symbol" ? tabs.symbolSize : tab.face === "text" ? tabs.textSize : Math.round(Tokens.glyph * Tokens.emojiScale)
+                        font.weight: tab.face === "text" ? Font.Medium : Font.Normal
                         renderType: Text.NativeRendering
                     }
                 }

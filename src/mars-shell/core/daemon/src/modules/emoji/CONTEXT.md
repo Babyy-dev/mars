@@ -11,14 +11,31 @@ recorded over the repo's real data files.
   so fontconfig's `emoji` family (what apps resolve emoji to) is asked once at start: a font
   installed later counts from the next start. `fc-match` always names some face, falling back
   to a text font, so the family resolving proves nothing; fontconfig's own mark for an emoji
-  font is the language `und-zsye`. A face with it: only what it draws is offered. A face
-  without it (no emoji font installed): what can be drawn is unknown, the whole list is offered
-  and logged as info. fontconfig not run or its answer unreadable: the whole list, a warning.
-  Joiners, selectors, the keycap mark and tag characters are drawn as part of a sequence, so
-  they need no glyph of their own. Coverage is per code point: a joined sequence (a ZWJ
-  sequence, a flag) whose parts the face has but which it has no single glyph for is still
-  offered, and draws as its parts.
-  The goldens build their data straight from the file, so they don't depend on any font.
+  font is the language `und-zsye`. A face without it (no emoji font installed): what can be
+  drawn is unknown, the whole list is offered and logged as info. fontconfig not run or its
+  answer unreadable, the font file unreadable or holding no font the shaper reads: the whole
+  list, a warning. Otherwise only what the face draws is offered, toned variants only when it
+  draws all of them. The goldens build their data straight from the file, so they don't depend
+  on any font.
+- Drawn means one glyph (one_glyph.rs): each emoji is shaped against the font file (harfrust,
+  the shaper the ui draws with), so a joined emoji (ZWJ sequence, flag, toned hand) whose parts
+  the font has but which it has no single glyph for is left out. A shaper hides the joiner,
+  selectors and tag characters the font didn't use, or drops them when the font has no space
+  glyph; then a subdivision flag the font lacks comes out as one plain black flag. Keeping the
+  default ignorables makes each unused character a glyph of its own. A presentation selector
+  (U+FE0E, U+FE0F) only asks for a style, and a font may leave it alone (a text font with a
+  heart shapes heart + U+FE0F to two glyphs), so a glyph that is an unused selector doesn't
+  count; with character clusters every unused character keeps its own cluster, the UTF-8
+  offset of the character it came from (a monotone level gives a selector that a
+  substitution stepped over the cluster of the glyph beside it, and a rainbow flag or a
+  keycap would count as two glyphs). Glyph 0 is the font's "missing" glyph. A font's
+  own placeholder for a sequence it doesn't know passes, being one glyph: the system's emoji
+  font turns any unknown flag pair into one "unknown flag" glyph. Measured: the system's emoji
+  font draws all 1,923 listed emoji whole; an older one 1,849, with 43 missing and 31 as
+  several glyphs. Reading the 10 MB font takes about 5 ms and shaping the list about 6 ms, off
+  the runtime threads; the font is dropped once the list is trimmed.
+- fontconfig's index (`%{index}`) holds the face's place in a collection in its low 16 bits
+  and a variable font's named instance in the high 16; only the face's place is passed on.
 - What's remembered, `$XDG_STATE_HOME/mars/emoji.json`, is written by the Inbox and by core's
   `emoji.use` (a use counted, 20 kept per emoji, saved whole through a `.tmp`); core reads it again whenever it changes (inotify on its folder). The folder
   is made if missing: a dev or test core's scratch state dir

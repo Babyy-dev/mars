@@ -6,7 +6,6 @@ pub(super) mod arrivals;
 pub(super) mod base64;
 pub(super) mod bus_call;
 pub(super) mod charge;
-pub(super) mod charset;
 pub(super) mod clipboard;
 pub(super) mod colour;
 pub(super) mod cpu_sensor;

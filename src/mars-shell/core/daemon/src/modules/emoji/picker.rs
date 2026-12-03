@@ -201,7 +201,9 @@ impl Picker {
             kaomoji,
             kitchen_bases,
         } = loaded?;
-        let data = Data::new(face::drawable(emoji, emoji_face.as_ref()), kaomoji);
+        let drawable =
+            task::spawn_blocking(move || face::drawable(emoji, emoji_face.as_ref())).await?;
+        let data = Data::new(drawable, kaomoji);
         let (kitchen_tx, kitchen_rx) = mpsc::unbounded_channel();
         let (bases_tx, bases_rx) = mpsc::unbounded_channel();
         let (fetched_tx, fetched_rx) = mpsc::unbounded_channel();

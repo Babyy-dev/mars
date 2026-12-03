@@ -99,15 +99,13 @@ test's own write.
 
 - Each `Machine` (fake Hyprland, stickers folder) has scratch dirs of its own name, because the
   tests run in parallel and the Hyprland socket can be bound once.
-
 - The core gets a HOME of its own with the repo's `emoji.tsv` and `kaomoji.tsv` copied in;
   a test core keeps its state and cache under its own dir (`state/mars`, `cache/mars`), so the
   test writes `emoji.json` and the Kitchen list there the way the picker does.
-- Every core has a fake `fc-match` first on PATH that answers only
-  `--format %{lang}\n%{charset} emoji`: an emoji face drawing every code point unless the test
-  is about trimming, so the table is the same whatever emoji font the machine has. One test
-  answers like a text font (no emoji font installed) and then removes `fc-match`; both offer
-  the whole list.
+- Every core has a fake `fc-match` first on PATH answering only `--format %{lang}\n%{file}\n%{index}
+  emoji` like a text font (no emoji font: the whole list), so the table doesn't hang on the
+  machine's fonts. The trimming test names `fixtures/emoji/few-emoji.ttf` (made by
+  `few_emoji_font.py` beside it); the unknown cases a missing file, a text file, then no `fc-match`.
 - A fake Hyprland listens on `$XDG_RUNTIME_DIR/hypr/SIG/.socket.sock`, answers `j/WHAT` from a
   table the test can change between calls, and records the questions in order (so the test
   sees that the pointer isn't asked once a caret is known). An answer that isn't JSON stands
@@ -196,10 +194,9 @@ setup.sh and mars-dictate drive them (datagrams of words). PATH is an empty dire
   there are no windows or bindings.
 - A fake `qalc` first on PATH sleeps the given delay, then prints `= 3.107 mi (QUERY)`: the row
   shows what core asked qalc, and the delay lets a test type on while it runs.
-- The Steam test puts a library with one game under `XDG_DATA_HOME/Steam`, the shortcut Steam
-  would write for it among the desktop entries, and a `steam` on PATH (an entry whose program
-  isn't installed is never read). It has no `appinfo.vdf`, so the game is known from its
-  manifest alone.
+- The Steam test puts a library with one game under `XDG_DATA_HOME/Steam`, the shortcut Steam would
+  write for it among the desktop entries, and a `steam` on PATH (an entry whose program isn't
+  installed is never read). It has no `appinfo.vdf`, so the game is known from its manifest alone.
 - The Things test adds the display module over a made-up backlight (`MARS_SYSROOT`, 200 of
   400) and a runtime dir of its own: `mars-nightlight-on` there is the flag
   the mars-nightlight daemon keeps while the night light is on.
@@ -276,13 +273,13 @@ taken, and a slow (debug) build lost that race.
 
 ## spawn.rs
 
-Test cores whose PATH holds only fake programs: shell scripts (builtins only) that write how
-they were started to `LOG/NAME.PID` and end, so no real app is ever started. The tests prove
-what each command runs (held until the fake user manager's scope holds it, or as it is), in a
-session of its own, on
-/dev/null, in which folder, with which environment, reaped by core (gone from the process
-table: a zombie would stay until its parent waits); that observe mode starts nothing; and the
-Sound panel's `settings` flag following PATH (looked at again when the panel shows; a file that isn't executable doesn't count).
+Test cores whose PATH holds only fake programs: shell scripts (builtins only) that write how they
+were started to `LOG/NAME.PID` and end, so no real app is ever started. The tests prove what each
+command runs (held until the fake user manager's scope holds it, or as it is), in a session of its
+own, on /dev/null, in which folder, with which environment, reaped by core (gone from the process
+table: a zombie would stay until its parent waits); that observe mode starts nothing; and the Sound
+panel's `settings` flag following PATH (looked at again when the panel shows; a file that isn't
+executable doesn't count).
 
 ## vpn.rs
 

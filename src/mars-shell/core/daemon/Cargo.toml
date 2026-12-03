@@ -40,6 +40,7 @@ pulldown-cmark.workspace = true
 toml_edit.workspace = true
 rusqlite.workspace = true
 resvg.workspace = true
+harfrust.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread"] }

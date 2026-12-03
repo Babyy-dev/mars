@@ -36,10 +36,9 @@ const CAT_GRINNING: &str = "u1f431/u1f431_u1f600";
 const CAT_FIRE: &str = "u1f431/u1f431_u1f525";
 const FOLLOW_FOR: Duration = Duration::from_secs(5);
 const POLL_EVERY: Duration = Duration::from_millis(100);
-const EVERY_CODE_POINT: &str = "0-10ffff";
 const EMOJI_LANGUAGE: &str = "und-zsye";
 const TEXT_FONT_LANGUAGES: &str = "aa|de|en|fr";
-const TEXT_FONT_SYMBOLS: &str = "20-7e a9 ae 2122 2194-2199";
+const TEXT_FONT_FILE: &str = "/usr/share/fonts/sans.ttf";
 
 fn scratch(name: &str) -> PathBuf {
     let dir = env::temp_dir().join(format!("mars-core-emoji-{}-{name}", std::process::id()));
@@ -60,17 +59,26 @@ fn home_with_data(name: &str) -> PathBuf {
     home
 }
 
-fn family_resolving_to(bin: &Path, languages: &str, charset: &str) {
+fn few_emoji_font() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/emoji/few-emoji.ttf")
+}
+
+fn family_resolving_to(bin: &Path, languages: &str, file: &Path) {
     let script = format!(
-        "#!/bin/sh\n[ \"$*\" = \"--format %{{lang}}\n%{{charset}} emoji\" ] || exit 1\nprintf '%s\\n%s' '{languages}' '{charset}'\n"
+        "#!/bin/sh\n[ \"$*\" = \"--format %{{lang}}\n%{{file}}\n%{{index}} emoji\" ] || exit 1\nprintf '%s\\n%s\\n0' '{languages}' '{}'\n",
+        file.display()
     );
     let path = bin.join("fc-match");
     fs::write(&path, script).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-fn emoji_face_drawing(bin: &Path, charset: &str) {
-    family_resolving_to(bin, EMOJI_LANGUAGE, charset);
+fn emoji_font_in(bin: &Path, file: &Path) {
+    family_resolving_to(bin, EMOJI_LANGUAGE, file);
+}
+
+fn no_emoji_font_installed(bin: &Path) {
+    family_resolving_to(bin, TEXT_FONT_LANGUAGES, Path::new(TEXT_FONT_FILE));
 }
 
 fn table_ids(core: &Core) -> Vec<Value> {
@@ -172,7 +180,7 @@ fn kitchen_is_held_only_while_shown(core: &Core, ui: &mut Client) {
 fn search_tones_suggestions_and_the_kitchen() {
     let home = home_with_data("home");
     let bin = scratch("bin");
-    emoji_face_drawing(&bin, EVERY_CODE_POINT);
+    no_emoji_font_installed(&bin);
     let core = observing_core(&home, &bin);
     let state = core.dir.join("state/mars");
     let cache = core.dir.join("cache/mars");
@@ -205,18 +213,44 @@ fn observing_core(home: &Path, bin: &Path) -> Core {
 }
 
 #[test]
-fn emoji_the_system_emoji_face_cannot_draw_are_left_out() {
+fn emoji_the_system_emoji_font_cannot_draw_as_one_glyph_are_left_out() {
     let home = home_with_data("home-face");
     let bin = scratch("bin-face");
-    emoji_face_drawing(&bin, "1f431 1f44b 1f3fb-1f3fe 1f600");
+    emoji_font_in(&bin, &few_emoji_font());
     let core = observing_core(&home, &bin);
-    assert_eq!(table_ids(&core), [json!("😀"), json!("👋"), json!("🐱")]);
+    assert_eq!(
+        table_ids(&core),
+        [
+            "\u{1f600}",
+            "\u{2764}\u{fe0f}",
+            "\u{1f44b}",
+            "\u{1f44d}\u{fe0f}",
+            "\u{1f415}\u{fe0f}",
+            "\u{1f415}\u{200d}\u{1f9ba}",
+            "\u{1f426}\u{fe0f}",
+            "\u{1f308}",
+            "\u{1f525}",
+            "\u{1f9ba}",
+            "1\u{fe0f}\u{20e3}",
+            "\u{1f3f4}",
+            "\u{1f3f3}\u{fe0f}",
+            "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}",
+            "\u{1f1ef}\u{1f1f5}",
+        ]
+    );
     assert_eq!(table_row(&core, "👋")["tones"], json!([]));
+    assert_eq!(
+        table_row(&core, "\u{1f44d}\u{fe0f}")["tones"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
     let mut ui = core.client(Role::Ui);
     query(&mut ui, json!({"gen": 1, "text": "fire", "tab": "all"}));
     let results = snap(&core.socket(), "emoji.results");
     assert_eq!(results["gen"], 1);
-    assert!(!results.to_string().contains('🔥'), "{results}");
+    assert_eq!(results["sections"][0]["items"], json!(["\u{1f525}"]));
     drop(core);
     for dir in [home, bin] {
         fs::remove_dir_all(dir).ok();
@@ -226,23 +260,25 @@ fn emoji_the_system_emoji_face_cannot_draw_are_left_out() {
 fn every_emoji_is_offered_whole(core: &Core) {
     let offered = table_ids(core);
     assert!(offered.len() > 1900);
-    assert!(offered.contains(&json!("🔥")));
+    assert!(offered.contains(&json!("\u{1f426}\u{200d}\u{1f525}")));
     assert_eq!(table_row(core, "👋")["tones"].as_array().unwrap().len(), 5);
 }
 
 #[test]
-fn with_no_emoji_font_or_no_fontconfig_every_emoji_is_offered() {
-    let home = home_with_data("home-no-emoji-font");
-    let bin = scratch("bin-no-emoji-font");
-    family_resolving_to(&bin, TEXT_FONT_LANGUAGES, TEXT_FONT_SYMBOLS);
-    let core = observing_core(&home, &bin);
-    every_emoji_is_offered_whole(&core);
-    drop(core);
+fn every_emoji_is_offered_while_what_the_emoji_font_draws_is_unknown() {
+    let home = home_with_data("home-unknown-font");
+    let bin = scratch("bin-unknown-font");
+    let not_a_font = bin.join("not-a-font.ttf");
+    fs::write(&not_a_font, "a text file").unwrap();
 
+    no_emoji_font_installed(&bin);
+    every_emoji_is_offered_whole(&observing_core(&home, &bin));
+    emoji_font_in(&bin, &bin.join("missing.ttf"));
+    every_emoji_is_offered_whole(&observing_core(&home, &bin));
+    emoji_font_in(&bin, &not_a_font);
+    every_emoji_is_offered_whole(&observing_core(&home, &bin));
     fs::remove_file(bin.join("fc-match")).unwrap();
-    let core = observing_core(&home, &bin);
-    every_emoji_is_offered_whole(&core);
-    drop(core);
+    every_emoji_is_offered_whole(&observing_core(&home, &bin));
     for dir in [home, bin] {
         fs::remove_dir_all(dir).ok();
     }
@@ -323,7 +359,7 @@ impl Machine {
         let asked = fake_hyprland(&run, Arc::clone(&answers));
         let image_url = "https://stickers.test/{}.png".to_string();
         fake_sticker_server(&stickers);
-        emoji_face_drawing(&stickers, EVERY_CODE_POINT);
+        no_emoji_font_installed(&stickers);
         Machine {
             home,
             run,
@@ -583,7 +619,7 @@ fn chosen_emoji_are_typed_copied_and_counted() {
     let bin = scratch("bin-act");
     common::logging_script(&bin, "wtype", "");
     common::logging_script(&bin, "wl-copy", "");
-    emoji_face_drawing(&bin, EVERY_CODE_POINT);
+    no_emoji_font_installed(&bin);
     let core = Core::start_with(
         &["--modules", "emoji"],
         &[
@@ -720,7 +756,7 @@ fn a_missing_kitchen_list_is_fetched_once_as_the_kitchen_opens() {
             bin.join("list.tsv").display()
         ),
     );
-    emoji_face_drawing(&bin, EVERY_CODE_POINT);
+    no_emoji_font_installed(&bin);
     let path = format!("{}:/usr/bin", bin.display());
     let core = Core::start_with(
         &["--modules", "emoji"],

@@ -37,7 +37,7 @@ Popover {
         { key: "objects", glyph: "💡", tip: "Objects" },
         { key: "symbols", glyph: "🔣", tip: "Symbols" },
         { key: "flags", glyph: "🏁", tip: "Flags" },
-        { key: "kaomoji", glyph: "ツ", tip: "Kaomoji", face: "script" },
+        { key: "kaomoji", glyph: "ツ", tip: "Kaomoji", face: "text" },
         { key: "kitchen", glyph: "🧪", tip: "Emoji Kitchen: mix two emoji into a sticker" }]
     readonly property string shownTab: query === "" || tab === "kaomoji" || tab === "kitchen" ? tab : ""
 
