@@ -1,0 +1,20 @@
+# /dev/mars/display: the display's own driver has loaded. The firmware's picture (simpledrm) is
+# a display from the first second and goes away when the driver takes over, so a desktop
+# started on it loses its screen; the driver isn't in the boot image
+# (mkinitcpio.conf.d/mars.conf) and loads while the system starts. mars-session@.service waits
+# for this link's device unit, dev-mars-display.device.
+ACTION=="remove", GOTO="mars_display_end"
+SUBSYSTEM!="drm", GOTO="mars_display_end"
+KERNEL!="card[0-9]*", GOTO="mars_display_end"
+ENV{DEVTYPE}!="drm_minor", GOTO="mars_display_end"
+# The firmware's picture is the display where no driver will come (nomodeset).
+DRIVERS=="simple-framebuffer", IMPORT{cmdline}="nomodeset", GOTO="mars_display_ready"
+DRIVERS=="simple-framebuffer", GOTO="mars_display_end"
+# The driver of the card the firmware drew on (boot_vga 1). A second card's driver can load
+# before it, so on a machine with such a card no other counts. Where no card has the mark
+# (a virtual machine's, mostly) there is one card, and its driver is the display's.
+ATTRS{boot_vga}=="1", GOTO="mars_display_ready"
+TEST=="/sys/bus/pci/devices/*/boot_vga", GOTO="mars_display_end"
+LABEL="mars_display_ready"
+SYMLINK+="mars/display", TAG+="systemd"
+LABEL="mars_display_end"
