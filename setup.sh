@@ -209,9 +209,10 @@ fi
 # of its own weighted 4x the others there (agents' scratch builds): this run waits on them.
 first=(systemd-run --user --scope --quiet --collect --slice=background.slice -p CPUWeight=400 --)
 [ -S "${XDG_RUNTIME_DIR:-/run/user/$UID}/bus" ] || first=()
-# Under 8 GB of RAM they take turns, the detached ones below too, each on one compiler per
-# 3 GB: one rustc takes up to 2.9 GB (mars-core, the inbox's WhatsApp crate), and on 4 GB two
-# side by side filled RAM and swap until systemd-oomd killed the build. (flock -o: a build's
+# Under 8 GB of RAM they take turns, the detached ones below too, each on one rustc per 3 GB:
+# one takes up to 2.9 GB (mars-core, the inbox's WhatsApp crate), and on 4 GB two side by side
+# filled RAM and swap until systemd-oomd killed the build. A C++ compiler takes ~0.5 GB, so
+# C++ builds (mars-ui) run one per GB, the last GB left to the desktop. (flock -o: a build's
 # sccache server outlives it, and must not keep the lock.)
 # background.slice holds builds to half the RAM (background.slice.d/mars.conf), there less
 # than the one rustc needs, which then swaps with RAM to spare until it is killed for
@@ -219,8 +220,10 @@ first=(systemd-run --user --scope --quiet --collect --slice=background.slice -p 
 mem_gib=$((($(awk '/^MemTotal/{print $2}' /proc/meminfo) + 524288) / 1048576))
 small=~/.config/systemd/user/background.slice.d/small-machine.conf
 if [ "$mem_gib" -lt 8 ]; then
-  build_jobs=$((mem_gib / 3 > 0 ? mem_gib / 3 : 1))
-  export CARGO_BUILD_JOBS=$build_jobs CMAKE_BUILD_PARALLEL_LEVEL=$build_jobs
+  rust_jobs=$((mem_gib / 3 > 0 ? mem_gib / 3 : 1))
+  cpp_jobs=$((mem_gib > 2 ? mem_gib - 1 : 1))
+  cpp_jobs=$((cpp_jobs < $(nproc) ? cpp_jobs : $(nproc)))
+  export CARGO_BUILD_JOBS=$rust_jobs CMAKE_BUILD_PARALLEL_LEVEL=$cpp_jobs
   first+=(flock -o "${XDG_RUNTIME_DIR:-/tmp}/mars-setup-builds.lock")
   if [ ! -e "$small" ]; then
     mkdir -p "${small%/*}" && printf '[Slice]\nMemoryHigh=85%%\n' >"$small"
