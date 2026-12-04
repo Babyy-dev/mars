@@ -747,7 +747,8 @@ QtObject {
     readonly property int shimmerMs: 1200
     readonly property int spinMs: 900
     readonly property int settingsCardPad: 12
-    readonly property int settingsContentMax: 900
+    readonly property int settingsContentMax: 1240
+    readonly property int readWidth: 720
     readonly property int activityInfoWidth: 320
     readonly property int roomyRow: 52
     readonly property int roomyRowRoom: 12

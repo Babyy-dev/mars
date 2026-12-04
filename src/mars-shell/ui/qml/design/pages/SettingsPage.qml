@@ -69,7 +69,7 @@ FocusScope {
         id: banner
         x: page.inset + Tokens.pad
         y: headBox.y + headBox.height
-        width: page.contentWidth - 2 * Tokens.pad
+        width: Math.min(page.contentWidth - 2 * Tokens.pad, Tokens.readWidth)
         topPadding: Tokens.pad
         visible: text !== ""
         role: "danger"

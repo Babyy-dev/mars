@@ -2,7 +2,7 @@ import QtQuick
 
 Txt {
     x: Tokens.pad
-    width: parent ? parent.width - 2 * Tokens.pad : implicitWidth
+    width: parent ? Math.min(parent.width - 2 * Tokens.pad, Tokens.readWidth) : implicitWidth
     role: "sub"
     wrapMode: Text.Wrap
 }
