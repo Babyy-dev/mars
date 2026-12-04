@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# The clean-install test: a test machine goes back to a fresh Arch, gets this repo at REF,
+# runs setup.sh the way a person does (from a terminal, once), reboots, and has to come up
+# locked at the lock screen with nothing failed; then the password is typed at the lock
+# screen, Settings and the panels have to open, and setup.sh run again the way
+# SUPER+SHIFT+R runs it, with nothing new, has to leave the session untouched.
+#   tests/fresh-install/run [REF]     REF: a branch or tag (default HEAD, committed only)
+# The test machine is described in ${XDG_CONFIG_HOME:-~/.config}/mars/fresh-install.conf,
+# a bash file that sets:
+#   target=USER@HOST     SSH to the test machine's account (key login, passwordless sudo)
+#   reset() { ...; }     puts the machine back to its fresh Arch and starts it
+#   password=...         the account's password for this test: set before the reboot, typed
+#                        at the lock screen. A throwaway machine only.
+# The fresh Arch is a plain install (base, base-devel, git, sudo, openssh, a kernel and a
+# boot loader), the account in wheel with bash as its shell and an empty home.
+# The checks (tests/fresh-install/check) come from this working tree, not from REF, so a
+# fixed check can run against an older commit.
+# Everything the run produced lands in ~/.cache/mars/fresh-install/<time>-<commit>/.
+set -euo pipefail
+ref=${1:-HEAD}
+repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/mars/fresh-install.conf
+[ -f "$conf" ] || { sed -n '2,16p' "$0" >&2; echo "run: no $conf" >&2; exit 2; }
+# shellcheck source=/dev/null
+. "$conf"
+: "${target:?$conf sets no target}" "${password:?$conf sets no password}"
+case $password in *"'"* | *$'\n'* | *' '*) echo "run: keep the test password to one plain word" >&2; exit 2 ;; esac
+declare -F reset >/dev/null || { echo "run: $conf defines no reset()" >&2; exit 2; }
+
+commit=$(git -C "$repo" rev-parse --verify "$ref^{commit}")
+out=${XDG_CACHE_HOME:-$HOME/.cache}/mars/fresh-install/$(date +%m%d-%H%M)-${commit:0:8}
+mkdir -p "$out"
+exec > >(trap '' INT TERM; exec tee "$out/run.log") 2>&1
+log=$!
+say() { printf '%s  %s\n' "$(date +%H:%M:%S)" "$*"; }
+ssh_opts=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+on() { ssh -n "${ssh_opts[@]}" "$target" "$@"; }
+fetch() { scp -q "${ssh_opts[@]}" "${@/#/$target:}" "$out/"; } # REMOTE-PATH...: into $out (globs, no braces: SFTP)
+boot_id() { on "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true; }
+wait_ssh() { # [OLD_BOOT_ID]: until the machine answers, from another boot than OLD_BOOT_ID
+  local id
+  for _ in $(seq 120); do
+    id=$(boot_id)
+    [ -n "$id" ] && [ "$id" != "${1:-}" ] && return 0
+    sleep 5
+  done
+  say "the test machine didn't come back on SSH"; exit 1
+}
+remote=$(git -C "$repo" remote get-url origin | sed -E 's#^git@([^:]+):#https://\1/#')
+
+failed=1 reached= rebooted=
+finish() { # whatever happened: the machine's logs and screenshots, and the verdict
+  set +e
+  if [ -n "$reached" ]; then
+    say "collecting logs"
+    local setup_boot=-b
+    if [ -n "$rebooted" ]; then
+      setup_boot='-b -1'
+      on "journalctl -b --no-pager -o short-monotonic" >"$out/journal-system.txt"
+      on "journalctl --user -b --no-pager -o short-monotonic" >"$out/journal-user.txt"
+    fi
+    on "journalctl $setup_boot --no-pager -o short-monotonic" >"$out/journal-system-setup.txt"
+    on "journalctl --user $setup_boot --no-pager -o short-monotonic" >"$out/journal-user-setup.txt"
+    fetch fresh-install/setup-update.log fresh-install/hypr-events fresh-install/session.before 2>/dev/null
+    fetch 'fresh-install/*.png' 2>/dev/null
+  fi
+  say "$([ $failed = 0 ] && echo PASSED || echo FAILED): $out"
+  exec >&- 2>&-
+  wait $log
+}
+trap finish EXIT
+
+say "commit $(git -C "$repo" log -1 --format='%h %s' "$commit" | cut -c1-90)"
+# bundled now: the branch may move while the machine resets
+git -C "$repo" bundle create -q "$out/repo.bundle" "$ref"
+say "resetting the test machine"
+before=$(boot_id)
+reset
+wait_ssh "$before"
+reached=1
+
+say "cloning the commit to ~/stow"
+scp -q "${ssh_opts[@]}" "$out/repo.bundle" "$(dirname "$0")/check" "$target:"
+on "set -e; rm -rf ~/stow ~/fresh-install; mkdir ~/fresh-install; mv ~/check ~/fresh-install/
+  git init -q -b main ~/stow; cd ~/stow; git fetch -q ~/repo.bundle '$ref'
+  git checkout -q -B main $commit; git remote add origin '$remote'; rm ~/repo.bundle"
+
+verdict=0
+setup() { # N: runs setup.sh in a terminal (script gives it one) and waits for it to end
+  local n=$1 started=$SECONDS exit='~/fresh-install/setup-'$1.exit # ~: the machine's
+  on "cd ~/stow && setsid -f bash -c \"script -qefc ./setup.sh ~/fresh-install/setup-$n.log \
+    >/dev/null 2>&1 </dev/null; echo \\\$? > $exit.part && mv $exit.part $exit\" </dev/null >/dev/null 2>&1"
+  until on "test -f $exit" 2>/dev/null; do
+    [ $((SECONDS - started)) -lt 18000 ] || { say "setup.sh run $n: still going after 5 h"; exit 1; }
+    sleep 30
+  done
+  fetch "fresh-install/setup-$n.log" || true
+  local code
+  code=$(on "cat $exit") || code="unknown (the machine didn't answer)"
+  say "setup.sh run $n: exit $code in $(((SECONDS - started) / 60)) min: $(tr -d '\r' <"$out/setup-$n.log" | grep -a 'setup.sh: done' | tail -1)"
+  [ "$code" = 0 ] || verdict=1
+}
+check() { # PHASE [ARG]: stdin goes to the check
+  ssh "${ssh_opts[@]}" "$target" "~/fresh-install/check $*" | tee "$out/check-$1.txt" || verdict=1
+}
+
+say "setup.sh, first run"
+# a person stays logged in while the slow installs finish: without a session left, logind
+# would stop the account's services, and the installs with them
+on "sudo loginctl enable-linger \$USER"
+setup 1
+# setup.sh leaves the slow installs (dictation, inbox, phone link, camera) running detached:
+# a person waits for their "ready" notices; a reboot now would cut them off
+check installs </dev/null
+on "sudo loginctl disable-linger \$USER"
+on "printf '%s:%s\n' \"\$USER\" '$password' | sudo chpasswd"
+
+say "rebooting"
+before=$(boot_id)
+on "sudo systemctl reboot" 2>/dev/null || true
+wait_ssh "$before"
+rebooted=1
+# no idle lock or suspend while the test runs: nobody is at the machine to touch it
+on "sudo setsid -f systemd-inhibit --what=idle:sleep --who=fresh-install --why='the test is running' sleep 6h >/dev/null 2>&1"
+up=
+for _ in $(seq 60); do
+  on "systemctl --user is-active -q mars-ui.service" 2>/dev/null && { up=1; break; }
+  sleep 5
+done
+[ -n "$up" ] || say "mars-ui still not running 5 min after the boot"
+say "checks at the lock screen"
+check boot </dev/null
+
+say "typing the password at the lock screen, then Settings and the panels"
+check unlock <<<"$password"
+
+say "setup.sh again, as SUPER+SHIFT+R runs it (nothing new: the session has to stay as it is)"
+check update </dev/null
+
+failed=$verdict
+exit $failed
