@@ -1,7 +1,7 @@
 use super::icon_file::IconFolders;
 use crate::util::desktop::Entry;
 
-const MARS_APP_ID_PREFIX: &str = "dev.marsian.";
+const MARS_APP_ID_PREFIX: &str = "com.marslinux.";
 const MARS_PROGRAM_PREFIX: &str = "mars-";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,14 +58,14 @@ mod tests {
     #[test]
     fn our_own_windows_are_found_by_id_class_or_program() {
         assert!(is_mars(&entry(
-            "dev.marsian.settings.desktop",
+            "com.marslinux.settings.desktop",
             "/usr/bin/x",
             None
         )));
         assert!(is_mars(&entry(
             "files.desktop",
             "/usr/bin/x",
-            Some("dev.marsian.files")
+            Some("com.marslinux.files")
         )));
         assert!(is_mars(&entry(
             "files.desktop",

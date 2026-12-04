@@ -2,7 +2,7 @@
 
 Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modules/explorer/`.
 
-- `ExplorerApp` is the root of `mars-ui --app files` (app id `dev.marsian.files`), its own
+- `ExplorerApp` is the root of `mars-ui --app files` (app id `com.marslinux.files`), its own
   process, not the shell's. An `Instantiator` makes one `AppWindow` per window from a
   `ListModel` of keys; what each window was asked for (folder, chosen paths) sits in
   `asked[key]` and is read once at creation. A closed window's row is removed on the next tick

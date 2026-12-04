@@ -85,6 +85,8 @@ swapfile=/swapfile
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
 # Nothing runs wifi-address through pkexec any more, so its rule goes
 old_wifi_rule=root/etc/polkit-1/rules.d/50-mars-wifi.rules
+# The Store's polkit actions under the apps' old id prefix
+old_store_policy=/usr/share/polkit-1/actions/dev.marsian.store.policy
 # keyd's config from when it turned the Copilot key into F24 (keyd is a "gone:" package now)
 old_keyd_config=/etc/keyd/default.conf
 # systemd-oomd rules installed by hand before this repo held them: the one on user@.service let
@@ -299,6 +301,7 @@ if [ "$mode" = check ]; then
   in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
   in_network || pending+=("add $owner to the network group (Wi-Fi; from the next login)")
   [ -e "$(record $old_wifi_rule)" ] && pending+=("remove /${old_wifi_rule#root/} (nothing uses it)")
+  [ -e $old_store_policy ] && pending+=("remove $old_store_policy (renamed com.marslinux.store.policy)")
   shell_unseen && has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
   session_at_boot && pending+=("start the desktop at boot, at the lock screen (mars-session@$owner; from the next restart)")
   [ -e $old_keyd_config ] && pending+=("remove $old_keyd_config (Hyprland reads the Copilot key itself)")
@@ -519,6 +522,7 @@ for src in root/etc/polkit-1/rules.d/*.rules; do
   changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
 done
 rm -f "/${old_wifi_rule#root/}" "$(record $old_wifi_rule)"
+rm -f $old_store_policy
 # polkit actions (the Store's password prompts): polkit reads them only from /usr/share, and
 # picks up a changed one by itself
 for src in root/usr/share/polkit-1/actions/*.policy; do

@@ -1,6 +1,6 @@
 # qml/store: the Store window
 
-`StoreApp` is the root of `mars-ui --app store` (app id `dev.marsian.store`, lock `store.pid`),
+`StoreApp` is the root of `mars-ui --app store` (app id `com.marslinux.store`, lock `store.pid`),
 started, raised (`store.raise`) and closed (`store.close`, on `store.events`) by core's `store`
 module, as Settings is. Words: `src/mars-shell/GLOSSARY.md`, "Store". Topics and commands:
 `core/INTERFACE.md`, `store`.

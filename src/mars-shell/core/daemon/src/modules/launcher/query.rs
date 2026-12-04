@@ -28,7 +28,7 @@ use super::zen_tabs::Tab;
 use crate::util::py;
 
 pub(super) const SHOWN: usize = 8;
-const CALCULATOR_APP: &str = "dev.marsian.calculator.desktop";
+const CALCULATOR_APP: &str = "com.marslinux.calculator.desktop";
 const OPEN_EXPRESSION: &str = "open-expression";
 
 #[derive(Clone, Copy)]

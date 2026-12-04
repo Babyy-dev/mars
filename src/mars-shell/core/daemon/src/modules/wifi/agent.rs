@@ -6,7 +6,7 @@
 use tokio::sync::{mpsc, oneshot};
 use zbus::zvariant::OwnedObjectPath;
 
-pub(super) const AGENT_PATH: &str = "/dev/marsian/shell/wifi_agent";
+pub(super) const AGENT_PATH: &str = "/com/marslinux/shell/wifi_agent";
 const NO_ENTERPRISE: &str = "enterprise networks aren't supported here";
 const RESTARTING: &str = "restarting";
 

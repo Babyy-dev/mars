@@ -445,7 +445,7 @@ mod tests {
         "user/app.slice/mars-camera.service",
         "user/session.slice/mars-core.service",
         "user/session.slice/mars-ui.service",
-        "user/app.slice/app-Hyprland-dev.marsian.settings-0a1b2c3d.scope",
+        "user/app.slice/app-Hyprland-com.marslinux.settings-0a1b2c3d.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-zen\\x2dbrowser-81da4feb.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-hypridle-459da4d5.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-code-652c42b4.scope",
@@ -637,7 +637,7 @@ mod tests {
         assert_eq!(
             folders(row(&rows, "shell")),
             [
-                "app-Hyprland-dev.marsian.settings-0a1b2c3d.scope",
+                "app-Hyprland-com.marslinux.settings-0a1b2c3d.scope",
                 "mars-ui.service"
             ]
         );

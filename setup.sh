@@ -633,16 +633,24 @@ if changed keyring-prompter-activation mars/.local/share/dbus-1/services/org.gno
 fi
 # The Calculator starts on the session bus (mars/.local/share/dbus-1/services): the bus reads
 # a new or changed activation file only when told to
-if changed calculator-activation mars/.local/share/dbus-1/services/dev.marsian.calculator.service; then
+if changed calculator-activation mars/.local/share/dbus-1/services/com.marslinux.calculator.service; then
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
     --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/calculator-activation"
 fi
-# folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
-[ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
-  xdg-mime default mars-files.desktop inode/directory
+# folders open in mars-shell's file explorer (mars/.local/share/applications/com.marslinux.files.desktop);
+# defaults and launcher history kept under the apps' old names (mars-files.desktop, the
+# dev.marsian ids) move to the new ones
+mimeapps=${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list
+for kept in "$mimeapps" "${XDG_STATE_HOME:-$HOME/.local/state}/mars/launcher.json"; do
+  ! grep -qE 'mars-files\.desktop|dev\.marsian\.' "$kept" 2>/dev/null ||
+    sed -i -E 's/\bmars-files\.desktop/com.marslinux.files.desktop/g; s/\bdev\.marsian\./com.marslinux./g' "$kept"
+done
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/dev.marsian.settings.svg"
+[ "$(xdg-mime query default inode/directory)" = com.marslinux.files.desktop ] ||
+  xdg-mime default com.marslinux.files.desktop inode/directory
 # archives it can browse as folders open there too, unless another app was picked for one
-for archive in $(sed -n 's/^MimeType=inode\/directory;//p' mars/.local/share/applications/mars-files.desktop | tr ';' ' '); do
-  [ -n "$(xdg-mime query default "$archive")" ] || xdg-mime default mars-files.desktop "$archive"
+for archive in $(sed -n 's/^MimeType=inode\/directory;//p' mars/.local/share/applications/com.marslinux.files.desktop | tr ';' ' '); do
+  [ -n "$(xdg-mime query default "$archive")" ] || xdg-mime default com.marslinux.files.desktop "$archive"
 done
 # video and audio play in mpv where no player was picked yet (one check: mp4 stands for them all)
 if [ -z "$(xdg-mime query default video/mp4)" ] && [ -f /usr/share/applications/mpv.desktop ]; then

@@ -88,7 +88,7 @@ counters of what the last layout found.
   there until the next login. A command's programs are its first word and the word after
   `-c`, `exec`, `;`, `&&`, `||` and `|`. `core` is mars-core.service; `shell` is
   mars-ui.service (both in session.slice since the oomd rules, still found in app.slice too) and
-  every scope named for Settings' entry (`dev.marsian.settings.desktop`, by
+  every scope named for Settings' entry (`com.marslinux.settings.desktop`, by
   the app-unit convention): its window's and the launcher's `mars-shell open settings`.
 - Apps: every other `app-*.scope`/`app-*.service` under `app.slice` (at any slice depth). The
   unit name gives an identifier (escapes decoded, `app-`, the launcher put first (the desktop

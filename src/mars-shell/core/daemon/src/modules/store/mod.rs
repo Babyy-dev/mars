@@ -13,8 +13,8 @@ use crate::util::state_file_watch::StateFileWatch;
 use backend::Backend;
 
 const APP: &str = "store";
-const APP_ID: &str = "dev.marsian.store";
-const DESKTOP_ID: &str = "dev.marsian.store.desktop";
+const APP_ID: &str = "com.marslinux.store";
+const DESKTOP_ID: &str = "com.marslinux.store.desktop";
 const LOCK_FILE: &str = "store.pid";
 const STATE: &str = "store";
 const EVENTS: &str = "store.events";

@@ -13,7 +13,7 @@ use super::{Watcher, view};
 use crate::util::bus_call::{self, Target};
 use crate::util::send_if_listening;
 
-pub(super) const SIGNAL_AGENT_PATH: &str = "/dev/marsian/shell/bar_signal";
+pub(super) const SIGNAL_AGENT_PATH: &str = "/com/marslinux/shell/bar_signal";
 pub(super) const SIGNAL_FLOORS_DBM: [i16; 4] = [-60, -67, -74, -81];
 const REGISTER_WITHIN: Duration = Duration::from_secs(5);
 

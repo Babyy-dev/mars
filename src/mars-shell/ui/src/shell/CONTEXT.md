@@ -65,7 +65,7 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   BlurArea region (without the object, the whole box). Min and max size reach xdg_toplevel
   only before mapping: Hyprland clamps a floating window to new hints and re-centres it. A user's close only hides
   it (it reopens as it was, its last size kept). Its app id is its process's: the shell's
-  `dev.marsian.shell` (Inbox, Dictation, the file picker), or `dev.marsian.settings`,
+  `com.marslinux.shell` (Inbox, Dictation, the file picker), or `com.marslinux.settings`,
   `.store` or `.files` (dev builds add `.next-dev`); a window rule matches the id it maps with. Mapping it moves Hyprland's monitor focus (Qt asks
   xdg-activation on show); tests give focus back.
 
@@ -169,13 +169,13 @@ active focus in a window that never gets the keyboard.
 - One ui per profile: an flock'd `ui.pid` in core's directory; the lock goes with the process, so
   no stale file keeps a new one out. `--app settings` is the Settings window as a process of its
   own (core starts it, `--socket` its own): its lock is `settings.pid` beside the socket, it loads
-  `SettingsApp` instead of `Main`, its app id is `dev.marsian.settings` (dev: `.next-dev` added,
+  `SettingsApp` instead of `Main`, its app id is `com.marslinux.settings` (dev: `.next-dev` added,
   as the shell's), and it exits when its window closes, so a closed Settings holds no memory at
-  all. `--app files` (`ExplorerApp`, `files.pid`, `dev.marsian.files`) and `--app store`
-  (`StoreApp`, `store.pid`, `dev.marsian.store`) are the same kind of process. A dev ui given
+  all. `--app files` (`ExplorerApp`, `files.pid`, `com.marslinux.files`) and `--app store`
+  (`StoreApp`, `store.pid`, `com.marslinux.store`) are the same kind of process. A dev ui given
   `--socket` keeps it beside that socket, so two builders' dev uis on their own dev cores run
   side by side.
-- `--app calculator` (`CalculatorApp`, `calculator.pid`, `dev.marsian.calculator`) has no core
+- `--app calculator` (`CalculatorApp`, `calculator.pid`, `com.marslinux.calculator`) has no core
   module: it is opened, raised and handed an expression over the session bus, as the Desktop
   Entry spec says (`DesktopApplication`). While open it owns its app id as a bus name and serves
   `org.freedesktop.Application` (`Activate`, `ActivateAction`; no `Open`: the entry takes no

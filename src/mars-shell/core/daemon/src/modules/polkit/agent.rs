@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use tokio::sync::{mpsc, oneshot};
 use zbus::zvariant::OwnedValue;
 
-pub(super) const AGENT_PATH: &str = "/dev/marsian/Shell/PolkitAgent";
+pub(super) const AGENT_PATH: &str = "/com/marslinux/Shell/PolkitAgent";
 const DISMISSED: &str = "The authentication was dismissed";
 const UNIX_USER: &str = "unix-user";
 

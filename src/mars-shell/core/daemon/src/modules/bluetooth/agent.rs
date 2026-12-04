@@ -10,7 +10,7 @@ use zbus::zvariant::OwnedObjectPath;
 
 use super::view::BLUEZ;
 
-pub(super) const AGENT_PATH: &str = "/dev/marsian/shell/bluetooth_agent";
+pub(super) const AGENT_PATH: &str = "/com/marslinux/shell/bluetooth_agent";
 const RESTARTING: &str = "restarting";
 const NOT_BLUETOOTHD: &str = "not bluetoothd";
 

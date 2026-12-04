@@ -101,7 +101,7 @@ Process:
   - open: not running → start it; running → `settings.raise`.
   - close: running → `settings.close`; else nothing.
   - toggle: not running → start; running and focused (`hypr.active.class` is
-    `dev.marsian.settings`) → `settings.close`; running, not focused → `settings.raise`.
+    `com.marslinux.settings`) → `settings.close`; running, not focused → `settings.raise`.
   - These don't act on the system, so a dev core does them too.
 
 Topics:

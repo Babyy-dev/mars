@@ -8,7 +8,7 @@ on the host.
 
 ## The Java side
 
-One class, `dev.marsian.link.LinkCore`, all static:
+One class, `com.marslinux.link.LinkCore`, all static:
 
 - `void start(String stateDir, String name)`: starts the node on its own thread with a
   current-thread tokio runtime. One node per process, never stopped (the process ending stops

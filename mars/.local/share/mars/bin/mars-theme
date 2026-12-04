@@ -92,8 +92,8 @@ OUTPUT_OVERRIDES = {
     "gtk3.css": HOME / ".config/gtk-3.0/gtk.css",
     # fontconfig reads every conf.d file; 50- sorts after the system's 10-/45-/49- defaults
     "fontconfig-fonts.conf": HOME / ".config/fontconfig/conf.d/50-mars-fonts.conf",
-    # the Settings app's icon (Icon=dev.marsian.settings), the cog glyph in the scheme's text colour
-    "settings-icon.svg": HOME / ".local/share/icons/hicolor/scalable/apps/dev.marsian.settings.svg",
+    # the Settings app's icon (Icon=com.marslinux.settings), the cog glyph in the scheme's text colour
+    "settings-icon.svg": HOME / ".local/share/icons/hicolor/scalable/apps/com.marslinux.settings.svg",
 }
 # VS Code redraws as soon as its theme file changes, and its loader then fetches
 # workbench.css again: so the theme file goes last, once the stylesheet is already new.

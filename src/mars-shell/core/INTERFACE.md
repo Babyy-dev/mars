@@ -1494,7 +1494,7 @@ and shares first by name, internal partitions last.
 
 ### 3.1q `explorer`
 
-One `mars-ui --app files` process (app id `dev.marsian.files`, lock `files.pid`, hello as
+One `mars-ui --app files` process (app id `com.marslinux.files`, lock `files.pid`, hello as
 `ctl`) holds every explorer window; core starts it, adopts it after a restart, and it exits
 when its last window closes.
 - State `explorer {name, owned, running, ready, held}`: the FileManager1 bus name asked for
@@ -1890,7 +1890,7 @@ placeholder. Nothing runs while the list is empty.
   - `id`: the launch's token (16 hex digits), the one the plugin is told and answers with.
   - `name`: the entry's `Name`. `started_at_ms`: Unix time. `pid`: the started process, null
     for an app started on the session bus.
-  - `mars`: our own window (desktop id or `StartupWMClass` under `dev.marsian.`, or a program
+  - `mars`: our own window (desktop id or `StartupWMClass` under `com.marslinux.`, or a program
     named `mars-*`); it gets a card but never reaches `starting` and never gets a caption.
   - `class_hint`: `StartupWMClass`, else the desktop id without `.desktop`, lowercased.
   - `icon_path`: an absolute PNG (about 128 px) or SVG file, else null.
@@ -1925,8 +1925,8 @@ placeholder. Nothing runs while the list is empty.
   an installed desktop entry, starts a launch once its start job is done: the scope's first
   process is its pid, the scope its unit (so a cancel stops it). Core's own scopes are named the
   same way and come through the same stream: `spawn.app`, `handlers.open`, `spawn.open` with a
-  default app, `spawn.adopt`, the Settings window (`dev.marsian.settings.desktop`) and the
-  explorer's window process (`dev.marsian.files.desktop`); so does a `spawn.cmd` as an app whose
+  default app, `spawn.adopt`, the Settings window (`com.marslinux.settings.desktop`) and the
+  explorer's window process (`com.marslinux.files.desktop`); so does a `spawn.cmd` as an app whose
   program is also an installed entry's id. Not followed by a dev core in observe mode.
 - An entry with `DBusActivatable=true` that `spawn.app` (or `spawn.open`, `handlers.open`)
   starts on the session bus (3.0) is told by spawn itself: no pid, no scope, so no
@@ -2021,7 +2021,7 @@ placeholder. Nothing runs while the list is empty.
   low-battery warning when the charger goes in.
 
 ### 3.5 `polkit`
-- Owns: `org.freedesktop.PolicyKit1.AuthenticationAgent` at `/dev/marsian/Shell/PolkitAgent` on its
+- Owns: `org.freedesktop.PolicyKit1.AuthenticationAgent` at `/com/marslinux/Shell/PolkitAgent` on its
   own system bus connection; registration for this session (retry every 30 s while another agent
   holds it, log once); re-register when polkitd restarts.
 - PAM: the helper socket directly (below). Identities `unix-user` /
@@ -2055,9 +2055,9 @@ placeholder. Nothing runs while the list is empty.
 - State topic `keyring {prompter: "observing"|"ours"|"waiting"}`. Acts only where it may.
 
 ### 3.6 `wifi`
-- Owns: iwd object manager on the system bus; the iwd Agent at `/dev/marsian/shell/wifi_agent`
+- Owns: iwd object manager on the system bus; the iwd Agent at `/com/marslinux/shell/wifi_agent`
   (re-registered when iwd's name owner changes; `AlreadyExists` ignored); the SignalLevelAgent at
-  `/dev/marsian/shell/bar_signal` with floors -60, -67, -74, -81; children `ip -j addr|route`,
+  `/com/marslinux/shell/bar_signal` with floors -60, -67, -74, -81; children `ip -j addr|route`,
   `resolvectl dns` (3 s each; netlink later if wanted); the captive portal probe
   `http://nmcheck.gnome.org/check_network_status.txt` (5 s, re-checked after 300 s).
 - State `wifi {state: "loading"|"noiwd"|"nodevice"|"off"|"connecting"|"disconnecting"|
@@ -2091,7 +2091,7 @@ placeholder. Nothing runs while the list is empty.
   `wifi.join {network}` → `{joined: b, error?}` once Connect ends (no timeout; a wrong password
   asks again under the same reply; row errors are not `failed`), `wifi.disconnect`, `wifi.forget
   {known}`, `wifi.autojoin {known, on}` (`{}` or `failed`, also `error` in `wifi` for 8 s). The
-  agent at `/dev/marsian/shell/wifi_agent` (registered whenever iwd appears) puts up
+  agent at `/com/marslinux/shell/wifi_agent` (registered whenever iwd appears) puts up
   `wifi.passphrase {network, name, note}` only while `wifi` is shown. Rows `joining`, `asking`,
   `error` (8 s).
 
@@ -2120,7 +2120,7 @@ placeholder. Nothing runs while the list is empty.
   `{password}`, `hotspot.qr {text}` -> `{rows}` (was `util.qr`). `installed` isn't published.
 
 ### 3.8 `bluetooth`
-- Owns: BlueZ object manager; `org.bluez.Agent1` at `/dev/marsian/shell/bluetooth_agent`, registered
+- Owns: BlueZ object manager; `org.bluez.Agent1` at `/com/marslinux/shell/bluetooth_agent`, registered
   only during a pairing core started, answering only bluetoothd's name owner; discovery
   (`SetDiscoveryFilter {DuplicateData:false}` + `StartDiscovery`) while `bluetooth` is shown and the
   adapter is on.
@@ -2219,7 +2219,7 @@ placeholder. Nothing runs while the list is empty.
 
 ### 3.1w `store`
 - The Store window and its backend. Core starts `mars-ui --app store` (app id
-  `dev.marsian.store`, lock `store.pid`) as `settings` starts Settings, and while the window
+  `com.marslinux.store`, lock `store.pid`) as `settings` starts Settings, and while the window
   runs (started or adopted after a core restart) runs `~/.local/bin/mars-store serve` as its
   child on the child wire (`mars_core_proto::child`; a dev or test core runs
   `MARS_STORE_PROGRAM` instead, `tests/standins/fake_store.py`). Opening a window changes nothing,
@@ -2551,7 +2551,7 @@ placeholder. Nothing runs while the list is empty.
   The rest acts too (`--allow launcher` plus the module of each step):
   windows and a running app's or open project's Enter `hypr.focus_window {address}`; copy rows
   `clipboard.copy {text}`; a calculation's Shift+Enter (Open in Calculator) `spawn.app {desktop_id:
-  dev.marsian.calculator.desktop, action: open-expression, parameter: EXPRESSION}`; web
+  com.marslinux.calculator.desktop, action: open-expression, parameter: EXPRESSION}`; web
   `spawn.open {uri}`; `:sh` `spawn.cmd {argv: [$SHELL, -c, CMD], app:
   true}` (Shift: `{argv: [$SHELL, -c, "CMD; exec $SHELL"], terminal: true}`); bindings
   `hypr.run_binding {keys}`; a new timer `launcher.set_timer {kind, label, length, due}`. `launcher.ring {id}`,

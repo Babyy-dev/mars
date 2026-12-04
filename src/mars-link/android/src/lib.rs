@@ -17,7 +17,7 @@ use crate::running::Running;
 const FAILURE_CLASS: &str = "java/lang/IllegalStateException";
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_marsian_link_LinkCore_start<'local>(
+pub extern "system" fn Java_com_marslinux_link_LinkCore_start<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     state_dir: JString<'local>,
@@ -33,7 +33,7 @@ pub extern "system" fn Java_dev_marsian_link_LinkCore_start<'local>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_marsian_link_LinkCore_nextNotice<'local>(
+pub extern "system" fn Java_com_marslinux_link_LinkCore_nextNotice<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
@@ -44,7 +44,7 @@ pub extern "system" fn Java_dev_marsian_link_LinkCore_nextNotice<'local>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_marsian_link_LinkCore_nextFrame<'local>(
+pub extern "system" fn Java_com_marslinux_link_LinkCore_nextFrame<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jbyteArray {
@@ -57,7 +57,7 @@ pub extern "system" fn Java_dev_marsian_link_LinkCore_nextFrame<'local>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_marsian_link_LinkCore_nextAudio<'local>(
+pub extern "system" fn Java_com_marslinux_link_LinkCore_nextAudio<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jbyteArray {
@@ -70,7 +70,7 @@ pub extern "system" fn Java_dev_marsian_link_LinkCore_nextAudio<'local>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_marsian_link_LinkCore_sendRecord<'local>(
+pub extern "system" fn Java_com_marslinux_link_LinkCore_sendRecord<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     device: JString<'local>,
@@ -85,7 +85,7 @@ pub extern "system" fn Java_dev_marsian_link_LinkCore_sendRecord<'local>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_dev_marsian_link_LinkCore_call<'local>(
+pub extern "system" fn Java_com_marslinux_link_LinkCore_call<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     request: JString<'local>,

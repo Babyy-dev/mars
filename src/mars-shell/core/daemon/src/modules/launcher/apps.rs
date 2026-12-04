@@ -478,7 +478,7 @@ mod tests {
 
     fn settings_app() -> Apps {
         let entry = Entry {
-            id: "dev.marsian.settings.desktop".into(),
+            id: "com.marslinux.settings.desktop".into(),
             name: "Settings".into(),
             icon: Some("preferences-system".into()),
             glyph: Some("\u{F0493}".into()),
@@ -488,7 +488,7 @@ mod tests {
     }
 
     fn window(address: &str, title: &str) -> Value {
-        json!({"address": address, "class": "dev.marsian.settings", "title": title,
+        json!({"address": address, "class": "com.marslinux.settings", "title": title,
                "workspace": {"name": "5"}, "focusHistoryID": 0})
     }
 
@@ -512,7 +512,7 @@ mod tests {
         let mut apps = settings_app();
         apps.set_windows(&[window("0x1", "Settings")]);
         let keys: Vec<String> = found(&apps).into_iter().map(|(key, _)| key).collect();
-        assert_eq!(keys, ["app:dev.marsian.settings.desktop"]);
+        assert_eq!(keys, ["app:com.marslinux.settings.desktop"]);
 
         apps.set_windows(&[window("0x1", "Settings"), window("0x2", "Settings")]);
         assert_eq!(found(&apps).len(), 3);

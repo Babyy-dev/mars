@@ -43,7 +43,7 @@ through a pidfd.
 The window is started as core's child (so the pid stays the `mars-ui` process that `settings.pid`
 and the pidfd watch), then moved right away into its own transient scope in `app.slice`, named
 for the caller's desktop entry the way spawn names app scopes (`app_scope::fresh_unit_name`:
-`app-Hyprland-dev.marsian.settings-<8 hex>.scope`, the explorer's `app-Hyprland-mars\x2dfiles-...`),
+`app-Hyprland-com.marslinux.settings-<8 hex>.scope`, the explorer's `app-Hyprland-mars\x2dfiles-...`),
 by `settings::watched::Watched::started`, which the explorer's `files` process goes through too,
 with `StartTransientUnit` (`util::user_manager`, shared with the focus module). The name is what
 gives the window a launch card (launch below). The move lands after exec, a few ms in: mars-ui

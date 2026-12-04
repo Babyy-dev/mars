@@ -5,11 +5,11 @@ mars_bind_group("Shell")
 -- A bind's exec carries no xdg-activation token, so a running Calculator asked again over the
 -- bus could only turn urgent: Hyprland focuses its open window itself.
 hl.bind("XF86Calculator", function()
-    local open = hl.get_windows({ class = "dev.marsian.calculator" })[1]
+    local open = hl.get_windows({ class = "com.marslinux.calculator" })[1]
     if open then
         hl.dispatch(dsp.focus({ window = open }))
     else
-        hl.dispatch(dsp.exec_cmd("mars-app dev.marsian.calculator"))
+        hl.dispatch(dsp.exec_cmd("mars-app com.marslinux.calculator"))
     end
 end, { description = "Calculator" })
 hl.bind("SUPER + SPACE", dsp.exec_cmd("mars-shell toggle launcher"), { description = "Launch apps", demo = "launcher" })

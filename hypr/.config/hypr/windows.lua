@@ -56,28 +56,28 @@ hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center =
 
 -- mars-shell's normal windows: the class is the shell's, the
 -- title says which. Settings-sized, floating.
-hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
+hl.window_rule({ match = { class = "^com\\.marslinux\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
 -- The Inbox: chats at the left, a conversation at the right.
-hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Inbox$" }, float = true, center = true, size = { 1100, 760 } })
+hl.window_rule({ match = { class = "^com\\.marslinux\\.shell$", title = "^Inbox$" }, float = true, center = true, size = { 1100, 760 } })
 -- The file picker: the shell draws the card, its shadow and its blur, and the box is bigger than
 -- the card, so Hyprland's border, rounding and shadow stay off. The client picks the size.
 -- It maps as "File Picker" and only then takes the app's title: the first rule must match the
 -- current title so the first configure is floating; the second keeps the looks after the rename.
 hl.window_rule({
-    match = { class = "^dev\\.marsian\\.shell(\\.next-dev)?$", title = "^File Picker$" },
+    match = { class = "^com\\.marslinux\\.shell(\\.next-dev)?$", title = "^File Picker$" },
     float = true, center = true,
 })
 hl.window_rule({
-    match = { class = "^dev\\.marsian\\.shell(\\.next-dev)?$", initial_title = "^File Picker$" },
+    match = { class = "^com\\.marslinux\\.shell(\\.next-dev)?$", initial_title = "^File Picker$" },
     float = true, center = true, border_size = 0, rounding = 0, no_shadow = true,
     dim_around = true, animation = "popin 100%", opacity = "1 override 1 override",
 })
 
 -- Settings: its own process, closed = gone.
-hl.window_rule({ match = { class = "^dev\\.marsian\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
+hl.window_rule({ match = { class = "^com\\.marslinux\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
 
 -- Calculator: its own process, closed = gone; it sizes itself from the last size used.
-hl.window_rule({ match = { class = "^dev\\.marsian\\.calculator$" }, float = true, center = true })
+hl.window_rule({ match = { class = "^com\\.marslinux\\.calculator$" }, float = true, center = true })
 
 -- Picture-in-picture overlays
 hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, tag = "+pip" })
@@ -105,7 +105,7 @@ hl.window_rule({ match = { class = "org.pulseaudio.pavucontrol" }, tag = "+float
 hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, tag = "+floating-window" })
 
 -- mars-shell's own app windows draw their glass themselves, so the text stays solid
-hl.window_rule({ match = { class = "^dev\\.marsian\\." }, opacity = "1 override 1 override" })
+hl.window_rule({ match = { class = "^com\\.marslinux\\." }, opacity = "1 override 1 override" })
 
 -- Always solid: the apps listed in Settings > Windows > Glass. Declared once, here, with its
 -- effect; window-choices.lua declares it again with only the match and enabled. Last in the

@@ -11,8 +11,8 @@ pub(super) use settings_window::SettingsWindow;
 use settings_window::{Seen, WindowState};
 use watched::Watched;
 
-const APP_ID: &str = "dev.marsian.settings";
-pub(super) const DESKTOP_ID: &str = "dev.marsian.settings.desktop";
+const APP_ID: &str = "com.marslinux.settings";
+pub(super) const DESKTOP_ID: &str = "com.marslinux.settings.desktop";
 const LOCK_FILE: &str = "settings.pid";
 const EVENTS: &str = "settings.events";
 const PAGE: &str = "settings.page";

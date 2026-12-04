@@ -25,7 +25,7 @@ use tokio::task::JoinHandle;
 use zbus::Connection;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value as ZValue};
 
-const AGENT_PATH: &str = "/dev/marsian/Shell/PolkitAgent";
+const AGENT_PATH: &str = "/com/marslinux/Shell/PolkitAgent";
 const AGENT_INTERFACE: &str = "org.freedesktop.PolicyKit1.AuthenticationAgent";
 const CANCELLED: &str = "org.freedesktop.PolicyKit1.Error.Cancelled";
 const SESSION_ID: &str = "7";

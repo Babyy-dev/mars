@@ -10,4 +10,3 @@ Categories=System;FileTools;FileManager;
 Keywords=folder;manager;explore;disk;filesystem;explorer;
 MimeType=inode/directory;application/zip;application/x-tar;application/x-compressed-tar;application/x-bzip2-compressed-tar;application/x-xz-compressed-tar;application/x-zstd-compressed-tar;application/x-lzma-compressed-tar;application/x-tarz;application/x-7z-compressed;application/vnd.rar;application/x-cpio;application/vnd.efi.iso;
 StartupNotify=false
-StartupWMClass=dev.marsian.files

@@ -207,7 +207,7 @@ impl Desk {
         fs::create_dir_all(&applications).unwrap();
         fs::write(applications.join("slow-app.desktop"), APP_ENTRY).unwrap();
         fs::write(
-            applications.join("dev.marsian.settings.desktop"),
+            applications.join("com.marslinux.settings.desktop"),
             SETTINGS_ENTRY,
         )
         .unwrap();
@@ -430,18 +430,18 @@ fn a_settings_window_core_starts_gets_its_entrys_scope_and_a_card() {
     assert_eq!(scopes.len(), 1, "{scopes:?}");
     let scope = &scopes[0];
     assert!(
-        scope.unit.starts_with("app-Hyprland-dev.marsian.settings-"),
+        scope.unit.starts_with("app-Hyprland-com.marslinux.settings-"),
         "{}",
         scope.unit
     );
     assert_eq!(scope.slice, "app.slice");
-    assert_eq!(rows[0]["desktop_id"], "dev.marsian.settings.desktop");
+    assert_eq!(rows[0]["desktop_id"], "com.marslinux.settings.desktop");
     assert_eq!(rows[0]["mars"], true);
     assert_eq!(rows[0]["pid"], scope.pid);
     eventually(LONG_WAIT, || !desk.reservations().is_empty());
     assert!(
         desk.reservations()[0].contains(&format!(
-            "\"Settings\", true, \"dev.marsian.settings\", \"{}\", 150)",
+            "\"Settings\", true, \"com.marslinux.settings\", \"{}\", 150)",
             scope.unit
         )),
         "{:?}",

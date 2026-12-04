@@ -5,7 +5,7 @@
 <!-- The Store's root helper (/etc/mars/store-helper VERB ...), one action per verb: pkexec picks
      the action whose argv1 is the verb. One password covers the next few minutes. -->
 <policyconfig>
-  <action id="dev.marsian.store.install">
+  <action id="com.marslinux.store.install">
     <description>Install apps</description>
     <message>The Store needs your password to install apps.</message>
     <defaults>
@@ -16,7 +16,7 @@
     <annotate key="org.freedesktop.policykit.exec.path">/etc/mars/store-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
   </action>
-  <action id="dev.marsian.store.remove">
+  <action id="com.marslinux.store.remove">
     <description>Remove apps</description>
     <message>The Store needs your password to remove apps.</message>
     <defaults>
@@ -27,7 +27,7 @@
     <annotate key="org.freedesktop.policykit.exec.path">/etc/mars/store-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
   </action>
-  <action id="dev.marsian.store.update">
+  <action id="com.marslinux.store.update">
     <description>Update the system</description>
     <message>The Store needs your password to update the system.</message>
     <defaults>
@@ -38,7 +38,7 @@
     <annotate key="org.freedesktop.policykit.exec.path">/etc/mars/store-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">update</annotate>
   </action>
-  <action id="dev.marsian.store.install-built">
+  <action id="com.marslinux.store.install-built">
     <description>Install apps built on this computer</description>
     <message>The Store needs your password to install apps it built on this computer.</message>
     <defaults>
@@ -49,7 +49,7 @@
     <annotate key="org.freedesktop.policykit.exec.path">/etc/mars/store-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">install-built</annotate>
   </action>
-  <action id="dev.marsian.store.repair">
+  <action id="com.marslinux.store.repair">
     <description>Repair the system</description>
     <message>The Store needs your password to finish an install that stopped partway.</message>
     <defaults>

@@ -32,7 +32,7 @@ Golden-tested by `goldens/wifi.jsonl` (made-up iwd objects).
 ## Acting (actions.rs, agent.rs)
 
 Only a core that may act (`--allow wifi`, or not observing) exports the password agent at
-`/dev/marsian/shell/wifi_agent`, registers it each time iwd appears (`AlreadyExists` is fine),
+`/com/marslinux/shell/wifi_agent`, registers it each time iwd appears (`AlreadyExists` is fine),
 and scans as the panel opens. iwd asks the agent of whoever called Connect, so a dev core's joins
 ask core while the live shell's ask the live shell.
 
@@ -56,7 +56,7 @@ http://neverssl.com through `spawn.open` (needs `--allow spawn`).
 
 ## The bar's signal bars (signal.rs)
 
-A core that may act serves iwd's SignalLevelAgent at `/dev/marsian/shell/bar_signal` and
+A core that may act serves iwd's SignalLevelAgent at `/com/marslinux/shell/bar_signal` and
 registers it with the joined station (floors -60, -67, -74, -81 dBm; `AlreadyExists` is fine),
 again after iwd restarts or releases it. iwd calls `Changed(station, level)` only when the
 signal crosses a floor; level 0 is the strongest band, so bars are 4 minus the level. Nothing

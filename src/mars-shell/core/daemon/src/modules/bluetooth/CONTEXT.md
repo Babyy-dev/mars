@@ -12,7 +12,7 @@ GetManagedObjects with NO_AUTO_START (asking never starts bluetoothd) and BlueZ'
 
 ## Acting (actions.rs, agent.rs)
 
-A core that may act exports `org.bluez.Agent1` at `/dev/marsian/shell/bluetooth_agent` once and
+A core that may act exports `org.bluez.Agent1` at `/com/marslinux/shell/bluetooth_agent` once and
 registers it (`KeyboardDisplay`) only around a pairing it started; it answers
 only bluetoothd's name owner and only for that device. It discovers (SetDiscoveryFilter
 `DuplicateData: false`, then StartDiscovery) while `bluetooth` is shown and the adapter is on,

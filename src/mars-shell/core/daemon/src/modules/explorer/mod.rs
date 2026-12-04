@@ -21,7 +21,7 @@ use last_folder::LastFolder;
 use request::{Front, Request};
 
 const APP: &str = "files";
-const DESKTOP_ID: &str = "mars-files.desktop";
+const DESKTOP_ID: &str = "com.marslinux.files.desktop";
 const LOCK_FILE: &str = "files.pid";
 const STATE: &str = "explorer";
 const EVENTS: &str = "explorer.events";

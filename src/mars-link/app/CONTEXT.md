@@ -16,11 +16,11 @@ writes the two files here: the APK, and
 
 ## The app's identity
 
-- Application id `dev.marsian.link`, label "mars-link". The Gradle `namespace` stays
+- Application id `com.marslinux.link`, label "mars-link". The Gradle `namespace` stays
   `org.kde.kdeconnect_tp`: it names the generated `R` and `BuildConfig` classes that every KDE
   source imports. Kotlin packages stay as they were. Package-keyed spots follow the id
   (`${applicationId}.fileprovider`, `BuildConfig.APPLICATION_ID`, `context.packageName`).
-- Phones get the release build only. The debug build is `dev.marsian.link.debug`, signed with
+- Phones get the release build only. The debug build is `com.marslinux.link.debug`, signed with
   the KDE debug key in the app's repo, for adb work on a test device; it is never served or
   pushed, and it can't update or be updated by the release build.
 - Signed with the mars-link release key, which lives outside every repo:
