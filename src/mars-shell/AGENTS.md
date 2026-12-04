@@ -90,8 +90,13 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
   commit) and prints its exports (`TREE`, `CARGO_TARGET_DIR`, `MARS_UI_BUILD_DIR`). Its builds stay
   warm, so a build there recompiles only what changed. Put `eval "$(tools/slot env N)"` in front of
   each command, `git -C "$TREE" diff` is your change alone, and `tools/slot release N` when done.
-- Plain `cargo test` and `cargo build` use the dev profile; checks use `--profile quick`. Neither
-  is what ships: `setup.sh` builds `--release`.
+  Claim and release start `tools/slot tidy` in the background: it drops incremental caches and
+  profiles unused for 3 days and build outputs unused for 7, and hardlinks identical
+  dependency builds across slots (the compiler and linker replace their outputs, never write into
+  them, and the oldest copy is kept so cargo sees nothing newer).
+- `cargo build`, `cargo test`, `cargo clippy` and `tools/check` all use the dev profile, so they
+  share one set of compiled files. Pass no `--profile` and no `--release` in a slot: a second
+  profile doubles its size and its build time. Only `setup.sh` builds `--release`.
 - `tools/check` runs every check (format, lints, the comment rule, context file sizes, tests).
   A change is done when it passes.
 - Test against the dev profile (`mars-core --profile dev --dir <tmp>`): it refuses every command
