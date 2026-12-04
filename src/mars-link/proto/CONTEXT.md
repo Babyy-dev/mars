@@ -19,10 +19,19 @@ no answer.
 - **Ports**: everything listens inside `LINK_PORTS` (41000-41255), the one range the laptop's
   firewall opens, to private addresses only (`root/apply.sh`, chosen 2026-11-19 over a
   root helper opening exact ports or the laptop never listening). Within it nothing is fixed.
+- **Bluetooth PSM**: `BLUETOOTH_PSM` (0xC5), the L2CAP LE channel the laptop listens on for
+  pairing and links when the network can't reach it. Fixed: the device finds the laptop by its
+  presence UUID and connects to this PSM.
 - **Beacon port**: 41000 + HKDF(pair secret, "mars-link beacon port" + UTC day number) mod 256.
   It changes at UTC midnight; a receiver listens on today's port and, near midnight, the
   neighbouring day's. Two pairs may share a port; the receiver tries every key anyway. The link
   and pairing listeners take any free TCP port in the range.
+- **Pairing beacon**: the beacon format, sealed with HKDF-BLAKE2s(one-time secret, "mars-link
+  pairing beacon" + "laptop" or "device"), so each side opens only the other's. Its port is
+  41000 + HKDF(one-time secret, "mars-link pairing beacon port") mod 256, fixed for the code's
+  life. The laptop's is sealed per receiver with that receiver's IP as associated data
+  (`seal_to`, opened by `BeaconInbox::accept_addressed_to`). The laptop's carries its pairing port, the device's answer the TCP port it waits on
+  (`../core/CONTEXT.md`, "Pairing").
 - **Pairing code** (the QR code's text): `mars-link:1:` then base64url of the laptop's key (32),
   the one-time secret (32), then entries: an address (tag 4 or 6, the IP, a 2-byte port) or the
   direct group (tag `g`, then name and passphrase, each a length byte and UTF-8).
