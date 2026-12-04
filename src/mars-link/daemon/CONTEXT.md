@@ -83,8 +83,8 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
 
 - `direct_group.rs`: the group's name (`DIRECT-ml-<hostname>`, Android only joins `DIRECT-xy`
   names) and a random passphrase, made once in `group.json`. They go in every pairing code.
-- `group_unit.rs`: `mars-link-group@USER.service` on the system bus (polkit lets wheel users
-  start and stop their own). It runs `/etc/mars/hotspot link USER`: the hotspot's access point
+- `group_unit.rs`: `mars-link-group@USER.service` on the system bus (polkit lets wheel or the
+  user at the seat start and stop their own). It runs `/etc/mars/hotspot link USER`: the hotspot's access point
   on `ap0` with the group's name and a Wi-Fi Direct element, no NAT, nothing forwarded. Never
   started while the user's hotspot runs (the card has one access point slot); the units
   conflict too. What the person asks for (the hotspot, setup) starts in `replace` mode and wins;
@@ -121,7 +121,7 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
   shows to the person (the shell's Phones & Tablets page).
 - `LookNow()` (a person pressed Look again in the shell): the core announces at once (core
   CONTEXT.md, `look_now`), the check runs now, and a running group gets SIGUSR1 through
-  systemd's `KillUnit` (polkit lets wheel users signal their own group unit): the script's
+  systemd's `KillUnit` (polkit lets wheel or the seat user signal their own group unit): the script's
   resume path, which forgets a channel it gave up on and works out the region again.
 - `systemd.rs`: start, stop, signal and "is it up" for system units, shared by the group and setup.
 - `app_log.rs`: `mars.debug.log` (`{lines: [...]}`) is the app's ring log of how it found and

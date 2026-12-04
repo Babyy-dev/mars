@@ -13,8 +13,7 @@ one (a router that hands out addresses by it, a login tied to it) gets AddressOv
 its file under /var/lib/iwd, which is root-only: that is all this edits. iwd reads the file
 again by itself; the address changes at the next join.
 
-TYPE is iwd's: psk, open or 8021x. The Wi-Fi panel runs `real` and `private` through pkexec
-(root/etc/polkit-1/rules.d/50-mars-wifi.rules lets wheel do it without a password).
+TYPE is iwd's: psk, open or 8021x. Nothing calls `real` or `private` yet; run as root.
 """
 
 import os

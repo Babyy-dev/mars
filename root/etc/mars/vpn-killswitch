@@ -7,9 +7,8 @@
 #
 # Still allowed outside the tunnel: loopback, the LAN (private ranges, link-local, multicast),
 # DHCP, and the WireGuard handshake itself (to the profile's endpoints, and anything wg-quick
-# marks with its fwmark). Containers (forwarded traffic) get the same rules, except the
-# hotspot's clients when it's set to go around the VPN (their connections carry its
-# CT_DIRECT mark: root/etc/mars/hotspot).
+# marks with its fwmark). Containers and the hotspot's clients (forwarded traffic) get the
+# same rules, so a hotspot set to go around the VPN goes through it while this is up.
 # The table is replaced in one nft transaction, so switching profiles never leaves a gap.
 # MARK names the profile whose table is in place, so mars-vpn can tell without asking systemd.
 set -euo pipefail
@@ -95,7 +94,6 @@ $handshake    udp sport 68 udp dport 67 accept
     type filter hook forward priority filter; policy accept;
     oifname "$iface" accept
     iifname "$iface" accept
-    ct mark 0x6d68 accept
     ip daddr @lan4 accept
     ip6 daddr @lan6 accept
     reject with icmpx admin-prohibited

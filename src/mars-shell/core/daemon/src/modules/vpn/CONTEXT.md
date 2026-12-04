@@ -53,7 +53,7 @@ and the keeper run programs (below).
 
 `systemctl --no-ask-password start|stop
 wg-quick@NAME` and `reload-or-restart|stop mars-vpn-killswitch@NAME` (the polkit rule lets
-wheel do these without a password), `journalctl` for wg-quick's last words, `ping` for the
+wheel do these without a password; another seat user only connects without one), `journalctl` for wg-quick's last words, `ping` for the
 fastest of a place's servers (6 at most, in parallel), vpn.json written
 (indent 1, an unreadable file moved aside to `vpn.json.unreadable-SECONDS`). A finished verb
 asks the keeper to look again at once (the keeper wakes). up/down/toggle/pick hold `busy` (one at a

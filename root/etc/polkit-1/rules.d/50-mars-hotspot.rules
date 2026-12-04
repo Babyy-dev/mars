@@ -1,12 +1,15 @@
-// mars-hotspot: wheel users turn their own hotspot (mars-hotspot@USER.service, which reads
-// the name and password from their ~/.config/mars/hotspot.json) on and off without a password.
+// mars-hotspot: an admin (wheel), or the user at the seat, turns their own hotspot
+// (mars-hotspot@USER.service, which reads the name and password from their
+// ~/.config/mars/hotspot.json) on and off without a password, as NetworkManager lets them share
+// a connection. systemd asks an admin for any unit, and a .policy can't name one unit,
+// hence a rule.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
     var unit = action.lookup("unit") || "";
     var verb = action.lookup("verb") || "";
     if (unit === "mars-hotspot@" + subject.user + ".service" &&
         ["start", "stop", "restart", "try-restart"].indexOf(verb) >= 0 &&
-        subject.isInGroup("wheel")) {
+        (subject.isInGroup("wheel") || (subject.local && subject.active))) {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

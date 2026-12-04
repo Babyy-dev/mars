@@ -1,17 +1,27 @@
-// mars-vpn: wheel users connect and disconnect WireGuard profiles (wg-quick@NAME) and turn the
+// mars-vpn: admins (wheel) connect and disconnect WireGuard profiles (wg-quick@NAME) and turn the
 // kill switch (mars-vpn-killswitch@NAME) and Local Network (mars-vpn-lan) on and off without a
-// password. Only profiles that are already in /etc/wireguard can be started; adding one
+// password. Another user at the seat may do only what keeps or adds protection: connect, turn
+// the kill switch on, turn Local Network off; what weakens it for the whole machine asks an
+// admin. Only profiles already in /etc/wireguard can be started; adding one
 // (/etc/mars/vpn-helper through pkexec) still asks, since a config can run commands as root.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
     var unit = action.lookup("unit") || "";
     var verb = action.lookup("verb") || "";
-    if ((/^(wg-quick|mars-vpn-killswitch)@[A-Za-z0-9_=+.-]{1,15}\.service$/.test(unit) ||
-         unit === "mars-vpn-lan.service") &&
+    var tunnel = /^(wg-quick|mars-vpn-killswitch)@[A-Za-z0-9_=+.-]{1,15}\.service$/.test(unit);
+    var lan = unit === "mars-vpn-lan.service";
+    if (!(tunnel || lan) ||
         ["start", "stop", "restart", "reload", "try-restart",
-         "reload-or-restart", "reload-or-try-restart"].indexOf(verb) >= 0 &&
-        subject.isInGroup("wheel")) {
-        return polkit.Result.YES;
+         "reload-or-restart", "reload-or-try-restart"].indexOf(verb) < 0) {
+        return polkit.Result.NOT_HANDLED;
     }
-    return polkit.Result.NOT_HANDLED;
+    if (subject.isInGroup("wheel")) return polkit.Result.YES;
+    if (!(subject.local && subject.active)) return polkit.Result.NOT_HANDLED;
+    // what keeps protection: restart takes the kill switch's table down for a moment, and any
+    // verb but these may turn Local Network on. The rest falls to systemd's admin prompt.
+    var switchOn = ["start", "reload", "reload-or-restart", "reload-or-try-restart"];
+    var lanOff = ["stop", "try-restart", "reload-or-try-restart"];
+    var keeps = unit.indexOf("wg-quick@") === 0 ? verb !== "stop"
+        : tunnel ? switchOn.indexOf(verb) >= 0 : lanOff.indexOf(verb) >= 0;
+    return keeps ? polkit.Result.YES : polkit.Result.NOT_HANDLED;
 });

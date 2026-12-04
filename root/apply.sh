@@ -51,6 +51,9 @@ stub_resolv() {
 # whether check runs as them or apply through pkexec or sudo. It takes effect at next login.
 owner=$(stat -c %U .)
 in_input() { id -nG "$owner" | tr ' ' '\n' | grep -qx input; }
+# iwd's D-Bus policy lets root, wheel and its own network group use it: network is the one
+# that gives Wi-Fi and nothing else, for an owner who isn't an admin.
+in_network() { id -nG "$owner" | tr ' ' '\n' | grep -qx 'network\|wheel'; }
 # The terminal's shell is zsh: zsh/.zshrc carries the prompt Settings picks and the aliases
 # Settings > Commands lists, and bash reads none of it. A new account has bash and is switched.
 # The first apply notes in $shell_kept that the shell was looked at: any other shell stays,
@@ -80,6 +83,8 @@ swapfile=/swapfile
 # the first after-sleep repair for the Galaxy Book: systemd-sleep only runs hooks from
 # /usr/lib, so this one never ran. mars-galaxybook.service replaced it.
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
+# Nothing runs wifi-address through pkexec any more, so its rule goes
+old_wifi_rule=root/etc/polkit-1/rules.d/50-mars-wifi.rules
 # systemd-oomd rules installed by hand before this repo held them: the one on user@.service let
 # it kill anything in the session, Hyprland and the shell included. root/etc/systemd/oomd.conf.d
 # and the slices' ManagedOOM settings replace them.
@@ -290,6 +295,8 @@ if [ "$mode" = check ]; then
     changed_hidden "$f" && pending+=("${f#root}")
   done
   in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
+  in_network || pending+=("add $owner to the network group (Wi-Fi; from the next login)")
+  [ -e "$(record $old_wifi_rule)" ] && pending+=("remove /${old_wifi_rule#root/} (nothing uses it)")
   shell_unseen && has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
   session_at_boot && pending+=("start the desktop at boot, at the lock screen (mars-session@$owner; from the next restart)")
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
@@ -468,6 +475,7 @@ if [ $hwdb = 1 ]; then
 fi
 
 in_input || gpasswd -a "$owner" input >/dev/null
+in_network || gpasswd -a "$owner" network >/dev/null
 shell_unseen && once $shell_kept to_zsh
 # keyd turns the Copilot key into F24, dictation's key (root/etc/keyd)
 keyd=0
@@ -513,6 +521,7 @@ for src in root/etc/polkit-1/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
   changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
 done
+rm -f "/${old_wifi_rule#root/}" "$(record $old_wifi_rule)"
 # polkit actions (the Store's password prompts): polkit reads them only from /usr/share, and
 # picks up a changed one by itself
 for src in root/usr/share/polkit-1/actions/*.policy; do

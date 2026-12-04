@@ -1,7 +1,8 @@
-// mars-link: a wheel user's mars-link daemon starts and stops their own direct Wi-Fi group
-// (mars-link-group@USER.service, which reads ~/.local/state/mars-link/group.json) without a
-// password, as it follows which paired devices are in reach, and asks it to try its channel
-// again (a signal: "kill") when they press Look again, and their own setup network
+// mars-link: an admin's (wheel) or the seat user's mars-link daemon starts and stops their own
+// direct Wi-Fi group (mars-link-group@USER.service, which reads
+// ~/.local/state/mars-link/group.json) without a password, as it follows which paired devices
+// are in reach, and asks it to try its channel again (a signal: "kill") when they press Look
+// again, and their own setup network
 // (mars-link-setup@USER.service, ~/.local/state/mars-link/setup.json) when they ask for it.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
@@ -11,7 +12,7 @@ polkit.addRule(function (action, subject) {
         return unit === prefix + subject.user + ".service";
     });
     if (own && ["start", "stop", "restart", "try-restart", "kill"].indexOf(verb) >= 0 &&
-        subject.isInGroup("wheel")) {
+        (subject.isInGroup("wheel") || (subject.local && subject.active))) {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

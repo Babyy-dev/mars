@@ -87,7 +87,7 @@ python-gobject gtk4 gtk4-layer-shell gtk-layer-shell python-cairo python-pillow
 playerctl cava pipewire-pulse
 # lens: OCR, QR codes, translate
 tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
-# Wi-Fi (mars-wifi talks to iwd over D-Bus; your user must be in wheel)
+# Wi-Fi (mars-wifi talks to iwd over D-Bus; root/apply.sh puts you in iwd's network group)
 iwd
 # Wi-Fi power save on battery (root/etc/mars/wifi-power-save)
 iw

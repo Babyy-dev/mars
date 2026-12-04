@@ -15,12 +15,12 @@ from joining a network on another channel. It comes back once the laptop has rej
 Clients get addresses from dnsmasq (10.42.0.0/24, DNS through systemd-resolved) and are
 NATed out of whatever the laptop's route is: through the VPN's tunnel when one is up, and the
 VPN's kill switch blocks them like the laptop when it's down. With "vpn": false they go
-around the tunnel instead: a rule sends them by the main table, ahead of wg-quick's, and
-their connections carry CT_DIRECT, which the kill switch (root/etc/mars/vpn-killswitch)
-lets through. wg-quick adds its rules with no priority, which the kernel places just ahead
-of the first rule there is (ours), so the helper follows rule changes (ip monitor) and puts
-its own back in front each time. Docker's FORWARD drop gets a hole for ap0 while
-it runs. Stopped, nothing is left: no ap0, no rules, no processes.
+around the tunnel instead: a rule sends them by the main table, ahead of wg-quick's. Not while
+the kill switch is up (root/etc/mars/vpn-killswitch): then nothing leaves outside the tunnel,
+theirs included, so they go the laptop's way. wg-quick adds its rules with no priority, which
+the kernel places just ahead of the first rule there is (ours), so the helper follows rule
+changes (ip monitor) and puts its own back in front each time. Docker's FORWARD drop gets a
+hole for ap0 while it runs. Stopped, nothing is left: no ap0, no rules, no processes.
 
 Settings are the user's ~/.config/mars/hotspot.json (the Wi-Fi panel writes it):
   {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...], "vpn": bool,
@@ -87,7 +87,7 @@ PASS_ID = re.compile(r"[0-9a-f]{8}")
 ANY = "00:00:00:00:00:00"
 TABLE = "mars_hotspot"
 DIRECT_PRIO = 5200              # the ip rule for "vpn": false, or just ahead of whatever got in front
-CT_DIRECT = "0x6d68"            # conntrack mark on those clients' connections (vpn-killswitch knows it)
+KILLSWITCH = Path("/run/mars-vpn/killswitch")  # vpn-killswitch's own mark: there while it's up
 DOCKER = [["-i", AP, "-j", "ACCEPT"],
           ["-o", AP, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"]]
 NO_REGION = ("00", "99")        # the world / intersection regdomains: no country
@@ -419,11 +419,9 @@ def make_ap(phy: str) -> None:
     sh("ip", "addr", "replace", f"{ADDR}/24", "dev", AP)
 
 
-def firewall(direct: bool, approve: bool, allowed: tuple) -> None:
-    """The table, replaced in one go: MSS clamping, NAT, with direct CT_DIRECT on whatever
-    clients send (set before the kill switch's forward chain, at filter, looks), and with
-    approve no way out for a device not in allowed."""
-    mark = f'iifname "{AP}" ct mark set {CT_DIRECT}' if direct else ""
+def firewall(approve: bool, allowed: tuple) -> None:
+    """The table, replaced in one go: MSS clamping, NAT, and with approve no way out for a
+    device not in allowed."""
     elements = f"elements = {{ {', '.join(allowed)} }}" if allowed else ""
     gate = f'iifname "{AP}" ether saddr != @allowed drop' if approve else ""
     rules = f"""
@@ -436,7 +434,6 @@ table inet {TABLE} {{
     {gate}
     iifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
     oifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
-    {mark}
   }}
   chain postrouting {{
     type nat hook postrouting priority srcnat; policy accept;
@@ -801,15 +798,16 @@ class Hotspot:
                 self.fw = ()
             return
         s = self.settings
-        direct = bool(s) and not s["vpn"]
-        fw = (direct, bool(s) and s["approve"], tuple(sorted(self.allowed())))
+        direct = bool(s) and not s["vpn"] and not KILLSWITCH.exists()
+        fw = (bool(s) and s["approve"], tuple(sorted(self.allowed())))
         if fw != self.fw:
             firewall(*fw)
             self.fw = fw
         if direct != self.direct:
             route(direct)
             self.direct = direct
-            log("clients go " + ("around the VPN" if direct else "the laptop's way"))
+            log("clients go " + ("around the VPN" if direct else "the laptop's way")
+                + (" (the kill switch is up)" if s and not s["vpn"] and not direct else ""))
 
     def on_rule(self, _line: str) -> None:
         """A routing rule came or went (a VPN connecting): ours back in front, if direct."""
