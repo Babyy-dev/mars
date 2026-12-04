@@ -54,6 +54,20 @@ pub(in crate::modules) const THROW: &str = "throw";
 pub(in crate::modules) const THROW_CARRY: &str = "throw_carry";
 pub(in crate::modules) const FOCUS_FOLLOWS_POINTER: &str = "focus_follows_pointer";
 pub(in crate::modules) const SPACING: &str = "spacing";
+pub(in crate::modules) const GLASS: &str = "glass";
+pub(in crate::modules) const GLASS_FOCUSED: &str = "glass_focused";
+pub(in crate::modules) const GLASS_OTHERS: &str = "glass_others";
+pub(in crate::modules) const GLASS_BLUR: &str = "glass_blur";
+pub(in crate::modules) const GLASS_DARKEN: &str = "glass_darken";
+pub(in crate::modules) const GLASS_BEND: &str = "glass_bend";
+pub(in crate::modules) const GLASS_RIM: &str = "glass_rim";
+pub(in crate::modules) const SOLID_APPS: &str = "solid_apps";
+pub(in crate::modules) const PANEL_GLASS: &str = "panel_glass";
+pub(in crate::modules) const PANEL_GROUND: &str = "panel_ground";
+pub(in crate::modules) const PANEL_DARKEN: &str = "panel_darken";
+pub(in crate::modules) const PANEL_BEND: &str = "panel_bend";
+pub(in crate::modules) const PANEL_RIM: &str = "panel_rim";
+pub(in crate::modules) const PANEL_EDGE: &str = "panel_edge";
 const FILES: &str = "files";
 const FILE_MANAGER: &str = "file_manager";
 pub(in crate::modules) const TERMINAL: &str = "terminal";
@@ -216,6 +230,20 @@ pub(in crate::modules) struct WindowsSetting {
     pub throw_carry: Option<String>,
     pub focus_follows_pointer: bool,
     pub spacing: Option<String>,
+    pub glass: Option<String>,
+    pub glass_focused: Option<i64>,
+    pub glass_others: Option<i64>,
+    pub glass_blur: Option<i64>,
+    pub glass_darken: Option<i64>,
+    pub glass_bend: Option<i64>,
+    pub glass_rim: Option<bool>,
+    pub solid_apps: Option<String>,
+    pub panel_glass: Option<String>,
+    pub panel_ground: Option<i64>,
+    pub panel_darken: Option<i64>,
+    pub panel_bend: Option<i64>,
+    pub panel_rim: Option<bool>,
+    pub panel_edge: Option<i64>,
 }
 
 impl Default for WindowsSetting {
@@ -226,6 +254,20 @@ impl Default for WindowsSetting {
             throw_carry: None,
             focus_follows_pointer: true,
             spacing: None,
+            glass: None,
+            glass_focused: None,
+            glass_others: None,
+            glass_blur: None,
+            glass_darken: None,
+            glass_bend: None,
+            glass_rim: None,
+            solid_apps: None,
+            panel_glass: None,
+            panel_ground: None,
+            panel_darken: None,
+            panel_bend: None,
+            panel_rim: None,
+            panel_edge: None,
         }
     }
 }
@@ -350,6 +392,10 @@ fn number_in(table: Option<&Table>, key: &str) -> Option<f64> {
     value
         .as_float()
         .or_else(|| value.as_integer().map(|whole| whole as f64))
+}
+
+fn integer_in(table: Option<&Table>, key: &str) -> Option<i64> {
+    table?.get(key)?.as_integer()
 }
 
 fn flag_in(table: Option<&Table>, key: &str) -> Option<bool> {
@@ -489,6 +535,20 @@ fn windows_in(table: Option<&Table>) -> WindowsSetting {
         focus_follows_pointer: flag_in(table, FOCUS_FOLLOWS_POINTER)
             .unwrap_or(defaults.focus_follows_pointer),
         spacing: text_in(table, SPACING),
+        glass: text_in(table, GLASS),
+        glass_focused: integer_in(table, GLASS_FOCUSED),
+        glass_others: integer_in(table, GLASS_OTHERS),
+        glass_blur: integer_in(table, GLASS_BLUR),
+        glass_darken: integer_in(table, GLASS_DARKEN),
+        glass_bend: integer_in(table, GLASS_BEND),
+        glass_rim: flag_in(table, GLASS_RIM),
+        solid_apps: text_in(table, SOLID_APPS),
+        panel_glass: text_in(table, PANEL_GLASS),
+        panel_ground: integer_in(table, PANEL_GROUND),
+        panel_darken: integer_in(table, PANEL_DARKEN),
+        panel_bend: integer_in(table, PANEL_BEND),
+        panel_rim: flag_in(table, PANEL_RIM),
+        panel_edge: integer_in(table, PANEL_EDGE),
     }
 }
 

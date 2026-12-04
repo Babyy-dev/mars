@@ -17,11 +17,12 @@ use std::str;
 use std::time::Duration;
 
 use mars_core_proto::Kind;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
 use super::launch::WindowEvent;
+use super::windows;
 use crate::mailbox::Cmd;
 use crate::module::BoxFuture;
 use crate::module::Ctx;
@@ -57,8 +58,10 @@ const LAYOUT_EVENTS: &[&str] = &[
     "monitoraddedv2",
     "monitorremoved",
     "monitorremovedv2",
-    "configreloaded",
+    CONFIG_RELOADED,
 ];
+
+const CONFIG_RELOADED: &str = "configreloaded";
 
 const ACTIVE_WINDOW_EVENTS: &[&str] = &[
     "activewindow",
@@ -139,6 +142,7 @@ struct Changed {
     drag_ended: bool,
     pinch_events: Vec<PinchEvent>,
     window_events: Vec<WindowEvent>,
+    config_loads: usize,
 }
 
 impl Changed {
@@ -150,12 +154,14 @@ impl Changed {
         drag_ended: true,
         pinch_events: Vec::new(),
         window_events: Vec::new(),
+        config_loads: 1,
     };
 
     fn add_event(&mut self, line: &[u8]) {
         let name = line.split(|&b| b == b'>').next().unwrap_or_default();
         let name = str::from_utf8(name).unwrap_or("");
         self.layout |= LAYOUT_EVENTS.contains(&name);
+        self.config_loads += usize::from(name == CONFIG_RELOADED);
         self.active_window |=
             ACTIVE_WINDOW_EVENTS.contains(&name) || line.trim_ascii_end() == OPAQUE_TOGGLED;
         if let Some(event) = WindowEvent::heard(line) {
@@ -250,6 +256,10 @@ impl Layout {
     async fn refresh(&mut self, ctx: &Ctx, changed: Changed) {
         for event in &changed.window_events {
             event.tell(&ctx.hub);
+        }
+        if changed.config_loads > 0 {
+            ctx.hub
+                .tell(windows::MODULE, windows::HYPRLAND_RELOADED, json!({}));
         }
         let drag_before = self.drag;
         for event in [changed.drag_started, changed.drag_moved]

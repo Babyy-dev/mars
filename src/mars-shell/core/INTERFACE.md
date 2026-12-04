@@ -828,13 +828,44 @@ Glyphs are sent as Nerd Font code points.
 - How windows behave, kept in settings.toml's `[windows]`: `spacing` ("none", "compact" or
   "roomy"; absent or anything else is "compact"), `focus_follows_pointer`, `press` and `throw` (all
   true when absent), and `throw_carry` ("short", "medium" or "far"; absent or anything else is
-  "medium"). `press` is the mars-press Hyprland plugin's dent where a window is clicked or tapped
+  "medium"), plus the Glass keys below. `press` is the mars-press Hyprland plugin's dent where a window is clicked or tapped
   (src/hypr/plugins/mars-press); `throw` is the mars-fling2snap plugin's glide of a floating
   window let go quickly, which stays where it is thrown at an edge
   (src/hypr/plugins/mars-fling2snap), and `throw_carry` how far that glide carries.
+- Glass keys in `[windows]`, all integers except where noted, always the values in effect:
+  `glass` ("solid", "frosted", "clear" or "custom"; absent or anything else is "frosted"),
+  `glass_focused` 50-100 and `glass_others` 40-100 (window opacity, %), `glass_blur` 0-100,
+  `glass_darken` 0-60, `glass_bend` 0-100, `glass_rim` (bool), and `solid_apps` (window classes
+  separated by spaces, absent = "mpv imv vlc org.kde.kdenlive com.obsproject.Studio steam",
+  "" = none). Solid is 100/100/0/0/0/false, Frosted (today's look) 93/84/90/0/0/false, Clear
+  68/58/18/50/100/true; a missing number reads as Frosted's, one out of range at its nearest end.
+- Panel glass keys in `[windows]` (Settings > Bar & Panels), likewise the values in effect:
+  `panel_glass` ("follow", "solid", "frosted", "clear" or "custom"; absent or anything else is
+  "follow"), `panel_ground` 10-100 (the shell's glass ground, %),
+  `panel_darken` 0-60, `panel_bend` 0-100, `panel_rim` (bool). Solid is 100/0/0/false, Frosted
+  85/0/0/false, Clear 10/50/100/true. Panels have no blur of their own: they use the windows'.
+  Following, the numbers are the windows': darken, bend and rim as they are, the ground from `glass_focused`
+  (clamp(85 + (focused - 93) * 3.6, floor, 100), rounded); core writes them whenever they change.
+  The floor is 10 with the mars-glass plugin and 45 without; any panel ground under it reads at it.
+  Beside the ground core writes `panel_edge` 0-100, for Hyprland only: the share of the lens
+  edge the mars-glass plugin draws on panels, so a thin panel face shows as much rim and bend
+  as a Clear window's face lets through (100 × (100 - 68) / max(100 - ground, 100 - 68), rounded).
 - State `windows {press: {on: b, installed: b}, throw: {on: b, installed: b, carry: s,
   carry_seconds: n?}, shake: {on: b, installed: b}, focus_follows_pointer: b, spacing: {choice:
-  s, inner: n?, outer: n?}}`. `shake` is the mars-shake plugin's pointer that grows when shaken
+  s, inner: n?, outer: n?}, glass: {choice: s, focused: n, others: n, blur: n, darken: n, bend: n,
+  ground: n, others_ground: n, rim: b, bend_installed: b, presets: {solid, frosted, clear:
+  {focused, others, ground, others_ground, blur, darken, bend, rim}}}, panel_glass: {choice: s,
+  ground: n, darken: n, bend: n, rim: b, least_ground: n, presets: {solid, frosted,
+  clear: {ground, darken, bend, rim}}}, lens_draws: b, solid_apps: [{class: s, name: s, icon:
+  s}]}`.
+  `ground`/`others_ground`: the ground the shell's own windows draw at that opacity (the panel
+  formula above); `least_ground`: the floor. `bend_installed`: Hyprland has the
+  mars-glass plugin's `plugin:mars_glass:bend` option. `lens_draws`: the plugin's lens is drawing
+  (its `look()` says the shader compiled and its hooks are in), so it lights the rims; false
+  while it falls back to Hyprland's plain blur, also read again on each config reload. `presets`: the numbers each preset choice
+  writes (the UI draws its samples from them). A `solid_apps` row is named as `apps` names a
+  window class: `name` the desktop entry's (else the class), `icon` its icon name ("" when none).
+  `shake` is the mars-shake plugin's pointer that grows when shaken
   (src/hypr/plugins/mars-shake); its choice is not in settings.toml but the file
   `$XDG_STATE_HOME/mars/shake-off` (present = off), which mars-shake.lua and the `mars-shake`
   script read too; `installed`: Hyprland has `plugin:mars_shake:enabled`.
@@ -844,12 +875,26 @@ Glyphs are sent as Nerd Font code points.
   `inner`/`outer`: Hyprland's `general:gaps_in`/`gaps_out` in px (null when they can't be
   asked). All are asked each time the state is published.
 - Command `windows.set {press?: b, throw?: b, shake?: b, focus_follows_pointer?: b, spacing?: s,
-  throw_carry?: s}` → `{}` once settings.toml has them and Hyprland has run
+  throw_carry?: s, glass?: s, glass_focused?: n, glass_others?: n, glass_blur?: n, glass_darken?:
+  n, glass_bend?: n, glass_rim?: b, solid_apps?: [s], panel_glass?: s, panel_ground?: n,
+  panel_darken?: n, panel_bend?: n, panel_rim?: b}` → `{}` once settings.toml has them and Hyprland has run
   `hypr/.config/hypr/window-choices.lua` again (`eval dofile`). `shake` writes or removes
   `shake-off` and sets the plugin's `enabled` at once (`eval`, only while it is loaded). At least
-  one key; anything else is `bad_request`. A refused `eval` is `failed` with Hyprland's answer, the file already
+  one key; anything else is `bad_request`. `glass` "solid", "frosted" or "clear" writes the choice
+  and that preset's numbers; "custom" writes only the choice, so the numbers stay as they are. Any
+  number or `glass_rim` writes itself (with the preset's numbers beside it when `glass` came too)
+  and sets `glass` to "custom"; a number out of its range or not whole is `bad_request`.
+  `panel_glass` and the `panel_*` numbers follow the same rules, except that every choice,
+  "follow" and "custom" too, writes the numbers in effect beside it; while following, a change
+  to the windows' glass writes the panel numbers it gives.
+  `solid_apps` is a list of window classes (letters, digits, `.`, `_`, `-`; none empty), deduped,
+  at most 32, else `bad_request`. A refused `eval` is `failed` with Hyprland's answer, the file already
   written. Acting. The pixel sizes of each spacing and the seconds of each carry live only in
   that Lua file, which also runs at every config load, so a reload or login keeps the choices.
+- Command `windows.open_apps {}` → `{apps: [{class, name, icon}]}`: the apps of Hyprland's open
+  windows (`clients`), each class once, not those already in `solid_apps`, sorted by name; named
+  as `solid_apps` rows are. `failed` when Hyprland can't be asked. Asked on each "Add app…"
+  click, not a topic: Settings is a `ctl` client, so no `ui.shown` says when the page shows.
 
 ### 3.1j `link`
 - Every topic that shows a device (`link`, `link.devices`, the pairing's `asking`) uses snake_case

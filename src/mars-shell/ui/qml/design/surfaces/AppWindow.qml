@@ -38,6 +38,7 @@ AppSurface {
         height: app.height
         radius: 0
         edgeAlpha: 0
-        ground: app._opaque ? 1 : Tokens.glassAlpha
+        ground: app._opaque ? 1 : Tokens.windowGlassAlpha
+        rim: Theme.dark ? Tokens.windowGlassRimDark : Tokens.windowGlassRimLight
     }
 }

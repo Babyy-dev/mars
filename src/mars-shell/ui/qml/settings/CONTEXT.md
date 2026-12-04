@@ -139,6 +139,11 @@ Facts the code can't show:
   throw on screen and plays it again with the new carry. Off, the row and the demo are gone, not
   hidden.
 
+- Glass: Custom's nested sliders send on settle and show as Throw's carry row does; any of
+  them makes core call the choice Custom. Always solid's rows and "Add app…"'s menu show the
+  names core gives (`solid_apps`, and `windows.open_apps` asked on each click: Settings is a
+  `ctl` client, so no `ui.shown` can gate a live list in the topic). The menu shows no icons.
+
 ## Activity
 
 Its notes are in `system/activity/CONTEXT.md`.

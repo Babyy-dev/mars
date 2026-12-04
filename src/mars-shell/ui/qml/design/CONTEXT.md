@@ -53,6 +53,12 @@ never changes how it is used. New parts go in the folder whose first line fits t
   1/3, and stays on after the timeout.
 - The switch knob slides on SNAP and stretches `switchSquish` px under the finger.
   `switchColorMs` 200 is the track.
+- `glassAlpha`, the glass ground of panels, the bar and its islands, is core's
+  `windows.panel_glass.ground`; `windowGlassAlpha`, the shell's own app windows', is
+  `windows.glass.ground`. Core derives both (and their floor) from the opacity, so no formula
+  lives here. The lit rim (`glassRimLit`) is drawn by the shell only while the mars-glass plugin
+  is not loaded: with it, the plugin draws the rim on the blurred backdrop and the shell keeps
+  the plain hairline values, so the effect is never drawn twice.
 - `releaseMs` and `warmAfterMs` come from "Memory (PanelSlot)". `beatMs` 600 is the recording dot.
 
 ## Corners
@@ -182,6 +188,8 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   ends; an inline-edited title keeps at most half the row. Disabled, only its
   words and value fade (controls fade themselves). Settings pages put rows in a `SettingsGroup`
   (at least `roomyRow` tall, `roomyRowRoom` around the words; details inherit it). Panels stay dense.
+  `fitsTrail` grows the row to its trailing control plus `roomyRowRoom` above and below (a row
+  of pictures); otherwise a trail is centred in the row as it is.
 - InlineEdit puts its one inline `Field` in `slot` (a SettingsRow's `editSlot`, or any Item;
   changing `slot` mid-edit moves it) only while `editing`. `textAlign` 0/0.5/1: left/centre/right;
   `textSize` matches the words it replaces (Field's own `textSize`, default body).

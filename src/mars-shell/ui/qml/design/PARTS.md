@@ -105,6 +105,17 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   `sub` (or `empty`/`caption`). `ListOrSegmented` shows `choices` as a `ChoiceList` under a
   `Header` (`label`) while `listed`, else as a `Segmented` strip; it fills `room` as a list and
   fits its strip within it.
+- `GlassRow` is the Glass row of Settings > Windows and Bar & Panels: the choice's sentence and
+  `GlassChoices`, which leads with a Follow windows choice for the panels (`followsWindows`).
+- `GlassChoices` is the row of glass looks, each a `GlassChoice`:
+  a `GlassSample` over a ringed label, held through a HeldPick as GlyphChoices. A sample is the
+  current wallpaper at the sample's own size (one shared decode for all of them, since no smaller
+  copy of the applied, recoloured picture exists) with two panes drawn in that look: the pane's
+  blur is the picture under it rendered small and scaled up (`ShaderEffectSource.textureSize`,
+  never a blur effect), darken a black layer, the ground and rim the `GlassFace` the shell's own
+  glass uses, at core's `ground` (front pane) and `others_ground` (back pane, else `ground`). A
+  null `look` (Custom) shows the tune glyph instead. The preset looks are core's
+  (`windows.glass.presets`, `windows.panel_glass.presets`); none of their numbers live in QML.
 - `ChoiceCard` is every card picked in a `ChoiceGrid` (`SchemeCard`, `SoundThemeCard`,
   `PointerCard`'s card): the press nudge, Tab and Space/Enter, the `CardFace` with its chosen
   ring, the focus ring, hover and `ReleaseWithinBounds` tap, and `busy` as a spinner (after

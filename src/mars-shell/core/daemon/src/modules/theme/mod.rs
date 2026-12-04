@@ -1,4 +1,5 @@
 mod applying;
+pub(in crate::modules) mod choice;
 mod choosing;
 mod colors;
 pub(in crate::modules) mod mars_theme;

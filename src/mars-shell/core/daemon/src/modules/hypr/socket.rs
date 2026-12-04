@@ -62,6 +62,10 @@ pub(super) async fn lua(verb: LuaVerb, code: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&answer).trim().to_string())
 }
 
+pub(crate) async fn lua_returned(code: &str) -> io::Result<String> {
+    lua(LuaVerb::Repl, code).await
+}
+
 pub(crate) async fn dispatch(code: &str) -> io::Result<String> {
     lua(LuaVerb::Dispatch, code).await
 }
@@ -80,6 +84,7 @@ pub(crate) async fn eval_within(code: &str, limit: Duration) -> io::Result<Strin
 pub(super) enum LuaVerb {
     Dispatch,
     Eval,
+    Repl,
 }
 
 impl LuaVerb {
@@ -87,6 +92,7 @@ impl LuaVerb {
         match self {
             LuaVerb::Dispatch => "dispatch",
             LuaVerb::Eval => "eval",
+            LuaVerb::Repl => "repl",
         }
     }
 }

@@ -1,13 +1,13 @@
 -- See https://wiki.hypr.land/configuring/core/rules/window-rules/ for more
 hl.window_rule({ match = { class = ".*" }, suppress_event = "maximize" })
 
--- Just dash of opacity by default
-hl.window_rule({ match = { class = ".*" }, opacity = "0.95 0.87" })
+-- Opacity comes from Settings > Windows > Glass (decoration.active_opacity and
+-- inactive_opacity, window-choices.lua). A rule below that must stay solid says "override".
 
 -- Games: fully opaque, so their frames go to the screen untouched (render:direct_scanout in
 -- looknfeel.lua) instead of being blended with what is behind. Tagged as games, so variable
 -- refresh (vrr = 3) switches on: XWayland games can't say what they are themselves.
-hl.window_rule({ match = { class = "^steam_app_.*$" }, opacity = "1 1 1", content = "game" })
+hl.window_rule({ match = { class = "^steam_app_.*$" }, opacity = "1 override 1 override 1 override", content = "game" })
 
 -- Fix some dragging issues with XWayland
 hl.window_rule({
@@ -18,7 +18,7 @@ hl.window_rule({
 -- App-specific tweaks
 -- lookupfor existing ones
 
-hl.window_rule({ match = { class = "zen" }, opacity = "1 0.92" })
+hl.window_rule({ match = { class = "zen" }, opacity = "1 override 1" })
 
 -- video sites no opacty
 -- hl.window_rule({ match = { initial_title = "((?i)(?:[a-z0-9-]+\\.)*youtube\\.com_/|app\\.zoom\\.us_/wc/home)" }, opacity = "1.0 1.0" })
@@ -70,7 +70,7 @@ hl.window_rule({
 hl.window_rule({
     match = { class = "^dev\\.marsian\\.shell(\\.next-dev)?$", initial_title = "^File Picker$" },
     float = true, center = true, border_size = 0, rounding = 0, no_shadow = true,
-    dim_around = true, animation = "popin 100%", opacity = "1 1",
+    dim_around = true, animation = "popin 100%", opacity = "1 override 1 override",
 })
 
 -- Settings: its own process, closed = gone.
@@ -88,12 +88,12 @@ hl.window_rule({
     size = { 600, 320 },
     keep_aspect_ratio = true,
     no_anim = true,
-    opacity = "1 1",
+    opacity = "1 override 1 override",
     move = { "monitor_w-window_w-40", "monitor_h*0.04" },
 })
 
 -- Float Steam
-hl.window_rule({ match = { class = "steam" }, float = true, opacity = "1 1" })
+hl.window_rule({ match = { class = "steam" }, float = true })
 hl.window_rule({ match = { class = "steam", title = "Steam" }, center = true, size = { 1100, 700 } })
 hl.window_rule({ match = { class = "steam", title = "Friends List" }, size = { 460, 800 } })
 
@@ -104,5 +104,15 @@ hl.window_rule({ match = { tag = "floating-window" }, float = true, center = tru
 hl.window_rule({ match = { class = "org.pulseaudio.pavucontrol" }, tag = "+floating-window" })
 hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, tag = "+floating-window" })
 
--- No transparency on media windows
-hl.window_rule({ match = { class = "^(vlc|mpv|org.kde.kdenlive|com.obsproject.Studio|imv)$" }, opacity = "1 1" })
+-- mars-shell's own app windows draw their glass themselves, so the text stays solid
+hl.window_rule({ match = { class = "^dev\\.marsian\\." }, opacity = "1 override 1 override" })
+
+-- Always solid: the apps listed in Settings > Windows > Glass. Declared once, here, with its
+-- effect; window-choices.lua declares it again with only the match and enabled. Last in the
+-- file: a named rule keeps its first place, and a later rule wins over an earlier one.
+hl.window_rule({
+    name = "mars-always-solid",
+    match = { class = "^$" },
+    enabled = false,
+    opacity = "1 override 1 override 1 override",
+})

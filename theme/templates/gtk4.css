@@ -55,3 +55,10 @@
 
 @define-color shade_color rgba(0, 0, 0, 0.36);
 @define-color scrollbar_outline_color rgba(0, 0, 0, 0.5);
+
+/* GTK asks the compositor to blur behind a window only where a backdrop-filter blur covers it,
+ * and Hyprland's opacity rules fade every window, so each GTK window asks for it whole. How the
+ * blur looks comes from Hyprland's blur settings. */
+window {
+    backdrop-filter: blur(20px);
+}

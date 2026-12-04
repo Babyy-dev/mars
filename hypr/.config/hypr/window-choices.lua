@@ -36,3 +36,100 @@ if hl.plugin.mars_fling2snap then
         },
     })
 end
+
+-- Settings > Windows > Glass. The numbers are the values in effect (core writes a preset's
+-- numbers with its choice); a missing key reads as Frosted, as core reads it.
+local function glass_number(key, fallback, low, high)
+    local value = chosen[key]
+    if type(value) ~= "number" then
+        value = fallback
+    end
+    return math.floor(math.min(math.max(value, low), high))
+end
+
+local focused = glass_number("glass_focused", 93, 50, 100)
+local others = glass_number("glass_others", 84, 40, 100)
+local blur = glass_number("glass_blur", 90, 0, 100)
+local darken = glass_number("glass_darken", 0, 0, 60)
+local bend = glass_number("glass_bend", 0, 0, 100)
+local rim = chosen.glass_rim == true
+
+-- Hyprland's blur is one setting for windows and panels: panels that show glass over solid
+-- windows keep it on at Frosted strength, which the opaque windows never show
+local panels_glass = focused < 100
+if type(chosen.panel_ground) == "number" then
+    panels_glass = chosen.panel_ground < 100
+end
+if blur == 0 and panels_glass then
+    blur = 90
+end
+
+local blur_passes = 1
+if blur >= 60 then
+    blur_passes = 3
+elseif blur >= 25 then
+    blur_passes = 2
+end
+
+-- Hyprland's own blur defaults, squeezed as the glass darkens so the desk's range is
+-- narrowed under it instead of greyed; with mars-glass the plugin squeezes it instead
+local lens = hl.plugin.mars_glass and hl.plugin.mars_glass.look()
+local lens_draws = lens and lens.shader
+local squeeze = lens_draws and 0 or darken / 100
+
+hl.config({
+    decoration = {
+        active_opacity = focused / 100,
+        inactive_opacity = others / 100,
+        blur = {
+            enabled = blur > 0,
+            size = blur > 0 and math.max(1, math.floor(blur * 9 / 100 + 0.5)) or 0,
+            passes = blur_passes,
+            brightness = 0.8172 * (1 - 0.7 * squeeze),
+            contrast = 0.8916 * (1 - 0.6 * squeeze),
+            vibrancy = 0.1696 + 0.6 * squeeze,
+        },
+    },
+})
+
+-- Settings > Bar & Panels > Glass. Core writes the numbers in effect, those of the windows'
+-- glass while the panels follow it; a missing key reads as the windows' number.
+if lens then
+    hl.config({ plugin = { mars_glass = { bend = bend, rim = rim, darken = darken } } })
+end
+-- a plugin built before the panel options has no panel_bend in look()
+if lens and lens.panel_bend ~= nil then
+    local panel_rim = rim
+    if type(chosen.panel_rim) == "boolean" then
+        panel_rim = chosen.panel_rim
+    end
+    hl.config({
+        plugin = {
+            mars_glass = {
+                panel_bend = glass_number("panel_bend", bend, 0, 100),
+                panel_rim = panel_rim,
+                panel_darken = glass_number("panel_darken", darken, 0, 60),
+            },
+        },
+    })
+    -- core works out how much of the edge the panels' thin face should show, as a window's shows
+    if lens.panel_edge ~= nil then
+        local edge = type(chosen.panel_edge) == "number" and chosen.panel_edge or 100
+        hl.config({ plugin = { mars_glass = { panel_edge = edge } } })
+    end
+end
+
+-- Always solid: windows.lua declares this rule once with its effect. A named rule declared
+-- again keeps its place and takes the new match, but Hyprland adds its effects again each
+-- time, so only the name, the match and enabled go here.
+local default_solid_apps = "mpv imv vlc org.kde.kdenlive com.obsproject.Studio steam"
+local solid_classes = {}
+for class in (type(chosen.solid_apps) == "string" and chosen.solid_apps or default_solid_apps):gmatch("%S+") do
+    table.insert(solid_classes, (class:gsub("%.", "\\.")))
+end
+
+hl.window_rule({
+    name = "mars-always-solid",
+    match = { class = "^(" .. table.concat(solid_classes, "|") .. ")$" },
+    enabled = #solid_classes > 0,
+})

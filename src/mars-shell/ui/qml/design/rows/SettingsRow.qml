@@ -53,6 +53,7 @@ Item {
     property bool fadeTrail: true
     property point growFeel: Feels.glide
     property bool editing: false
+    property bool fitsTrail: false
     readonly property Item editSlot: slot
     signal clicked()
     signal pickMade(var value)
@@ -98,7 +99,7 @@ Item {
         }
         return false
     }
-    readonly property real bodyHeight: Math.max(roomy && size !== "short" ? Tokens.roomyRow : size === "tall" ? heightTall : size === "short" ? heightShort : heightNormal, texts.implicitHeight + (roomy ? 2 * Tokens.roomyRowRoom : titleLines > 1 ? wrappedTitleRoom : 0))
+    readonly property real bodyHeight: Math.max(roomy && size !== "short" ? Tokens.roomyRow : size === "tall" ? heightTall : size === "short" ? heightShort : heightNormal, texts.implicitHeight + (roomy ? 2 * Tokens.roomyRowRoom : titleLines > 1 ? wrappedTitleRoom : 0), fitsTrail ? trailLoader.height + 2 * Tokens.roomyRowRoom : 0)
     width: parent ? parent.width : implicitWidth
     implicitHeight: bodyHeight + sep + (belowItem ? belowItem.implicitHeight + belowGap : 0) + detailBox.implicitHeight
     opacity: faded && fadeTrail ? fadedOpacity : 1

@@ -83,17 +83,12 @@ Item {
             room: glass.packed ? Tokens.shadowPackedRoom : Tokens.shadowRoom
         }
 
-        BlurArea {
-            anchors.fill: parent
-            radius: glass.radius
-            active: glass.blurred && glass.visible
-        }
-
         GlassFace {
             anchors.fill: parent
             radius: glass.radius
             ground: glass.ground
             hairline: glass.hairline
+            blurred: glass.blurred
         }
 
         Item {

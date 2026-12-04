@@ -6,6 +6,11 @@
 - GlassFace is the material, one shader pass instead of stacked items. The fg hairline is drawn
   over the tint in the same pass, so the backdrop never shows under a translucent border. Menus and
   tips use it opaque (`ground: 1`): they sit inside other windows, where nothing blurs behind them.
+  A `blurred` face marks its own blur region, so mars-glass draws its backdrop; while the panels'
+  glass lights rims there (`glassEdgeFromLens`) it leaves its hairline out, as app windows do, so
+  the plugin's lit edge is not covered by a flat ring. That keys on core's `lens_draws` (the
+  plugin is drawing), not on it being installed: a plugin that fell back to plain blur keeps the
+  hairline and the shell's own rim.
 - Popover `inUse` is open or still leaving. What fills the card (a panel's topics, a clock it
   follows) keys on it, not `isOpen`: `isOpen` turns false as the leave starts, and a topic
   dropped then empties its rows, so the card collapsed in place instead of leaving whole. `ui.shown` still follows `isOpen`.
@@ -54,8 +59,10 @@
   `Tokens.gap`: one spring along the straight path to the rest, as Hyprland moves a thrown
   window, not one per axis. A press catches it where it is drawn.
 - AppWindow: Hyprland draws its corners, border, shadow and blur, and sizes it by title through
-  window rules. Its ground is GlassFace at `glassAlpha` with no hairline (Hyprland's border is
+  window rules. Its ground is GlassFace at `windowGlassAlpha` with no hairline (Hyprland's border is
   the edge); pictures and text on it stay solid, which Hyprland's whole-window opacity can't do.
+  `windowGlassAlpha` and its rim follow the `windows` topic's `glass` (Settings > Windows >
+  Glass): core's `ground` maps the focused-window opacity onto it, Frosted's 93 to 85.
   It follows Hyprland's `opaque` prop through `hypr.active` (SUPER+Backspace makes the ground
   solid too): it takes the value while focused and keeps it after, as only the focused window's
   prop is toggled (docs/adr/0005). Inner parts of an app window paint no full-bleed ground, or

@@ -54,10 +54,23 @@ QtObject {
     readonly property int small: corners.small ?? 0
     readonly property int pill: 999
 
-    readonly property real glassAlpha: 0.85
+    readonly property var windowGlass: windowsTopic.data.glass ?? ({})
+    readonly property var panelGlass: windowsTopic.data.panel_glass ?? ({})
+    readonly property bool glassLensDraws: windowsTopic.data.lens_draws ?? false
+    readonly property int glassGroundFrosted: 85
+    readonly property real glassAlpha: (panelGlass.ground ?? glassGroundFrosted) / 100
+    readonly property real windowGlassAlpha: (windowGlass.ground ?? glassGroundFrosted) / 100
     readonly property real hairlineAlpha: 0.16
-    readonly property real glassRimDark: 0.14
-    readonly property real glassRimLight: 0.35
+    readonly property real glassRimLit: 0.55
+    readonly property real glassRimDarkPlain: 0.14
+    readonly property real glassRimLightPlain: 0.35
+    readonly property bool glassRimFromShell: !!panelGlass.rim && !glassLensDraws
+    readonly property bool glassEdgeFromLens: !!panelGlass.rim && glassLensDraws
+    readonly property real glassRimDark: glassRimFromShell ? glassRimLit : glassRimDarkPlain
+    readonly property real glassRimLight: glassRimFromShell ? glassRimLit : glassRimLightPlain
+    readonly property bool windowGlassRimFromShell: !!windowGlass.rim && !glassLensDraws
+    readonly property real windowGlassRimDark: windowGlassRimFromShell ? glassRimLit : glassRimDarkPlain
+    readonly property real windowGlassRimLight: windowGlassRimFromShell ? glassRimLit : glassRimLightPlain
     readonly property real glassRimFloor: 0.2
     readonly property real glassRimWidth: 1.5
     readonly property real glassSheenDark: 0
@@ -404,6 +417,7 @@ QtObject {
     readonly property int backdropPhotoPx: 12
     readonly property string glyphClose: "\u{F0156}"
     readonly property string glyphPlus: "\u{F0415}"
+    readonly property string glyphTune: "\u{F062E}"
     readonly property string glyphHistory: "\u{F02DA}"
     readonly property int inboxPeekWidth: 380
     readonly property int inboxThreadHeight: 420

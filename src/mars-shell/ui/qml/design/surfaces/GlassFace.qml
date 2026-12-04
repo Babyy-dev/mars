@@ -5,7 +5,9 @@ ShaderEffect {
     id: face
     property real radius: Tokens.card
     property real ground: Tokens.glassAlpha
-    property real edgeAlpha: Tokens.hairlineAlpha
+    property bool blurred: false
+    readonly property bool showsBackdrop: blurred && ground < 1
+    property real edgeAlpha: showsBackdrop && Tokens.glassEdgeFromLens ? 0 : Tokens.hairlineAlpha
     property real hairline: 1
 
     property size size: Qt.size(width, height)
@@ -21,4 +23,10 @@ ShaderEffect {
     property real shadeWidth: Tokens.glassShadeWidth
     Concentric.radius: face.radius
     fragmentShader: "qrc:/shaders/glass.frag.qsb"
+
+    BlurArea {
+        anchors.fill: parent
+        radius: face.radius
+        active: face.showsBackdrop
+    }
 }
