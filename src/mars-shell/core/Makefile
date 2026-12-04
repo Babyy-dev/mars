@@ -5,6 +5,6 @@ all:
 	cargo build --release --locked --target-dir $(TARGET)
 
 test:
-	cargo test --profile quick --target-dir $(TARGET)
+	cargo test --target-dir $(TARGET)
 
 .PHONY: all test

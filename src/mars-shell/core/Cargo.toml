@@ -56,19 +56,12 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+opt-level = 3
 
 [profile.release]
 lto = "thin"
 strip = true
 incremental = true
-
-[profile.quick]
-inherits = "release"
-lto = false
-opt-level = 0
-
-[profile.quick.package."*"]
-opt-level = 3
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
