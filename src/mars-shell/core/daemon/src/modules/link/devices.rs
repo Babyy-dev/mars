@@ -12,6 +12,7 @@ pub(in crate::modules) enum Link {
     Cable,
     Wifi,
     WifiDirect,
+    Bluetooth,
 }
 
 impl Link {
@@ -20,6 +21,7 @@ impl Link {
             "" => Link::NotLinked,
             "cable" => Link::Cable,
             "wifi_direct" => Link::WifiDirect,
+            "bluetooth" => Link::Bluetooth,
             _ => Link::Wifi,
         }
     }
@@ -31,6 +33,7 @@ impl Link {
             Link::Cable => "cable",
             Link::Wifi => "wifi",
             Link::WifiDirect => "wifi_direct",
+            Link::Bluetooth => "bluetooth",
         }
     }
 }

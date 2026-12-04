@@ -74,7 +74,7 @@ QtObject {
         return battery.mode ? `${detail}\n${battery.mode} mode` : detail
     }
     function linkName(link: string): string {
-        return ({ cable: "Cable", wifi: "Same Wi-Fi network", wifi_direct: "Direct link" })[link] ?? ""
+        return ({ cable: "Cable", wifi: "Same Wi-Fi network", wifi_direct: "Direct link", bluetooth: "Bluetooth" })[link] ?? ""
     }
     function deviceCalled(name: string): string {
         const owned = name.match(/^\S+['’]s\s+(.+)$/)

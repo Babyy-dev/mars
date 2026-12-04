@@ -1087,7 +1087,7 @@ QtObject {
     }
 
     function linkGlyph(link: string): string {
-        return ({ cable: glyphCable, wifi: glyphSameNetwork, wifi_direct: glyphDirectLink })[link] ?? ""
+        return ({ cable: glyphCable, wifi: glyphSameNetwork, wifi_direct: glyphDirectLink, bluetooth: glyphBluetooth })[link] ?? ""
     }
 
     function fileGlyph(kind: string): string {
