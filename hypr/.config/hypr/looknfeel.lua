@@ -104,6 +104,27 @@ hl.config({
     },
 })
 
+-- nouveau doesn't show the hardware pointer on many older NVIDIA cards, which leaves the
+-- pointer invisible on their screens, so where a card runs on nouveau Hyprland draws the
+-- pointer itself (on every screen: the setting is Hyprland-wide)
+local function a_card_on_nouveau()
+    for n = 0, 15 do
+        local uevent = io.open("/sys/class/drm/card" .. n .. "/device/uevent")
+        if uevent then
+            local text = "\n" .. (uevent:read("*a") or "")
+            uevent:close()
+            if text:find("\nDRIVER=nouveau\n", 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+if a_card_on_nouveau() then
+    hl.config({ cursor = { no_hardware_cursors = 1 } })
+end
+
 -- Default animations, see https://wiki.hypr.land/configuring/core/animations/ for more
 
 hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
