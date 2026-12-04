@@ -616,6 +616,7 @@ QtObject {
     readonly property int mediaSeekStep: 5
     readonly property int mediaSeekSettleMs: 150
     readonly property int mediaSeekHoldMs: 1000
+    readonly property int mediaClockAnchorMs: 1000
     readonly property int lyricsAbove: 10
     readonly property int lyricsHeight: 200
     readonly property int lyricsFade: 36

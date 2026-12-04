@@ -80,6 +80,13 @@ QtObject {
         onTriggered: clock.sync()
     }
 
+    property Timer anchor: Timer {
+        interval: Tokens.mediaClockAnchorMs
+        repeat: true
+        running: clock.following && clock.playing && clock.known && !clock.scrubbing
+        onTriggered: clock.sync()
+    }
+
     property Timer settle: Timer {
         interval: Tokens.mediaSeekSettleMs
         onTriggered: clock.commitSeek()
