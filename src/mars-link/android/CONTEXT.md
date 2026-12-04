@@ -33,7 +33,7 @@ One class, `dev.marsian.link.LinkCore`, all static:
 - `String call(String request)`: a JSON request, answered as `{"ok": value}` or
   `{"error": "reason"}`. Blocks (a join waits for the laptop's confirm, up to 5 minutes), so
   never on the main thread. Requests, by `op`:
-  - `publicKey`; `devices` (each: `key`, `name`, `via` null/"network"/"cable", `address`,
+  - `publicKey`; `devices` (each: `key`, `name`, `via` null/"network"/"cable"/"bluetooth", `address`,
     `presence`: the laptop's Bluetooth marker UUID, `directGroup`: `{name, passphrase}` or null);
   - `readCode` (`code`): `{laptop, presence, directGroup}` without joining, so the app can join
     the laptop's group (Wi-Fi Direct) before `join`;
@@ -43,6 +43,12 @@ One class, `dev.marsian.link.LinkCore`, all static:
     `UsbAccessory.getSerial()`, which is the laptop's key): links over the cable and answers the
     laptop's key. Rust owns the descriptor from then on and closes it when the link ends; the
     app must not close it (one left open blocks every later plug until the process dies);
+  - `bluetoothChannel`: the PSM the laptop listens on for L2CAP channels;
+  - `joinReaching`: whether a `join` is still looking for the laptop; `offerJoinCarrier` (`fd`:
+    one end of a socket pair the app pumps to and from an L2CAP channel) hands that join a way to
+    the laptop and answers whether it took it; `openBluetooth` (`fd`, `laptop`) links over such a
+    channel, as `openCable` does. Rust owns each descriptor from the call on (`channel` wraps it
+    as a Unix stream);
   - `send` (`device`, `message`: the packet as text), `forget` (`device`);
   - `networksChanged` (call it from the app's network callbacks, and when its Wi-Fi Direct group
     comes or goes: apps can't watch netlink), with `place`, optional: the Wi-Fi network it is

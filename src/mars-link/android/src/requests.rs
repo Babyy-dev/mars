@@ -3,7 +3,9 @@ use std::io;
 use std::os::fd::FromRawFd;
 use std::os::fd::OwnedFd;
 use std::os::fd::RawFd;
+use std::os::unix::net::UnixStream;
 
+use mars_link_core::Carrier;
 use mars_link_core::Group;
 use mars_link_core::JoinFailed;
 use mars_link_core::LinkFailed;
@@ -17,6 +19,7 @@ use mars_link_files::Refusal;
 use mars_link_files::TransferEvent;
 use mars_link_files::TransferId;
 use mars_link_files::Transfers;
+use mars_link_proto::BLUETOOTH_PSM;
 use mars_link_proto::PairingCode;
 use mars_link_proto::PairingCodeError;
 use mars_link_proto::PublicKey;
@@ -40,6 +43,15 @@ enum Request {
         description: Option<Value>,
     },
     OpenCable {
+        fd: RawFd,
+        laptop: String,
+    },
+    OfferJoinCarrier {
+        fd: RawFd,
+    },
+    JoinReaching,
+    BluetoothChannel,
+    OpenBluetooth {
         fd: RawFd,
         laptop: String,
     },
@@ -100,6 +112,8 @@ enum Failed {
     Link(#[from] LinkFailed),
     #[error("the accessory: {0}")]
     Accessory(#[from] io::Error),
+    #[error("the Bluetooth channel: {0}")]
+    Channel(io::Error),
     #[error("not a file descriptor: {0}")]
     BadFd(RawFd),
     #[error("{0} isn't linked")]
@@ -133,16 +147,11 @@ async fn answer_request(
                 "directGroup": code.group.map(Group::from),
             })
         }
-        Request::OpenCable { fd, laptop } => {
-            if fd < 0 {
-                return Err(Failed::Accessory(io::ErrorKind::InvalidInput.into()));
-            }
-            // SAFETY: the app detached this descriptor for this call alone; nothing else owns it.
-            let accessory = unsafe { OwnedFd::from_raw_fd(fd) };
-            let laptop = device_key(&laptop)?;
-            let carrier = AccessoryStream::carrier(accessory)?;
-            json!(node.open_cable(carrier, laptop).await??.to_string())
-        }
+        Request::OpenCable { fd, laptop } => json!(open_cable(node, fd, &laptop).await?),
+        Request::OfferJoinCarrier { fd } => json!(node.offer_join_carrier(channel(fd)?).await?),
+        Request::JoinReaching => json!(node.join_reaching().await?),
+        Request::BluetoothChannel => json!(BLUETOOTH_PSM),
+        Request::OpenBluetooth { fd, laptop } => json!(open_bluetooth(node, fd, &laptop).await?),
         Request::Join { code, description } => {
             let code: PairingCode = code.trim().parse()?;
             let description = description.map(|about| about.to_string().into_bytes());
@@ -212,13 +221,15 @@ fn owned_files(fds: &[RawFd]) -> Result<Vec<File>, Failed> {
     if let Some(&bad) = fds.iter().find(|&&fd| fd < 0) {
         return Err(Failed::BadFd(bad));
     }
-    Ok(fds
-        .iter()
-        .map(|&fd| {
-            // SAFETY: the app detached each descriptor for this call alone; nothing else owns it.
-            File::from(unsafe { OwnedFd::from_raw_fd(fd) })
-        })
-        .collect())
+    fds.iter().map(|&fd| owned_fd(fd).map(File::from)).collect()
+}
+
+fn owned_fd(fd: RawFd) -> Result<OwnedFd, Failed> {
+    if fd < 0 {
+        return Err(Failed::BadFd(fd));
+    }
+    // SAFETY: the app detached this descriptor for this call alone; nothing else owns it.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
 pub(crate) fn transfer_json(event: TransferEvent) -> Value {
@@ -288,4 +299,24 @@ pub(crate) fn notice_json(notice: Notice) -> Value {
             "message": String::from_utf8_lossy(&message),
         }),
     }
+}
+
+async fn open_cable(node: &NodeHandle, fd: RawFd, laptop: &str) -> Result<String, Failed> {
+    let accessory = owned_fd(fd)?;
+    let laptop = device_key(laptop)?;
+    let carrier = AccessoryStream::carrier(accessory)?;
+    Ok(node.open_cable(carrier, laptop).await??.to_string())
+}
+
+async fn open_bluetooth(node: &NodeHandle, fd: RawFd, laptop: &str) -> Result<String, Failed> {
+    let carrier = channel(fd)?;
+    let laptop = device_key(laptop)?;
+    Ok(node.open_bluetooth(carrier, laptop).await??.to_string())
+}
+
+fn channel(fd: RawFd) -> Result<Carrier, Failed> {
+    let socket = UnixStream::from(owned_fd(fd)?);
+    socket.set_nonblocking(true).map_err(Failed::Channel)?;
+    let stream = tokio::net::UnixStream::from_std(socket).map_err(Failed::Channel)?;
+    Ok(Box::new(stream))
 }

@@ -242,8 +242,9 @@ full body; laptop → device `mars.device.info.ask {}`. The laptop's side: `../d
 ## Finding the laptop's group
 
 - `Presence` scans (LOW_POWER, filtered, a PendingIntent to `LaptopSeenReceiver`) for the
-  presence id of every laptop with a group and no network link, and joins on a sighting (once per
-  10 s). A failure comes back on the same intent as `EXTRA_ERROR_CODE`: the scan is started again
+  presence id of every laptop with no network link that has a group or no link at all. On a
+  sighting (once per 10 s) it joins the group, and opens a Bluetooth link to the device sighted
+  when there is no link (`BluetoothChannel.link`). A failure comes back on the same intent as `EXTRA_ERROR_CODE`: the scan is started again
   30 s later, doubling to 10 min until the next sighting. It is also started again after a failed
   join, when Bluetooth comes back on, and on screen-on when it is older than 5 min.
 - `ScanGate` (`ScanBudget`, pure, `ScanBudgetTest`): Android refuses a 5th scan start inside 30 s
@@ -268,6 +269,31 @@ full body; laptop → device `mars.device.info.ask {}`. The laptop's side: `../d
   and process starts. On every link the new lines go to the laptop as `mars.debug.log`
   `{lines: [...]}`; after a restart the saved lines count as new. Only the laptop's own group is
   named; any other is "another group", and no network or address is ever written.
+
+## Pairing and links over Bluetooth (`backends/mars/BluetoothChannel.kt`)
+
+When Wi-Fi can't reach the laptop (a guest network, a router that blocks the way), pairing goes
+over Bluetooth LE. `readCode` gives the laptop's `presence` id, the core's `bluetoothChannel` op the
+L2CAP PSM; the laptop advertises the presence id, connectable, and listens on that PSM.
+- `LaptopPairing.pairWith` runs `BluetoothChannel.carryJoin` beside the blocking `join` and
+  cancels it when `join` returns; the result never waits for it. It scans once (LOW_LATENCY, a
+  `ScanCallback`, filtered on the presence id, through `ScanGate`) for as long as the core's
+  `joinReaching` says the join still looks (polled every 0.5 s; never true within 2 s means Wi-Fi
+  already reached the laptop), so the core alone owns the deadline; and only while
+  `joinReaching` is true opens `createInsecureL2capChannel(psm)` and hands it over with
+  `offerJoinCarrier {fd}` (the core closes an fd it doesn't take). No BLUETOOTH_SCAN/CONNECT or
+  Bluetooth off: skipped.
+- `BluetoothChannel.link` opens a fresh channel to a device (scanning first if none is given)
+  and calls `openBluetooth {fd, laptop}`, in the background, one at a time per laptop; failures
+  only go to `LinkLog` ("bluetooth") and the next sighting tries again. A `join` answer with an
+  empty `address` paired over Bluetooth and links at once to the device found; after that the
+  sightings above open it (after a restart, or when Wi-Fi drops).
+- The core can't use a `BluetoothSocket`, so the app bridges it: `createSocketPair()`, one end
+  detached and handed over, two pump threads (16 KiB, flush per write) copy between the socket
+  and the other end. Either side ending shuts the pair down and closes the socket, so the other
+  pump and the core both see the end.
+- A row with `via: "bluetooth"` is linked but not on the network: Presence keeps scanning for
+  it, `Rejoin` keeps trying the group, and the screens say "over Bluetooth".
 
 ## The network it is on (`backends/mars/NetworkPlace.kt`)
 
