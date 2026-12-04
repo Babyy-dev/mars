@@ -91,6 +91,11 @@ void InkStroke::clear()
 
 QSGNode *InkStroke::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
+    const qsizetype n = m_points.size();
+    if (n < 2) {
+        delete old;
+        return nullptr;
+    }
     auto *node = static_cast<QSGGeometryNode *>(old);
     if (!node) {
         node = new QSGGeometryNode;
@@ -101,21 +106,18 @@ QSGNode *InkStroke::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         node->setFlag(QSGNode::OwnsMaterial);
     }
     SoftStrip strip;
-    const qsizetype n = m_points.size();
-    if (n > 1) {
-        strip.addLine(evenStrip(smoothed(m_points), kBodyHalfWidth, withAlpha(m_tail, kBodyAlpha)),
-                      glowLanes(kBodyHalfWidth));
-        const QList<QPointF> head = m_points.last(std::min(n, std::max(kHeadLeast, n / kHeadShare)));
-        strip.addLine(evenStrip(smoothed(head), kHeadHalfWidth, withAlpha(m_head, kHeadAlpha)),
-                      glowLanes(kHeadHalfWidth));
-        std::vector<StripPoint> tapered;
-        for (qsizetype i = 0; i < n; ++i) {
-            const double t = double(i) / double(n - 1);
-            const double width = kThinnest + kWidening * std::pow(t, kWideningPower);
-            tapered.push_back({m_points[i], width / 2, mixed(m_tail, m_head, t * t)});
-        }
-        strip.addLine(tapered, {{-1, -kEdge, 0}, {-1, kEdge, 1}, {1, -kEdge, 1}, {1, kEdge, 0}});
+    strip.addLine(evenStrip(smoothed(m_points), kBodyHalfWidth, withAlpha(m_tail, kBodyAlpha)),
+                  glowLanes(kBodyHalfWidth));
+    const QList<QPointF> head = m_points.last(std::min(n, std::max(kHeadLeast, n / kHeadShare)));
+    strip.addLine(evenStrip(smoothed(head), kHeadHalfWidth, withAlpha(m_head, kHeadAlpha)),
+                  glowLanes(kHeadHalfWidth));
+    std::vector<StripPoint> tapered;
+    for (qsizetype i = 0; i < n; ++i) {
+        const double t = double(i) / double(n - 1);
+        const double width = kThinnest + kWidening * std::pow(t, kWideningPower);
+        tapered.push_back({m_points[i], width / 2, mixed(m_tail, m_head, t * t)});
     }
+    strip.addLine(tapered, {{-1, -kEdge, 0}, {-1, kEdge, 1}, {1, -kEdge, 1}, {1, kEdge, 0}});
     QSGGeometry *geometry = node->geometry();
     geometry->setDrawingMode(QSGGeometry::DrawTriangles);
     geometry->allocate(strip.vertexCount());

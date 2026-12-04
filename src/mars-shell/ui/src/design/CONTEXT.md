@@ -66,6 +66,12 @@ Painted items and the singletons QML styles itself with.
   with vertex colours: the blur is lanes across the stroke (0, 0.5 at the edge, erf of the half
   width over sigma in the middle), round caps are fans with the same lanes, joins are mitred
   (a turn sharper than ~75° falls back to the segment's own normal).
+  Below two points it has no node at all, not an empty one: Qt's batch renderer leaves a node
+  with no vertices out of every batch, and a later `DirtyGeometry` never puts it back (unlike
+  `DirtyMaterial`, it doesn't ask for a rebuild). Until 6.12.1 some other full rebuild hid
+  this, because any opacity change forced one. Since 6.12.1 the loop stayed undrawn through
+  the whole drag and only appeared when release took its opacity below 1. A new node is
+  always batched.
 
 - `TerminalPicture` (terminalpicture.cpp): a recorded terminal screen (Settings > Terminal;
   qml/settings/CONTEXT.md, "Terminal"). Scene-graph text nodes with native rendering, as `Txt`
