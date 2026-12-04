@@ -4,6 +4,8 @@
 #   mars-osd volume up|down|+N|-N|mute      speaker volume (up/down: 5%)
 #   mars-osd mic mute                       turn the microphone off/on
 #   mars-osd brightness up|down|+N|-N       screen brightness (up/down: 5%)
+#   mars-osd kbd up|down|cycle              keyboard backlight, a step (cycle: up, and off
+#                                           after the brightest)
 #   mars-osd player next|previous|play-pause
 #   mars-osd show ICON TEXT                 a theme icon and a line of text
 #   mars-osd switch ICON on|off TEXT        something turned on/off: the icon, slashed when off
@@ -11,7 +13,7 @@
 # With no shell listening, mars-shell starts the chosen one and hands it the words.
 [ "${1:-}" = --daemon ] && exit 0  # (was the pop-up itself; mars-shell is autostarted now)
 if [ $# -eq 0 ]; then
-  sed -n '4,10s/^# //p' "$0" >&2
+  sed -n '4,12s/^# //p' "$0" >&2
   exit 2
 fi
 ~/.local/bin/mars-shell-send send osd "$@" 2>/dev/null && exit 0

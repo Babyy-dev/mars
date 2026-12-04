@@ -42,8 +42,6 @@ return by themselves when the flag drops.
   button code, which is also what libinput makes of a touchpad tap (`BTN_LEFT`). Tapping is a per-context setting and off by default in libinput, so each new
   touchpad gets it switched on when Hyprland's `input:touchpad:tap-to-click` is (Hyprland's
   default; asked once when the thread starts).
-- keyd grabs the built-in keyboard and types through its virtual keyboard, so each key arrives
-  once, from keyd's device.
 - Pointer motion wakes the thread too (the fd is shared by every device); libinput's dispatch
   of it is the only cost while the pointer moves.
 
@@ -83,7 +81,7 @@ return by themselves when the flag drops.
   the release pool is shorter, at 0.6 of the press's gain; no release cuts, no sound.
 - A key with its own feedback makes no sound: evdev codes from 113 (`KEY_MUTE`) up (volume,
   brightness, media, power, F13-F24, ...) except the Super keys (125, 126) and Compose (127).
-  The volume keys came from keyd's virtual keyboard and clicked on top of osd's volume sound.
+  The volume keys clicked on top of osd's volume sound.
 - A pointer button press plays a random cut of the press pool (one switch, many recordings), the
   right button its `right` cut when there is one; its release plays the release cut matching the
   index that press used.

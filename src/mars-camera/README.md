@@ -37,7 +37,9 @@ where it can and libcamera where it can't.
     is ended at once, and apps still reading get black frames, ten a second, so a call
     carries on with a black picture instead of a frozen one. Being in the runtime
     directory, the switch is back on after a reboot. mars-inbox reads the same file to say
-    "camera switched off" in a call and to stop sending its picture.
+    "camera switched off" in a call and to stop sending its picture. Without
+    `/dev/mars-camera` the key touches no file and says the camera can't be switched off
+    there, since a camera mars-camera doesn't run would stay live.
 - `stream.c` → `mars-camera-stream`: the GStreamer pipeline, run only by the monitor (it
   needs the fds below). Intel's `icamerasrc` where
   `/dev/ipu7-psys0` is usable and the plugin loads, `libcamerasrc` otherwise. Noise

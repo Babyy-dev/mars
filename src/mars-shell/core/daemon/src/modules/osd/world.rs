@@ -10,10 +10,23 @@ use super::actions::MuteChange;
 use super::actions::World;
 use crate::hub::Hub;
 use crate::modules::display;
+use crate::modules::display::Backlight;
+use crate::modules::display::BacklightError;
 
 pub(super) struct Desktop {
     hub: Hub,
     popups_shown: usize,
+}
+
+fn reading(light: Result<Option<Backlight>, BacklightError>) -> BacklightReading {
+    match light {
+        Ok(Some(light)) => BacklightReading::Read(light),
+        Ok(None) => BacklightReading::Missing,
+        Err(error) => {
+            log::warn!("osd: {error}");
+            BacklightReading::Unreadable
+        }
+    }
 }
 
 fn kind(device: Device) -> &'static str {
@@ -87,14 +100,11 @@ impl World for Desktop {
     }
 
     fn backlight(&mut self) -> BacklightReading {
-        match display::read_first() {
-            Ok(Some(backlight)) => BacklightReading::Read(backlight),
-            Ok(None) => BacklightReading::Missing,
-            Err(error) => {
-                log::warn!("osd: {error}");
-                BacklightReading::Unreadable
-            }
-        }
+        reading(display::read_first())
+    }
+
+    fn keyboard_light(&mut self) -> BacklightReading {
+        reading(display::read_keyboard())
     }
 
     fn brightnessctl(&mut self, args: &[String]) {

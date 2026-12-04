@@ -100,8 +100,6 @@ bluez
 # VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS
 # through systemd-resolved (replaces openresolv: root/apply.sh swaps them)
 wireguard-tools nftables systemd-resolvconf wgcf
-# Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
-keyd
 # building src/* (mars-press, mars-caret)
 base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # Rust builds (uwsm/env turns them on): sccache shares compiled crates between build
@@ -160,6 +158,9 @@ gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-
 gone: ghostty-git ghostty-shell-integration-git ghostty-terminfo-git
 # kitty: foot is the rescue terminal instead (its pieces go once kitty has left them orphaned)
 gone: kitty kitty-shell-integration? kitty-terminfo?
+# keyd: it grabbed every keyboard to turn the Copilot key into F24; Hyprland binds the
+# key's own chord (bindings/dictate.lua)
+gone: keyd
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 optional: aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)

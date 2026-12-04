@@ -85,6 +85,8 @@ swapfile=/swapfile
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
 # Nothing runs wifi-address through pkexec any more, so its rule goes
 old_wifi_rule=root/etc/polkit-1/rules.d/50-mars-wifi.rules
+# keyd's config from when it turned the Copilot key into F24 (keyd is a "gone:" package now)
+old_keyd_config=/etc/keyd/default.conf
 # systemd-oomd rules installed by hand before this repo held them: the one on user@.service let
 # it kill anything in the session, Hyprland and the shell included. root/etc/systemd/oomd.conf.d
 # and the slices' ManagedOOM settings replace them.
@@ -230,7 +232,7 @@ if [ "$mode" = check ]; then
   [ -n "${as_deps// }" ] && pending+=("keep when other apps are removed: $as_deps")
   [ -n "${gone// }" ] && pending+=("remove: $gone")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
-  for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
+  for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
     root/etc/systemd/oomd.conf.d/*.conf \
@@ -299,8 +301,7 @@ if [ "$mode" = check ]; then
   [ -e "$(record $old_wifi_rule)" ] && pending+=("remove /${old_wifi_rule#root/} (nothing uses it)")
   shell_unseen && has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
   session_at_boot && pending+=("start the desktop at boot, at the lock screen (mars-session@$owner; from the next restart)")
-  systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
-  systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
+  [ -e $old_keyd_config ] && pending+=("remove $old_keyd_config (Hyprland reads the Copilot key itself)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
   [ -e /var/lib/mars-vpn/profiles.json ] || pending+=("mars-vpn profile list")
   [ -e $address_kept ] || pending+=("saved Wi-Fi networks keep their hardware address")
@@ -348,11 +349,18 @@ for f in $(old_camera_build); do
   rm "$f"
 done
 rmdir /usr/libexec/libcamera /usr/local/share/camera-relay 2>/dev/null || true
+rm -f $old_keyd_config
 # what this setup replaced (anyrun: mars-shell's launcher), removed before the installs: a
 # replaced package can provide its replacement's name (ghostty-git: "ghostty"), which hides
 # that one from missing until it's gone. -n drops its config backups too; no -s: its
 # dependencies stay (anyrun's gtk4-layer-shell is mars-shell's as well)
 if [ -n "${gone// }" ]; then
+  # a service of a package that goes would keep running from its deleted file until the next
+  # restart (keyd, still grabbing the keyboards), and leave its enable link behind
+  # shellcheck disable=SC2086
+  for unit in $(pacman -Qlq $gone | grep -E '^/usr/lib/systemd/system/[^/]+\.(service|socket|timer|path)$'); do
+    systemctl disable --now "${unit##*/}" 2>/dev/null || true
+  done
   # shellcheck disable=SC2086
   pacman -Rn --noconfirm $gone || pkg_failed=1
   # shellcheck disable=SC2086
@@ -464,7 +472,7 @@ if camera_kernel_pending; then
   fi
 fi
 
-# hwdb: Fn+F5 as F21, so it gets through keyd (root/etc/udev/hwdb.d)
+# hwdb: the Galaxy Book's Fn+F5 as F21, one code for its touchpad toggle (root/etc/udev/hwdb.d)
 hwdb=0
 for src in root/etc/udev/hwdb.d/*.hwdb; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && hwdb=1
@@ -477,17 +485,6 @@ fi
 in_input || gpasswd -a "$owner" input >/dev/null
 in_network || gpasswd -a "$owner" network >/dev/null
 shell_unseen && once $shell_kept to_zsh
-# keyd turns the Copilot key into F24, dictation's key (root/etc/keyd)
-keyd=0
-for src in root/etc/keyd/*.conf; do
-  changed "$src" && install -Dm644 "$src" "/${src#root/}" && keyd=1
-done
-systemctl is-enabled -q keyd || systemctl enable --now keyd
-# A restart, not `keyd reload`: keyd 2.6.0 crashed reloading (segfault, 2026-11-11) and
-# stayed down. Also brings back a keyd that isn't running.
-if [ $keyd = 1 ] || ! systemctl is-active -q keyd; then
-  systemctl restart keyd
-fi
 
 # sudo drop-ins (root/etc/sudoers.d): each is checked with visudo on its own, then the whole
 # config again once it's in place, and taken back out if that fails, so a bad file can't

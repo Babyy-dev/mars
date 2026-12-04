@@ -13,7 +13,7 @@ these dicts (`control` is "volume" or "brightness"):
   `goldens/osd.jsonl` (stand-ins for the mixer, the backlight and playerctl: the same calls in
   the same order, and the same pop-ups).
 - The front door's `send osd ...` (mars-osd and the key bindings) and the commands `osd.volume
-  {step}`, `osd.mic`, `osd.brightness {step}`, `osd.player {cmd}`, `osd.show {icon, text, off?}` (`send osd switch ICON on|off TEXT`),
+  {step}`, `osd.mic`, `osd.brightness {step}`, `osd.kbd {step}`, `osd.player {cmd}`, `osd.show {icon, text, off?}` (`send osd switch ICON on|off TEXT`),
   `osd.level {icon, n, max}`, all done one at a time in arrival order.
   The acting ones are never merged when sent without an id: each wheel step and key press counts.
 
@@ -26,16 +26,18 @@ task, and each pop-up goes out as it is made ("Next" at once, the title after).
   (`mute: false` when raising unmutes). So the OSD's volume needs `--allow osd,audio`. The top
   is the output's `loudest` from `audio.effects`; above 1.0 the pop-up carries it as `top`, and
   the bar is drawn as a share of it.
-- Brightness: read from sysfs and stepped with brightnessctl (display's
-  `backlight.rs`), not through a display command: `--allow osd` is enough.
+- Brightness and the keyboard light: read from sysfs and set with brightnessctl (display's
+  `backlight.rs`, which also picks the keyboard's LED), not through a display command:
+  `--allow osd` is enough.
 - Player: `media.control {cmd, debounce: false}` (a key press is never dropped; the bar wheel's
   bursts are), and what playerctl told (status, xesam:title) is read from `media.now` after the
   same waits. Needs `--allow osd,media`.
 
 ## Rules
 
-- Wrong arguments are logged and give no pop-up. A backlight whose files don't read as numbers
-  stops the action the same way, as does a max_brightness of 0.
+- Wrong arguments are logged and give no pop-up. A backlight or keyboard light whose files
+  don't read as numbers stops the action too, as does a max_brightness of 0, logged as a read
+  failure, not as wrong arguments.
 - Raising the volume unmutes.
 - A step that moved the volume (not mute, not one pushing at either end)
   plays `audio-volume-change` through `sounds.play`, which drops a repeat within 150 ms.
@@ -45,3 +47,8 @@ task, and each pop-up goes out as it is made ("Next" at once, the title after).
   title is read again after 300 ms, because the player takes a moment to report the new track.
   Which player playerctl asks is mars-media's choice (the media module's).
 - `level` draws steps only up to 12; above that it is a plain bar.
+- The keyboard light moves 5 % of its max per key, as the screen does, and at least one of
+  its own levels (most have 2 or 3; some 100 or 255): `up`, `down`, nothing past either end.
+  `cycle` (the one-key kind, and the Galaxy Book's hotkey service) steps up the same way, and
+  from the brightest goes off. It always shows a `level` pop-up. A machine without one does
+  nothing.

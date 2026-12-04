@@ -7,6 +7,8 @@ use crate::modules::display::Backlight;
 use crate::modules::display::Direction;
 use crate::modules::display::Step;
 use crate::modules::display::Stepped;
+use crate::modules::display::keyboard_step;
+use crate::modules::display::set_level_command;
 use crate::modules::display::step_command;
 use crate::util::py;
 
@@ -16,11 +18,13 @@ const PLAYER_STATUS_SETTLE: Duration = Duration::from_millis(50);
 const PLAYER_TRACK_SETTLE: Duration = Duration::from_millis(300);
 const MOST_LEVEL_STEPS_DRAWN: i64 = 12;
 const VOLUME_SOUND: &str = "audio-volume-change";
+const KEYBOARD_LIGHT_ICON: &str = "keyboard-brightness-symbolic";
 
-pub(super) const ACTIONS: [&str; 7] = [
+pub(super) const ACTIONS: [&str; 8] = [
     "volume",
     "mic",
     "brightness",
+    "kbd",
     "player",
     "show",
     "switch",
@@ -39,6 +43,12 @@ pub(super) enum MuteChange {
     To(bool),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Refused {
+    WrongArguments,
+    Unreadable,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) enum BacklightReading {
     Missing,
@@ -52,6 +62,7 @@ pub(super) trait World {
     fn nudge(&mut self, device: Device, delta: f64);
     fn set_muted(&mut self, device: Device, change: MuteChange);
     fn backlight(&mut self) -> BacklightReading;
+    fn keyboard_light(&mut self) -> BacklightReading;
     fn brightnessctl(&mut self, args: &[String]);
     fn player(&mut self, command: &str);
     fn player_playing(&mut self) -> bool;
@@ -61,14 +72,14 @@ pub(super) trait World {
     fn sound(&mut self, event: &str);
 }
 
-fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
+fn volume(arg: &str, world: &mut dyn World) -> Result<(), Refused> {
     let (before, muted) = world.level(Device::Sink);
     let top = world.loudest(Device::Sink);
     let mut push = 0;
     if arg == "mute" {
         world.set_muted(Device::Sink, MuteChange::Toggle);
     } else {
-        let step = Step::parse(arg)?;
+        let step = Step::parse(arg).ok_or(Refused::WrongArguments)?;
         let up = step.direction == Direction::Up;
         if up && before >= SHARE_AT_TOP * top {
             push = 1;
@@ -92,7 +103,7 @@ fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
         popup["top"] = json!(top);
     }
     world.show(popup);
-    Some(())
+    Ok(())
 }
 
 fn mic(world: &mut dyn World) {
@@ -106,13 +117,13 @@ fn mic(world: &mut dyn World) {
     world.show(switch("audio-input-microphone-symbolic", !muted, text));
 }
 
-fn brightness(arg: &str, world: &mut dyn World) -> Option<()> {
+fn brightness(arg: &str, world: &mut dyn World) -> Result<(), Refused> {
     let backlight = match world.backlight() {
-        BacklightReading::Missing => return Some(()),
-        BacklightReading::Unreadable => return None,
+        BacklightReading::Missing => return Ok(()),
+        BacklightReading::Unreadable => return Err(Refused::Unreadable),
         BacklightReading::Read(backlight) => backlight,
     };
-    let step = Step::parse(arg)?;
+    let step = Step::parse(arg).ok_or(Refused::WrongArguments)?;
     let push = match step_command(&backlight, step) {
         Stepped::AtTop => 1,
         Stepped::AtFloor => -1,
@@ -127,17 +138,43 @@ fn brightness(arg: &str, world: &mut dyn World) -> Option<()> {
         ..
     } = backlight;
     let BacklightReading::Read(after) = world.backlight() else {
-        return None;
+        return Err(Refused::Unreadable);
     };
     if top == 0 {
-        return None;
+        return Err(Refused::Unreadable);
     }
     world.show(json!({
         "kind": "level", "icon": "sun", "value": after.brightness as f64 / top as f64,
         "before": now as f64 / top as f64, "muted": false, "push": push, "number": true,
         "control": "brightness",
     }));
-    Some(())
+    Ok(())
+}
+
+fn keyboard_light(arg: &str, world: &mut dyn World) -> Result<(), Refused> {
+    if !matches!(arg, "up" | "down" | "cycle") {
+        return Err(Refused::WrongArguments);
+    }
+    let light = match world.keyboard_light() {
+        BacklightReading::Missing => return Ok(()),
+        BacklightReading::Unreadable => return Err(Refused::Unreadable),
+        BacklightReading::Read(light) => light,
+    };
+    let top = light.max_brightness;
+    if top == 0 {
+        return Err(Refused::Unreadable);
+    }
+    let step = keyboard_step(top);
+    let wanted = match arg {
+        "down" => (light.brightness - step).max(0),
+        "cycle" if light.brightness >= top => 0,
+        _ => (light.brightness + step).min(top),
+    };
+    if wanted != light.brightness {
+        world.brightnessctl(&set_level_command(&light.name, wanted));
+    }
+    world.show(level_popup(KEYBOARD_LIGHT_ICON, wanted, top));
+    Ok(())
 }
 
 fn message(icon: &str, text: &str) -> Value {
@@ -188,18 +225,22 @@ fn player(arg: &str, world: &mut dyn World) {
     }
 }
 
-fn level(icon: &str, n: &str, top: &str) -> Option<Value> {
-    let n = py::int(n)?;
-    let top = 1.max(py::int(top)?);
+fn level(icon: &str, n: &str, top: &str) -> Result<Value, Refused> {
+    let number = |text: &str| py::int(text).ok_or(Refused::WrongArguments);
+    Ok(level_popup(icon, number(n)?, number(top)?))
+}
+
+fn level_popup(icon: &str, n: i64, top: i64) -> Value {
+    let top = 1.max(top);
     let steps = if top <= MOST_LEVEL_STEPS_DRAWN {
         top
     } else {
         0
     };
-    Some(json!({
+    json!({
         "kind": "level", "icon": icon, "value": n as f64 / top as f64, "before": null,
         "muted": false, "push": 0, "number": false, "steps": steps,
-    }))
+    })
 }
 
 #[must_use]
@@ -213,25 +254,35 @@ pub(super) fn act(args: &[String], world: &mut dyn World) {
         ["volume", arg] => volume(arg, world),
         ["mic"] | ["mic", _] => {
             mic(world);
-            Some(())
+            Ok(())
         }
         ["brightness", arg] => brightness(arg, world),
+        ["kbd", arg] => keyboard_light(arg, world),
         ["player", arg] => {
             player(arg, world);
-            Some(())
+            Ok(())
         }
         ["show", icon, text @ ..] => {
             world.show(message(icon, &text.join(" ")));
-            Some(())
+            Ok(())
         }
         ["switch", icon, state @ ("on" | "off"), text @ ..] => {
             world.show(switch(icon, *state == "on", &text.join(" ")));
-            Some(())
+            Ok(())
         }
         ["level", icon, n, top] => level(icon, n, top).map(|popup| world.show(popup)),
-        _ => None,
+        _ => Err(Refused::WrongArguments),
     };
-    if done.is_none() {
-        log::info!("osd: {}: refused (wrong arguments)", words.join(" "));
+    match done {
+        Ok(()) => {}
+        Err(Refused::WrongArguments) => {
+            log::info!("osd: {}: refused (wrong arguments)", words.join(" "));
+        }
+        Err(Refused::Unreadable) => {
+            log::warn!(
+                "osd: {}: not done (the light's level couldn't be read)",
+                words.join(" ")
+            );
+        }
     }
 }

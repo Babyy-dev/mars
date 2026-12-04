@@ -30,10 +30,10 @@ const MODS: [Modifier; 4] = [
 const SUPER: i64 = 64;
 const CTRL: i64 = 4;
 const SHIFT: i64 = 1;
-const LABELLED_CHORDS: [LabelledChord; 2] = [
+const LABELLED_CHORDS: [LabelledChord; 3] = [
     LabelledChord {
-        held: SHIFT,
-        key: "f23",
+        held: SUPER | SHIFT,
+        key: "code:201",
         label: "Copilot",
     },
     LabelledChord {
@@ -41,8 +41,13 @@ const LABELLED_CHORDS: [LabelledChord; 2] = [
         key: "xf86touchpadtoggle",
         label: "Touchpad",
     },
+    LabelledChord {
+        held: SUPER | CTRL,
+        key: "f24",
+        label: "Touchpad",
+    },
 ];
-const KEY_NAMES: [(&str, &str); 31] = [
+const KEY_NAMES: [(&str, &str); 35] = [
     ("return", "Enter"),
     ("grave", "`"),
     ("period", "."),
@@ -58,7 +63,6 @@ const KEY_NAMES: [(&str, &str); 31] = [
     ("right", "→"),
     ("up", "↑"),
     ("down", "↓"),
-    ("f24", "Copilot"),
     ("mouse:272", "Left drag"),
     ("mouse:273", "Right drag"),
     ("mouse:274", "Middle drag"),
@@ -74,6 +78,11 @@ const KEY_NAMES: [(&str, &str); 31] = [
     ("xf86monbrightnessdown", "Brightness Down"),
     ("xf86poweroff", "Power"),
     ("xf86touchpadtoggle", "Touchpad"),
+    ("xf86kbdbrightnessup", "Keyboard Light Up"),
+    ("xf86kbdbrightnessdown", "Keyboard Light Down"),
+    ("xf86kbdlightonoff", "Keyboard Light"),
+    ("xf86webcam", "Camera"),
+    ("xf86display", "Screens"),
 ];
 const DIGIT_ROW_KEYCODES: std::ops::RangeInclusive<i64> = 10..=19;
 const MINUS_KEYCODE: i64 = 20;
@@ -229,16 +238,17 @@ mod tests {
 
     #[test]
     fn a_labelled_key_hides_the_modifiers_it_sends() {
-        let window = combo(65, "F23", 0);
-        assert_eq!(window.config, "SUPER+SHIFT+f23");
-        assert_eq!(window.shown(), "Super+Copilot");
+        let window = combo(73, "", 201);
+        assert_eq!(window.config, "SUPER+ALT+SHIFT+code:201");
+        assert_eq!(window.shown(), "Alt+Copilot");
+        assert_eq!(combo(65, "", 201).shown(), "Copilot");
         assert_eq!(combo(68, "XF86TouchpadToggle", 0).shown(), "Touchpad");
-        assert_eq!(combo(4, "F24", 0).shown(), "Ctrl+Copilot");
+        assert_eq!(combo(68, "F24", 0).shown(), "Touchpad");
     }
 
     #[test]
     fn unnamed_labelled_keys_split_into_words() {
-        assert_eq!(combo(0, "XF86KbdLightOnOff", 0).key, "Kbd Light On Off");
+        assert_eq!(combo(0, "XF86TouchpadOff", 0).key, "Touchpad Off");
     }
 
     #[test]

@@ -101,11 +101,16 @@ pub(crate) fn floor_of(top: i64) -> i64 {
     1.max(py::round(top as f64 * FLOOR_SHARE))
 }
 
+#[must_use]
+pub(crate) fn keyboard_step(top: i64) -> i64 {
+    1.max(py::round(top as f64 * STEP_PERCENT as f64 / 100.0))
+}
+
 pub(crate) fn read_first() -> Result<Option<Backlight>, BacklightError> {
     level_of(panel_backlight(&sysroot()))
 }
 
-pub(super) fn read_keyboard() -> Result<Option<Backlight>, BacklightError> {
+pub(crate) fn read_keyboard() -> Result<Option<Backlight>, BacklightError> {
     level_of(keyboard_light(&sysroot()))
 }
 
@@ -144,13 +149,18 @@ pub(super) fn set_value(backlight: &Backlight, value: i64) -> Result<(), Backlig
 }
 
 pub(super) fn set_level(device: &str, value: i64) -> Result<(), BacklightError> {
-    brightnessctl(&[
+    brightnessctl(&set_level_command(device, value))
+}
+
+#[must_use]
+pub(crate) fn set_level_command(device: &str, value: i64) -> Vec<String> {
+    vec![
         "-q".into(),
         "-d".into(),
         device.into(),
         "set".into(),
         value.to_string(),
-    ])
+    ]
 }
 
 pub(super) fn step(step: Step) -> Result<(), BacklightError> {

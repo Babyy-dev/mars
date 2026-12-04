@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Turn the touchpad off and back on (Fn+F5, bindings/media.lua), with an OSD.
+# Turn the touchpad off and back on (the touchpad keys, bindings/media.lua), with an OSD.
 #
 #   mars-toggle-touchpad           flip it
+#   mars-toggle-touchpad on|off    turn it on or off (keys that send one or the other)
 #   mars-toggle-touchpad restore   reapply the current state (Hyprland forgets
 #                                  it on a config reload: bindings/media.lua runs this)
 #
@@ -23,7 +24,18 @@ if [[ $1 == restore ]]; then
   exit 0
 fi
 
-if [[ -e $FLAG ]]; then
+want=$1
+case $want in
+  on | off | "") ;;
+  *)
+    sed -n '4,7s/^# //p' "$0" >&2
+    exit 2
+    ;;
+esac
+[[ -z $want && -e $FLAG ]] && want=on
+[[ -z $want ]] && want=off
+
+if [[ $want == on ]]; then
   rm -f "$FLAG"
   set_enabled true
   state=on

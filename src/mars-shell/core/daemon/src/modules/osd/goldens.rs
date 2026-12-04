@@ -19,6 +19,7 @@ struct Recorded {
     shown: Vec<Value>,
     sounds: Vec<String>,
     backlight: Option<Backlight>,
+    keyboard: Option<Backlight>,
     brightness_after_brightnessctl: i64,
     status: String,
     title: String,
@@ -54,6 +55,11 @@ impl World for Recorded {
     }
     fn backlight(&mut self) -> BacklightReading {
         self.backlight
+            .clone()
+            .map_or(BacklightReading::Missing, BacklightReading::Read)
+    }
+    fn keyboard_light(&mut self) -> BacklightReading {
+        self.keyboard
             .clone()
             .map_or(BacklightReading::Missing, BacklightReading::Read)
     }
@@ -98,6 +104,7 @@ fn recorded_world(case: &Value) -> Recorded {
             brightness: case["now"].as_i64().unwrap(),
             max_brightness: case["top"].as_i64().unwrap(),
         }),
+        keyboard: None,
         brightness_after_brightnessctl: case["after_run"].as_i64().unwrap_or(0),
         status: case["status"].as_str().unwrap_or("").to_string(),
         title: case["title"].as_str().unwrap_or("").to_string(),
@@ -175,4 +182,73 @@ fn the_volume_sound_plays_only_when_a_step_moved_the_level() {
     assert!(sounds_after(1.0, false, "up").is_empty(), "at the top");
     assert!(sounds_after(0.0, false, "down").is_empty(), "at the bottom");
     assert!(sounds_after(0.5, false, "mute").is_empty());
+}
+
+fn keyboard_light_after(brightness: i64, top: i64, step: &str) -> (Vec<Value>, Vec<Value>) {
+    let mut world = recorded_world(&json!({}));
+    world.keyboard = Some(Backlight {
+        name: "tpacpi::kbd_backlight".to_string(),
+        brightness,
+        max_brightness: top,
+    });
+    actions::act(&["kbd".to_string(), step.to_string()], &mut world);
+    let shown = world.shown.iter().map(|p| p["value"].clone()).collect();
+    (world.calls, shown)
+}
+
+fn keyboard_light_set_to(level: &str) -> Vec<Value> {
+    vec![json!([
+        "brightnessctl",
+        "-q",
+        "-d",
+        "tpacpi::kbd_backlight",
+        "set",
+        level
+    ])]
+}
+
+#[test]
+fn keyboard_light_keys_step_once_and_cycle_through_off() {
+    let after = |brightness, step| keyboard_light_after(brightness, 2, step);
+    let set_to = keyboard_light_set_to;
+    assert_eq!(after(1, "up"), (set_to("2"), vec![json!(1.0)]));
+    assert_eq!(after(2, "up"), (Vec::new(), vec![json!(1.0)]), "at the top");
+    assert_eq!(after(1, "down"), (set_to("0"), vec![json!(0.0)]));
+    assert_eq!(
+        after(0, "down"),
+        (Vec::new(), vec![json!(0.0)]),
+        "already off"
+    );
+    assert_eq!(after(1, "cycle"), (set_to("2"), vec![json!(1.0)]));
+    assert_eq!(after(2, "cycle"), (set_to("0"), vec![json!(0.0)]));
+}
+
+#[test]
+fn keyboard_lights_with_many_levels_step_five_percent() {
+    let after = |brightness, step| keyboard_light_after(brightness, 255, step);
+    let set_to = keyboard_light_set_to;
+    assert_eq!(after(100, "up").0, set_to("113"));
+    assert_eq!(after(100, "down").0, set_to("87"));
+    assert_eq!(after(250, "up").0, set_to("255"), "stops at the top");
+    assert_eq!(after(5, "down").0, set_to("0"), "stops at off");
+    assert_eq!(
+        after(250, "cycle").0,
+        set_to("255"),
+        "the brightest before off"
+    );
+    assert_eq!(after(255, "cycle").0, set_to("0"));
+    assert_eq!(after(0, "cycle").0, set_to("13"));
+}
+
+#[test]
+fn keyboard_light_refuses_other_steps() {
+    let (calls, shown) = keyboard_light_after(1, 2, "+1");
+    assert!(calls.is_empty() && shown.is_empty());
+}
+
+#[test]
+fn keyboard_light_keys_do_nothing_without_a_keyboard_light() {
+    let mut world = recorded_world(&json!({}));
+    actions::act(&["kbd".to_string(), "up".to_string()], &mut world);
+    assert!(world.calls.is_empty() && world.shown.is_empty());
 }

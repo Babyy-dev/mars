@@ -489,9 +489,14 @@ _esc_calls = queue.Queue()
 
 def esc(on):
     """Esc cancels while a dictation is on, and is the app's again after. Done by one thread,
-    in order (a tap binds and unbinds within ms), so the key press isn't held up by hyprctl."""
-    _esc_calls.put('hl.bind("Escape", hl.dsp.exec_cmd("mars-dictate cancel"), { description = "Cancel dictation" })'
-                   if on else 'hl.unbind("Escape")')
+    in order (a tap binds and unbinds within ms), so the key press isn't held up by hyprctl.
+    While the Copilot key is held the firmware holds Super+Shift too, so Esc arrives as
+    Super+Shift+Esc then: both are bound, and no other Esc chord (Super+Esc and the like
+    keep their own binds)."""
+    _esc_calls.put('hl.bind("Escape", hl.dsp.exec_cmd("mars-dictate cancel"),'
+                   ' { description = "Cancel dictation" })'
+                   ' hl.bind("SUPER + SHIFT + Escape", hl.dsp.exec_cmd("mars-dictate cancel"))'
+                   if on else 'hl.unbind("Escape") hl.unbind("SUPER + SHIFT + Escape")')
 
 
 def _esc_worker():

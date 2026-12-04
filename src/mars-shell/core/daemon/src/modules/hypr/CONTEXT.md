@@ -50,8 +50,8 @@ fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel i
   1 SHIFT; X keycodes 10-19 are the digit row by position (10 is 1, 19 is 0), 20 `-`, 21 `=`;
   XF86 keys not in the name table split into words at capitals and digits. A labelled key that
   sends modifiers with it is shown as its label without them: the Copilot key reaches Hyprland as
-  F24 (keyd's chord, root/etc/keyd) or, with Super already held, as Super+Shift+F23; Fn+F5 as
-  Ctrl+Super+XF86TouchpadToggle (the firmware holds Ctrl+Super).
+  Super+Shift+code:201 (F23, which xkb names XF86TouchpadOff); touchpad keys sent as a chord as
+  Ctrl+Super+XF86TouchpadToggle or Ctrl+Super+F24 (the firmware holds Ctrl+Super).
 
 ## Sockets
 

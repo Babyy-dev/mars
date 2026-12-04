@@ -22,15 +22,37 @@ key("XF86MonBrightnessDown", "Brightness down", "osd-brightness-down", "mars-osd
 key("ALT + XF86MonBrightnessUp", "Brightness up precise", "osd-brightness-up", "mars-osd brightness +1")
 key("ALT + XF86MonBrightnessDown", "Brightness down precise", "osd-brightness-down", "mars-osd brightness -1")
 
--- Keyboard backlight hotkey never reaches Hyprland (the samsung_galaxybook driver
--- swallows it); mars-kbd-backlight-hotkey.service fixes its double-stepping.
--- Fn+F11 (camera) and Fn+F12 (Fn lock) are ACPI-only too: mars-fn-keys.service.
+-- Keyboard backlight keys. A driver that steps the light itself sends no key for it; one
+-- that sends these leaves the stepping to the desktop.
+-- The Galaxy Book's own hotkey steps twice per press: mars-kbd-backlight-hotkey.service.
+-- Fn+F11 (camera) and Fn+F12 (Fn lock) are ACPI-only there too: mars-fn-keys.service.
+key("XF86KbdBrightnessUp", "Keyboard light up", "", "mars-osd kbd up")
+key("XF86KbdBrightnessDown", "Keyboard light down", "", "mars-osd kbd down")
+-- The one-key kind steps through every level, off after the brightest, as the Galaxy Book's.
+key("XF86KbdLightOnOff", "Keyboard light", "", "mars-osd kbd cycle", { locked = true })
 
--- Fn+F5 arrives as F21 (root/etc/udev/hwdb.d/90-mars-keyboard.hwdb: keyd can't pass
--- the real touchpad keys). The firmware holds Ctrl+Super with it (Windows' touchpad
--- shortcut). restore runs on every config load, which forgets it.
+-- Touchpad keys. Keyboards that send the key as a chord hold Ctrl+Super with it (the
+-- touchpad shortcut of another system): xkb reads it as XF86TouchpadToggle where udev's
+-- hwdb maps it to F21 (the Galaxy Book's Fn+F5, root/etc/udev/hwdb.d), and as F24 where
+-- the firmware sends F24. restore runs on every config load, which forgets the state.
+key("XF86TouchpadToggle", "Toggle touchpad", "osd-touchpad", "mars-toggle-touchpad", { locked = true })
 key("CTRL + SUPER + XF86TouchpadToggle", "Toggle touchpad", "osd-touchpad", "mars-toggle-touchpad", { locked = true })
+key("CTRL + SUPER + F24", "Toggle touchpad", "osd-touchpad", "mars-toggle-touchpad", { locked = true })
+key("XF86TouchpadOn", "Touchpad on", "osd-touchpad", "mars-toggle-touchpad on", { locked = true })
+key("XF86TouchpadOff", "Touchpad off", "osd-touchpad", "mars-toggle-touchpad off", { locked = true })
 hl.exec_cmd("mars-toggle-touchpad restore")
+
+-- The camera key turns the camera apps see (mars-camera) off and on, as the Galaxy Book's
+-- Fn+F11 does through mars-fn-keys. Without mars-camera (no /dev/mars-camera) it only says
+-- the camera can't be switched off: a webcam it doesn't run stays live.
+key("XF86WebCam", "Toggle camera", "", "mars-toggle-camera", { locked = true })
+
+-- The screens key (Fn+F7 on many laptops, a picture of a screen) opens how the screens are
+-- arranged.
+key("XF86Display", "Arrange screens", "", "mars-shell open settings arrangement", {})
+
+-- XF86RFKill (airplane mode) has no bind: the kernel's rfkill-input turns every radio off
+-- and on by itself, and a bind would flip them back.
 
 -- Requires playerctl
 key("XF86AudioNext", "Next track", "media-next", "mars-osd player next", { locked = true })

@@ -6,7 +6,8 @@ mod lights;
 #[cfg(test)]
 pub(crate) use backlight::floor_of;
 pub(crate) use backlight::{
-    Backlight, Direction, Step, Stepped, brightnessctl, read_first, step_command,
+    Backlight, BacklightError, Direction, Step, Stepped, brightnessctl, keyboard_step, read_first,
+    read_keyboard, set_level_command, step_command,
 };
 pub(crate) use lights::{keyboard_light, name_of, panel_backlight};
 
@@ -38,8 +39,6 @@ use crate::util::inotify::Watch;
 use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
-use backlight::BacklightError;
-use backlight::read_keyboard;
 use backlight::sysroot;
 use boost::Boost;
 use idle::IdleDim;

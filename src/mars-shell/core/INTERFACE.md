@@ -327,7 +327,7 @@ bindings, setup.sh and mars-dictate send to.
 |---|---|---|
 | `ping`, `--daemon`, empty | nothing | same |
 | `toggle\|open\|close PANEL [ARGS]` | ui: event `ui.toggle\|ui.open\|ui.close {panel, args}` | core starts `mars-ui.service` and holds the message up to 5 s, then drops it (logged). |
-| `send osd volume\|mic\|brightness\|player\|show\|switch\|level …` | core `osd` | the action happens, no pop-up |
+| `send osd volume\|mic\|brightness\|kbd\|player\|show\|switch\|level …` | core `osd` | the action happens, no pop-up |
 | `send notifications dismiss-latest\|dismiss-all\|dnd …\|clear` | core `notify` | acts |
 | `send bar toggle\|show\|hide` | ui (`ui.send {panel:"bar", args}`) | dropped |
 | `send bar recording` | core `record` | acts |
@@ -2288,15 +2288,16 @@ placeholder. Nothing runs while the list is empty.
 - Events `osd.show {kind: "level"|"message", icon, text?, off?, value?, before?, muted?, push?: -1|0|1,
   number: b, steps?: i, control?: "sink"|"source"|"backlight"}`.
   Sent on the channel `osd`; `control` is "volume", "brightness", ….
-- Commands: `osd.volume {step}`, `osd.mic {}`, `osd.brightness {step}`, `osd.player {cmd}`
-  (play-pause: status after 50 ms, then icon + title; next/previous: "Next" at once, the new title
+- Commands: `osd.volume {step}`, `osd.mic {}`, `osd.brightness {step}`,
+  `osd.kbd {step: "up"|"down"|"cycle"}` (5 % of the light's max, at least one level; cycle goes off after the brightest), `osd.player {cmd}` (play-pause: status after 50 ms, then icon + title; next/previous: "Next" at once, the new title
   after 300 ms), `osd.show {icon, text, off?}` (a switch: the ui slashes the icon when off), `osd.level {icon, n, max}`. Other modules call the same
   internally (power profile changes, Fn lock, DND, copy code).
 - The pill's springs, drag, scroll and "ignore pop-ups while the finger holds the bar" are ui.
 - **Acting:** `osd.volume {step}` ("up", "down", "+N", "-N", "mute"),
-  `osd.mic`, `osd.brightness {step}`, `osd.player {cmd}` act, in order, never merged when sent
-  without an id; volume and mic go through `audio`'s commands (`--allow osd,audio`), the player
-  through `media.control` (`--allow osd,media`), brightness through brightnessctl itself.
+  `osd.mic`, `osd.brightness {step}`, `osd.kbd {step}`, `osd.player {cmd}` act, in order, never
+  merged when sent without an id; volume and mic go through `audio`'s commands
+  (`--allow osd,audio`), the player through `media.control` (`--allow osd,media`), brightness
+  and the keyboard light through brightnessctl itself.
 
 ### 3.13 `media`
 - Owns: MPRIS on the session bus (players appearing and going, `Identity`, `GetConnectionUnixProcessID`

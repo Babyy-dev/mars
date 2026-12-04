@@ -28,7 +28,7 @@ impl Module for Osd {
 
     fn latest_key(&self, verb: &str, _args: &Value) -> Option<String> {
         match verb {
-            "osd.volume" | "osd.mic" | "osd.brightness" | "osd.player" => None,
+            "osd.volume" | "osd.mic" | "osd.brightness" | "osd.kbd" | "osd.player" => None,
             other => Some(other.to_string()),
         }
     }
@@ -73,6 +73,7 @@ async fn answer(ctx: &Ctx, cmd: &Cmd) -> Result<Value, CmdError> {
         ],
         "osd.volume" => vec!["volume".into(), text("step")],
         "osd.brightness" => vec!["brightness".into(), text("step")],
+        "osd.kbd" => vec!["kbd".into(), text("step")],
         "osd.mic" => vec!["mic".into()],
         "osd.player" => vec!["player".into(), text("cmd")],
         other => return Err(CmdError::unknown(format!("no command {other}"))),

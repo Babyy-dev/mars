@@ -1,11 +1,8 @@
 # Fn+F5 (touchpad) as F21, which xkb reads as XF86TouchpadToggle.
 #
-# The keyboard sends it as KEY_TOUCHPAD_TOGGLE / _ON / _OFF (0x212-0x214), but
-# keyd's virtual keyboard can only emit codes below 0x200, so keyd drops them
-# and Hyprland never sees the key. F21 gets through.
-#
-# Like Fn+F12, the firmware may treat the key as a toggle and alternate the on
-# and off codes; all three become F21, so each press flips the touchpad
+# The keyboard sends it as KEY_TOUCHPAD_TOGGLE / _ON / _OFF (0x212-0x214). Like
+# Fn+F12, the firmware may treat the key as a toggle and alternate the on and
+# off codes; all three become F21, so each press flips the touchpad
 # (mars-toggle-touchpad, bindings/media.lua).
 evdev:atkbd:dmi:bvn*:bvr*:bd*:svn[sS][aA][mM][sS][uU][nN][gG]*:pn*940XHA*:*
  KEYBOARD_KEY_76=f21

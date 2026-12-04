@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# Switch the camera off and back on (Fn+F11, via mars-fn-keys).
+# Switch the camera off and back on (Fn+F11, via mars-fn-keys; the camera key elsewhere).
 #
 # The switch is a file mars-camera (src/mars-camera) looks for: while it's there the
 # sensor stays off and apps that read the camera get black, mid-call included. It lives
 # in the runtime directory, so like mic mute the camera is back on after a reboot.
+# Only the camera behind /dev/mars-camera (IPU7 machines) has the switch; any other
+# camera (a USB webcam) stays live, so there it says so instead of claiming "off".
+
+if [[ ! -e /dev/mars-camera ]]; then
+  mars-osd show camera-photo-symbolic "This camera can't be switched off here"
+  exit 1
+fi
 
 dir=${XDG_RUNTIME_DIR:-/run/user/$UID}/mars-camera
 switch=$dir/switched-off
