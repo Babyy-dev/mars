@@ -112,6 +112,14 @@ impl Service {
         self.call("Forget", &(id,), ANSWER_LIMIT).await
     }
 
+    pub(in crate::modules) async fn set_opens_links(
+        &self,
+        id: &str,
+        on: bool,
+    ) -> Result<bool, CallError> {
+        self.call("SetOpensLinks", &(id, on), ANSWER_LIMIT).await
+    }
+
     pub(in crate::modules) async fn ping(&self, id: &str) -> Result<bool, CallError> {
         self.call("Ping", &(id,), ANSWER_LIMIT).await
     }

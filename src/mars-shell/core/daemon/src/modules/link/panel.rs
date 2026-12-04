@@ -120,14 +120,27 @@ mod tests {
 
     fn linked() -> Vec<Device> {
         devices::listed(vec![
-            ("tab".into(), "Tab".into(), "wifi".into(), String::new()),
+            (
+                "tab".into(),
+                "Tab".into(),
+                "wifi".into(),
+                String::new(),
+                true,
+            ),
             (
                 "phone".into(),
                 "Phone".into(),
                 "cable".into(),
                 String::new(),
+                true,
             ),
-            ("away".into(), "Away".into(), String::new(), String::new()),
+            (
+                "away".into(),
+                "Away".into(),
+                String::new(),
+                String::new(),
+                true,
+            ),
         ])
     }
 

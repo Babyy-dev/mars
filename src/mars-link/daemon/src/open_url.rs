@@ -7,33 +7,22 @@ use crate::packet::URL_OPEN;
 
 const LONGEST_URL: usize = 8 * 1024;
 const SCHEMES: [&str; 2] = ["http://", "https://"];
-const OPENER: &str = "xdg-open";
 
 pub(crate) fn url_packet(url: &str) -> Result<Vec<u8>, String> {
     checked(url)?;
     Ok(Packet::new(URL_OPEN, json!({ "url": url })).to_bytes())
 }
 
-pub(crate) fn open_from_device(peer: PublicKey, body: &Value) {
+pub(crate) fn sent_url(peer: PublicKey, body: &Value) -> Option<String> {
     let Some(url) = body.get("url").and_then(Value::as_str) else {
         log::debug!("{peer} sent {URL_OPEN} without a url");
-        return;
+        return None;
     };
     if let Err(reason) = checked(url) {
         log::info!("{peer} sent a link that isn't opened: {reason}");
-        return;
+        return None;
     }
-    let url = url.to_owned();
-    tokio::spawn(async move {
-        let opened = tokio::process::Command::new(OPENER)
-            .arg(&url)
-            .kill_on_drop(false)
-            .status()
-            .await;
-        if let Err(error) = opened {
-            log::warn!("couldn't open a link from {peer}: {error}");
-        }
-    });
+    Some(url.to_owned())
 }
 
 fn checked(url: &str) -> Result<(), String> {

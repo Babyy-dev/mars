@@ -11,6 +11,7 @@ use super::reach::{self, Reach};
 use super::service::{Heard, Said, Service};
 use super::setup::{Setup, SetupStatus};
 use super::sound::{self, Sound};
+use super::switches::on;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
 use crate::util::bus_call::CallError;
@@ -39,7 +40,7 @@ pub(super) enum Came {
         answer: Result<bool, CallError>,
         reply: Reply,
     },
-    Forgotten {
+    DevicesAnswered {
         answer: Result<Vec<devices::Row>, CmdError>,
         reply: Reply,
     },
@@ -276,6 +277,10 @@ impl Linking {
                 Ok(device) => self.forget(device.key, cmd.reply),
                 Err(error) => cmd.reply.err(error),
             },
+            "link.open_links" => match (self.device_named_in(&cmd.args), on(&cmd.args)) {
+                (Ok(device), Ok(opens)) => self.set_opens_links(device.key, opens, cmd.reply),
+                (Err(error), _) | (_, Err(error)) => cmd.reply.err(error),
+            },
             "link.ping" => match self.device_named_in(&cmd.args) {
                 Ok(device) => self.ping(device, cmd.reply),
                 Err(error) => cmd.reply.err(error),
@@ -400,7 +405,15 @@ impl Linking {
         let (service, came) = (self.service.clone(), self.came.clone());
         self.ctx.spawn(async move {
             let answer = forgotten(&service, &key).await;
-            send_if_listening(&came, Came::Forgotten { answer, reply });
+            send_if_listening(&came, Came::DevicesAnswered { answer, reply });
+        });
+    }
+
+    fn set_opens_links(&self, key: String, on: bool, reply: Reply) {
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            let answer = opens_links_set(&service, &key, on).await;
+            send_if_listening(&came, Came::DevicesAnswered { answer, reply });
         });
     }
 
@@ -522,7 +535,7 @@ impl Linking {
                 }
                 Err(error) => reply.err(error),
             },
-            Came::Forgotten { answer, reply } => match answer {
+            Came::DevicesAnswered { answer, reply } => match answer {
                 Ok(rows) => {
                     self.show_devices(rows);
                     reply.send(Ok(json!({})));
@@ -834,6 +847,21 @@ async fn pairing_cancelled(service: &Service, what: &str) {
 
 async fn forgotten(service: &Service, key: &str) -> Result<Vec<devices::Row>, CmdError> {
     if !service.forget(key).await.map_err(|e| refused(&e))? {
+        return Err(CmdError::not_found(UNKNOWN_DEVICE.into()));
+    }
+    service.devices().await.map_err(|e| refused(&e))
+}
+
+async fn opens_links_set(
+    service: &Service,
+    key: &str,
+    on: bool,
+) -> Result<Vec<devices::Row>, CmdError> {
+    if !service
+        .set_opens_links(key, on)
+        .await
+        .map_err(|e| refused(&e))?
+    {
         return Err(CmdError::not_found(UNKNOWN_DEVICE.into()));
     }
     service.devices().await.map_err(|e| refused(&e))

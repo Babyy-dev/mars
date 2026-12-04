@@ -100,6 +100,7 @@ mod tests {
             "Tab".into(),
             link.into(),
             String::new(),
+            true,
         )])
     }
 

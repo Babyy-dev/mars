@@ -3,7 +3,6 @@ use mars_link_proto::PublicKey;
 use serde_json::Value;
 use serde_json::json;
 use tokio::sync::mpsc;
-use zbus::Connection;
 use zbus::object_server::SignalEmitter;
 
 use crate::app_log;
@@ -11,7 +10,10 @@ use crate::bus::LinkService;
 use crate::cameras::Cameras;
 use crate::clipboard::Clipboard;
 use crate::desktop_notice;
+use crate::desktop_notice::Note;
+use crate::desktop_notice::Notifier;
 use crate::devices::Devices;
+use crate::devices::device_name;
 use crate::displays::Displays;
 use crate::files::FileTransfers;
 use crate::media::Media;
@@ -52,6 +54,7 @@ pub(crate) struct FeatureParts {
     pub(crate) sound: Sound,
     pub(crate) cameras: Cameras,
     pub(crate) devices: Devices,
+    pub(crate) notifier: Notifier,
 }
 
 pub(crate) struct Features {
@@ -65,6 +68,7 @@ pub(crate) struct Features {
     sound: Sound,
     cameras: Cameras,
     devices: Devices,
+    notifier: Notifier,
 }
 
 impl Features {
@@ -80,6 +84,7 @@ impl Features {
             sound: parts.sound,
             cameras: parts.cameras,
             devices: parts.devices,
+            notifier: parts.notifier,
         }
     }
 
@@ -108,11 +113,7 @@ impl Features {
         match packet.kind.as_str() {
             CAPABILITIES => self.linked(emitter, peer, &packet.body).await?,
             PING => {
-                tokio::spawn(show_ping(
-                    emitter.connection().clone(),
-                    self.node.clone(),
-                    peer,
-                ));
+                tokio::spawn(show_ping(self.notifier.clone(), self.node.clone(), peer));
                 LinkService::pinged(emitter, &peer.to_string()).await?;
             }
             CABLE_PLUGGED => {
@@ -136,7 +137,7 @@ impl Features {
                     clipboard.on_packet(&packet);
                 }
             }
-            URL_OPEN => open_url::open_from_device(peer, &packet.body),
+            URL_OPEN => self.link_sent(peer, &packet.body),
             DEBUG_LOG => app_log::write(peer, &packet.body),
             DISPLAY => {
                 self.display_told(emitter, peer, packet.body).await?;
@@ -248,6 +249,22 @@ impl Features {
         Ok(())
     }
 
+    fn link_sent(&self, peer: PublicKey, body: &Value) {
+        let Some(url) = open_url::sent_url(peer, body) else {
+            return;
+        };
+        if self.devices.opens_links(&peer.to_string()) {
+            desktop_notice::open(url.into());
+            return;
+        }
+        tokio::spawn(offer_link(
+            self.notifier.clone(),
+            self.node.clone(),
+            peer,
+            url,
+        ));
+    }
+
     async fn send(&self, peer: PublicKey, packet: &Packet) {
         if self.node.send(peer, packet.to_bytes()).await.is_err() {
             log::debug!("{} was not sent: mars-link is stopping", packet.kind);
@@ -262,11 +279,19 @@ fn capabilities() -> Packet {
     )
 }
 
-async fn show_ping(bus: Connection, node: NodeHandle, peer: PublicKey) {
-    let Ok(Some(device)) = node.device(&peer.to_string()).await else {
-        return;
+async fn show_ping(notifier: Notifier, node: NodeHandle, peer: PublicKey) {
+    let name = device_name(&node, peer).await;
+    notifier.show(Note::plain(&name, PING_TEXT)).await;
+}
+
+async fn offer_link(notifier: Notifier, node: NodeHandle, peer: PublicKey, url: String) {
+    let name = device_name(&node, peer).await;
+    let summary = format!("{name} sent a link");
+    let note = Note {
+        opens: Some(url.clone().into()),
+        ..Note::plain(&summary, &url)
     };
-    if let Err(error) = desktop_notice::show(&bus, &device.name, PING_TEXT).await {
-        log::warn!("the ping from {} was not shown: {error}", device.name);
+    if notifier.show(note).await.is_none() {
+        log::info!("a link from {name} wasn't offered: no notification was shown");
     }
 }

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::look::Look;
 
-pub(in crate::modules) type Row = (String, String, String, String);
+pub(in crate::modules) type Row = (String, String, String, String, bool);
 
 const UNNAMED: &str = "Unnamed device";
 
@@ -44,10 +44,11 @@ pub(super) struct Device {
     pub name: String,
     pub look: Look,
     link: Link,
+    opens_links: bool,
 }
 
 impl Device {
-    fn from_row((key, name, link, _last_address): Row) -> Device {
+    fn from_row((key, name, link, _last_address, opens_links): Row) -> Device {
         let name = match name.trim() {
             "" => UNNAMED.to_string(),
             trimmed => trimmed.to_string(),
@@ -57,6 +58,7 @@ impl Device {
             name,
             look: Look::Idle,
             link: Link::named(&link),
+            opens_links,
         }
     }
 
@@ -70,6 +72,7 @@ impl Device {
             "name": self.name,
             "link": self.link.as_str(),
             "look": self.look.as_str(),
+            "opens_links": self.opens_links,
         })
     }
 }
@@ -83,7 +86,13 @@ mod tests {
     use super::*;
 
     fn row(key: &str, name: &str, link: &str) -> Row {
-        (key.into(), name.into(), link.into(), "192.0.2.7".into())
+        (
+            key.into(),
+            name.into(),
+            link.into(),
+            "192.0.2.7".into(),
+            true,
+        )
     }
 
     #[test]
@@ -98,10 +107,10 @@ mod tests {
         assert_eq!(
             shown,
             vec![
-                json!({"key": "a", "name": "phone", "link": "cable", "look": ""}),
-                json!({"key": "b", "name": "Phone", "link": "wifi", "look": ""}),
-                json!({"key": "c", "name": "Pad", "link": "wifi_direct", "look": ""}),
-                json!({"key": "d", "name": "Tablet", "link": "", "look": ""}),
+                json!({"key": "a", "name": "phone", "link": "cable", "look": "", "opens_links": true}),
+                json!({"key": "b", "name": "Phone", "link": "wifi", "look": "", "opens_links": true}),
+                json!({"key": "c", "name": "Pad", "link": "wifi_direct", "look": "", "opens_links": true}),
+                json!({"key": "d", "name": "Tablet", "link": "", "look": "", "opens_links": true}),
             ]
         );
     }
@@ -120,7 +129,7 @@ mod tests {
         let devices = listed(vec![row("a", "  ", "radio")]);
         assert_eq!(
             devices[0].json(),
-            json!({"key": "a", "name": UNNAMED, "link": "wifi", "look": ""})
+            json!({"key": "a", "name": UNNAMED, "link": "wifi", "look": "", "opens_links": true})
         );
     }
 

@@ -902,8 +902,8 @@ Glyphs are sent as Nerd Font code points.
   reached; the wording of a link is the UI's.
 - Phones and tablets paired with mars-link (`src/mars-link`, session bus `org.mars.Link`): the
   core of Settings > Phones & Tablets. link/CONTEXT.md has the service's facts.
-- State `link {present: b, devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct", look:
-  ""|"looking"|"not_found"}], pairing:
+- State `link {present: b, devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct"|"bluetooth", look:
+  ""|"looking"|"not_found", opens_links: b}], pairing:
   {rows: [s], closes_at, asking: {name, model, screen: Screen?, answered: b}?, ended:
   ""|"paired"|"declined"|"expired"|"failed"}?, setup: {state, closed, detail, ssid, password,
   rows: [s], phones, sent, total, downloads, closes_at}?}`. `present`: the service has an owner
@@ -914,6 +914,8 @@ Glyphs are sent as Nerd Font code points.
   `link.look`: "looking" from the command until the device is linked or `LOOK_LIMIT` (20 s)
   after mars-link took the call, then "not_found" until the device is linked or another look
   for it starts; "" otherwise, and always "" on a linked device. Kept in core's memory only.
+  `opens_links`: a link the device shares opens here at once (the default); false, it waits in
+  a notification with Open (kept by mars-link, the device's `SetOpensLinks`).
   `pairing` is null unless
   this core opened one: `rows` is the QR code's modules (`#` dark, one string per row, no
   margin), empty while the service is still making the code; `closes_at` is when the code
@@ -964,6 +966,8 @@ Glyphs are sent as Nerd Font code points.
     `link.cancel`). The pairing stays open.
   - `link.forget {key}`: unpairs; the reply follows the re-read list. `not_found` for a key not
     in `devices`.
+  - `link.open_links {key, on: b}`: whether links from the device open at once; the reply
+    follows the re-read list. `not_found` for a key not in `devices`.
   - `link.ping {key}`: sends the device a ping (it shows a notification); `failed` "NAME isn't
     connected" when it can't be reached.
   - `link.look {key}`: looks for the paired devices out of reach now (the service's

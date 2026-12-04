@@ -30,12 +30,17 @@ Subfolders keep their own CONTEXT.md: `setup/`, `files/` (with app updates), `me
 - `features.rs`: what each packet does. `mars.capabilities` comes from the device when a link
   opens (its own `incomingCapabilities` / `outgoingCapabilities`); the answer is ours, from
   `RECEIVED` / `SENT`, and the app shows only the features both sides speak. A new feature adds
-  its types there. `kdeconnect.ping`: the `Pinged` signal and a desktop notification
-  (`desktop_notice.rs`: the device's name and "Ping", sent without auto-start so a test bus
-  never starts a notification server). `mars.url.open` from a device (the app's share sheet):
-  `open_url.rs` checks the link with the same rule as `OpenUrl` (http or https, a host, no
-  spaces, at most 8 KiB) and hands it to `xdg-open` at once, no prompt: only a paired device's
-  user can send one. `mars.cable.plugged`: see the cable below.
+  its types there. Every desktop notification goes through one `Notifier`
+  (`desktop_notice.rs`): sent without auto-start, so a test bus never starts a notification
+  server; bodies markup-escaped, since the server reads them as markup; one listener for the
+  Open (default) action, which `xdg-open`s what the note carries. `kdeconnect.ping`: the
+  `Pinged` signal and a notification (the device's name and "Ping"). `mars.url.open` from a
+  device (the app's share sheet): `open_url.rs` checks the link with the same rule as
+  `OpenUrl` (http or https, a host, no spaces, at most 8 KiB) and it opens at once: only a
+  paired device's user can send one. A device whose `opens_links` is off (`SetOpensLinks`,
+  kept in `devices.json`, shown in `Devices()`) gets a notification instead ("NAME sent a
+  link", the link, Open); clicking it or Open opens the link, closing it drops it.
+  `mars.cable.plugged`: see the cable below.
 - `devices.rs`: the one registry of per-device facts. Kept across restarts in `devices.json`:
   face, the last `mars.display` body, model, android, the last link (unix seconds, stamped
   when the device links and when it unlinks, so a daemon that dies mid-link still has the
@@ -207,8 +212,10 @@ display is on is unplaced for pointer sharing (`Pointers::set_output`, with its 
 ## D-Bus
 
 `org.mars.Link` on the session bus, object `/org/mars/Link`, interface `org.mars.Link1`:
-`Devices() -> a(ssss)` (key, name, link: "" (not linked), "cable", "wifi_direct" (the network
-link runs through the laptop's direct group) or "wifi" (any other network), last address),
+`Devices() -> a(ssssb)` (key, name, link: "" (not linked), "cable", "wifi_direct" (the network
+link runs through the laptop's direct group), "bluetooth" or "wifi" (any other network), last
+address, opens links), `SetOpensLinks(sb) -> b` (false for a device not paired; emits
+`DevicesChanged`),
 `StartPairing() -> s` (the pairing code text), `PairingClosesAt() -> t` (unix seconds the open
 window ends; 0 when none), `AnswerPairing(b) -> b` (false when no request is waiting),
 `CancelPairing()`, `Forget(s) -> b`, `Ping(s) -> b`, `LookNow()`; signals `DevicesChanged`,

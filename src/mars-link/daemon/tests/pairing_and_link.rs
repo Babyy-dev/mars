@@ -47,7 +47,8 @@ async fn a_paired_device_is_dialled_after_its_beacon_and_pings_both_ways() {
 
     let (code, paired) = pair(&proxy, &device).await;
     assert_eq!(paired.peer, laptop);
-    let devices: Vec<(String, String, String, String)> = proxy.call("Devices", &()).await.unwrap();
+    let devices: Vec<(String, String, String, String, bool)> =
+        proxy.call("Devices", &()).await.unwrap();
     assert_eq!(devices[0].1, "Test tablet");
     assert_eq!(devices[0].2, "");
 

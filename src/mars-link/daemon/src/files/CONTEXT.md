@@ -9,7 +9,7 @@ The daemon's side of `../../../files` (see its CONTEXT.md for the wire and flow 
   else `~/Downloads`, in `mars-link/`. Each is written as `.mars-link-<transfer>-<index>.part`
   and renamed with `RENAME_NOREPLACE` to its name, or "name (2).ext", "(3)" ...: never over
   another file. Unfinished parts are deleted.
-- Notifications (`notices.rs`, no auto-start): a progress one (suppress-sound, `value` hint)
+- Notifications (the daemon's one `Notifier`, `../desktop_notice.rs`): a progress one (suppress-sound, `value` hint)
   once a transfer has run 2 s, every 2 s, replaced by the end: "Sent 2 photos to Tab", "Saved
   boarding-pass.pdf" with an Open default action (`xdg-open` the file, or the folder for
   several), "Couldn't send ... " with why. Canceling here just closes it. Wording in `words.rs`.

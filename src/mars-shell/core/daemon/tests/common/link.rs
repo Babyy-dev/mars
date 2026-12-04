@@ -22,6 +22,7 @@ pub type ScreenRow = (
     Vec<(String, i32, i32, i32, i32, String)>,
 );
 
+pub type DeviceRow = (String, String, String, String, bool);
 pub type SoundRow = (String, String, String, String, String, String);
 pub type TogetherRow = (Vec<String>, String);
 
@@ -47,7 +48,7 @@ pub type PointerRow = (
 
 #[derive(Clone, Default)]
 pub struct State {
-    pub devices: Vec<(String, String, String, String)>,
+    pub devices: Vec<DeviceRow>,
     pub calls: Vec<String>,
     pub open: bool,
     pub waiting: bool,
@@ -133,7 +134,7 @@ impl LinkIface {
     #[zbus(signal)]
     async fn pairing_code_changed(emitter: &SignalEmitter<'_>, code: &str) -> zbus::Result<()>;
 
-    fn devices(&self) -> Vec<(String, String, String, String)> {
+    fn devices(&self) -> Vec<DeviceRow> {
         self.state.lock().unwrap().devices.clone()
     }
 
@@ -198,6 +199,24 @@ impl LinkIface {
             Self::devices_changed(&emitter).await.unwrap();
         }
         forgotten
+    }
+
+    async fn set_opens_links(
+        &self,
+        device: &str,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> bool {
+        let paired = {
+            let mut state = self.state.lock().unwrap();
+            state.calls.push(format!("SetOpensLinks {device} {on}"));
+            let row = state.devices.iter_mut().find(|row| row.0 == device);
+            row.map(|row| row.4 = on).is_some()
+        };
+        if paired {
+            Self::devices_changed(&emitter).await.unwrap();
+        }
+        paired
     }
 
     fn ping(&self, device: &str) -> bool {
@@ -398,8 +417,8 @@ pub struct Fake {
 }
 
 #[must_use]
-pub fn device(id: &str, name: &str, via: &str) -> (String, String, String, String) {
-    (id.into(), name.into(), via.into(), "192.0.2.7".into())
+pub fn device(id: &str, name: &str, via: &str) -> DeviceRow {
+    (id.into(), name.into(), via.into(), "192.0.2.7".into(), true)
 }
 
 impl Fake {

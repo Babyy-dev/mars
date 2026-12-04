@@ -51,6 +51,7 @@ use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
 use crate::cameras::Cameras;
 use crate::clipboard::Clipboard;
+use crate::desktop_notice::Notifier;
 use crate::devices::Devices;
 use crate::displays::Displays;
 use crate::features::FeatureParts;
@@ -175,7 +176,12 @@ async fn run(options: Options) -> anyhow::Result<()> {
     let _displays = displaying.run(bus.clone());
     let _sound = sounding.run(bus.clone());
     let _cameras = filming.run(bus.clone());
-    let _file_transfers = tokio::spawn(files.clone().follow(bus.clone(), file_events));
+    let notifier = Notifier::new(&bus).await;
+    let _file_transfers = tokio::spawn(files.clone().follow(
+        bus.clone(),
+        notifier.clone(),
+        file_events,
+    ));
     let _group_signalling = tokio::spawn(bus::signal_group(
         bus.clone(),
         reach.group_state().changes(),
@@ -197,6 +203,7 @@ async fn run(options: Options) -> anyhow::Result<()> {
         sound: sound.clone(),
         cameras,
         devices: devices.clone(),
+        notifier,
     });
     let _signalling = tokio::spawn(bus::signal_notices(
         bus,

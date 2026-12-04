@@ -24,7 +24,7 @@ const EXIT_USAGE: i32 = 2;
 const EXIT_INTERRUPTED: i32 = 130;
 const PERCENT: u64 = 100;
 
-type DeviceRow = (String, String, String, String);
+pub(crate) type DeviceRow = (String, String, String, String, bool);
 
 struct Request {
     to: Option<String>,
@@ -157,15 +157,15 @@ fn pick(devices: &[DeviceRow], to: Option<&str>) -> anyhow::Result<(String, Stri
     let names = || {
         devices
             .iter()
-            .map(|(_, name, _, _)| name.as_str())
+            .map(|(_, name, ..)| name.as_str())
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let linked = |(_, _, link, _): &&DeviceRow| !link.is_empty();
+    let linked = |(_, _, link, ..): &&DeviceRow| !link.is_empty();
     let Some(to) = to else {
         let linked: Vec<&DeviceRow> = devices.iter().filter(linked).collect();
         return match linked.as_slice() {
-            [(key, name, _, _)] => Ok((key.clone(), name.clone())),
+            [(key, name, ..)] => Ok((key.clone(), name.clone())),
             [] if devices.is_empty() => anyhow::bail!("no phone or tablet is paired"),
             [] => anyhow::bail!("no phone or tablet is linked right now"),
             _ => anyhow::bail!(
@@ -176,7 +176,7 @@ fn pick(devices: &[DeviceRow], to: Option<&str>) -> anyhow::Result<(String, Stri
     };
     let matching: Vec<&DeviceRow> = devices
         .iter()
-        .filter(|(key, name, _, _)| name.eq_ignore_ascii_case(to) || key.starts_with(to))
+        .filter(|(key, name, ..)| name.eq_ignore_ascii_case(to) || key.starts_with(to))
         .collect();
     match matching.as_slice() {
         [device] if linked(device) => Ok((device.0.clone(), device.1.clone())),
@@ -225,6 +225,7 @@ mod tests {
             name.to_owned(),
             link.to_owned(),
             String::new(),
+            true,
         )
     }
 

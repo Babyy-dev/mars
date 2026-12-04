@@ -313,3 +313,13 @@ fn the_controls_an_app_cannot_do_follow_its_capabilities() {
     );
     assert!(!again);
 }
+
+#[test]
+fn links_open_until_turned_off_and_the_choice_outlives_the_daemon_but_not_a_forget() {
+    let (dir, devices) = devices();
+    assert!(devices.opens_links(KEY));
+    devices.set_opens_links(KEY, false);
+    assert!(!Devices::load(dir.path()).opens_links(KEY));
+    devices.sync(&[]);
+    assert!(Devices::load(dir.path()).opens_links(KEY));
+}

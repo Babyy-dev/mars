@@ -7,9 +7,11 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use mars_link_core::DeviceView;
+use mars_link_core::NodeHandle;
 use mars_link_core::lock;
 use mars_link_pointer::Display;
 use mars_link_pointer::Screen;
+use mars_link_proto::PublicKey;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -26,6 +28,7 @@ use crate::state_files::read_json;
 use crate::state_files::write_private_json;
 
 const KEPT_FILE: &str = "devices.json";
+const UNKNOWN_DEVICE: &str = "A device";
 const INCOMING: &str = "incomingCapabilities";
 const CONTROLS: [(&str, &str); 4] = [
     ("sound", mars_link_audio::packets::SPEAKER),
@@ -48,6 +51,8 @@ struct Kept {
     android: Option<String>,
     #[serde(default)]
     last_linked: Option<u64>,
+    #[serde(default)]
+    asks_before_links: bool,
 }
 
 #[derive(Default)]
@@ -281,6 +286,23 @@ impl Devices {
         true
     }
 
+    pub(crate) fn opens_links(&self, device: &str) -> bool {
+        !lock(&self.book)
+            .records
+            .get(device)
+            .is_some_and(|record| record.kept.asks_before_links)
+    }
+
+    pub(crate) fn set_opens_links(&self, device: &str, on: bool) {
+        let mut book = lock(&self.book);
+        book.records
+            .entry(device.to_owned())
+            .or_default()
+            .kept
+            .asks_before_links = !on;
+        self.save(&book);
+    }
+
     pub(crate) fn info(&self, paired: &[String]) -> Vec<DeviceInfoRow> {
         let book = lock(&self.book);
         let mut rows: Vec<DeviceInfoRow> = paired
@@ -381,6 +403,14 @@ impl Devices {
             log::warn!("devices: {KEPT_FILE} could not be written: {error}");
         }
     }
+}
+
+pub(crate) async fn device_name(node: &NodeHandle, peer: PublicKey) -> String {
+    node.device(&peer.to_string())
+        .await
+        .ok()
+        .flatten()
+        .map_or_else(|| UNKNOWN_DEVICE.to_owned(), |device| device.name)
 }
 
 fn linking_turned(book: &mut Book, turned: &[(String, bool)]) -> Vec<String> {

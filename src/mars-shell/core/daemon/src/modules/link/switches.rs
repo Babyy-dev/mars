@@ -37,7 +37,7 @@ fn source(key: String, on: bool) -> String {
     if on { key } else { THE_LAPTOP.to_string() }
 }
 
-fn on(args: &Value) -> Result<bool, CmdError> {
+pub(super) fn on(args: &Value) -> Result<bool, CmdError> {
     args.get("on")
         .and_then(Value::as_bool)
         .ok_or_else(|| CmdError::bad_request(ON_NEEDED.into()))

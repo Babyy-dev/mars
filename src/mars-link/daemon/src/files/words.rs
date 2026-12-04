@@ -13,7 +13,6 @@ use super::FAILED;
 use super::Job;
 use super::REFUSED;
 
-pub(crate) const UNKNOWN_DEVICE: &str = "A device";
 const KILO: f64 = 1000.0;
 const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
 

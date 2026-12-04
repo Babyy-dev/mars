@@ -58,6 +58,7 @@ struct DeviceRow {
     name: String,
     link: String,
     address: String,
+    opens_links: bool,
 }
 
 pub(crate) struct LinkService {
@@ -80,6 +81,7 @@ impl LinkService {
             .into_iter()
             .map(|device| DeviceRow {
                 link: device.link.map_or("", LinkKind::as_str).to_owned(),
+                opens_links: self.devices.opens_links(&device.key),
                 key: device.key,
                 name: device.name,
                 address: device.address,
@@ -143,6 +145,21 @@ impl LinkService {
         let key = device_key(device)?;
         self.devices.forget(device);
         self.node.forget(key).await.map_err(stopping)
+    }
+
+    async fn set_opens_links(
+        &self,
+        device: &str,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> fdo::Result<bool> {
+        device_key(device)?;
+        let paired = self.node.device(device).await.map_err(stopping)?.is_some();
+        if paired {
+            self.devices.set_opens_links(device, on);
+            LinkService::devices_changed(&emitter).await?;
+        }
+        Ok(paired)
     }
 
     fn pair_bluetooth(&self, device: &str) -> fdo::Result<bool> {
@@ -498,10 +515,9 @@ mod tests {
 
     #[test]
     fn rows_keep_the_tuple_signatures_clients_read() {
-        assert_eq!(
-            DeviceRow::SIGNATURE,
-            <(String, String, String, String)>::SIGNATURE
-        );
+        let device_row = <(String, String, String, String, bool)>::SIGNATURE;
+        assert_eq!(DeviceRow::SIGNATURE, device_row);
+        assert_eq!(crate::send_command::DeviceRow::SIGNATURE, device_row);
         assert_eq!(
             FaceRow::SIGNATURE,
             <(String, Vec<String>, String)>::SIGNATURE

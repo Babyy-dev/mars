@@ -189,7 +189,7 @@ pub(crate) async fn announce_and_be_dialled(
 
 pub(crate) async fn wait_until_linked(proxy: &Proxy<'_>) {
     for _ in 0..100 {
-        let devices: Vec<(String, String, String, String)> =
+        let devices: Vec<(String, String, String, String, bool)> =
             proxy.call("Devices", &()).await.unwrap();
         if devices[0].2 == "wifi" {
             return;

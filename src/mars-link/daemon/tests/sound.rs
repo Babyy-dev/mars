@@ -685,7 +685,7 @@ async fn relinked(proxy: &Proxy<'_>, pairing: &Pairing) -> Linked {
     let (stream, records, session) =
         announce_and_be_dialled(&pairing.device, &pairing.code, &pairing.paired).await;
     for _ in 0..100 {
-        let devices: Vec<(String, String, String, String)> =
+        let devices: Vec<(String, String, String, String, bool)> =
             proxy.call("Devices", &()).await.unwrap();
         if devices.iter().any(|row| row.0 == key && row.2 == "wifi") {
             break;

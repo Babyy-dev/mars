@@ -1,6 +1,5 @@
 mod app_update;
 mod downloads;
-mod notices;
 pub(crate) mod words;
 
 use std::collections::HashMap;
@@ -33,11 +32,12 @@ use self::app_update::Retry;
 use self::app_update::UpdateEnded;
 use self::downloads::DownloadSinks;
 use self::downloads::PathSources;
-use self::notices::Note;
-use self::notices::Notifier;
 use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
+use crate::desktop_notice::Note;
+use crate::desktop_notice::Notifier;
 use crate::devices::Devices;
+use crate::devices::device_name;
 
 const NOTE_AFTER: Duration = Duration::from_secs(2);
 const NOTE_EVERY: Duration = Duration::from_secs(2);
@@ -203,9 +203,9 @@ impl FileTransfers {
     pub(crate) async fn follow(
         self,
         bus: Connection,
+        notifier: Notifier,
         mut events: mpsc::UnboundedReceiver<TransferEvent>,
     ) {
-        let notifier = Notifier::new(&bus).await;
         let emitter = SignalEmitter::new(&bus, OBJECT_PATH).expect("the object path is valid");
         while let Some(event) = events.recv().await {
             let changed = match event {
@@ -265,7 +265,7 @@ impl FileTransfers {
         files: Vec<FileInfo>,
         notifier: &Notifier,
     ) -> Option<TransferRow> {
-        let device = self.device_name(peer).await;
+        let device = device_name(&self.node, peer).await;
         let total: u64 = files.iter().map(|file| file.size).sum();
         let Some(folder) = downloads::folder() else {
             if self.transfers.refuse(transfer, Refusal::Declined) {
@@ -373,7 +373,7 @@ impl FileTransfers {
                         summary: &summary,
                         body: &ending.body,
                         progress: None,
-                        opens: ending.opens,
+                        opens: ending.opens.map(PathBuf::into_os_string),
                     })
                     .await;
             }
@@ -384,15 +384,6 @@ impl FileTransfers {
             }
         }
         Some(row(transfer, &job, state, detail))
-    }
-
-    async fn device_name(&self, peer: PublicKey) -> String {
-        self.node
-            .device(&peer.to_string())
-            .await
-            .ok()
-            .flatten()
-            .map_or_else(|| words::UNKNOWN_DEVICE.to_owned(), |device| device.name)
     }
 
     fn jobs(&self) -> MutexGuard<'_, HashMap<TransferId, Job>> {

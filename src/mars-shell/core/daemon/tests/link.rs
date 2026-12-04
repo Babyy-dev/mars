@@ -304,6 +304,40 @@ fn a_device_can_be_pinged_and_forgotten() {
 }
 
 #[test]
+fn links_from_a_device_can_be_set_to_wait_for_open() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(&bus.address, three_devices()));
+    let core = link_core(&bus);
+    eventually(LONG_WAIT, || {
+        link(&core)["devices"]
+            .as_array()
+            .is_some_and(|d| d.len() == 3)
+    });
+    let opens = |core: &Core| -> Vec<Value> {
+        link(core)["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["opens_links"].clone())
+            .collect()
+    };
+    assert_eq!(opens(&core), [json!(true), json!(true), json!(true)]);
+    let mut ui = core.client(Role::Ui);
+
+    ui.call("link.open_links", json!({"key": "phone-key", "on": false}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(opens(&core), [json!(true), json!(false), json!(true)]);
+    let refused = ui
+        .call("link.open_links", json!({"key": "phone-key"}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, "bad_request");
+    assert_eq!(fake.calls(), ["SetOpensLinks phone-key false"]);
+}
+
+#[test]
 fn an_observing_core_changes_nothing() {
     let bus = Bus::start(BusKind::Session);
     let rt = runtime();
@@ -322,6 +356,7 @@ fn an_observing_core_changes_nothing() {
         ("link.pair", json!({})),
         ("link.setup", json!({})),
         ("link.forget", json!({"key": "phone-key"})),
+        ("link.open_links", json!({"key": "phone-key", "on": false})),
         ("link.ping", json!({"key": "phone-key"})),
         ("link.look", json!({"key": "tablet-key"})),
         (

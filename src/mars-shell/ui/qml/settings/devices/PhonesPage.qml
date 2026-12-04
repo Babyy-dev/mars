@@ -46,6 +46,10 @@ SettingsPage {
 
     Topic { id: linkTopic; name: "link" }
     HeldPick { id: setupAsk; inEffect: page.settingUp }
+    RowAccordion {
+        id: accordion
+        box: page.scroller
+    }
     aside: Menu { id: menu }
     Pending { id: opening; active: page.livePairing !== null && !page.cardOpen }
     Timer {
@@ -63,9 +67,26 @@ SettingsPage {
         title: modelData.name
         titleLines: 2
         readonly property bool away: modelData.link === ""
+        readonly property bool opensLinks: modelData.opens_links
         readonly property string look: away ? modelData.look ?? "" : ""
         sub: away ? Format.lookWords(look) || "Not nearby" : `Connected · ${Format.linkName(modelData.link)}`
         subDot: away ? "" : "on"
+        clickable: true
+        expanded: accordion.opened === modelData.key
+        onClicked: accordion.toggle(phoneRow, modelData.key)
+        detail: Component {
+            SettingsRow {
+                nested: true
+                title: "Open shared links"
+                sub: phoneRow.opensLinks ? "Right away" : "After you press Open in a notification"
+                trail: Component {
+                    Switch {
+                        checked: phoneRow.opensLinks
+                        act: (on, done) => page.run("link.open_links", { key: phoneRow.modelData.key, on: on }, done)
+                    }
+                }
+            }
+        }
         trail: Component {
             Row {
                 spacing: Tokens.controlGap
