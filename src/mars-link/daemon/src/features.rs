@@ -15,6 +15,7 @@ use crate::devices::Devices;
 use crate::displays::Displays;
 use crate::files::FileTransfers;
 use crate::media::Media;
+use crate::open_url;
 use crate::packet::CABLE_PLUGGED;
 use crate::packet::CAPABILITIES;
 use crate::packet::CLIPBOARD;
@@ -32,6 +33,7 @@ use crate::packet::RECEIVED;
 use crate::packet::SENT;
 use crate::packet::UPDATE_CHECK;
 use crate::packet::UPDATE_LATEST;
+use crate::packet::URL_OPEN;
 use crate::pairing_request::Asker;
 use crate::pointers::Pointers;
 use crate::sound::Sound;
@@ -134,6 +136,7 @@ impl Features {
                     clipboard.on_packet(&packet);
                 }
             }
+            URL_OPEN => open_url::open_from_device(peer, &packet.body),
             DEBUG_LOG => app_log::write(peer, &packet.body),
             DISPLAY => {
                 self.display_told(emitter, peer, packet.body).await?;

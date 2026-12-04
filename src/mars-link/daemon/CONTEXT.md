@@ -32,7 +32,10 @@ Subfolders keep their own CONTEXT.md: `setup/`, `files/` (with app updates), `me
   `RECEIVED` / `SENT`, and the app shows only the features both sides speak. A new feature adds
   its types there. `kdeconnect.ping`: the `Pinged` signal and a desktop notification
   (`desktop_notice.rs`: the device's name and "Ping", sent without auto-start so a test bus
-  never starts a notification server). `mars.cable.plugged`: see the cable below.
+  never starts a notification server). `mars.url.open` from a device (the app's share sheet):
+  `open_url.rs` checks the link with the same rule as `OpenUrl` (http or https, a host, no
+  spaces, at most 8 KiB) and hands it to `xdg-open` at once, no prompt: only a paired device's
+  user can send one. `mars.cable.plugged`: see the cable below.
 - `devices.rs`: the one registry of per-device facts. Kept across restarts in `devices.json`:
   face, the last `mars.display` body, model, android, the last link (unix seconds, stamped
   when the device links and when it unlinks, so a daemon that dies mid-link still has the

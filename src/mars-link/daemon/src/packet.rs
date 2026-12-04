@@ -56,6 +56,7 @@ pub(crate) const RECEIVED: &[&str] = &[
     FACE,
     FACE_PICTURE,
     DEVICE_INFO,
+    URL_OPEN,
     DEBUG_LOG,
     DISPLAY_READY,
     DISPLAY_ACK,

@@ -1,3 +1,5 @@
+use mars_link_proto::PublicKey;
+use serde_json::Value;
 use serde_json::json;
 
 use crate::packet::Packet;
@@ -5,10 +7,33 @@ use crate::packet::URL_OPEN;
 
 const LONGEST_URL: usize = 8 * 1024;
 const SCHEMES: [&str; 2] = ["http://", "https://"];
+const OPENER: &str = "xdg-open";
 
 pub(crate) fn url_packet(url: &str) -> Result<Vec<u8>, String> {
     checked(url)?;
     Ok(Packet::new(URL_OPEN, json!({ "url": url })).to_bytes())
+}
+
+pub(crate) fn open_from_device(peer: PublicKey, body: &Value) {
+    let Some(url) = body.get("url").and_then(Value::as_str) else {
+        log::debug!("{peer} sent {URL_OPEN} without a url");
+        return;
+    };
+    if let Err(reason) = checked(url) {
+        log::info!("{peer} sent a link that isn't opened: {reason}");
+        return;
+    }
+    let url = url.to_owned();
+    tokio::spawn(async move {
+        let opened = tokio::process::Command::new(OPENER)
+            .arg(&url)
+            .kill_on_drop(false)
+            .status()
+            .await;
+        if let Err(error) = opened {
+            log::warn!("couldn't open a link from {peer}: {error}");
+        }
+    });
 }
 
 fn checked(url: &str) -> Result<(), String> {
@@ -80,7 +105,7 @@ mod tests {
     #[test]
     fn the_packet_carries_the_link() {
         let bytes = url_packet("https://example.com/x").unwrap();
-        let packet: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let packet: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(packet["type"], "mars.url.open");
         assert_eq!(packet["body"]["url"], "https://example.com/x");
     }
