@@ -92,8 +92,9 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
   cancels a queued job: while the hotspot's start waits for the group to stop, the hotspot is
   still inactive, and a `replace` start would cancel it. That refusal (`TransactionIsDestructive`)
   means "not now": the group counts as down, and the stop that blocked it wakes the next check.
-- `marker.rs`: a BlueZ `LEAdvertisement1` (non-connectable, 200-400 ms) carrying the laptop's
-  presence id as its one service UUID. Registered again on every check (BlueZ answers
+- `marker.rs`: a BlueZ `LEAdvertisement1` (connectable "peripheral", 200-400 ms) carrying the
+  laptop's presence id as its one service UUID. Connectable so a device that sees it can open the
+  Bluetooth channel (`bluetooth_channel.rs`). Registered again on every check (BlueZ answers
   AlreadyExists when it already is), so a BlueZ restart heals itself. The adapter lookup and the
   repeat-tolerant call come from the bluetooth crate (`adapter_with`, `tolerate_repeats`).
 - `reach.rs`: both are wanted while a pairing is open or a paired device has no network link;
@@ -126,6 +127,17 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
 - `app_log.rs`: `mars.debug.log` (`{lines: [...]}`) is the app's ring log of how it found and
   joined the group, sent once per link with what is new; each line goes to the journal at info as
   `<device> app: <line>` (at most 200 lines of 300 characters, control characters dropped).
+
+## The Bluetooth channel (`bluetooth_channel.rs`)
+
+With the radios on, an L2CAP LE listener on proto's `BLUETOOTH_PSM` (0xC5, in the LE dynamic
+range, which needs no privilege), bound to any adapter, so a powered-off adapter just never
+connects. A `SOCK_STREAM` socket (stream reads; a `SOCK_SEQPACKET` read shorter than a packet
+loses the rest). Writes are cut to the channel's send MTU (`BT_SNDMTU`): the kernel refuses a
+larger one with EMSGSIZE. Shutdown does nothing: closing an L2CAP socket ends the channel at
+once, which could drop a reply still waiting for credits; dropping the stream closes it. No
+security level is asked, so a device connects without Bluetooth pairing: the link's own
+handshake authenticates both ends. Each accepted channel goes to `NodeHandle::accept_bluetooth`.
 
 ## Clipboard (`clipboard.rs`)
 

@@ -30,7 +30,7 @@ impl Advertisement {
 
     #[zbus(property, name = "Type")]
     fn kind(&self) -> &str {
-        "broadcast"
+        "peripheral"
     }
 
     #[zbus(property, name = "ServiceUUIDs")]

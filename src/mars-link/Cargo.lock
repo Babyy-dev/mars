@@ -1072,6 +1072,7 @@ dependencies = [
  "futures-lite",
  "futures-util",
  "getrandom 0.3.4",
+ "libc",
  "log",
  "mars-link-audio",
  "mars-link-bluetooth",

@@ -1,6 +1,7 @@
 mod accessory;
 mod app_log;
 mod bluetooth;
+mod bluetooth_channel;
 mod bus;
 mod cable;
 mod cameras;
@@ -207,6 +208,9 @@ async fn run(options: Options) -> anyhow::Result<()> {
     let _radios = following.map(|following| following.spawn(reach.clone(), handle.clone()));
     let cables = cable::watch(handle.clone(), state_dir, on_plugged, shared, devices);
     let _cables = radios.on().then(|| tokio::spawn(cables));
+    let _bluetooth_channel = radios
+        .on()
+        .then(|| tokio::spawn(bluetooth_channel::listen(handle.clone())));
     let _watching = tokio::spawn(forward_network_changes(handle));
     run_until_stopped(node).await?;
     tokio::join!(displays.shut_down(), sound.shut_down());

@@ -31,6 +31,7 @@ base64.workspace = true
 getrandom.workspace = true
 socket2.workspace = true
 sha2.workspace = true
+libc.workspace = true
 
 [lints]
 workspace = true
