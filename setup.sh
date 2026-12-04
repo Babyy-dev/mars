@@ -640,8 +640,10 @@ fi
 # folders open in mars-shell's file explorer (mars/.local/share/applications/com.marslinux.files.desktop);
 # defaults and launcher history kept under the apps' old names (mars-files.desktop, the
 # dev.marsian ids) move to the new ones
-mimeapps=${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list
-for kept in "$mimeapps" "${XDG_STATE_HOME:-$HOME/.local/state}/mars/launcher.json"; do
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+for kept in "$config/mimeapps.list" "$config/hyprland-mimeapps.list" \
+  "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mimeapps.list" \
+  "${XDG_STATE_HOME:-$HOME/.local/state}/mars/launcher.json"; do
   ! grep -qE 'mars-files\.desktop|dev\.marsian\.' "$kept" 2>/dev/null ||
     sed -i -E 's/\bmars-files\.desktop/com.marslinux.files.desktop/g; s/\bdev\.marsian\./com.marslinux./g' "$kept"
 done

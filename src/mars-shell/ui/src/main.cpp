@@ -26,6 +26,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr int kExitUsage = 2;
+constexpr auto kAppIdPrefix = u"com.marslinux.";
 
 int signalPipe[2];
 
@@ -52,16 +53,16 @@ Process processOf(const Arguments &arguments)
 {
     const QString devSuffix = arguments.shell.profile == u"dev" ? u".next-dev"_s : QString();
     if (arguments.app == u"settings")
-        return {u"settings.pid"_s, u"com.marslinux.settings"_s + devSuffix, u"ctl"_s,
+        return {u"settings.pid"_s, kAppIdPrefix + u"settings"_s + devSuffix, u"ctl"_s,
                 u"SettingsApp"_s};
     if (arguments.app == u"files")
-        return {u"files.pid"_s, u"com.marslinux.files"_s + devSuffix, u"ctl"_s, u"ExplorerApp"_s};
+        return {u"files.pid"_s, kAppIdPrefix + u"files"_s + devSuffix, u"ctl"_s, u"ExplorerApp"_s};
     if (arguments.app == u"store")
-        return {u"store.pid"_s, u"com.marslinux.store"_s + devSuffix, u"ctl"_s, u"StoreApp"_s};
+        return {u"store.pid"_s, kAppIdPrefix + u"store"_s + devSuffix, u"ctl"_s, u"StoreApp"_s};
     if (arguments.app == u"calculator")
-        return {u"calculator.pid"_s, u"com.marslinux.calculator"_s + devSuffix, u"ctl"_s,
+        return {u"calculator.pid"_s, kAppIdPrefix + u"calculator"_s + devSuffix, u"ctl"_s,
                 u"CalculatorApp"_s, SessionBus::ServesApplication};
-    return {u"ui.pid"_s, u"com.marslinux.shell"_s + devSuffix, u"ui"_s, u"Main"_s};
+    return {u"ui.pid"_s, kAppIdPrefix + u"shell"_s + devSuffix, u"ui"_s, u"Main"_s};
 }
 
 void setQtEnvironment()
