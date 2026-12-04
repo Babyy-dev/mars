@@ -1,0 +1,40 @@
+name = "Mars"
+tags = ["warm", "vivid"]
+wallpapers = []
+
+[colors]
+bg         = "#121212"
+bg_alt     = "#1C1C1C"
+surface    = "#2A2A2A"
+overlay    = "#444444"
+fg         = "#E0E0E0"
+fg_alt     = "#F0F0F0"
+fg_bright  = "#FFFFFF"
+teal       = "#3DDBD9"
+accent     = "#FF8A4C"
+accent_alt = "#78A9FF"
+accent_dim = "#C9683A"
+comment    = "#6B6B6B"
+red        = "#EE5396"
+orange     = "#FFB454"
+yellow     = "#F1C21B"
+green      = "#42BE65"
+purple     = "#BE95FF"
+
+[terminal]
+color8  = "#6B6B6B"
+color9  = "#F172A9"
+color10 = "#64CA81"
+color11 = "#F4CD44"
+color12 = "#9BBEFF"
+color13 = "#CAA8FF"
+color14 = "#60E1E0"
+
+[syntax]
+keyword   = "#FF8A4C"
+function  = "#78A9FF"
+string    = "#BE95FF"
+number    = "#82CFFF"
+type      = "#3DDBD9"
+operator  = "#A8A8A8"
+parameter = "#FFB454"
