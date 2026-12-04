@@ -81,6 +81,7 @@ impl Hub {
         let forgot = self.known_subnets.forget_untold(now);
         if learned {
             log::info!("{peer} is on {told:?}; kept for {place}");
+            self.announcing.restart();
         }
         if learned || forgot {
             self.save_known_subnets();

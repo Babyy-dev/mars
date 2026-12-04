@@ -6,6 +6,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mars_link_proto::Beacon;
+use mars_link_proto::BeaconKey;
 use socket2::Domain;
 use socket2::Protocol;
 use socket2::Socket;
@@ -25,6 +27,20 @@ const SWEEP_STEPS: u32 = 50;
 pub(crate) enum Heard {
     OnSender,
     OnListener(u16),
+}
+
+pub(crate) enum Sweeping {
+    Sealed(Vec<u8>),
+    AddressedTo(Arc<BeaconKey>, Beacon),
+}
+
+impl Sweeping {
+    fn for_host(&self, host: Ipv4Addr) -> Vec<u8> {
+        match self {
+            Self::Sealed(datagram) => datagram.clone(),
+            Self::AddressedTo(key, beacon) => key.seal_to(*beacon, host.into()),
+        }
+    }
 }
 
 struct Listener {
@@ -99,7 +115,7 @@ impl BeaconSockets {
         }
     }
 
-    pub(crate) fn sweep(&mut self, datagrams: Vec<(Vec<u8>, u16)>, hosts: Vec<Ipv4Addr>) {
+    pub(crate) fn sweep(&mut self, datagrams: Vec<(Sweeping, u16)>, hosts: Vec<Ipv4Addr>) {
         if let Some(previous) = self.sweep.take() {
             previous.abort();
         }
@@ -108,11 +124,13 @@ impl BeaconSockets {
             return;
         }
         let sender = Arc::clone(&self.sender);
+        let datagrams = Arc::new(datagrams);
         let targets = hosts.into_iter().flat_map(move |host| {
-            datagrams
-                .clone()
-                .into_iter()
-                .map(move |(datagram, port)| (datagram, SocketAddr::from((host, port))))
+            let datagrams = Arc::clone(&datagrams);
+            (0..datagrams.len()).map(move |index| {
+                let (sweeping, port) = &datagrams[index];
+                (sweeping.for_host(host), SocketAddr::from((host, *port)))
+            })
         });
         self.sweep = Some(tokio::spawn(paced(
             targets,

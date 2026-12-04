@@ -11,9 +11,11 @@ use tokio::sync::oneshot;
 
 use crate::beacon_sockets::BeaconSockets;
 use crate::carrier::Carrier;
+use crate::carrier::Route;
 use crate::connections::LinkFailed;
 use crate::connections::Listening;
 use crate::connections::accept_cable_initiation;
+use crate::connections::read_bluetooth_opening;
 use crate::connections::spawn_listener;
 use crate::hub::Command;
 use crate::hub::DeviceView;
@@ -227,12 +229,48 @@ impl NodeHandle {
         carrier: Carrier,
         peer: PublicKey,
     ) -> Result<Result<PublicKey, LinkFailed>, Stopped> {
-        self.ask(|reply| Command::OpenCable {
+        self.open_carried(carrier, peer, Route::Cable).await
+    }
+
+    pub async fn accept_bluetooth(&self, carrier: Carrier) -> Result<io::Result<()>, Stopped> {
+        let event = match read_bluetooth_opening(carrier).await {
+            Ok(event) => event,
+            Err(error) => return Ok(Err(error)),
+        };
+        self.events.send(event).await.map_err(|_| Stopped)?;
+        Ok(Ok(()))
+    }
+
+    pub async fn open_bluetooth(
+        &self,
+        carrier: Carrier,
+        peer: PublicKey,
+    ) -> Result<Result<PublicKey, LinkFailed>, Stopped> {
+        self.open_carried(carrier, peer, Route::Bluetooth).await
+    }
+
+    async fn open_carried(
+        &self,
+        carrier: Carrier,
+        peer: PublicKey,
+        route: Route,
+    ) -> Result<Result<PublicKey, LinkFailed>, Stopped> {
+        self.ask(|reply| Command::OpenCarried {
             peer,
             carrier,
+            route,
             reply,
         })
         .await
+    }
+
+    pub async fn offer_join_carrier(&self, carrier: Carrier) -> Result<bool, Stopped> {
+        self.ask(|reply| Command::OfferJoinCarrier { carrier, reply })
+            .await
+    }
+
+    pub async fn join_reaching(&self) -> Result<bool, Stopped> {
+        self.ask(Command::JoinReaching).await
     }
 
     pub async fn networks_changed(&self) -> Result<(), Stopped> {

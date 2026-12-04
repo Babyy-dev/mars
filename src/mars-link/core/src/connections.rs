@@ -25,6 +25,7 @@ use crate::records_io::exchange_greetings;
 use crate::records_io::read_cable_initiation;
 use crate::records_io::read_message_in_time;
 use crate::records_io::read_record;
+use crate::records_io::read_record_in_time;
 use crate::records_io::write_record;
 
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(25);
@@ -39,6 +40,8 @@ pub enum LinkFailed {
     NotPaired,
     #[error("the other side is not a paired device, or answered wrongly")]
     Refused,
+    #[error("already linked another way: no Bluetooth link needed")]
+    AlreadyLinked,
     #[error(transparent)]
     Io(#[from] io::Error),
 }
@@ -89,6 +92,18 @@ async fn read_network_initiation(mut carrier: Carrier, route: Route) -> io::Resu
     }))
 }
 
+pub(crate) async fn read_bluetooth_opening(mut carrier: Carrier) -> io::Result<HubEvent> {
+    let mut records = RecordReader::default();
+    let message = read_record_in_time(&mut carrier, &mut records).await?;
+    Ok(HubEvent::BluetoothOpened(Initiation {
+        carrier,
+        records,
+        route: Route::Bluetooth,
+        message,
+        reply: None,
+    }))
+}
+
 pub(crate) async fn accept_cable_initiation(
     mut carrier: Carrier,
     reply: LinkReply,
@@ -114,7 +129,7 @@ pub(crate) struct Initiation {
 
 pub(crate) enum DialPath {
     Tcp(SocketAddr),
-    Ready(Carrier),
+    Carried(Carrier, Route),
 }
 
 pub(crate) struct Dial {
@@ -143,9 +158,9 @@ pub(crate) fn spawn_dial(dial: Dial, events: mpsc::Sender<HubEvent>) {
             initiation,
             reply,
         } = dial;
-        let peer_address = match &path {
-            DialPath::Tcp(address) => Some(*address),
-            DialPath::Ready(_) => None,
+        let (via, over) = match &path {
+            DialPath::Tcp(address) => (Via::Network, address.to_string()),
+            DialPath::Carried(_, route) => (route.via(), route.to_string()),
         };
         let event = match dial_and_finish(path, dialing, &initiation).await {
             Ok(Finished {
@@ -162,13 +177,7 @@ pub(crate) fn spawn_dial(dial: Dial, events: mpsc::Sender<HubEvent>) {
                 reply,
             }),
             Err(error) => {
-                let via = if let Some(address) = peer_address {
-                    log::debug!("dialling {peer} at {address} failed: {error}");
-                    Via::Network
-                } else {
-                    log::debug!("dialling {peer} over the cable failed: {error}");
-                    Via::Cable
-                };
+                log::debug!("dialling {peer} over {over} failed: {error}");
                 if let Some(reply) = reply {
                     reply.send(Err(error)).ok();
                 }
@@ -204,9 +213,11 @@ async fn dial_and_finish(
             };
             (tcp_carrier(stream)?, route)
         }
-        DialPath::Ready(mut carrier) => {
-            exchange_greetings(&mut carrier, &mut records).await?;
-            (carrier, Route::Cable)
+        DialPath::Carried(mut carrier, route) => {
+            if route.greets() {
+                exchange_greetings(&mut carrier, &mut records).await?;
+            }
+            (carrier, route)
         }
     };
     write_record(&mut carrier, initiation).await?;

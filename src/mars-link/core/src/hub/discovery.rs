@@ -16,12 +16,14 @@ use mars_link_proto::beacon_port;
 use super::Hub;
 use crate::beacon_sockets::BeaconSockets;
 use crate::beacon_sockets::Heard;
+use crate::beacon_sockets::Sweeping;
 use crate::networks::LocalNetwork;
 use crate::networks::local_networks;
 use crate::store::Pair;
 
 const FIRST_INTERVAL: Duration = Duration::from_secs(2);
 const LONGEST_INTERVAL: Duration = Duration::from_mins(5);
+const LONGEST_WHILE_PAIRING: Duration = Duration::from_secs(8);
 const DAY: Duration = Duration::from_hours(24);
 const AFTER_MIDNIGHT: Duration = Duration::from_secs(1);
 
@@ -49,13 +51,18 @@ impl Announcing {
         self.next = Some(Instant::now());
     }
 
-    fn after_round(&mut self, anyone_missing: bool) {
+    fn after_round(&mut self, anyone_missing: bool, pairing: bool) {
         if !anyone_missing {
             self.next = None;
             return;
         }
+        let longest = if pairing {
+            LONGEST_WHILE_PAIRING
+        } else {
+            LONGEST_INTERVAL
+        };
         self.next = Some(Instant::now() + self.interval);
-        self.interval = (self.interval * 2).min(LONGEST_INTERVAL);
+        self.interval = (self.interval * 2).min(longest);
     }
 }
 
@@ -97,6 +104,7 @@ impl Hub {
             .pairs
             .iter()
             .flat_map(|pair| days.map(|day| beacon_port(&pair.secret, day)))
+            .chain(self.joining_beacon_port())
             .collect();
         self.beacon_sockets.listen_on(&ports);
     }
@@ -122,18 +130,24 @@ impl Hub {
                 self.beacon_sockets
                     .send_if_possible(&key.seal(beacon), SocketAddr::new(target, port));
             }
-            sweeping.push((key.seal(beacon), port));
+            sweeping.push((Sweeping::Sealed(key.seal(beacon)), port));
         }
+        let pairing_beacon = self.pairing_beacon(now);
+        let pairing = pairing_beacon.is_some();
+        sweeping.extend(pairing_beacon);
         let anyone_missing = !sweeping.is_empty();
         if anyone_missing {
             self.sweep(sweeping);
         }
-        self.announcing.after_round(anyone_missing);
+        self.announcing.after_round(anyone_missing, pairing);
     }
 
-    fn sweep(&mut self, datagrams: Vec<(Vec<u8>, u16)>) {
+    fn sweep(&mut self, datagrams: Vec<(Sweeping, u16)>) {
         let subnets = self.subnets_to_reach();
         if subnets.is_empty() {
+            if self.pairing.is_some() {
+                log::debug!("pairing: no other network remembered here to reach a device on");
+            }
             return;
         }
         log::info!(
@@ -145,6 +159,12 @@ impl Hub {
     }
 
     pub(super) fn on_datagram(&mut self, bytes: &[u8], from: SocketAddr, heard: Heard) {
+        if heard == Heard::OnSender && self.heard_pairing_answer(bytes, from) {
+            return;
+        }
+        if self.heard_pairing_beacon(bytes, from, heard) {
+            return;
+        }
         let now = SystemTime::now();
         let keys: Vec<PeerBeaconKey> = self.pairs.iter().map(receiving_key).collect();
         let Some(received) = self.inbox.accept(bytes, &keys, now) else {

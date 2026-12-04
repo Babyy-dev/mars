@@ -19,9 +19,10 @@ hear back through `Notice`s.
   commands. Handshake crypto runs inside the hub (a few Curve25519 operations); socket waits
   never do.
 - `carrier.rs`: a link runs over any byte stream (`Carrier`, a boxed `AsyncRead + AsyncWrite`):
-  TCP, or a USB cable the caller opened. `Via` is which kind (`Network` or `Cable`), used to
-  pick lanes and links. `LinkKind` is what callers show: `Cable`, `Wifi` or `WifiDirect`
-  (`as_str`: "cable", "wifi", "wifi_direct"; `via()` maps it back). A network link records its
+  TCP, or a USB cable or Bluetooth LE channel the caller opened. `Via` is which kind (`Network`,
+  `Cable` or `Bluetooth`), used to pick lanes and links. `LinkKind` is what callers show: `Cable`,
+  `Wifi`, `WifiDirect` or `Bluetooth` (`as_str`: "cable", "wifi", "wifi_direct", "bluetooth";
+  `via()` maps it back). A network link records its
   own end's address when it comes up and, from that, the local interface it runs over
   (`networks::interface_of`). It is `WifiDirect` when that interface is the one the caller
   named with `NodeHandle::set_direct_group_interface` (the laptop's daemon names `ap0` while
@@ -46,8 +47,9 @@ hear back through `Notice`s.
   otherwise size-optimised release profile: at "s" one core sealed and opened 130 MB/s, at 3
   about 500.
 - Links are kept per device and per `Via`: at most one network link and one cable link, both
-  up at once. `send` goes over the best (cable first); when the cable goes the network link is
-  already there, so the device never shows as unlinked. A new handshake over the same `Via`
+  up at once. `send` goes over the best (cable, then network, then Bluetooth); when the cable goes
+  the network link is already there, so the device never shows as unlinked. A Bluetooth link
+  only stands in until another comes: it isn't made beside one, and gives way to one. A new handshake over the same `Via`
   replaces the old link. Messages from the two links are not ordered against each other.
 - Notices: `DevicesChanged`, `PairingRequest { name, device, description }`, `PairingEnded`,
   `PairingCodeChanged { code }`, `Message { peer, message }`. Messages are opaque bytes here; the packet format above them
@@ -70,7 +72,7 @@ hear back through `Notice`s.
 - `DeviceView`: `key`, `name`, `link` (`Option<LinkKind>`, none when unlinked; `is_linked()`,
   `via()`), `address`, `presence` (the device's Bluetooth marker, see below), `direct_group` (on
   a device: its laptop's group, from the pairing code). Its JSON (camelCase, read by the app)
-  keeps `via` (null, "network" or "cable") and has no `link`. `NodeHandle::device(key)` is the
+  keeps `via` (null, "network", "cable" or "bluetooth") and has no `link`. `NodeHandle::device(key)` is the
   one lookup of a single device; `devices()` lists them all.
 - State lives in the folder the caller gives, mode 0700: `identity` (the 32-byte private key)
   and `pairs.json` (each device's key, name, pair secret, last accepted handshake time, last
@@ -175,6 +177,34 @@ old link still reads it (the app restarted, the daemon restarted). So:
 - A greeting on a running link means the other side opened the cable afresh: the link ends.
   Greetings are skipped while waiting for the handshake reply.
 
+## Bluetooth
+
+For a device the network can't reach either way. The callers open the channel (an L2CAP LE
+channel on proto's `BLUETOOTH_PSM`: the daemon listens, the app connects); the core only reads
+it. No greetings: nothing reopens a Bluetooth channel under a waiting read.
+- Laptop: `NodeHandle::accept_bluetooth(carrier)` reads the first record. While a pairing window
+  waits for its first request and that record is a `JoinRequest` for it, it is the window's
+  join attempt (paired with no address: `Route::Bluetooth`); otherwise it is a link initiation.
+  A waiting attempt, from either way, stops the window's own task (`PairingWindow::hold`), so
+  the window doesn't expire under the person's prompt; `PairingExpired` carries the window's
+  number and ends only that window, and only while nothing waits.
+- Device: `join` also takes a carrier handed in with `offer_join_carrier` (false, and the carrier
+  is dropped, unless a join is still looking for the laptop: `join_reaching`). Whichever way
+  reaches the laptop first is used, so on a shared network Wi-Fi wins. Paired that way, the
+  device's `address` for the laptop is empty and the app opens a link with `open_bluetooth`.
+- Later the app opens a link with `open_bluetooth` whenever it sees the laptop's marker and has
+  no link to it, so a Bluetooth link stands in after a restart or a lost Wi-Fi too.
+- `open_bluetooth` refuses with `LinkFailed::AlreadyLinked` while the device has a Cable or
+  Network link, checked when it starts and again once the handshake is done, so the device opens
+  one only with no other link. A Bluetooth link the laptop answers while it still holds a Network
+  link (dead, not yet noticed by keepalive) ends that Network link there and restarts
+  announcing. A new Cable or Network link ends the Bluetooth one.
+- The link carries the device's networks as any link does: the laptop keeps the subnet and
+  looks at once (a newly learned subnet restarts announcing), dials the device across a
+  one-way router, and the Bluetooth link gives way.
+- No live lanes over Bluetooth (`lane` refuses `LaneKind::Live`): a few hundred kB/s carries
+  messages and files, not sound or screens.
+
 ## Presence
 
 `PublicKey::presence_id()` (proto) derives a random-looking UUID from a key. The laptop
@@ -202,7 +232,27 @@ Two halves, one per role; both end in the same `add_pair` (store, beacon ports, 
   device's networks first, 5 s each to connect. The first that answers gets the pairing message,
   and the device waits up to the 5-minute window for the person at the laptop to confirm. A
   closed stream means declined, expired, or a wrong code (the laptop never says which).
-  `JoinFailed::Unreachable` when no address answered.
+  `JoinFailed::Unreachable` when no address answered and the laptop didn't dial in (below).
+- **Across a one-way router** (a device on a guest network that can't open a connection to the
+  laptop): while its window is open and nobody waits on it, the laptop adds a pairing beacon to
+  every announce round and sweeps it into the place's kept subnets ("Other subnets"), rounds
+  capped at 8 s apart instead of 5 min. It is sealed with a key from the one-time secret
+  (`LaptopPairingBeacons`/`DevicePairingBeacons`, `pairing_beacons.rs`, proto `BeaconKey::for_pairing`), once per swept
+  host with that host's address bound in (`Sweeping::AddressedTo`), and carries the pairing
+  listener's port, sent to `pairing_beacon_port(secret)`. A device opens it only with one of
+  its own addresses, so a neighbour can't pass its copy on and pose as the laptop. A joining device listens on
+  that port (added to its beacon ports) and on a TCP port of its own for the whole attempt; on
+  the laptop's beacon it answers back from the socket it heard it on, carrying that TCP port,
+  and the reply passes the router as return traffic. The answer is not bound to an address: the
+  device can't choose the source address its reply leaves from (a VPN or a second network moves
+  it), and replaying it needs the device's own Wi-Fi traffic. The laptop, hearing the answer on its
+  sending socket, dials that port (`PairingWindow::dial_answerer`, again after 6 s if asked) and hands
+  the stream to the window as if accepted: the device still speaks first, so the handshake is
+  unchanged. The device takes a connection only from an address its beacon came from, runs this
+  beside the direct attempts (first stream wins) and waits 20 s more after they all fail. Each
+  join has an id: a later join replaces the listening, and an earlier one ending leaves it. It
+  only reaches subnets some paired device once told the laptop about (with none, each round logs
+  so); a never-seen network needs the direct group or Bluetooth.
 - The code's addresses are the networks at the moment. While a window is open, every network
   change makes the code again with the same secret and port, and a different text goes out as
   `PairingCodeChanged`: the laptop's group comes up seconds after the code was shown, and the QR

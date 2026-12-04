@@ -50,12 +50,22 @@ impl Hub {
         }
     }
 
-    pub(super) fn open_cable(&mut self, peer: PublicKey, carrier: Carrier, reply: LinkReply) {
+    pub(super) fn open_carried(
+        &mut self,
+        peer: PublicKey,
+        carrier: Carrier,
+        route: Route,
+        reply: LinkReply,
+    ) {
         if self.pair(peer).is_none() {
             reply.send(Err(LinkFailed::NotPaired)).ok();
             return;
         }
-        self.start_dial(peer, DialPath::Ready(carrier), Some(reply));
+        if route == Route::Bluetooth && self.linked_otherwise(peer) {
+            reply.send(Err(LinkFailed::AlreadyLinked)).ok();
+            return;
+        }
+        self.start_dial(peer, DialPath::Carried(carrier, route), Some(reply));
     }
 
     fn start_dial(&self, peer: PublicKey, path: DialPath, reply: Option<LinkReply>) -> bool {
@@ -136,6 +146,12 @@ impl Hub {
             session,
             reply,
         } = dialed;
+        if route == Route::Bluetooth && self.linked_otherwise(peer) {
+            if let Some(reply) = reply {
+                reply.send(Err(LinkFailed::AlreadyLinked)).ok();
+            }
+            return;
+        }
         let Some(pair) = self.pairs.iter_mut().find(|pair| pair.key == peer) else {
             if let Some(reply) = reply {
                 reply.send(Err(LinkFailed::NotPaired)).ok();
@@ -162,8 +178,8 @@ impl Hub {
     }
 
     fn install_link(&mut self, link: NewLink) {
-        self.next_link_id += 1;
         let via = link.route.via();
+        self.next_link_id += 1;
         log::info!(
             "linked to {} over {} as {:?}",
             link.peer,
@@ -185,6 +201,23 @@ impl Hub {
         self.tell_direct_group(&spawned);
         self.tell_networks(&spawned);
         self.links.insert((link.peer, via), spawned);
+        if via == Via::Bluetooth
+            && link.side == Side::Answerer
+            && self.links.remove(&(link.peer, Via::Network)).is_some()
+        {
+            log::info!(
+                "{} opened a Bluetooth link: its network link was gone",
+                link.peer
+            );
+            self.announcing.restart();
+        }
+        if via != Via::Bluetooth && self.links.remove(&(link.peer, Via::Bluetooth)).is_some() {
+            log::info!(
+                "the Bluetooth link to {} gave way to {}",
+                link.peer,
+                link.route
+            );
+        }
         if self.link_kind(link.peer) != before {
             self.notify(Notice::DevicesChanged);
         }
@@ -205,16 +238,23 @@ impl Hub {
         self.notify(Notice::DevicesChanged);
     }
 
+    fn linked_otherwise(&self, peer: PublicKey) -> bool {
+        self.linked_via(peer)
+            .is_some_and(|via| via != Via::Bluetooth)
+    }
+
     pub(super) fn linked_via(&self, peer: PublicKey) -> Option<Via> {
-        [Via::Cable, Via::Network]
+        [Via::Cable, Via::Network, Via::Bluetooth]
             .into_iter()
             .find(|&via| self.links.contains_key(&(peer, via)))
     }
 
     pub(super) fn link_kind(&self, peer: PublicKey) -> Option<LinkKind> {
         let via = self.linked_via(peer)?;
-        if via == Via::Cable {
-            return Some(LinkKind::Cable);
+        match via {
+            Via::Cable => return Some(LinkKind::Cable),
+            Via::Bluetooth => return Some(LinkKind::Bluetooth),
+            Via::Network => {}
         }
         let link = self.links.get(&(peer, via))?;
         let through_group =
@@ -299,6 +339,7 @@ impl Hub {
 
     pub(super) fn lane(&self, key: PublicKey, kind: LaneKind) -> Option<Lane> {
         self.linked_via(key)
+            .filter(|&via| via != Via::Bluetooth || kind != LaneKind::Live)
             .and_then(|via| self.links.get(&(key, via)))
             .map(|link| link.lane(kind))
     }
@@ -314,6 +355,7 @@ fn runs_through(route: Route, networks: &[LocalNetwork]) -> bool {
             peer: SocketAddr::V6(_),
             ..
         }
-        | Route::Cable => false,
+        | Route::Cable
+        | Route::Bluetooth => false,
     }
 }

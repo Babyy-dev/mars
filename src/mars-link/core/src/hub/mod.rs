@@ -29,6 +29,7 @@ use crate::beacon_sockets::BeaconSockets;
 use crate::beacon_sockets::Heard;
 use crate::carrier::Carrier;
 use crate::carrier::LinkKind;
+use crate::carrier::Route;
 use crate::carrier::Via;
 use crate::connections::Dialed;
 use crate::connections::Initiation;
@@ -59,6 +60,7 @@ pub(crate) enum HubEvent {
         heard: Heard,
     },
     Initiation(Initiation),
+    BluetoothOpened(Initiation),
     Dialed(Dialed),
     DialFailed {
         peer: PublicKey,
@@ -76,9 +78,11 @@ pub(crate) enum HubEvent {
     },
     JoinRequested(Box<JoinAttempt>),
     JoinWithdrawn {
-        from: SocketAddr,
+        from: Route,
     },
-    PairingExpired,
+    PairingExpired {
+        window: u64,
+    },
     Joined(Joined),
     Command(Command),
 }
@@ -111,11 +115,17 @@ pub(crate) enum Command {
         kind: LaneKind,
         reply: oneshot::Sender<Option<Lane>>,
     },
-    OpenCable {
+    OpenCarried {
         peer: PublicKey,
         carrier: Carrier,
+        route: Route,
         reply: LinkReply,
     },
+    OfferJoinCarrier {
+        carrier: Carrier,
+        reply: oneshot::Sender<bool>,
+    },
+    JoinReaching(oneshot::Sender<bool>),
     SetDirectGroupInterface(Option<String>),
 }
 
@@ -223,6 +233,9 @@ pub(crate) struct Hub {
     known_subnets: KnownSubnets,
     announcing: discovery::Announcing,
     pairing: Option<PairingWindow>,
+    joining: Option<joining::Listening>,
+    joins_started: u64,
+    windows_opened: u64,
     notices: NoticeSender,
     events: mpsc::Sender<HubEvent>,
     #[cfg(test)]
@@ -257,6 +270,9 @@ impl Hub {
             known_subnets: parts.known_subnets,
             announcing: discovery::Announcing::default(),
             pairing: None,
+            joining: None,
+            joins_started: 0,
+            windows_opened: 0,
             notices: parts.notices,
             events: parts.events,
             #[cfg(test)]
@@ -303,6 +319,7 @@ impl Hub {
             }
             HubEvent::Datagram { bytes, from, heard } => self.on_datagram(&bytes, from, heard),
             HubEvent::Initiation(initiation) => self.on_initiation(initiation),
+            HubEvent::BluetoothOpened(opened) => self.on_bluetooth_opened(opened),
             HubEvent::Dialed(dialed) => self.on_dialed(dialed),
             HubEvent::DialFailed { peer, via } => {
                 if via == Via::Network {
@@ -317,7 +334,7 @@ impl Hub {
             HubEvent::LinkClosed { peer, via, id } => self.on_link_closed(peer, via, id),
             HubEvent::JoinRequested(attempt) => self.on_join_requested(*attempt),
             HubEvent::JoinWithdrawn { from } => self.on_join_withdrawn(from),
-            HubEvent::PairingExpired => self.end_pairing(),
+            HubEvent::PairingExpired { window } => self.on_pairing_expired(window),
             HubEvent::Joined(joined) => self.on_joined(joined),
             HubEvent::Command(command) => self.on_command(command),
         }
@@ -360,11 +377,18 @@ impl Hub {
             Command::Lane { key, kind, reply } => {
                 reply.send(self.lane(key, kind)).ok();
             }
-            Command::OpenCable {
+            Command::OpenCarried {
                 peer,
                 carrier,
+                route,
                 reply,
-            } => self.open_cable(peer, carrier, reply),
+            } => self.open_carried(peer, carrier, route, reply),
+            Command::OfferJoinCarrier { carrier, reply } => {
+                reply.send(self.offer_join_carrier(carrier)).ok();
+            }
+            Command::JoinReaching(reply) => {
+                reply.send(self.join_reaching()).ok();
+            }
             Command::SetDirectGroupInterface(interface) => {
                 self.set_direct_group_interface(interface);
             }

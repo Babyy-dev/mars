@@ -10,6 +10,7 @@ mod node;
 mod notices;
 #[cfg(test)]
 mod one_way_tests;
+mod pairing_beacons;
 mod pairing_window;
 mod place;
 mod ports;
