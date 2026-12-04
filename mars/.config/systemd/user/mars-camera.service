@@ -1,6 +1,13 @@
 [Unit]
 Description=The laptop camera for every app (src/mars-camera)
-ConditionPathExists=/sys/module/v4l2loopback
+# Only where our loopback is (/dev/mars-camera, IPU7 machines): elsewhere the libcamera
+# fallback would hold a USB webcam apps should open directly. Two ways in: the device
+# appearing (a session that began first), and login (a user manager started after the device
+# doesn't start what the device wants). The condition, not BindsTo, keeps login from waiting
+# 90 s for a device that never comes; if the device goes, the monitor fails and its restart
+# meets the condition.
+ConditionPathExists=/dev/mars-camera
+After=dev-mars\x2dcamera.device
 
 [Service]
 Slice=app-mars\x2dcamera.slice
@@ -12,4 +19,4 @@ Restart=on-failure
 RestartSec=10
 
 [Install]
-WantedBy=default.target
+WantedBy=default.target dev-mars\x2dcamera.device

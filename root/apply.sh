@@ -196,10 +196,13 @@ camera_kernel_pending() {
     ! dkms status -m mars-camera -v "$camera_version" -k "$(uname -r)" 2>/dev/null | grep -q installed
 }
 # What the Galaxy Book fixes project installed for the camera, which this replaces: its
-# copy of ipu-bridge (DKMS), and module files whose loopback options would win over ours
+# copy of ipu-bridge (DKMS), and module files whose loopback options would win over ours.
+# Also our own modules-load.d file, which loaded the loopback on every machine: it now loads
+# with the IPU7's driver (softdep in root/etc/modprobe.d/mars-camera.conf).
 old_camera_dkms() { dkms status -m ipu-bridge-fix 2>/dev/null | cut -d, -f1 | sort -u; }
 old_camera_files=(/etc/modprobe.d/99-camera-relay-loopback.conf /etc/modprobe.d/intel-ipu7-camera.conf
-  /etc/modules-load.d/intel-ipu7-camera.conf /etc/modules-load.d/v4l2loopback.conf)
+  /etc/modules-load.d/intel-ipu7-camera.conf /etc/modules-load.d/v4l2loopback.conf
+  /etc/modules-load.d/mars-camera.conf)
 # and its own libcamera build over the package's (its gstreamer plugin stops pacman installing
 # gst-plugin-libcamera) and its camera relay, which mars-camera replaces. Only files no package
 # owns.
@@ -235,10 +238,12 @@ if [ "$mode" = check ]; then
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
     pending+=("enable linux-modules-cleanup (the old kernel's modules go after the restart)")
+  [ -d /sys/module/intel_ipu7 ] && [ ! -d /sys/module/v4l2loopback ] &&
+    pending+=("load v4l2loopback (the camera apps see)")
   camera_kernel_pending && pending+=("the camera's drivers (DKMS, for $(uname -r))")
   [ -n "$(old_camera_dkms)" ] && pending+=("remove $(old_camera_dkms | tr '\n' ' ')(the camera's drivers replace it)")
   for f in "${old_camera_files[@]}"; do
-    [ -e "$f" ] && pending+=("remove $f (root/etc/mod*.d/mars-camera.conf replaces it)")
+    [ -e "$f" ] && pending+=("remove $f (root/etc/modprobe.d/mars-camera.conf replaces it)")
   done
   [ -n "$(old_camera_build)" ] && pending+=("remove the old camera relay and its libcamera build")
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/galaxybook check)
@@ -416,9 +421,11 @@ if [ $rules = 1 ]; then
   done
 fi
 
-# The camera: its loopback device (root/etc/modules-load.d loads it at boot and now,
-# root/etc/modprobe.d holds its options), then its drivers. A new ipu-bridge takes over at
-# the next boot; the processing unit's driver loads right away.
+# The camera: its loopback device (root/etc/modprobe.d: its options, and a softdep that loads
+# it with the IPU7's driver at boot; loaded here once too where that driver already is), then
+# its drivers. A new ipu-bridge takes over at the next boot; the processing unit's driver loads
+# right away. Without an IPU7, a loopback the old modules-load.d file loaded stays until a
+# reboot, and a running mars-camera until the next login.
 modules=0
 for f in "${old_camera_files[@]}"; do
   [ -e "$f" ] && rm "$f" && modules=1
@@ -427,6 +434,13 @@ for src in root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && modules=1
 done
 [ $modules = 1 ] && { systemctl restart systemd-modules-load.service || pkg_failed=1; }
+if [ -d /sys/module/intel_ipu7 ]; then
+  if [ ! -d /sys/module/v4l2loopback ]; then
+    modprobe v4l2loopback || pkg_failed=1
+  elif [ $rules = 1 ]; then
+    udevadm trigger --settle --subsystem-match=video4linux || pkg_failed=1
+  fi
+fi
 for old in $(old_camera_dkms); do
   dkms remove "$old" --all >/dev/null || pkg_failed=1
   rm -rf "/usr/src/${old/\//-}"

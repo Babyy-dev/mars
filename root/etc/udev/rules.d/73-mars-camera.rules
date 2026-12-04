@@ -1,3 +1,8 @@
 # The IPU7's processing unit (src/mars-camera/kernel): the logged-in user's camera stream
 # runs Intel's pipeline on it
 SUBSYSTEM=="intel-ipu7-psys", TAG+="uaccess"
+# Our loopback becomes /dev/mars-camera, the device mars-camera.service is wanted by: only
+# where an IPU7 is, since a loopback some app loads elsewhere takes our card_label too. The
+# name matches card_label in root/etc/modprobe.d/mars-camera.conf (and CAMERA_LABEL in
+# src/mars-inbox/src/whatsapp/video.rs).
+ACTION!="remove", SUBSYSTEM=="video4linux", DEVPATH=="/devices/virtual/*", ATTR{name}=="Built-in Camera", TEST=="/sys/module/intel_ipu7", SYMLINK+="mars-camera", TAG+="systemd"

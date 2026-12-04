@@ -83,10 +83,13 @@ where it can and libcamera where it can't.
   on libcamera. Its README explains each driver and patch. Change it in its own repo, then
   move the submodule here to the new commit.
 
-Also: `root/etc/modules-load.d/mars-camera.conf` and `root/etc/modprobe.d/mars-camera.conf`
-(the loopback device and its options; the kernel loads every driver of the camera itself by
-its hardware id),
-`root/etc/udev/rules.d/73-mars-camera.rules` (psys for the logged-in user), and
+Also: `root/etc/modprobe.d/mars-camera.conf` (the loopback device's options, and a softdep
+that loads it with `intel_ipu7`, so machines without an IPU7 get no dead "Built-in Camera";
+the kernel loads every driver of the camera itself by its hardware id),
+`root/etc/udev/rules.d/73-mars-camera.rules` (psys for the logged-in user; the loopback as
+`/dev/mars-camera` where an IPU7 is. mars-camera.service is wanted by that device and by
+login, and needs it, so it never runs, or takes a USB webcam through libcamera, without an
+IPU7), and
 `mars/.config/wireplumber/wireplumber.conf.d/50-mars-camera.conf` (PipeWire offers the
 loopback camera only, not libcamera's view of the sensor or the IPU7's raw nodes).
 
