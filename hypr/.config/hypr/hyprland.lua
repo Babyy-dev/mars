@@ -47,6 +47,8 @@ source("mars-shake")
 source("mars-fling2snap")
 -- pinch four or five fingers and the desktop shrinks into the overview (src/hypr/plugins/mars-pinch)
 source("mars-pinch")
+-- blurred backdrops drawn as lens glass for Settings > Windows > Glass (src/hypr/plugins/mars-glass)
+source("mars-glass")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/hypr/plugins/mars-caret)
