@@ -39,6 +39,9 @@ hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 -- the lock's veil must be whole on its first frame: unlocking shows it straight away
 hl.layer_rule({ match = { namespace = "mars-lockveil" }, no_anim = true })
+-- the bar slides out of the top edge when SUPER+SHIFT+SPACE hides or shows it; Hyprland moves
+-- the last frame, so the shell draws nothing extra
+hl.layer_rule({ match = { namespace = "mars-bar" }, animation = "slide top" })
 -- the shell's wallpaper crossfades on its own spring
 hl.layer_rule({ match = { namespace = "mars-wallpaper" }, no_anim = true })
 -- mars-shell's layers (its panels, the toasts, the lightbox, the frost under a sheet):
@@ -105,7 +108,17 @@ hl.window_rule({ match = { class = "org.pulseaudio.pavucontrol" }, tag = "+float
 hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, tag = "+floating-window" })
 
 -- mars-shell's own app windows draw their glass themselves, so the text stays solid
-hl.window_rule({ match = { class = "^com\\.marslinux\\." }, opacity = "1 override 1 override" })
+hl.window_rule({ match = { class = "^com\\.marslinux\\..*$" }, opacity = "1 override 1 override" })
+
+-- The terminal's glass: window-choices.lua gives it its match and fade. Before the always-solid
+-- rule, so that one wins for an always-solid terminal.
+hl.window_rule({ name = "mars-terminal-glass", match = { class = "^$" }, enabled = false })
+-- Fullscreen (not maximized), the terminal is drawn solid: its own alpha is ignored, so the
+-- see-through background it draws for the glass shows as its colour, a little darker
+hl.window_rule({
+    match = { class = "^com\\.mitchellh\\.ghostty$", fullscreen_state_internal = 2 },
+    force_rgbx = true,
+})
 
 -- Always solid: the apps listed in Settings > Windows > Glass. Declared once, here, with its
 -- effect; window-choices.lua declares it again with only the match and enabled. Last in the
