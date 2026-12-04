@@ -405,6 +405,58 @@ killall -SIGUSR2 ghostty
 stow -R btop
 pkill -SIGUSR2 btop
 
+# hypr/input.lua once gave every machine a pointer speed of 0.3; it now reads it from
+# settings.toml's [input]. A machine set up before that (it has a monitors.lua, or the older
+# monitors.conf, before the step below makes one) keeps it, written once into [input] unless
+# that already has one; a new one starts on libinput's speed. Under the lock on ~/.config/mars
+# that mars-core takes for its writes; a settings.toml that doesn't parse is left alone and
+# tried again next run.
+input_moved=${XDG_STATE_HOME:-$HOME/.local/state}/mars/input-moved
+if [ ! -e "$input_moved" ]; then
+  if [ ! -e hypr/.config/hypr/monitors.lua ] && [ ! -e hypr/.config/hypr/monitors.conf ] ||
+    python3 -I - ~/.config/mars <<'EOF'; then
+import fcntl, os, re, sys, tomllib
+folder = sys.argv[1]
+lock = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+path = os.path.join(folder, "settings.toml")
+try:
+    with open(path, encoding="utf-8") as file:
+        text = file.read()
+    settings = tomllib.loads(text)
+except FileNotFoundError:
+    text, settings = "", {}
+except (OSError, ValueError):
+    sys.exit(1)
+table = settings.get("input")
+if table is None:
+    text += ("" if text.endswith("\n") or not text else "\n") + "\n[input]\nsensitivity = 0.3\n"
+elif isinstance(table, dict) and "sensitivity" not in table:
+    header = re.search(r"(?m)^[ \t]*\[[ \t]*input[ \t]*\][ \t]*(#.*)?$\n?", text)
+    if not header:
+        sys.exit(0)  # an inline or dotted table: leave it as written
+    text = text[: header.end()] + ("" if header.group().endswith("\n") else "\n") + "sensitivity = 0.3\n" + text[header.end() :]
+else:
+    sys.exit(0)
+# as mars-core writes it: a whole new file renamed over the old, so a reader never sees half
+temporary = os.path.join(folder, f".settings.toml.{os.getpid()}.tmp")
+try:
+    with open(temporary, "w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.rename(temporary, path)
+except OSError:
+    try:
+        os.remove(temporary)
+    except OSError:
+        pass
+    sys.exit(1)
+EOF
+    mkdir -p "${input_moved%/*}" && touch "$input_moved"
+  fi
+fi
+
 # monitors.lua is per machine (mars-core writes it from Settings > Arrangement; untracked). A machine set up before
 # Hyprland 0.57 has its monitor= lines in monitors.conf instead: carry them over. Otherwise
 # start on a plain default.
