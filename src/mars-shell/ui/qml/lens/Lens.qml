@@ -46,6 +46,7 @@ LayerSurface {
     anchors: LayerSurface.AnchorTop | LayerSurface.AnchorBottom | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
     exclusiveZone: -1
     keyboard: LayerSurface.KeyboardExclusive
+    lowLatency: true
     output: Shell.pinnedOutput !== "" ? Shell.pinnedOutput : shotOutput
 
     function toggle(a: var): void { isOpen ? close() : open(a) }

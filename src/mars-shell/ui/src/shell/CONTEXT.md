@@ -121,7 +121,7 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   until that frame's callback. A held request whose frame never ends (synced with no swapchain)
   is asked again after 100 ms.
 - Cost: a paced frame must be made within one refresh instead of nearly two.
-- Only `lowLatency` windows (the launcher) hold requests; every threaded window reports its
+- Only `lowLatency` windows (the launcher, the lens) hold requests; every threaded window reports its
   syncs. While another window synced in the last 50 ms (three refreshes at 60 Hz) a paced
   window steps back to Qt's pacing: the GUI thread then blocks in that window's sync up to a
   refresh, and a paced frame has none to spare (604 missed refreshes in 37 s against 8).
