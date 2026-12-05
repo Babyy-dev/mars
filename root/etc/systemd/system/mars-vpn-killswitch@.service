@@ -10,3 +10,28 @@ ExecStart=/etc/mars/vpn-killswitch up %i
 # reload re-reads the endpoints and fwmark once the tunnel is up, without lifting the block
 ExecReload=/etc/mars/vpn-killswitch up %i
 ExecStop=/etc/mars/vpn-killswitch down %i
+# /run/mars-vpn outlives the unit: mars-vpn and the hotspot read its marks, vpn-lan shares it
+ProtectSystem=strict
+RuntimeDirectory=mars-vpn
+RuntimeDirectoryPreserve=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+# vpn-helper resolves endpoint host names (resolved's socket, or DNS itself)
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

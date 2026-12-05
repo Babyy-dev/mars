@@ -11,3 +11,28 @@ ExecStart=/etc/mars/vpn-lan sync
 # StopPost and not Stop: it also runs when a start failed, so a half-made start never stays on
 ExecStopPost=/usr/bin/rm -f /run/mars-vpn/lan
 ExecStopPost=/etc/mars/vpn-lan sync
+# /run/mars-vpn outlives the unit: mars-vpn and the kill switch read the mark, which the kill switch shares
+ProtectSystem=strict
+RuntimeDirectory=mars-vpn
+RuntimeDirectoryPreserve=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+# the same families as the kill switch: ip and wg may open an inet socket for interface ioctls
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
