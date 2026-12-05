@@ -214,6 +214,38 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().new_agent()
 }
 
+fn public_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .new_agent()
+}
+
+fn host_is_internal(url: &str) -> bool {
+    use std::net::IpAddr;
+    let Some(after) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = after.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    let host = match authority.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().unwrap_or_default(),
+        None => authority.split(':').next().unwrap_or(authority),
+    };
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => {
+            ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast()
+        }
+        Ok(IpAddr::V6(ip)) => {
+            let octets = ip.octets();
+            ip.is_loopback() || ip.is_unspecified() || octets[0] & 0xfe == 0xfc || (octets[0] == 0xfe && octets[1] & 0xc0 == 0x80)
+        }
+        Err(_) => false,
+    }
+}
+
 /// For a file's bytes, which may take long: no limit on the whole, only on each step.
 fn transfer_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -415,8 +447,9 @@ impl Api {
     }
 
     /// A file of a message (`url_private`), from files.slack.com only, into `to`; `progress`
-    /// hears (bytes so far, of all) as it comes.
-    pub async fn download(&self, url: &str, to: &Path, progress: impl Fn(u64, u64) + Send + 'static) -> Result<()> {
+    /// hears (bytes so far, of all) as it comes, and once it answers false (nobody wants the
+    /// file any more) the download stops and leaves no half file.
+    pub async fn download(&self, url: &str, to: &Path, progress: impl Fn(u64, u64) -> bool + Send + 'static) -> Result<()> {
         if host_of(url) != Some("files.slack.com") {
             bail!("a file from somewhere other than files.slack.com: {url}");
         }
@@ -451,7 +484,11 @@ impl Api {
                 }
                 file.write_all(&buffer[..n])?;
                 done += n as u64;
-                progress(done, total.max(done));
+                if !progress(done, total.max(done)) {
+                    drop(file);
+                    let _ = std::fs::remove_file(&part);
+                    bail!("stopped");
+                }
             }
             file.sync_all()?;
             std::fs::rename(&part, &to)?;
@@ -497,9 +534,12 @@ pub async fn fetch_public(url: &str, ua: &str, limit: u64) -> Result<Vec<u8>> {
     if !url.starts_with("https://") {
         bail!("not an https address: {url}");
     }
+    if host_is_internal(url) {
+        bail!("refusing an address inside our own network: {url}");
+    }
     let (url, ua) = (url.to_string(), ua.to_string());
     tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
-        let mut response = agent().get(&url).header("user-agent", &ua).call()?;
+        let mut response = public_agent().get(&url).header("user-agent", &ua).call()?;
         if response.status().as_u16() >= 400 {
             bail!("HTTP {}", response.status().as_u16());
         }
