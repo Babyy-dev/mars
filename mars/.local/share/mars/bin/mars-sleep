@@ -4,4 +4,19 @@
 # (/etc/systemd/sleep.conf.d/mars.conf). Plain suspend where it can't: no swap file
 # (root/apply.sh makes one where hibernation can resume), or more in memory right now than
 # the swap file holds (systemd checks that before suspending).
-systemctl suspend-then-hibernate 2>/dev/null || exec systemctl suspend
+systemctl suspend-then-hibernate 2>/dev/null || systemctl suspend
+status=$?
+[ $status = 0 ] && exit 0
+# logind refuses while an app holds a sleep lock (a block or block-weak inhibitor on "sleep"),
+# and the laptop stays awake with its lid shut. Say who holds it, to be read once the lid
+# opens. The lid's handler waits on this script, so neither call may hang on a stuck service.
+holders=$(busctl --timeout=2 --json=short call org.freedesktop.login1 /org/freedesktop/login1 \
+    org.freedesktop.login1.Manager ListInhibitors 2>/dev/null |
+  jq -r '[.data[0][] | select((.[3] | startswith("block")) and (.[0] | split(":") | index("sleep")))
+          | .[1] + (if .[2] == "" then "" else " (" + .[2] + ")" end)] | unique | join(", ")' 2>/dev/null)
+[ -n "$holders" ] && {
+  notify-send -a Power -i weather-clear-night-symbolic \
+    -h string:x-canonical-private-synchronous:mars-power-sleep-culprit \
+    "Couldn't sleep" "Kept awake by $holders" < /dev/null > /dev/null 2>&1 &
+}
+exit $status
