@@ -33,7 +33,7 @@ fullscreen windows (games, videos) are skipped; set `skip_fullscreen = false` to
 
 ## Turning it off
 
-Settings > Windows > Press in on click. It saves `press = false` under `[windows]` in
+Settings > Pointer > Press in where you click. It saves `press = false` under `[windows]` in
 `~/.config/mars/settings.toml` (per machine) and applies at once;
 `hypr/.config/hypr/window-choices.lua` sets the plugin's `enabled` from that key at every
 config load.
@@ -82,14 +82,14 @@ Lines added to existing files:
   mars-caret and the overview's capture helper need them too)
 - `.gitignore`: `# built by src/hypr/plugins/mars-press/Makefile` and the two `mars-press.so` lines under it
 
-The Settings switch lives in Settings > Windows, which has other choices too, so remove only
-the press parts (or it shows as "isn't loaded"):
+The Settings switch lives in Settings > Pointer, while its setting is a Windows one
+(`windows.set {press}`) that has other choices too, so remove only the press parts (or it shows as "isn't loaded"):
 - `hypr/.config/hypr/window-choices.lua`: the `if hl.plugin.mars_press` block at the end
 - `src/mars-shell/core/daemon/src/modules/windows.rs`: `PRESS` in `SWITCHES`, `PRESS_OPTION`
   and the `press` part of the state; `PRESS` and `press` in `WindowsSetting`
   (`modules/theme/settings_file.rs`); the `press` lines of `windows` in `core/INTERFACE.md`
-- `src/mars-shell/ui/qml/settings/look/WindowsPage.qml`: the "Press in on click" row and its
-  `press*` properties; the press line of "Windows" in `ui/qml/settings/CONTEXT.md`
+- `src/mars-shell/ui/qml/settings/look/PointerPage.qml`: the "Press in where you click" row and
+  its `press*` properties; the press words of "Pointer" in `ui/qml/settings/CONTEXT.md`
 
 To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland
 unloads the plugin) and `rm ~/.config/hypr/mars-press.lua` if the symlink remains.
