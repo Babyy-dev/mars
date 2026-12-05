@@ -2073,6 +2073,27 @@ placeholder. Nothing runs while the list is empty.
   `hypr.focus_workspace {num}` (`… workspace = 'N' …`), `hypr.run_binding {keys}` (`eval
   mars_run_binding("KEYS")` 150 ms after the ask; the reply waits for it). Hyprland's answer
   other than `ok` is `failed` with its text. `--allow hypr`.
+  **Shortcuts** (Settings > Shortcuts; files and rules: hypr/CONTEXT.md "Bindings"). A combo is
+  canonical: `SUPER+CTRL+ALT+SHIFT+key`, modifiers in that order, key lowercase (`SUPER+q`,
+  `SUPER+code:10`, `xf86audioplay`). Reading, works observing: `hypr.bindings` ->
+  `{groups: [{name, bindings: [{description, combos: [[caps]], demo, id: s|null, keys: [combo],
+  defaults: [[caps]], state: "default"|"changed"|"off"|"added"|"taken", editable: b, family:
+  s|null (member range), family_modifiers: s|null, taken_by: s|null, added: {name, app|command}
+  |null}]}], set_aside: b}` (`set_aside`: the TOML was unreadable and renamed `.broken`; true on
+  the first reply after, this one or an edit's, then false); `hypr.shortcut_name {id?, modifiers: ["SUPER", …], keycode: n}` (keycode =
+  the xkb keycode, Qt's `nativeScanCode`; no `id` = a new added shortcut) -> `{keys: combo (a
+  family: its modifiers), caps: [s], refused: null|"needs_modifier"|"kept"|"used", by: s|null,
+  sentence: s|null}`. Acting (`--allow hypr`, one at a time), each -> `{groups, set_aside,
+  problem?}`: `hypr.shortcut_set {id, keys: [combo]}` (`[]` = off) or `{id, modifiers:
+  "CTRL+ALT"}` (a family); `hypr.shortcut_add {id?, name, app | command, keys}` -> also `{id}`
+  (`id` replaces that added shortcut); `hypr.shortcut_remove {id}` (added only);
+  `hypr.shortcut_reset {id}` | `{all: true}` (keeps added). A taken or kept combo, an unknown,
+  kept, gesture or mouse id, a family member, keys for a family, modifiers for a non-family,
+  both or neither of `app`/`command`, an empty name, a bad app id or anything past the
+  shortcuts file's limits (hypr/CONTEXT.md) is `bad_request` with a sentence. Stored combos are
+  respelled on every write (the spelling a default on that key uses, else the keymap's name). `problem` is Hyprland's "Shortcuts: …" when it applied with one; any other answer
+  but `ok`, no answer within 1 s included, is `failed` "Hyprland: …" (the files are written and
+  apply at the next reload).
 - Commands: `hypr.focus_workspace {num}`, `hypr.focus_window {address}`, `hypr.binds` -> rows with
   description, `hypr.run_binding {keys}` (via
   `hyprctl eval 'mars_run_binding("…")'`, 0.15 s after the launcher hid), `hypr.caret` ->

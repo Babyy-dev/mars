@@ -50,6 +50,27 @@ impl SwitchKey {
             SwitchKey::CapsLock => "grp:caps_toggle",
         }
     }
+
+    fn combos(self) -> &'static [&'static str] {
+        match self {
+            SwitchKey::AltSpace => &["ALT+space"],
+            SwitchKey::AltShift => &["ALT+shift_l", "ALT+shift_r", "SHIFT+alt_l", "SHIFT+alt_r"],
+            SwitchKey::CtrlShift => &[
+                "CTRL+shift_l",
+                "CTRL+shift_r",
+                "SHIFT+control_l",
+                "SHIFT+control_r",
+            ],
+            SwitchKey::CapsLock => &[],
+        }
+    }
+}
+
+#[must_use]
+pub(crate) fn layout_switch_combos(kb_options: &str) -> &'static [&'static str] {
+    Keyboard::of("", "", kb_options)
+        .switch_with()
+        .map_or(&[], SwitchKey::combos)
 }
 
 impl FromStr for SwitchKey {
@@ -270,6 +291,16 @@ mod tests {
         assert_eq!(single.layouts.len(), 1);
         assert_eq!(single.kb_variant(), "");
         assert_eq!(single.caps(), CapsLockActs::CapsLock);
+    }
+
+    #[test]
+    fn the_layout_switch_key_is_named_as_shortcut_combos() {
+        assert_eq!(
+            layout_switch_combos("compose:ralt,grp:alt_space_toggle"),
+            ["ALT+space"]
+        );
+        assert!(layout_switch_combos("grp:caps_toggle").is_empty());
+        assert!(layout_switch_combos("").is_empty());
     }
 
     #[test]

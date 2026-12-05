@@ -1,4 +1,4 @@
-use super::key_combo;
+use super::key_combo::{COMBO_SEPARATOR, Modifier};
 
 const GESTURE: &str = "gesture:";
 const MOTIONS: [(&str, &str); 7] = [
@@ -24,9 +24,9 @@ impl Gesture {
         let (fingers, direction) = gesture.split_once(':')?;
         let fingers: u32 = fingers.parse().ok()?;
         let mut held: Vec<String> = modifiers
-            .split('+')
+            .split(COMBO_SEPARATOR)
             .filter(|m| !m.is_empty())
-            .map(|m| key_combo::modifier_cap(m).unwrap_or(m).to_string())
+            .map(|m| m.parse().map_or(m, |held: Modifier| held.cap()).to_string())
             .collect();
         held.push(format!("{fingers} fingers"));
         let motion = MOTIONS

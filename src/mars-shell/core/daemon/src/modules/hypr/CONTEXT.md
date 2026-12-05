@@ -28,24 +28,103 @@ fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel i
 
 ## Bindings
 
-`hypr.bindings` (reading, works observing) answers Settings' Shortcuts page:
-`{"groups": [{"name", "bindings": [{"description", "combos": [["Super", "Shift", "W"], …], "demo"}]}]}`.
-- `j/binds` has no room for a group and `eval` answers only `ok`, so core asks
-  `mars_write_binding_groups(PATH)` (hypr/shortcuts.lua) to write `KEYS<tab>GROUP<tab>DEMO` lines
-  to a file in the runtime dir, reads it and deletes it. KEYS is the name both sides give a combo
-  ("SUPER+SHIFT+code:10": modifiers SUPER CTRL ALT SHIFT, then the key lowercase). A bind no
-  bindings file grouped is "Other". DEMO is the bind's `demo` option (the scene the page plays,
-  "" for none); a folded row takes its first bind's.
-- Gestures are not in `j/binds` at all: the Lua wrapper of `hl.gesture`, and
-  `mars_gesture_note` for the four-finger swipes core follows itself, write
-  `MODS+gesture:FINGERS:DIRECTION<tab>GROUP<tab>DEMO<tab>DESCRIPTION`. They become rows after the
-  key binds, shown as the modifiers, "3 fingers" and the motion (↑, ← →, Pinch).
-- Kept: binds with a description, mouse ones too (Super + Left drag), not release, submap or
-  `switch:` ones. Groups and rows keep the config's order; one description gathers all its combos.
-- A family folds into one row: descriptions that differ only in a last word that is a number or a
-  direction, on single-character keys with the same modifiers, in one group ("Go to workspace" on
-  Super 0…9, "Move focus" on Super ← ↓ ↑ →). Up to 4 keys are spelled out, more show first…last.
-  Volume up and down stay apart: their keys are named keys, not one row of the keyboard.
+The Shortcuts page lists, changes, turns off and adds shortcuts; the launcher lists and runs
+them. Truth is the user's `$XDG_CONFIG_HOME/mars/shortcuts.toml` (core's, next to
+settings.toml); core renders it to `shortcuts.lua` beside it, a data-only `return { keys,
+modifiers, added }` that hypr/shortcuts.lua reads with `loadfile(path, "t", {})`. It is never
+`source()`d (Hyprland would reload on every save) and lives outside `~/.config/hypr` (setup.sh's
+"hypr files changed" reload never fires on it). The stowed bindings files are never written.
+
+- Ids: every described default bind and gesture carries `id = "area.action"` (a family member
+  `family/member`, member = what is printed on the key, so `workspace.go/1` survives a
+  numbering change). An id keys the user's changes, so once shipped it is never renamed. Kept:
+  `shell.apply-updates`, `shell.power-menu`, `media.sleep` and every `dictation.*` (listed, not
+  editable, their combos refused). Dictation is refused because mars-dictate binds and
+  `hl.unbind`s Escape and Super+Shift+Escape by text, and the Copilot key (`code:201`, with any
+  modifiers: `j/binds` JSON has no `ignore_mods`) is its hold key; a user-set dictation key
+  belongs to its own setting. The list of kept ids lives in the Lua only; core reads it from the
+  groups file's KEPT field. The refusals that aren't ids (Ctrl+Alt+F1-F12, the Copilot key,
+  Escape and Super+Shift+Escape, the layout switch key) stay in shortcuts/rules.rs.
+- Not `hl.unbind`: it removes every bind on a key string in every submap, other modules' too.
+  The Lua wrapper keeps each id's bind handles and `:remove()`s exactly those, then binds the
+  id's effective combos. `hl.bind` with a known id defines it again (`mars_bind_workspace_keys`
+  re-runs this way).
+- Groups file: `j/binds` has no room for a group and `eval` answers only `ok`, so core asks
+  `mars_write_binding_groups(PATH)` to write a file in the runtime dir, reads it and deletes it.
+  One line per effective combo, in declaration order (the page's order), an id with none gets one
+  line with empty KEYS: `KEYS GROUP DEMO DESCRIPTION ID STATE DEFAULTS FAMILY KEPT` (tabs). STATE
+  is `default changed off added taken` (taken: user combos hold all its defaults), DEFAULTS the
+  canonical default combos joined by spaces, FAMILY the family id or empty, KEPT `kept` or empty. Described binds
+  without an id keep `KEYS GROUP DEMO` and come after, in `j/binds` order; gestures without one
+  `MODS+gesture:FINGERS:DIRECTION GROUP DEMO DESCRIPTION`. A line with an unknown STATE is dropped.
+  KEYS is the canonical combo both sides use: SUPER CTRL ALT SHIFT, `+`, the key lowercase.
+  key_combo.rs holds the one modifier table (bit, config name, cap) and the one `MODS+key`
+  parser (`Combo`); everything in hypr/ that reads or writes a combo goes through them.
+- `hypr.bindings` (reading, works observing) answers `{groups, set_aside}`; a binding has
+  `description combos demo` as before plus `id keys defaults state editable family
+  family_modifiers taken_by added`. A family (`workspace.go`, `focus.move`) is one row whose `id`
+  is the family id; families change held modifiers only, never one member (no per-member
+  override is ever written). Id-less described binds still fold by description stem. Listed:
+  described binds, mouse ones too, not release, submap or `switch:` ones.
+- `hypr.shortcut_name {id?, modifiers, keycode}` (reading, works observing; no `id` = a new
+  added shortcut) names a recorded key and judges it. `hypr.shortcut_set`, `_add`, `_remove`
+  and `_reset` are acting (`--allow hypr`; arguments are checked before that). Shapes:
+  core/INTERFACE.md 3.2.
+- Clashes compare physical keys, not strings: Hyprland matches keysym binds against a
+  modifier-free xkb state of layout 0, so `j/binds`' `SUPER+slash` and a recorded `SUPER+code:61`
+  are one key. shortcuts/keymap.rs builds that keymap from the five `input:kb_*` options (`getoption`
+  answers `[[EMPTY]]` for one never set, read as no name) per
+  request (`xkbcommon`, not Send: built, used and dropped with no await between) and resolves both
+  sides to keycodes. The ui sends `{modifiers, keycode}` (Qt's `nativeScanCode`); a QML key
+  event has no keysym, and Qt's would be the active layout's anyway. Core writes a combo in the
+  spelling a default on that key already uses (the Lua "a default combo another id took" rule
+  compares strings), else the keymap's name (`code:10`-`code:19` for the digit row).
+- Rules (shortcuts/rules.rs) in order: kept (keys of shortcuts marked kept, Ctrl+Alt+F1-F12, dictation, the
+  layout switch key) → only F-keys, Print, Pause, Scroll_Lock and XF86 keys may go bare or with
+  Shift alone, any other needs Super or two of Ctrl/Alt/Shift → used by another shortcut (a
+  family checks every member; a combo the shortcut already holds is its own) → free. A refusal
+  is one sentence ("Super+Q is used by Close window.").
+- Edits run one at a time in one owner task (shortcuts/task.rs): read the TOML → registry
+  (groups file + `j/binds`) → keymap → rules → change → respell every stored combo → write
+  TOML, then Lua (`written_if_changed`) → `eval mars_apply_shortcuts()` (1 s) → registry again
+  → reply. Respelling gives each user combo the spelling a default on that key uses now (else
+  the keymap's name): the Lua decides who holds a combo by comparing strings, core by (modifiers,
+  keycode), and a default respelled by an update would otherwise leave one key bound twice.
+  Hyprland's answer `ok` is applied; `Shortcuts: …` is applied with that problem (`problem` in
+  the reply); "attempt to call a nil value" naming `mars_apply_shortcuts` is a config from before
+  this feature, not reloaded yet: no error, the files apply at the next reload. Anything else,
+  a timeout or an unreachable socket too, is `failed` ("Hyprland: no answer within 1 s") with
+  the files already written; the page words it as saved but not applied yet.
+- Unknown ids in the TOML are never pruned: a bindings file that failed to load registers none
+  of its ids, and pruning then would lose those overrides for good. Reset all empties `keys` and
+  `modifiers` and keeps added shortcuts.
+- The TOML is the truth and the Lua always follows it. A TOML that doesn't parse, has the wrong
+  shape or is past the limits is set aside in one step wherever it is found (start,
+  `hypr.bindings`, an edit): renamed `shortcuts.toml.broken` (overwriting an older one, as
+  arrangement does), the empty set rendered over the Lua, `mars_apply_shortcuts()` eval'd (its
+  answers as below, but only logged), and the next successful reply carries `set_aside: true`,
+  once. After it Hyprland, the files and the page all say defaults, no added rows; an edit sets
+  aside first and then works on the empty set, so a refused edit leaves that state too. The
+  `.broken` file keeps the old choices. At module start: a TOML that parsed is respelled (when
+  Hyprland answers; skipped silently when it doesn't), rendered, written if different and
+  applied (an unchanged Lua is not applied again). No TOML but a rendered Lua: the empty set is
+  rendered over it and applied, so a later edit can't silently drop changes the page never
+  showed. Neither file: nothing is written. The start steps and setting aside are acting: a dev
+  core reads the user's files but never renames, writes or evals; it answers a broken file as
+  the empty set with `set_aside: true` in every reply while the file stays broken.
+- Limits (shortcuts/limits.rs) must equal what hypr/.config/hypr/shortcuts.lua checks when it
+  reads the file, since past any of them the Lua drops every change: ids `[A-Za-z0-9._/-]` up to
+  100 bytes, a combo up to 100 bytes of `[A-Za-z0-9_:+]` with one key that is no modifier word,
+  32 combos a list, modifiers up to 40 bytes, 200 added, a name 1-200 bytes, a run line 1-4096
+  bytes (`mars-app ` and the id counted), added ids unique. Core is stricter where it writes
+  only one form (no spaces, only SUPER CTRL ALT SHIFT). They are checked where data enters
+  (`Mine::parsed`, the verbs' arguments) and once more before an edit is written.
+- Added shortcuts (`mine.N`, group "Your shortcuts") open an app (`run = "mars-app ID"`, ID
+  `[A-Za-z0-9._-]`, not starting with `-`, because it goes through a shell) or run a command.
+  N comes from `last_added` in the TOML and is never given twice, so a dialog still holding a
+  removed id can't edit a newer shortcut; past u32::MAX (only by hand edits) an add is refused.
+- Not in v1: gestures and mouse drags are listed, not editable; a family can't be turned off or
+  changed per member; a later bind without an id on a user's combo is not caught at apply time.
 - Key names (`KeyCombo`, shared with the launcher): modmask bits 64 SUPER, 4 CTRL, 8 ALT,
   1 SHIFT; X keycodes 10-19 are the digit row by position (10 is 1, 19 is 0), 20 `-`, 21 `=`;
   XF86 keys not in the name table split into words at capitals and digits. A labelled key that

@@ -22,6 +22,8 @@ use hyprland::{
 };
 use keyboard::{Keyboard, KeyboardAsk, SwitchKey};
 
+pub(super) use keyboard::layout_switch_combos;
+
 const TOPIC: &str = "input";
 const TABLE: &str = "input";
 pub(super) const MODULE: &str = "input";

@@ -9,6 +9,7 @@ pub(super) mod monitor;
 mod overview;
 mod pinch;
 mod rows;
+mod shortcuts;
 mod slots;
 pub(super) mod socket;
 
@@ -20,6 +21,7 @@ use mars_core_proto::Kind;
 use serde_json::{Value, json};
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
+use tokio::task::JoinSet;
 
 use super::input;
 use super::launch::WindowEvent;
@@ -33,6 +35,7 @@ use crate::util::lines::read_line;
 use drag::{Drag, DragEvent};
 pub(super) use key_combo::KeyCombo;
 use pinch::{Pinch, PinchEvent};
+use shortcuts::Shortcuts;
 use slots::Slots;
 pub(super) use socket::query;
 
@@ -99,13 +102,15 @@ impl Module for Hypr {
     }
 
     fn latest_key(&self, verb: &str, _args: &Value) -> Option<String> {
-        (verb != "hypr.move_window").then(|| verb.to_string())
+        let each_counts = verb == "hypr.move_window" || shortcuts::VERBS.contains(&verb);
+        (!each_counts).then(|| verb.to_string())
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
             let mut last_error = String::new();
-            let mut layout = Layout::default();
+            let mut tasks = JoinSet::new();
+            let mut layout = Layout::new(Shortcuts::started(&mut tasks, &ctx));
             loop {
                 match socket::events().await {
                     Ok(stream) => {
@@ -184,7 +189,6 @@ impl Changed {
     }
 }
 
-#[derive(Default)]
 struct Layout {
     workspaces: Value,
     monitors: Value,
@@ -192,9 +196,22 @@ struct Layout {
     drag: Drag,
     pinch: Pinch,
     slots: Slots,
+    shortcuts: Shortcuts,
 }
 
 impl Layout {
+    fn new(shortcuts: Shortcuts) -> Layout {
+        Layout {
+            workspaces: Value::Null,
+            monitors: Value::Null,
+            bars: BTreeSet::new(),
+            drag: Drag::default(),
+            pinch: Pinch::default(),
+            slots: Slots::default(),
+            shortcuts,
+        }
+    }
+
     fn command(&mut self, ctx: &Ctx, cmd: Cmd) {
         let topic = cmd
             .args
@@ -210,7 +227,7 @@ impl Layout {
             "topic.close" => {
                 self.bars.remove(&topic);
             }
-            _ => commands::answer(ctx, cmd),
+            _ => commands::answer(ctx, cmd, &self.shortcuts),
         }
     }
 

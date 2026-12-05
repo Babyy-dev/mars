@@ -3,8 +3,9 @@ use std::time::Duration;
 use serde_json::Value;
 use serde_json::json;
 
-use super::bindings;
 use super::overview;
+use super::shortcuts;
+use super::shortcuts::Shortcuts;
 use super::socket;
 use super::socket::LuaVerb;
 use crate::mailbox::Cmd;
@@ -99,13 +100,13 @@ async fn send(request: Request) -> Result<Value, CmdError> {
     }
 }
 
-pub(super) fn answer(ctx: &Ctx, cmd: Cmd) {
+pub(super) fn answer(ctx: &Ctx, cmd: Cmd, shortcuts: &Shortcuts) {
     if cmd.verb == "hypr.overview" {
         answer_overview(ctx, cmd);
         return;
     }
-    if cmd.verb == "hypr.bindings" {
-        answer_bindings(ctx, cmd);
+    if shortcuts::VERBS.contains(&cmd.verb.as_str()) {
+        shortcuts.answer(ctx, cmd);
         return;
     }
     if !VERBS.contains(&cmd.verb.as_str()) {
@@ -145,16 +146,6 @@ fn answer_overview(ctx: &Ctx, cmd: Cmd) {
             )),
             Err(e) => Err(CmdError::new("failed", format!("Hyprland: {e}"))),
         };
-        cmd.reply.send(answer);
-    });
-}
-
-fn answer_bindings(ctx: &Ctx, cmd: Cmd) {
-    ctx.spawn(async move {
-        let answer = bindings::read()
-            .await
-            .map(|groups| json!({ "groups": groups }))
-            .map_err(|e| CmdError::new("failed", format!("Hyprland: {e}")));
         cmd.reply.send(answer);
     });
 }
