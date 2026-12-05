@@ -12,6 +12,8 @@ use crate::hub::Hub;
 use crate::modules::display;
 use crate::modules::display::Backlight;
 use crate::modules::display::BacklightError;
+use crate::modules::display::NightLightNow;
+use crate::util::xdg;
 
 pub(super) struct Desktop {
     hub: Hub,
@@ -123,6 +125,10 @@ impl World for Desktop {
 
     fn player_title(&mut self) -> String {
         self.now_playing("raw_title")
+    }
+
+    fn night_light(&mut self) -> Option<NightLightNow> {
+        NightLightNow::read(&xdg::runtime(), &self.hub)
     }
 
     fn sleep(&mut self, pause: Duration) {

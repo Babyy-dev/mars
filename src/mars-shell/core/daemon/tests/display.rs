@@ -7,10 +7,12 @@ pub mod common;
 
 use std::env;
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::symlink;
-use std::os::unix::net::UnixDatagram;
+use std::os::unix::net::{UnixDatagram, UnixListener};
 use std::path::{Path, PathBuf};
 use std::process;
+use std::thread;
 use std::time::Duration;
 
 use common::{Core, SHORT_WAIT, eventually, next, snap};
@@ -28,6 +30,28 @@ fn scratch(name: &str) -> PathBuf {
 fn write(p: &Path, text: &str) {
     fs::create_dir_all(p.parent().unwrap()).unwrap();
     fs::write(p, text).unwrap();
+}
+
+fn homes(run: &Path) -> [(&'static str, String); 2] {
+    [
+        ("XDG_STATE_HOME", format!("{}-state", run.display())),
+        ("XDG_CONFIG_HOME", format!("{}-config", run.display())),
+    ]
+}
+
+fn start_display(args: &[&str], run: &Path, env: &[(&str, &str)]) -> Core {
+    remove_homes(run);
+    let homes = homes(run);
+    let mut all = vec![("XDG_RUNTIME_DIR", run.to_str().unwrap())];
+    all.extend(homes.iter().map(|(name, dir)| (*name, dir.as_str())));
+    all.extend_from_slice(env);
+    Core::start_with(args, &all)
+}
+
+fn remove_homes(run: &Path) {
+    for (_, dir) in homes(run) {
+        fs::remove_dir_all(dir).unwrap_or_default();
+    }
 }
 
 fn tree_text(root: &Path) -> Vec<(PathBuf, String)> {
@@ -65,24 +89,56 @@ fn make_tree(root: &Path) {
     write(&led.join("max_brightness"), "3\n");
 }
 
+const NOT_RUNNING: &str = r#"{"running": false, "on": false, "held": false, "until_words": "",
+    "stated": "", "place_known": false, "schedule": "custom", "from": "21:00", "to": "07:00",
+    "warmth": 3400, "warmth_min": 2700, "warmth_max": 5000}"#;
+
 fn assert_display_followed(core: &Core, root: &Path, run: &Path) {
     let d = snap(&core.socket(), "display");
+    let not_running: Value = serde_json::from_str(NOT_RUNNING).unwrap();
     assert_eq!(
         d,
         json!({"backlight": {"device": "intel_backlight", "value": 12, "max": 400, "level": 0.03, "percent": 3},
-               "kbd": {"level": 2, "max": 3}, "nightlight": false})
+               "kbd": {"level": 2, "max": 3}, "nightlight": not_running})
     );
     write(&backlight(root).join("brightness"), "200\n");
     eventually(Duration::from_secs(3), || {
         snap(&core.socket(), "display")["backlight"]["percent"] == 50
     });
-    write(&run.join("mars-nightlight-on"), "");
+    let state = run.join("mars-nightlight.state");
+    write(
+        &state,
+        "on=1 until=1765071000 until_is=time held=1 sunset=0 sunrise=0 place=0\n",
+    );
     eventually(Duration::from_secs(3), || {
-        snap(&core.socket(), "display")["nightlight"] == true
+        snap(&core.socket(), "display")["nightlight"]["on"] == true
     });
-    fs::remove_file(run.join("mars-nightlight-on")).unwrap();
+    let shown = snap(&core.socket(), "display")["nightlight"].clone();
+    assert_eq!(
+        (
+            &shown["running"],
+            &shown["held"],
+            &shown["until"],
+            &shown["until_is"]
+        ),
+        (
+            &json!(true),
+            &json!(true),
+            &json!(1_765_071_000_i64),
+            &json!("time")
+        )
+    );
+    assert!(
+        shown["until_words"].as_str().unwrap().starts_with("until "),
+        "{shown}"
+    );
+    assert!(
+        shown["stated"].as_str().unwrap().starts_with("On until "),
+        "{shown}"
+    );
+    fs::remove_file(state).unwrap();
     eventually(Duration::from_secs(3), || {
-        snap(&core.socket(), "display")["nightlight"] == false
+        snap(&core.socket(), "display")["nightlight"] == not_running
     });
 }
 
@@ -144,12 +200,10 @@ fn backlights_and_night_light_followed_osd_pops_up() {
     let run = scratch("run");
     make_tree(&root);
     let before = tree_text(&root);
-    let core = Core::start_with(
+    let core = start_display(
         &["--modules", "display,osd", "--observe"],
-        &[
-            ("MARS_SYSROOT", root.to_str().unwrap()),
-            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
-        ],
+        &run,
+        &[("MARS_SYSROOT", root.to_str().unwrap())],
     );
     assert_display_followed(&core, &root, &run);
     let mut ui = core.client(Role::Ui);
@@ -178,6 +232,7 @@ fn backlights_and_night_light_followed_osd_pops_up() {
     assert_eq!(tree_text(&root), want);
     drop(core);
     fs::remove_dir_all(&root).unwrap();
+    remove_homes(&run);
     fs::remove_dir_all(&run).unwrap();
 }
 
@@ -212,21 +267,31 @@ fn brightness_from_the_panel_and_the_keys(root: &Path, ui: &mut Client, bin: &Pa
     );
 }
 
-fn night_light_toggles_only_when_it_changes(core: &Core, ui: &mut Client, bin: &Path) {
-    let before = common::calls(bin).len();
-    ui.call("display.nightlight", json!({"on": false}))
-        .unwrap()
-        .unwrap();
+fn night_light_switches_through_its_socket(ui: &mut Client, run: &Path) {
+    assert_eq!(
+        ui.call("display.nightlight", json!({"on": true}))
+            .unwrap()
+            .unwrap_err()
+            .code,
+        "unavailable",
+        "no daemon, no switch"
+    );
+    let listener = UnixListener::bind(run.join("mars-nightlight.sock")).unwrap();
+    let heard = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        (&stream).write_all(b"on\n").unwrap();
+        line
+    });
     ui.call("display.nightlight", json!({"on": true}))
         .unwrap()
         .unwrap();
-    eventually(SHORT_WAIT, || common::calls(bin).len() == before + 1);
-    assert_eq!(common::calls(bin)[before], "mars-nightlight on");
-    assert_eq!(snap(&core.socket(), "display")["nightlight"], false);
+    assert_eq!(heard.join().unwrap(), "on\n");
 }
 
 #[test]
-fn brightness_and_night_light_act_through_their_programs() {
+fn brightness_and_night_light_act_through_their_program_and_socket() {
     let root = scratch("sys-act");
     let run = scratch("run-act");
     let bin = scratch("bin-act");
@@ -239,20 +304,20 @@ fn brightness_and_night_light_act_through_their_programs() {
             backlight(&root).join("brightness").display()
         ),
     );
-    common::logging_script(&bin, "mars-nightlight", "");
-    let core = Core::start_with(
+    let core = start_display(
         &["--modules", "display,osd"],
+        &run,
         &[
             ("MARS_SYSROOT", root.to_str().unwrap()),
-            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
             ("PATH", bin.to_str().unwrap()),
         ],
     );
     let mut ui = core.client(Role::Ui);
     ui.sub(&["osd"]).unwrap().unwrap();
     brightness_from_the_panel_and_the_keys(&root, &mut ui, &bin);
-    night_light_toggles_only_when_it_changes(&core, &mut ui, &bin);
+    night_light_switches_through_its_socket(&mut ui, &run);
     drop(core);
+    remove_homes(&run);
     for dir in [root, run, bin] {
         fs::remove_dir_all(dir).unwrap();
     }
@@ -289,11 +354,11 @@ fn idle_dimming_on_a_laptop_with_a_second_backlight() {
     let bin = scratch("bin-idle");
     make_two_gpu_tree(&root);
     common::logging_script(&bin, "brightnessctl", "");
-    let core = Core::start_with(
+    let core = start_display(
         &["--modules", "display"],
+        &run,
         &[
             ("MARS_SYSROOT", root.to_str().unwrap()),
-            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
             ("PATH", format!("{}:/usr/bin", bin.display()).as_str()),
         ],
     );
@@ -321,6 +386,7 @@ fn idle_dimming_on_a_laptop_with_a_second_backlight() {
         ]
     );
     drop(core);
+    remove_homes(&run);
     for dir in [root, run, bin] {
         fs::remove_dir_all(dir).unwrap();
     }
@@ -332,18 +398,19 @@ fn a_machine_without_lights_shows_none_and_dims_nothing() {
     let run = scratch("run-bare");
     let bin = scratch("bin-bare");
     common::logging_script(&bin, "brightnessctl", "");
-    let core = Core::start_with(
+    let core = start_display(
         &["--modules", "display"],
+        &run,
         &[
             ("MARS_SYSROOT", root.to_str().unwrap()),
-            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
             ("PATH", format!("{}:/usr/bin", bin.display()).as_str()),
         ],
     );
     assert_eq!(
-        snap(&core.socket(), "display"),
-        json!({"nightlight": false})
+        snap(&core.socket(), "display")["nightlight"]["running"],
+        false
     );
+    assert!(snap(&core.socket(), "display").get("backlight").is_none());
     let mut ui = core.client(Role::Ui);
     for light in ["screen", "keyboard"] {
         ui.call("display.dim", json!({"light": light}))
@@ -355,6 +422,7 @@ fn a_machine_without_lights_shows_none_and_dims_nothing() {
     assert_eq!(no_light.unwrap_err().code, "failed");
     assert_eq!(common::calls(&bin), Vec::<String>::new());
     drop(core);
+    remove_homes(&run);
     for dir in [root, run, bin] {
         fs::remove_dir_all(dir).unwrap();
     }
@@ -435,7 +503,7 @@ fn boost_leaves_a_brightness_set_meanwhile(root: &Path, ui: &mut Client, bin: &P
     ui.call("display.boost", json!({"on": false}))
         .unwrap()
         .unwrap();
-    std::thread::sleep(Duration::from_millis(400));
+    thread::sleep(Duration::from_millis(400));
     assert_eq!(calls_since(bin, from).len(), 8);
 }
 
@@ -462,11 +530,11 @@ fn steps_keyboard_light_and_the_lightbox_boost() {
     let bin = scratch("bin-boost");
     make_tree(&root);
     fake_brightnessctl(&bin, &root);
-    let core = Core::start_with(
+    let core = start_display(
         &["--modules", "display"],
+        &run,
         &[
             ("MARS_SYSROOT", root.to_str().unwrap()),
-            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
             ("PATH", format!("{}:/usr/bin", bin.display()).as_str()),
         ],
     );
@@ -489,6 +557,7 @@ fn steps_keyboard_light_and_the_lightbox_boost() {
         assert_eq!(ui.call(verb, args).unwrap().unwrap_err().code, "denied");
     }
     drop((core, observing));
+    remove_homes(&run);
     for dir in [root, run, bin] {
         fs::remove_dir_all(dir).unwrap();
     }

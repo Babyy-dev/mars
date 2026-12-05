@@ -419,7 +419,7 @@ Glyphs are sent as Nerd Font code points.
   spawn` lifts observe mode for them alone; in observe mode every one answers `denied` before its
   arguments are looked at). `spawn.cmd {argv, app?: b, slice?: s, terminal?: b, cwd?: path, token?: s}`: `app`
   runs ARGV in a new scope `app-DESKTOP-PROGRAM-HEX8.scope` (`slice` puts it in that slice, a name ending `.slice`, instead of app-graphical), else as it is;
-  `terminal` runs `xdg-terminal-exec` (the terminal `handlers.roles` names) `-e ARGV` as an app in a scope named after that terminal's entry, and with an empty argv and no folder starts the terminal's entry as `spawn.app`. `folder` (only with `terminal`, absolute) puts
+  `terminal` runs `xdg-terminal-exec` (the terminal `handlers.defaults` names) `-e ARGV` as an app in a scope named after that terminal's entry, and with an empty argv and no folder starts the terminal's entry as `spawn.app`. `folder` (only with `terminal`, absolute) puts
   `--dir=FOLDER` after its name (the launcher's project in a terminal:
   `{argv: [], terminal: true, folder: PATH}`, which runs `$SHELL`, else the passwd login shell,
   else `/bin/sh`). `spawn.open {uri, token?}`
@@ -1469,9 +1469,10 @@ No commands.
 
 ### 3.1o `handlers`
 
-Which apps open a type, opening files with them, and the user's default per type. No topics:
-every command reads the mimeapps.list files, the MIME database and `installed_apps()` fresh
-(nothing watched, nothing kept). handlers/CONTEXT.md has the lookup order and its sources.
+Which apps open a type, opening files with them, and the user's default per type. Every
+command reads the mimeapps.list files, the MIME database and `installed_apps()` fresh; commands
+that write a list (`open` with `remember`, `set_default`, `set_role`) run one at a time, from
+reading to the last file written. handlers/CONTEXT.md has the lookup order and its sources.
 
 `app = {id, name, icon, terminal: b}`, `id` the desktop id (`org.gnome.TextEditor.desktop`).
 Offered apps take files (`%f %F %u %U` in Exec) and are shown in this desktop (not NoDisplay,
@@ -1495,23 +1496,78 @@ OnlyShowIn/NotShowIn), except a NoDisplay app the user named as default or added
   answers) as `spawn.app` does, with its first `new-…window` action when it has one (SUPER+B,
   SUPER+F). No default → `no_app`.
 - `handlers.set_default {mime, app}` *acts* → `{}`. Writes `$XDG_CONFIG_HOME/mimeapps.list`
-  (and a `{desktop}-mimeapps.list` there that sets the same type); system files are never
-  touched. Unknown app → `not_found`; an app that takes no files → `bad_request`.
-- `handlers.roles {}` → `{roles: [{role, current: id|null, choices: [app]}]}`, roles in page order:
-  `browser` (`x-scheme-handler/http`, `https`, `text/html`), `mail` (`x-scheme-handler/mailto`),
-  `files` (`inode/directory`), `terminal`, `text` (`text/plain`), `images`, `video`, `music`
-  (`image/*`, `video/*`, `audio/*`), `pdf` (`application/pdf`). A typed role's `current` and
-  choices are its first type's default and recommended apps; `images`/`video`/`music` answer
-  the default of `image/png`/`video/mp4`/`audio/mpeg` and every offered app declaring a type of
-  the family. `terminal`: `current` is what `xdg-terminal-exec --print-id` picks (null when it
-  isn't installed), choices every shown `TerminalEmulator` entry. Choices are by name.
-- `handlers.set_role {role, app}` *acts* → `{}`. A typed role: `set_default` for each of its
-  types in one write; a family: for each type of the family the app declares (none →
-  `bad_request`). `terminal`: the app (with its `new-…window` action when it has one) goes first
-  in `$XDG_CONFIG_HOME/xdg-terminals.list` (and a `{desktop}-xdg-terminals.list` there), its
-  other lines kept; not a `TerminalEmulator` → `not_found`. Unknown role → `bad_request`.
+  (and a `{desktop}-mimeapps.list` there that sets the same type); every line of the type, under
+  any alias, becomes one; system files are never touched. Unknown app → `not_found`; an app that takes no files → `bad_request`.
+- Topic `handlers.defaults` (state, Settings > Apps): `{roles: [{role, app: app|null, choices:
+  [app], elsewhere: [{app, count}]}]}`, roles in page order: `browser` (main type
+  `x-scheme-handler/http`; also `https`, `text/html`, `application/xhtml+xml`), `mail`
+  (`x-scheme-handler/mailto`), `files` (`inode/directory`), `terminal`, `text` (`text/plain`;
+  also every text type an installed app declares that no other role covers), `images`, `video`,
+  `music` (`image/png`, `video/mp4`, `audio/mpeg`; also the rest of `image/*`, `video/*`,
+  `audio/*`), `pdf` (`application/pdf`). `app` is the main type's default (as `list` answers);
+  `elsewhere` the other apps that are the default for the role's other types (for `text` all of
+  them, otherwise those `app` declares; not an app only a system level's `[Default
+  Applications]` names), most types first: empty when the role is all one app.
+  `choices`, by name: apps declaring the main type and apps of the role's category
+  (`WebBrowser`, `Email`, `FileManager`, `TextEditor`), offered as in `list`, taking URIs
+  (`%u %U`) for `browser` and `mail`, plus `app` itself; empty means none is installed.
+  `terminal`: `app` is what `xdg-terminal-exec --print-id` picks (null when it isn't installed;
+  `installed: false` when the entry it names isn't),
+  even when it isn't among `choices` (every shown `TerminalEmulator` entry); `elsewhere` empty.
+  Published while someone follows it: at once after each of the module's own writes
+  (`set_default`, `set_role`, `open` with `remember`), and once a mimeapps list or
+  `xdg-terminals.list` in `$XDG_CONFIG_HOME` or a `.desktop` file changes, after 150 ms of quiet
+  (1 s at most into a burst; inotify, nothing watched while nobody follows), so a browser's own
+  "make default" shows at once.
+- `handlers.set_role {role, app}` *acts* → `{}`. `app` must be one of the role's `choices`
+  (else `bad_request`; unknown app `not_found`). Writes, as `set_default` does in one write, the
+  main type and each other type of the role the app declares whose default is the role's
+  current app, implied (no `[Default Applications]` line names its default) or none; a type
+  someone gave a third app by name in `$XDG_CONFIG_HOME`'s lists stays (one a system level names
+  moves). A type the app already opens without the user's lists naming it first is written too. `text` also moves every type the current app held,
+  declared or not (any editor opens any text). Picking the role's current app again ("use it for
+  all") also takes the types third apps hold by name (for `text` every type of the role).
+  `terminal`: the app (with its `new-…window` action when it has one) goes first in
+  `$XDG_CONFIG_HOME/xdg-terminals.list` (and a `{desktop}-xdg-terminals.list` there), its other
+  lines kept; not a `TerminalEmulator` → `not_found`. Unknown role → `bad_request`.
 - `spawn.open {uri}` (3.0) asks the same lookup for one path or URI: a file's type, or
   `x-scheme-handler/SCHEME` for a link; the default it answers is the app that opens it.
+
+### 3.1o2 `startup` (Settings > Apps, Open at login)
+
+The XDG autostart entries the session starts (modules/startup/CONTEXT.md: the generator's
+rules, environment and timing). Nothing is watched while no one follows `startup.entries`.
+After each change core reloads the user manager so its generator runs again (one reload at a
+time; changes during one share the next); the change takes effect at the next login, and
+nothing starts or stops now.
+
+`entry = {id, name, icon: s|null, on: b, origin: "system"|"app"|"you", installed: b,
+removable: b}`. `id` is the file name (`discord.desktop`). `origin`: `you` added it here, `system`
+a config dir (`/etc/xdg/autostart`) has it, `app` the app wrote it. `installed` false: its
+program is gone, or for a `you` entry its desktop id is (user folder only; such an entry is off).
+`removable`: `you` or not installed. A user file over a system entry is `installed` when either
+would run.
+
+- Topic `startup.entries` (state, Settings > Apps): `{entries: [entry]}` by name: entries that
+  start at login or that the user switched off; entries the session never starts here (other
+  desktops, skipped) are not listed. While followed, core watches the user and config dirs'
+  `autostart` folders (and their parents, for a folder made later), so an entry an app writes
+  shows within about 150 ms.
+- `startup.apps {}` → `{apps: [{id, name, icon}]}` by name: installed apps shown in this
+  desktop with nothing in the user's autostart folder or the list under their desktop id (an
+  entry `foo` counts as `foo.desktop`, a linked entry also as its target's name).
+- `startup.set {id, on: b}` *acts* → `{}`. Off writes `Hidden=true` into the user file (a
+  `[Desktop Entry]\nHidden=true` stub for a system entry); on removes it (deletes a stub, or a
+  user file over a system entry that wouldn't run itself). Already as asked: nothing is written. An id
+  not listed is `not_found`, and so is a user file gone before the write (nothing is written);
+  on for a not-installed entry `refused`. A linked user file becomes a file of its own (the link's
+  target is never written).
+- `startup.add {app}` *acts* → `{id}`: writes `$XDG_CONFIG_HOME/autostart/APP` that starts the
+  app through `mars-app --login APP`. Not an installed, shown app → `not_found`; a file of that
+  name already there → `already`.
+- `startup.remove {id}` *acts* → `{}`: deletes the user file of a removable entry (writes the
+  stub in its place when a config dir has the name, so the entry stays off), else `refused`
+  (switch it off instead); not listed → `not_found`.
 
 ### 3.1p `drives`
 
@@ -2378,28 +2434,53 @@ placeholder. Nothing runs while the list is empty.
 - Owns: backlight (the connected built-in panel's, see the module's CONTEXT.md; writes through logind
   `Session.SetBrightness`, values computed as `brightnessctl` does, floor `max(1, round(max*0.01))`;
   golden-tested against `brightnessctl --pretend`), keyboard backlight
-  (the first `*kbd_backlight*` LED), night light flag (inotify on
-  `$XDG_RUNTIME_DIR/mars-nightlight-on`; switching runs `mars-nightlight on|off`), the lightbox
-  boost (brightness to max while held, restored on release or disconnect).
+  (the first `*kbd_backlight*` LED), the night light (settings.toml `[nightlight]`, rendered to
+  `$XDG_STATE_HOME/mars/nightlight.conf` for the mars-nightlight daemon; its state read by
+  inotify from `$XDG_RUNTIME_DIR/mars-nightlight.state`; switching goes through its socket),
+  the lightbox boost (brightness to max while held, restored on release or disconnect).
 - State `display {backlight: {device, value: i, max: i, level: f}?, kbd: {level: i, max: i}?,
-  nightlight: b}`.
+  nightlight: {running: b, on: b, held: b, until: epoch?, until_is: "sunset"|"sunrise"|"time"?,
+  until_sun: epoch?, until_words: s, stated: s, sunset: epoch?, sunrise: epoch?, place_known: b,
+  schedule: "off"|"sunset"|"custom", from: "HH:MM", to: "HH:MM", warmth: i, warmth_min: i,
+  warmth_max: i}}`. `running` is false while the daemon is not (no state file); `until` is when
+  the light next turns the other way, `until_sun` the sunrise/sunset behind it, `until_words`
+  says it ("until sunrise (06:18)", "until 07:00", "until tomorrow 23:30", "until sunrise (Tue
+  10:58)", in the `region` topic's zone and clock; a day only when over 24 h away; a polar
+  midnight edge in Sunset mode is "until sunrise"/"until sunset"; "" when nothing will change
+  it), `stated` is the light's one line for Settings, the launcher and the OSD ("On until
+  07:00", "Off"; "" while not running). `sunset`/`sunrise` are today's, from the zone's place, in Sunset
+  mode only (absent otherwise, with no place, or on a polar day/night). `warmth_min`/`warmth_max`
+  are the accepted kelvin range. Nothing saved: custom, 21:00 to 07:00, 3400 K.
 - Commands: `display.brightness {step: "up"|"down"|"+N"|"-N"} | {set: f}`, `display.kbd {level}`,
-  `display.nightlight {on}`, `display.boost {on}`, `display.dim {light: "screen"|"keyboard"}`,
+  `display.nightlight {on}` (→ `{}` once the daemon has it; `unavailable` when it isn't running),
+  `display.nightlight_set {schedule?, from?, to?, warmth?}` (at least
+  one; `from`/`to` "HH:MM" 24-hour, `warmth` whole kelvin 2700 to 5000; anything else, `from`
+  equal to `to` when the request sets either or `schedule: "custom"`, or
+  `schedule: "sunset"` while the state says no place, is `bad_request`, nothing written) → `{}`
+  once settings.toml has them, the conf is rewritten (only if it changed) and the daemon told
+  `reload`; `display.nightlight_preview {warmth}` → `{}` once the daemon has it (shown at once,
+  held 2 s after the last one, then back to the schedule; `failed` when it isn't running),
+  `display.boost {on}`, `display.dim {light: "screen"|"keyboard"}`,
   `display.undim {}` (idle dimming: keep the level once, dim, put it back).
 - **Acting:** writes through `brightnessctl`, not logind.
-  `display.brightness {set: f}`, `display.nightlight {on}` act. `{step}` is the OSD key's
+  `display.brightness {set: f}`, `display.nightlight {on}`, `display.nightlight_set`,
+  `display.nightlight_preview` act. `{step}` is the OSD key's
   step without the pop-up; `display.kbd {level}` sets the keyboard LED; `display.boost {on}` eases
   to max in 8 steps of 25 ms and back (only if nobody changed it meanwhile), and back as well
   when the ui goes away while boosted. Each step is a brightnessctl write, not logind.
 
 ### 3.11 `osd`
 - Owns: the action queue for keys (strict order).
-- Events `osd.show {kind: "level"|"message", icon, text?, off?, value?, before?, muted?, push?: -1|0|1,
-  number: b, steps?: i, control?: "sink"|"source"|"backlight"}`.
+- Events `osd.show {kind: "level"|"message", icon, text?, off?, detail?, value?, before?, muted?,
+  push?: -1|0|1, number: b, steps?: i, control?: "sink"|"source"|"backlight"}`. `detail` is a
+  message's second line.
   Sent on the channel `osd`; `control` is "volume", "brightness", ….
 - Commands: `osd.volume {step}`, `osd.mic {}`, `osd.brightness {step}`,
   `osd.kbd {step: "up"|"down"|"cycle"}` (5 % of the light's max, at least one level; cycle goes off after the brightest), `osd.player {cmd}` (play-pause: status after 50 ms, then icon + title; next/previous: "Next" at once, the new title
-  after 300 ms), `osd.show {icon, text, off?}` (a switch: the ui slashes the icon when off), `osd.level {icon, n, max}`. Other modules call the same
+  after 300 ms), `osd.show {icon, text, off?}` (a switch: the ui slashes the icon when off), `osd.level {icon, n, max}`.
+  The front door's `send osd nightlight on|off` (mars-toggle-nightlight) shows the night light's
+  switch, "Night light" with the night light's `stated` as its `detail`, read once from the
+  daemon's state file ("Night light on"/"off" and no detail when it disagrees or is missing). Other modules call the same
   internally (power profile changes, Fn lock, DND, copy code).
 - The pill's springs, drag, scroll and "ignore pop-ups while the finger holds the bar" are ui.
 - **Acting:** `osd.volume {step}` ("up", "down", "+N", "-N", "mute"),

@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::modules::display::Backlight;
 use crate::modules::display::Direction;
+use crate::modules::display::NightLightNow;
 use crate::modules::display::Step;
 use crate::modules::display::Stepped;
 use crate::modules::display::keyboard_step;
@@ -19,8 +20,9 @@ const PLAYER_TRACK_SETTLE: Duration = Duration::from_millis(300);
 const MOST_LEVEL_STEPS_DRAWN: i64 = 12;
 const VOLUME_SOUND: &str = "audio-volume-change";
 const KEYBOARD_LIGHT_ICON: &str = "keyboard-brightness-symbolic";
+const NIGHT_LIGHT_ICON: &str = "night-light-symbolic";
 
-pub(super) const ACTIONS: [&str; 8] = [
+pub(super) const ACTIONS: [&str; 9] = [
     "volume",
     "mic",
     "brightness",
@@ -29,6 +31,7 @@ pub(super) const ACTIONS: [&str; 8] = [
     "show",
     "switch",
     "level",
+    "nightlight",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,6 +70,7 @@ pub(super) trait World {
     fn player(&mut self, command: &str);
     fn player_playing(&mut self) -> bool;
     fn player_title(&mut self) -> String;
+    fn night_light(&mut self) -> Option<NightLightNow>;
     fn sleep(&mut self, pause: Duration);
     fn show(&mut self, popup: Value);
     fn sound(&mut self, event: &str);
@@ -185,6 +189,19 @@ fn switch(icon: &str, on: bool, text: &str) -> Value {
     json!({"kind": "message", "icon": icon, "text": text, "off": !on})
 }
 
+fn night_light(on: bool, world: &mut dyn World) {
+    let popup = match world.night_light().filter(|now| now.on == on) {
+        Some(now) => {
+            let mut popup = switch(NIGHT_LIGHT_ICON, on, "Night light");
+            popup["detail"] = json!(now.stated);
+            popup
+        }
+        None if on => switch(NIGHT_LIGHT_ICON, on, "Night light on"),
+        None => switch(NIGHT_LIGHT_ICON, on, "Night light off"),
+    };
+    world.show(popup);
+}
+
 fn player_title(world: &mut dyn World) -> String {
     py::strip(&world.player_title()).to_string()
 }
@@ -245,7 +262,7 @@ fn level_popup(icon: &str, n: i64, top: i64) -> Value {
 
 #[must_use]
 pub(super) fn changes_only_the_screen(name: &str) -> bool {
-    matches!(name, "show" | "switch" | "level")
+    matches!(name, "show" | "switch" | "level" | "nightlight")
 }
 
 pub(super) fn act(args: &[String], world: &mut dyn World) {
@@ -271,6 +288,10 @@ pub(super) fn act(args: &[String], world: &mut dyn World) {
             Ok(())
         }
         ["level", icon, n, top] => level(icon, n, top).map(|popup| world.show(popup)),
+        ["nightlight", state @ ("on" | "off")] => {
+            night_light(*state == "on", world);
+            Ok(())
+        }
         _ => Err(Refused::WrongArguments),
     };
     match done {

@@ -1,3 +1,5 @@
+use crate::modules::display::NightLightNow;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Wifi {
     pub off: bool,
@@ -99,7 +101,7 @@ pub(crate) trait Sources {
     fn backlight(&self) -> Option<Option<i64>> {
         None
     }
-    fn night_light(&self) -> Option<bool> {
+    fn night_light(&self) -> Option<NightLightNow> {
         None
     }
     fn vpn(&self) -> Option<Vpn> {

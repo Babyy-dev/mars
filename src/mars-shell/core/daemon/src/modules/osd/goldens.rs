@@ -9,6 +9,7 @@ use super::actions::Device;
 use super::actions::MuteChange;
 use super::actions::World;
 use crate::modules::display::Backlight;
+use crate::modules::display::NightLightNow;
 
 const GOLDENS: &str = include_str!("../../../../goldens/osd.jsonl");
 
@@ -23,6 +24,8 @@ struct Recorded {
     brightness_after_brightnessctl: i64,
     status: String,
     title: String,
+    night_light: Option<NightLightNow>,
+    night_light_looks: usize,
 }
 
 fn device_name(device: Device) -> &'static str {
@@ -83,6 +86,10 @@ impl World for Recorded {
             .push(json!(["metadata", "--format", "{{title}}"]));
         format!("{}\n", self.title)
     }
+    fn night_light(&mut self) -> Option<NightLightNow> {
+        self.night_light_looks += 1;
+        self.night_light.clone()
+    }
     fn sleep(&mut self, _pause: Duration) {}
     fn show(&mut self, popup: Value) {
         self.shown.push(popup);
@@ -108,7 +115,47 @@ fn recorded_world(case: &Value) -> Recorded {
         brightness_after_brightnessctl: case["after_run"].as_i64().unwrap_or(0),
         status: case["status"].as_str().unwrap_or("").to_string(),
         title: case["title"].as_str().unwrap_or("").to_string(),
+        night_light: None,
+        night_light_looks: 0,
     }
+}
+
+fn night_light_popup(state: &str, now: Option<NightLightNow>) -> (Vec<Value>, usize) {
+    let mut world = recorded_world(&json!({}));
+    world.night_light = now;
+    actions::act(&["nightlight".to_string(), state.to_string()], &mut world);
+    (world.shown, world.night_light_looks)
+}
+
+#[test]
+fn the_night_lights_popup_says_until_when() {
+    let on_until_sunrise = NightLightNow {
+        on: true,
+        stated: "On until sunrise (06:18)".into(),
+    };
+    assert_eq!(
+        night_light_popup("on", Some(on_until_sunrise.clone())),
+        (
+            vec![json!({"kind": "message", "icon": "night-light-symbolic",
+                        "text": "Night light", "off": false,
+                        "detail": "On until sunrise (06:18)"})],
+            1
+        )
+    );
+    let (shown, looks) = night_light_popup("off", Some(on_until_sunrise));
+    assert_eq!(
+        shown,
+        [json!({"kind": "message", "icon": "night-light-symbolic",
+                "text": "Night light off", "off": true})],
+        "the state file disagrees: no until"
+    );
+    assert_eq!(looks, 1, "the state file is read once");
+    assert_eq!(
+        night_light_popup("on", None).1,
+        1,
+        "no state file: no until"
+    );
+    assert!(night_light_popup("dim", None).0.is_empty());
 }
 
 #[test]

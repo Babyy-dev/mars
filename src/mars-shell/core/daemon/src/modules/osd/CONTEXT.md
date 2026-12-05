@@ -6,6 +6,11 @@ these dicts (`control` is "volume" or "brightness"):
 - `{"kind": "message", "icon", "text", "off"?}`: with `off` it is a switch (mic, camera,
   touchpad, night light, Fn lock), and the ui slashes the icon; the icon is always the "on" one.
 - `{"kind": "level", "icon", "value", "before", "muted", "push", "number", "control"?, "steps"?}`
+- `nightlight on|off` (mars-toggle-nightlight, after the daemon switched) is the night light's
+  switch, "Night light" with a `detail` line, the same `stated` as the `display` topic ("On
+  until sunrise (06:18)"). The daemon writes its state file before it answers the switch, so the
+  action reads that file once (`NightLightNow::read`, display's one formatter); when its `on`
+  disagrees or there is no file it is "Night light on"/"off" with no detail.
 
 ## Commands
 

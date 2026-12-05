@@ -588,8 +588,6 @@ systemctl --user enable app-com.mitchellh.ghostty.service 2>/dev/null
 # hypridle reads its config at start
 changed hypridle ~/.config/hypr/hypridle.conf && systemctl --user try-restart hypridle.service
 feature_off dictation || systemctl --user enable --now mars-dictate.service
-# the night light reads its schedule again on SIGHUP
-changed mars-nightlight-conf ~/.config/mars/nightlight.conf && pkill -HUP -x mars-nightlight
 # it reads its key table at start
 if changed mars-fn-keys mars/.local/share/mars/bin/mars-fn-keys; then
   systemctl --user try-restart mars-fn-keys.service

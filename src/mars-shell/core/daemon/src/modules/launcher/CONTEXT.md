@@ -287,6 +287,8 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
 - The number word is ASCII digits only.
 - A stated Thing ("Wi-Fi Is Already On") shows only when the query has its verb. With no
   nouns, the verb itself must match the Thing's name ("mute", "pause").
+- Both Night Light rows' sub text is display's `stated` ("On until 07:00", "Off until sunset
+  (18:02)", "Off"), empty while the daemon isn't running.
 - Sources go in this order (wifi, bluetooth, sound, display, vpn, power + hotspot,
   notifications, media, session, inbox, panels); `live::TOPICS` maps topics to them, and the
   hotspot belongs to the power source. A source that answers None gives no

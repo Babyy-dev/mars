@@ -2,6 +2,10 @@ mod backlight;
 mod boost;
 mod idle;
 mod lights;
+mod night_light;
+mod night_setting;
+mod night_socket;
+mod night_state;
 
 #[cfg(test)]
 pub(crate) use backlight::floor_of;
@@ -10,6 +14,7 @@ pub(crate) use backlight::{
     read_keyboard, set_level_command, step_command,
 };
 pub(crate) use lights::{keyboard_light, name_of, panel_backlight};
+pub(crate) use night_light::NightLightNow;
 
 use std::fs::File;
 use std::io;
@@ -18,7 +23,6 @@ use std::io::Seek;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::time::Duration;
 
 use mars_core_proto::Kind;
@@ -34,6 +38,7 @@ use crate::module::Ctx;
 use crate::module::Module;
 use crate::util;
 use crate::util::inotify;
+use crate::util::inotify::Event;
 use crate::util::inotify::Inotify;
 use crate::util::inotify::Watch;
 use crate::util::py;
@@ -43,13 +48,16 @@ use backlight::sysroot;
 use boost::Boost;
 use idle::IdleDim;
 use idle::Light;
+use night_light::{NightLight, NightShown, REGION};
+use night_state::STATE_FILE;
 
-const NIGHT_LIGHT_ON_FLAG: &str = "mars-nightlight-on";
-const NIGHT_LIGHT: &str = "mars-nightlight";
 const LOOK_FOR_BACKLIGHT_EVERY: Duration = Duration::from_secs(30);
-const VERBS: [&str; 6] = [
+const NIGHT_LIGHT_SET: &str = "display.nightlight_set";
+const VERBS: [&str; 8] = [
     "display.brightness",
     "display.nightlight",
+    NIGHT_LIGHT_SET,
+    "display.nightlight_preview",
     "display.kbd",
     "display.boost",
     "display.dim",
@@ -65,6 +73,17 @@ impl Module for Display {
 
     fn topics(&self) -> Vec<(String, Kind)> {
         vec![("display".into(), Kind::State)]
+    }
+
+    fn latest_key(&self, verb: &str, args: &Value) -> Option<String> {
+        if verb != NIGHT_LIGHT_SET {
+            return Some(verb.to_string());
+        }
+        let keys: Vec<&str> = args
+            .as_object()
+            .map(|asked| asked.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        Some(format!("{verb} {}", keys.join(",")))
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
@@ -97,17 +116,21 @@ fn keyboard_state(led: &Path) -> Option<Value> {
     Some(json!({"level": level, "max": top}))
 }
 
-fn read(root: &Path, runtime: &Path) -> Value {
+fn read(root: &Path, runtime: &Path, night: &NightShown) -> Value {
     json!({
         "backlight": panel_backlight(root).and_then(|dev| backlight_state(&dev)),
         "kbd": keyboard_light(root).and_then(|led| keyboard_state(&led)),
-        "nightlight": night_light_is_on(runtime),
+        "nightlight": night.published(runtime),
     })
 }
 
-async fn read_off_the_loop(root: &Path, runtime: &Path) -> anyhow::Result<Value> {
+async fn read_off_the_loop(
+    root: &Path,
+    runtime: &Path,
+    night: NightShown,
+) -> anyhow::Result<Value> {
     let (root, runtime) = (root.to_path_buf(), runtime.to_path_buf());
-    Ok(tokio::task::spawn_blocking(move || read(&root, &runtime)).await?)
+    Ok(tokio::task::spawn_blocking(move || read(&root, &runtime, &night)).await?)
 }
 
 fn read_to_rearm(file: &mut File) {
@@ -186,10 +209,6 @@ impl Watches {
             ino.remove(wd);
         }
     }
-}
-
-fn night_light_is_on(runtime: &Path) -> bool {
-    runtime.join(NIGHT_LIGHT_ON_FLAG).exists()
 }
 
 async fn off_the_loop<T: Send + 'static>(
@@ -313,30 +332,33 @@ async fn ui_went_away(ctx: &Ctx, boost: &mut Boost) {
     }
 }
 
-fn set_night_light(args: &Value, runtime: &Path) -> Result<Value, CmdError> {
-    let on = args
-        .get("on")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| CmdError::bad_request("on: true or false".into()))?;
-    if on != night_light_is_on(runtime) {
-        let mut switch = std::process::Command::new(NIGHT_LIGHT);
-        switch
-            .arg(if on { "on" } else { "off" })
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        util::spawn_detached(switch)
-            .map_err(|e| CmdError::new("failed", format!("{NIGHT_LIGHT}: {e}")))?;
+struct Held {
+    lightbox: Boost,
+    idle: IdleDim,
+    night: NightLight,
+}
+
+impl Held {
+    async fn start(ctx: &Ctx, runtime: &Path) -> anyhow::Result<Held> {
+        let held = Held {
+            lightbox: Boost::default(),
+            idle: IdleDim::kept_in(runtime),
+            night: NightLight::start(ctx).await?,
+        };
+        if ctx.acting().is_ok()
+            && let Err(error) = held.night.daemon_follows(runtime).await
+        {
+            log::warn!("display: {}", error.msg);
+        }
+        Ok(held)
     }
-    Ok(json!({}))
 }
 
 async fn answer_command(
     ctx: &Ctx,
     cmd: &Cmd,
     runtime: &Path,
-    lightbox: &mut Boost,
-    idle: &mut IdleDim,
+    held: &mut Held,
 ) -> Result<Value, CmdError> {
     let verb = cmd.verb.as_str();
     if !VERBS.contains(&verb) {
@@ -345,12 +367,36 @@ async fn answer_command(
     ctx.acting()?;
     match verb {
         "display.brightness" => change_brightness(&cmd.args).await,
-        "display.nightlight" => set_night_light(&cmd.args, runtime),
+        "display.nightlight" => NightLight::switch(&cmd.args, runtime).await,
+        NIGHT_LIGHT_SET => held.night.set(&cmd.args, runtime).await,
+        "display.nightlight_preview" => NightLight::preview(&cmd.args, runtime).await,
         "display.kbd" => set_keyboard(&cmd.args).await,
-        "display.dim" => dim_while_idle(&cmd.args, idle, runtime).await,
-        "display.undim" => Ok(undim(idle, runtime).await),
-        _ => boost(&cmd.args, lightbox).await,
+        "display.dim" => dim_while_idle(&cmd.args, &mut held.idle, runtime).await,
+        "display.undim" => Ok(undim(&mut held.idle, runtime).await),
+        _ => boost(&cmd.args, &mut held.lightbox).await,
     }
+}
+
+fn is_ours(events: &[Event], night_light_wd: Option<i32>, watches: &Watches) -> bool {
+    events.iter().any(|e| {
+        (Some(e.wd) == night_light_wd && e.name_text() == Some(STATE_FILE))
+            || watches.backlight_file_wds.contains(&e.wd)
+    })
+}
+
+async fn answer_and_show(
+    ctx: &Ctx,
+    cmd: Cmd,
+    (root, runtime): (&Path, &Path),
+    held: &mut Held,
+) -> anyhow::Result<()> {
+    let reply = answer_command(ctx, &cmd, runtime, held).await;
+    if reply.is_ok() {
+        let shown = held.night.shown();
+        ctx.state("display", read_off_the_loop(root, runtime, shown).await?);
+    }
+    cmd.reply.send(reply);
+    Ok(())
 }
 
 async fn run(ctx: Ctx) -> anyhow::Result<()> {
@@ -358,48 +404,45 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
     let runtime = xdg::runtime();
     let ino = Inotify::new()?;
     let night_light_wd = ino.add(&runtime, inotify::dir_changes()).ok();
-    let mut lightbox = Boost::default();
-    let mut idle = IdleDim::kept_in(&runtime);
+    let mut held = Held::start(&ctx, &runtime).await?;
     let mut ui = ctx.hub.follow(&["ui.shown"]);
+    let mut region = ctx.hub.follow(&[REGION]);
     loop {
         let mut watches = Watches::open(&root, &ino);
-        ctx.state("display", read_off_the_loop(&root, &runtime).await?);
+        ctx.state(
+            "display",
+            read_off_the_loop(&root, &runtime, held.night.shown()).await?,
+        );
         loop {
             tokio::select! {
                 r = changed(&mut watches.backlight_changed) => if r.is_err() { break },
                 r = changed(&mut watches.keyboard_changed) => if r.is_err() {
                     watches.keyboard_changed = None;
                 },
-                events = ino.events() => {
-                    let events = events?;
-                    let relevant = events.iter().any(|e| {
-                        (Some(e.wd) == night_light_wd
-                            && e.name_text() == Some(NIGHT_LIGHT_ON_FLAG))
-                            || watches.backlight_file_wds.contains(&e.wd)
-                    });
-                    if !relevant {
-                        continue;
-                    }
-                }
+                events = ino.events() => if !is_ours(&events?, night_light_wd, &watches) {
+                    continue;
+                },
                 () = tokio::time::sleep(LOOK_FOR_BACKLIGHT_EVERY), if watches.backlight.is_none() => break,
-                () = util::sleep_until(lightbox.next_step_at()) => {
-                    take_boost_step(&mut lightbox).await;
+                () = util::sleep_until(held.lightbox.next_step_at()) => {
+                    take_boost_step(&mut held.lightbox).await;
                     continue;
                 }
                 _ = ui.changed_topics() => {
-                    ui_went_away(&ctx, &mut lightbox).await;
+                    ui_went_away(&ctx, &mut held.lightbox).await;
                     continue;
                 }
+                _ = region.changed_topics() => if !held.night.clock_changed(&ctx.hub) {
+                    continue;
+                },
                 cmd = ctx.cmd() => {
-                    let reply = answer_command(&ctx, &cmd, &runtime, &mut lightbox, &mut idle).await;
-                    if reply.is_ok() {
-                        ctx.state("display", read_off_the_loop(&root, &runtime).await?);
-                    }
-                    cmd.reply.send(reply);
+                    answer_and_show(&ctx, cmd, (&root, &runtime), &mut held).await?;
                     continue;
                 }
             }
-            ctx.state("display", read_off_the_loop(&root, &runtime).await?);
+            ctx.state(
+                "display",
+                read_off_the_loop(&root, &runtime, held.night.shown()).await?,
+            );
         }
         watches.close(&ino);
     }

@@ -7,6 +7,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
@@ -50,6 +52,7 @@ use super::things::Thing;
 use super::timers;
 use super::timers::Pending;
 use super::when;
+use crate::modules::display::NightLightNow;
 use crate::modules::settings::SettingsIndex;
 use crate::util::desktop::{self, AppIndex};
 
@@ -122,8 +125,11 @@ impl Sources for Fixture {
     fn backlight(&self) -> Option<Option<i64>> {
         self.0.get("backlight").and_then(Value::as_i64).map(Some)
     }
-    fn night_light(&self) -> Option<bool> {
-        self.0["night_light"].as_bool()
+    fn night_light(&self) -> Option<NightLightNow> {
+        Some(NightLightNow {
+            on: self.0["night_light"].as_bool()?,
+            stated: String::new(),
+        })
     }
     fn vpn(&self) -> Option<Vpn> {
         let v = self.0.get("vpn")?;
@@ -354,7 +360,9 @@ fn write_vscode_storage(world: &Value, storage: &Path, now: f64) {
 }
 
 fn world(world: &Value, states: &Value) -> World {
-    let tmp = std::env::temp_dir().join(format!("mars-core-launcher-{}", process::id()));
+    static WORLDS: AtomicUsize = AtomicUsize::new(0);
+    let made = WORLDS.fetch_add(1, Ordering::Relaxed);
+    let tmp = std::env::temp_dir().join(format!("mars-core-launcher-{}-{made}", process::id()));
     remove_leftover(&tmp);
     let now = world["now"].as_f64().unwrap();
     write_apps(world, &tmp);
@@ -683,8 +691,7 @@ fn settings_rows_from_the_real_index_stay_below_apps() {
     );
     let zen = checker.ranked("zen");
     assert!(
-        zen.iter()
-            .any(|row| is_setting(row) && row.title == "Browser"),
+        zen.iter().any(|row| is_setting(row) && row.title == "Zen"),
         "{:?}",
         titles_of(&zen)
     );

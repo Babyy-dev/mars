@@ -10,8 +10,10 @@ is on, as the OSD, launcher and hotkey service read them. All sysfs paths sit un
   "brightness 40"): `brightnessctl -q -d DEVICE set N`, N the share of max rounded half-even,
   never under the floor (1 % of max, at least 1: the screen never goes all the way off).
   The OSD's keys run their own step through `backlight.rs` too (osd/CONTEXT.md).
-- `display.nightlight {on}` runs `mars-nightlight on|off` only when `on` isn't what the flag
-  says; the flag's change is then seen through inotify.
+- `display.nightlight {on}` sends `on`/`off` on the daemon's socket (the same client as
+  `reload` and `preview`; the daemon treats an agreeing one as nothing to hold). No daemon
+  listening is `unavailable`. The daemon writes its state before it answers, so the republish
+  after the reply already shows the change.
 - `display.brightness {step}` is the OSD key's step without its pop-up (`up`/`down` 5 %, `+N`,
   `-N`; nothing past the top or under the floor); the OSD uses the same step (`Step`).
 - `display.kbd {level}`: `brightnessctl -q -d KEYBOARD_LIGHT set N`; fails on a machine without one.
@@ -52,8 +54,49 @@ is on, as the OSD, launcher and hotkey service read them. All sysfs paths sit un
   - A machine with neither publishes no `backlight` and no `kbd`.
 - `level` is value / max (the OSD's); `percent` is round(100 * value / max), None when max is
   0 (the launcher's Brightness).
-- Night light: on while `$XDG_RUNTIME_DIR/mars-nightlight-on` exists, the flag the
-  mars-nightlight daemon (src/mars-nightlight) keeps while the screen is warmer than neutral.
+- Night light: the mars-nightlight daemon's `$XDG_RUNTIME_DIR/mars-nightlight.state` line
+  (format: src/mars-nightlight/CONTEXT.md), read again on each inotify event for that name in
+  the runtime dir the module already watches. No file = not running (`running: false`, off).
+
+## Night light (night_light.rs, night_setting.rs, night_state.rs, night_socket.rs)
+
+- The daemon keeps the schedule, the timer, the override and the fade; core only stores the
+  choice and shows the state, so a core restart (every deploy) never moves the screen.
+- `[nightlight]` in settings.toml: `schedule` ("off" | "sunset" | "custom"), `from`, `to`
+  ("HH:MM", 24-hour), `warmth` (kelvin, 2700-5000: `Kelvin::WARMEST`/`COOLEST`, published as
+  `warmth_min`/`warmth_max` so the page's slider has no range of its own), and optional
+  `latitude`/`longitude` (both or neither, no UI) that beat the time zone's point. Nothing saved
+  is custom, 21:00 to 07:00, 3400 K; a saved value that doesn't read falls back to its default
+  alone. `display.nightlight_set` writes only the keys it was sent (its `latest_key` names them,
+  so a quick `from` then `to` are both kept).
+- Core renders the table to `$XDG_STATE_HOME/mars/nightlight.conf` (key=value, the daemon's
+  format) at start (acting only) and after each set, written by rename only when the text
+  changed (arrangement's `written_if_changed`); only a write is followed by `reload` on
+  `$XDG_RUNTIME_DIR/mars-nightlight.sock`. A daemon that isn't running is logged, not an error:
+  it reads the file when it starts. Not beside settings.toml: it is generated, like the
+  daemon's other state, and never edited by hand.
+- `schedule: "sunset"` is refused while the state says `place=0` (UTC, `Etc/*`): the page
+  disables it and says why. With no state file it is allowed (the daemon falls back to the
+  custom default window itself).
+- `display.nightlight_preview {warmth}` is the page's warmth slider resting mid-drag
+  (`preview K`); the daemon holds it 2 s after the last one, then fades back.
+- `until_words` and `stated` ("On until 07:00", "Off" when nothing will change it) are made
+  here, once (`NightState::words` with a `Clock`), for the topic (Settings, the launcher's
+  rows) and the OSD's second line (`NightLightNow::read`, which reads the state file itself and
+  the schedule from the `display` topic). The hour is in the `region` topic's `time_zone` and `hours24`, both
+  followed, so a zone or clock change republishes at once (never jiff's cached system zone,
+  which lags up to 5 min; that is only the fallback with no `region` topic). For `sunrise` and
+  `sunset` the words name the event and its `until_sun` time ("until sunrise (06:18)"): the
+  `until` instant of a sunrise is the morning fade's start, 30 min early. Within 24 h the time
+  alone is unambiguous; further off it gets its day: "tomorrow", the weekday ("Tue 10:58") up
+  to 6 days ahead, else the date ("12 Jan 10:58", polar night). Only Sunset mode (polar) puts
+  an edge more than a day ahead. Weekday and date stay true as days pass; "tomorrow" is redone
+  at midnight because the edge's day has a sun time, so the daemon's midnight wake changes the
+  state's `sunset`/`sunrise` and the topic is republished. A `time` edge in Sunset mode with a place is
+  a polar day's or night's midnight edge, named by the sun: "until sunrise" while on (polar
+  day ahead), "until sunset" while off.
+- `display.nightlight_set` refuses a `from` equal to `to` (an empty window would mean "never")
+  whenever the request sets either of them, or sets `schedule: "custom"`.
 
 ## How changes are followed (kernel facts)
 

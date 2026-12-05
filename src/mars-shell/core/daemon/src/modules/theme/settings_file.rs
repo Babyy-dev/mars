@@ -90,6 +90,13 @@ pub(in crate::modules) const IDLE_LID: &str = "lid";
 pub(in crate::modules) const BATTERY: &str = "battery";
 pub(in crate::modules) const BATTERY_WARN_AT: &str = "warn_at";
 pub(in crate::modules) const BATTERY_SAVER_BELOW: &str = "saver_below";
+pub(in crate::modules) const NIGHTLIGHT: &str = "nightlight";
+pub(in crate::modules) const NIGHTLIGHT_SCHEDULE: &str = "schedule";
+pub(in crate::modules) const NIGHTLIGHT_FROM: &str = "from";
+pub(in crate::modules) const NIGHTLIGHT_TO: &str = "to";
+pub(in crate::modules) const NIGHTLIGHT_WARMTH: &str = "warmth";
+pub(in crate::modules) const NIGHTLIGHT_LATITUDE: &str = "latitude";
+pub(in crate::modules) const NIGHTLIGHT_LONGITUDE: &str = "longitude";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -335,6 +342,16 @@ pub(in crate::modules) struct BatterySetting {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub(in crate::modules) struct NightlightSetting {
+    pub schedule: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub warmth: Option<i64>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
     pub wallpaper: WallpaperSetting,
@@ -351,6 +368,7 @@ pub(in crate::modules) struct Settings {
     pub clock: ClockSetting,
     pub idle: IdleSetting,
     pub battery: BatterySetting,
+    pub nightlight: NightlightSetting,
 }
 
 #[must_use]
@@ -501,6 +519,18 @@ fn settings_in(document: &DocumentMut) -> Settings {
         },
         idle: idle_in(document.get(IDLE).and_then(Item::as_table)),
         battery: battery_in(document.get(BATTERY).and_then(Item::as_table)),
+        nightlight: nightlight_in(document.get(NIGHTLIGHT).and_then(Item::as_table)),
+    }
+}
+
+fn nightlight_in(table: Option<&Table>) -> NightlightSetting {
+    NightlightSetting {
+        schedule: text_in(table, NIGHTLIGHT_SCHEDULE),
+        from: text_in(table, NIGHTLIGHT_FROM),
+        to: text_in(table, NIGHTLIGHT_TO),
+        warmth: integer_in(table, NIGHTLIGHT_WARMTH),
+        latitude: number_in(table, NIGHTLIGHT_LATITUDE),
+        longitude: number_in(table, NIGHTLIGHT_LONGITUDE),
     }
 }
 

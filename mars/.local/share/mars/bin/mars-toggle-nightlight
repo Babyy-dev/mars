@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Turn the night light off, or on (SUPER+S, the launcher's row). mars-nightlight fades it and
-# keeps the choice, across restarts too (~/.local/state/mars/nightlight-override), until the
-# schedule (~/.config/mars/nightlight.conf) next goes from day to night or back; on during
-# the day is a 4500K warmth.
+# keeps the choice, across restarts too, until its schedule (Settings > Arrangement > Night
+# Light) next agrees with it. The pop-up's second line says until when.
 
 state=$(mars-nightlight toggle) || exit 1
-mars-osd switch night-light-symbolic "$state" "Night light $state"
+mars-osd nightlight "$state"

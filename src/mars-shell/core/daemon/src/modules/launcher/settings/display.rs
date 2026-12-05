@@ -20,11 +20,11 @@ pub(super) fn things(sources: &dyn Sources) -> Vec<Thing> {
             .key("brightness".into()),
         );
     }
-    if let Some(on) = sources.night_light() {
+    if let Some(now) = sources.night_light() {
         let night_light = Toggle {
             name: "Night Light",
             kind: "Display",
-            on,
+            on: now.on,
             words: "night light blue warm screen eyes",
             stated_words: "night light blue warm",
             glyph_on: GLYPH_NIGHT,
@@ -32,9 +32,46 @@ pub(super) fn things(sources: &dyn Sources) -> Vec<Thing> {
             key: "night",
             stated_key: "night-stated",
             command: "display.nightlight",
-            sub: String::new(),
+            sub: now.stated,
         };
         found.extend(night_light.things());
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::display::NightLightNow;
+
+    struct NightOnly(NightLightNow);
+
+    impl Sources for NightOnly {
+        fn night_light(&self) -> Option<NightLightNow> {
+            Some(self.0.clone())
+        }
+    }
+
+    fn subs(on: bool, stated: &str) -> Vec<(String, String)> {
+        let sources = NightOnly(NightLightNow {
+            on,
+            stated: stated.into(),
+        });
+        things(&sources)
+            .into_iter()
+            .map(|thing| (thing.title, thing.sub))
+            .collect()
+    }
+
+    #[test]
+    fn the_night_light_rows_say_until_when() {
+        assert_eq!(
+            subs(true, "On until 07:00"),
+            [
+                ("Turn Night Light Off".into(), "On until 07:00".into()),
+                ("Night Light Is Already On".into(), "On until 07:00".into()),
+            ]
+        );
+        assert_eq!(subs(false, "Off")[1].1, "Off");
+    }
 }

@@ -480,8 +480,12 @@ fn start_things(name: &str, extra: &[&str]) -> (Core, PathBuf) {
     fs::write(light.join("max_brightness"), "400\n").unwrap();
     common::logging_script(&dir.join("bin"), "brightnessctl", "");
     fs::create_dir_all(dir.join("run")).unwrap();
-    fs::write(dir.join("run/mars-nightlight-on"), "").unwrap();
+    fs::write(dir.join("run/mars-nightlight.state"), NIGHT_LIGHT_ON).unwrap();
     variables.push(("MARS_SYSROOT".into(), dir.join("sys").display().to_string()));
+    variables.push((
+        "XDG_STATE_HOME".into(),
+        dir.join("state").display().to_string(),
+    ));
     variables.push((
         "XDG_RUNTIME_DIR".into(),
         dir.join("run").display().to_string(),
@@ -503,7 +507,10 @@ fn show_launcher(ui: &mut Client) {
         .unwrap();
 }
 
-fn night_light_row_follows_its_flag(dir: &Path, ui: &mut Client, results: &mut Results) {
+const NIGHT_LIGHT_ON: &str = "on=1 until=0 until_is=none held=0 sunset=0 sunrise=0 place=0\n";
+const NIGHT_LIGHT_OFF: &str = "on=0 until=0 until_is=none held=0 sunset=0 sunrise=0 place=0\n";
+
+fn night_light_row_follows_its_state(dir: &Path, ui: &mut Client, results: &mut Results) {
     ui.fire("launcher.query", json!({"gen": 1, "text": "night light"}))
         .unwrap();
     let shown = results.until(5, |shown| {
@@ -511,7 +518,7 @@ fn night_light_row_follows_its_flag(dir: &Path, ui: &mut Client, results: &mut R
             && row(shown, "thing:night").is_some_and(|row| row["title"] == "Turn Night Light Off")
     });
     let rev_before = shown["rev"].as_i64().unwrap();
-    fs::remove_file(dir.join("run/mars-nightlight-on")).unwrap();
+    fs::write(dir.join("run/mars-nightlight.state"), NIGHT_LIGHT_OFF).unwrap();
     let shown = results.until(5, |shown| {
         row(shown, "thing:night").is_some_and(|row| row["title"] == "Turn Night Light On")
     });
@@ -611,7 +618,7 @@ fn things_follow_the_modules_and_say_what_enter_does() {
     let mut results = Results::follow(&core);
     let mut ui = core.client(Role::Ui);
     show_launcher(&mut ui);
-    night_light_row_follows_its_flag(&dir, &mut ui, &mut results);
+    night_light_row_follows_its_state(&dir, &mut ui, &mut results);
     a_number_goes_to_what_takes_one(&mut ui, &mut results);
     a_confirm_row_acts_on_the_second_enter(&mut ui, &mut results);
     things_are_listed(&mut ui);

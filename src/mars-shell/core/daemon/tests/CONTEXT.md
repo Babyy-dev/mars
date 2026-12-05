@@ -89,7 +89,8 @@ fake file (as the real one would), so each eased step is read back; the ui that 
 
 
 A fake sysfs tree (`MARS_SYSROOT`) with two backlights (the first by name counts) and the
-keyboard LED, and a runtime dir of the test's own for the night light's flag. Brightness changes
+keyboard LED, a runtime dir of its own for the night light's state file (and XDG state and
+config dirs beside it: no real nightlight.conf is written). Brightness changes
 are file writes, followed by inotify (regular files give no POLLPRI). The OSD is driven through
 the front door's `send osd ...` datagrams, as mars-osd sends them. The core runs in observe
 mode: what acts answers `denied`, and the tree after the test differs from before only by the
@@ -198,8 +199,7 @@ setup.sh and mars-dictate drive them (datagrams of words). PATH is an empty dire
   write for it among the desktop entries, and a `steam` on PATH (an entry whose program isn't
   installed is never read). It has no `appinfo.vdf`, so the game is known from its manifest alone.
 - The Things test adds the display module over a made-up backlight (`MARS_SYSROOT`, 200 of
-  400) and a runtime dir of its own: `mars-nightlight-on` there is the flag
-  the mars-nightlight daemon keeps while the night light is on.
+  400) and a runtime dir of its own holding the night light daemon's `mars-nightlight.state`.
 
 `copy_web_shell_and_timer_rows_act` runs launcher, clipboard and spawn acting with every
 program they start (xdg-open, wl-copy, systemd-run, systemctl, pw-play, notify-send) a logging

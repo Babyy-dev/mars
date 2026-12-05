@@ -15,6 +15,7 @@ use super::settings::Sources;
 use super::settings::Vpn;
 use super::settings::VpnPlace;
 use super::settings::Wifi;
+use crate::modules::display::NightLightNow;
 
 pub(super) const TOPICS: [(&str, usize); 15] = [
     ("wifi", Source::Wifi.index()),
@@ -171,10 +172,8 @@ impl Sources for Topics {
         Some(l.get("percent").and_then(Value::as_i64))
     }
 
-    fn night_light(&self) -> Option<bool> {
-        self.get("display")?
-            .get("nightlight")
-            .and_then(Value::as_bool)
+    fn night_light(&self) -> Option<NightLightNow> {
+        NightLightNow::in_topic(self.get("display")?)
     }
 
     fn vpn(&self) -> Option<Vpn> {
@@ -437,7 +436,7 @@ mod tests {
             .map(|p| json!({"device": "intel_backlight", "percent": p}));
         t.insert(
             "display".into(),
-            state(json!({"backlight": backlight, "nightlight": st["night_light"]})),
+            state(json!({"backlight": backlight, "nightlight": {"on": st["night_light"]}})),
         );
         if let Some(v) = st.get("vpn") {
             let mut places = Vec::new();
