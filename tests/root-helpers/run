@@ -1,0 +1,8 @@
+#!/bin/sh
+# tests/root-helpers/run [unittest args]: the checks of the root helpers in root/etc/mars,
+# run as a normal user against fakes. MARS_HELPERS_DIR points them at another copy.
+if [ "$(id -u)" = 0 ]; then
+  echo "root-helpers: run as your user, never as root" >&2
+  exit 1
+fi
+cd "$(dirname "$0")" && exec python3 -I -B -m unittest discover -s . -p 'test_*.py' "$@"
