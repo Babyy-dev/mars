@@ -11,7 +11,7 @@ QtObject {
     readonly property var systemGlyphs: ({ sound: Tokens.glyphSound, desktop: Tokens.glyphDesktop, portals: Tokens.glyphShareScreen })
     readonly property var kindLines: ({
         core: "Launcher search, focus boost and the rest of the background work",
-        shell: "Bar, panels, lock screen and this window"
+        shell: "Bar, panels and lock screen"
     })
     readonly property var rowLines: ({
         services: "Services that run for the whole machine",

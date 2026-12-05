@@ -112,7 +112,7 @@ the code can't show.
   starts mars-core.service for a request sent while nobody holds the name. A user-level file
   shadows every other file manager's, so setup.sh copies it into
   `~/.local/share/dbus-1/services` only while the setting is on (removes it when off, then
-  `ReloadConfig`); a switch takes setup.sh and a core restart. `mars-files.desktop` is the
+  `ReloadConfig`); a switch takes setup.sh and a core restart. `com.marslinux.files.desktop` is the
   folder handler (setup.sh sets it).
 - Callers ignore errors, so every method returns at once and drops what it can't use (logged).
   `smb://`/`sftp://` URIs are matched to `$XDG_RUNTIME_DIR/gvfs` mount names (host, share, user,

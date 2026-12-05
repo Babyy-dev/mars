@@ -15,8 +15,6 @@ use super::row::Action;
 use super::row::Row;
 use super::row::RowKind;
 use super::row::State;
-use crate::modules::settings;
-use crate::util::app_scope;
 use crate::util::desktop::App;
 use crate::util::unit_name::app_identifier;
 use crate::util::unit_name::plain_name;
@@ -306,17 +304,10 @@ fn core_row(candidates: &[&Unit]) -> Row {
 
 fn shell_row(candidates: &[&Unit]) -> Row {
     let mut row = Row::plain("shell".into(), RowKind::Shell, "Shell".into());
-    let shell_units = candidates
-        .iter()
-        .filter(|unit| unit.name == SHELL_UNIT || is_settings_scope(&unit.name));
-    for unit in shell_units {
+    for unit in candidates.iter().filter(|unit| unit.name == SHELL_UNIT) {
         row.add_unit(&unit.name, unit.path.clone());
     }
     row
-}
-
-fn is_settings_scope(unit: &str) -> bool {
-    app_scope::desktop_id_of_unit(unit).as_deref() == Some(settings::DESKTOP_ID)
 }
 
 fn app_rows(
@@ -439,13 +430,14 @@ mod tests {
 
     use super::*;
 
-    const UNITS: [&str; 21] = [
+    const UNITS: [&str; 22] = [
         "user/app.slice/app-mars\\x2ddictation.slice/mars-dictate.service",
         "user/app.slice/app-mars\\x2dinbox.slice/mars-inbox@gmail.service",
         "user/app.slice/mars-camera.service",
         "user/session.slice/mars-core.service",
         "user/session.slice/mars-ui.service",
         "user/app.slice/app-Hyprland-com.marslinux.settings-0a1b2c3d.scope",
+        "user/app.slice/app-Hyprland-com.marslinux.files-5e6f7a8b.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-zen\\x2dbrowser-81da4feb.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-hypridle-459da4d5.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-code-652c42b4.scope",
@@ -556,6 +548,8 @@ mod tests {
         match identifier {
             "zen" => Some(app("Zen Browser", "zen-browser")),
             "code" => Some(app("Visual Studio Code", "vscode")),
+            "com.marslinux.settings" => Some(app("Settings", "com.marslinux.settings")),
+            "com.marslinux.files" => Some(app("Files", "com.marslinux.files")),
             "com.mitchellh.ghostty" => Some(app("Ghostty", "com.mitchellh.ghostty")),
             _ => None,
         }
@@ -634,13 +628,7 @@ mod tests {
             folders(row(&rows, "clipboard")),
             ["app-Hyprland-wl\\x2dpaste-1a2b3c4d.scope"]
         );
-        assert_eq!(
-            folders(row(&rows, "shell")),
-            [
-                "app-Hyprland-com.marslinux.settings-0a1b2c3d.scope",
-                "mars-ui.service"
-            ]
-        );
+        assert_eq!(folders(row(&rows, "shell")), ["mars-ui.service"]);
         let accounts: Vec<(&str, State)> = row(&rows, "inbox")
             .accounts
             .iter()
@@ -676,8 +664,16 @@ mod tests {
             row(&rows, "app/zen browser").actions,
             [Action::Quit, Action::ForceQuit]
         );
+        assert_eq!(
+            row(&rows, "app/settings").units,
+            ["app-Hyprland-com.marslinux.settings-0a1b2c3d.scope"]
+        );
+        assert_eq!(
+            row(&rows, "app/files").units,
+            ["app-Hyprland-com.marslinux.files-5e6f7a8b.scope"]
+        );
         let apps = rows.iter().filter(|row| row.kind == RowKind::App).count();
-        assert_eq!(apps, 3);
+        assert_eq!(apps, 5);
     }
 
     #[test]

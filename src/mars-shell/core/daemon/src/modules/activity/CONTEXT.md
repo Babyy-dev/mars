@@ -87,9 +87,9 @@ counters of what the last layout found.
   the slices existed (`app-Hyprland-mars\x2dcaret-HASH.scope`, cliphist's `wl-paste`) stay
   there until the next login. A command's programs are its first word and the word after
   `-c`, `exec`, `;`, `&&`, `||` and `|`. `core` is mars-core.service; `shell` is
-  mars-ui.service (both in session.slice since the oomd rules, still found in app.slice too) and
-  every scope named for Settings' entry (`com.marslinux.settings.desktop`, by
-  the app-unit convention): its window's and the launcher's `mars-shell open settings`.
+  mars-ui.service (both in session.slice since the oomd rules, still found in app.slice too).
+  Settings is its own `mars-ui --app settings` process in its own app scope, so it is an app row
+  like any other, gone when its window closes and the process quits.
 - Apps: every other `app-*.scope`/`app-*.service` under `app.slice` (at any slice depth). The
   unit name gives an identifier (escapes decoded, `app-`, the launcher put first (the desktop
   name, or `flatpak`) and focus's `-work-N` parts removed); the app is the first that
