@@ -1,4 +1,4 @@
-mod hardware;
+pub(in crate::modules) mod hardware;
 mod software;
 
 use serde_json::Value;

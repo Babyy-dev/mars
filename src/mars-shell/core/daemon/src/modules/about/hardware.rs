@@ -94,7 +94,7 @@ fn word_count(text: &str) -> usize {
     text.split_whitespace().count()
 }
 
-fn without_trademarks(model: &str) -> String {
+pub(in crate::modules) fn without_trademarks(model: &str) -> String {
     let mut plain = model.to_string();
     for mark in TRADEMARKS {
         plain = plain.replace(mark, " ");
@@ -103,7 +103,7 @@ fn without_trademarks(model: &str) -> String {
     words.join(" ")
 }
 
-fn marketing_name(pci_name: &str) -> &str {
+pub(in crate::modules) fn marketing_name(pci_name: &str) -> &str {
     pci_name
         .split_once('[')
         .and_then(|(_, rest)| rest.split_once(']'))

@@ -12,7 +12,7 @@ use super::sampler::Sample;
 use super::throughput::Rates;
 use crate::util::sysfs;
 
-const PCI_IDS: &str = "/usr/share/hwdata/pci.ids";
+pub(in crate::modules) const PCI_IDS: &str = "/usr/share/hwdata/pci.ids";
 const GPUS: &str = "/sys/class/drm";
 const GPU_PREFIX: &str = "card";
 const NPUS: &str = "/sys/class/accel";
@@ -58,7 +58,7 @@ impl Specs {
 }
 
 #[must_use]
-pub(super) fn cpu_model(cpuinfo: &str) -> String {
+pub(in crate::modules) fn cpu_model(cpuinfo: &str) -> String {
     cpuinfo
         .lines()
         .find_map(|line| line.strip_prefix("model name")?.split_once(':'))
@@ -118,7 +118,11 @@ fn pci_name(device: &Path, pci_ids: &str) -> Option<String> {
 }
 
 #[must_use]
-pub(super) fn pci_device_name(pci_ids: &str, vendor: &str, device: &str) -> Option<String> {
+pub(in crate::modules) fn pci_device_name(
+    pci_ids: &str,
+    vendor: &str,
+    device: &str,
+) -> Option<String> {
     let mut in_vendor = false;
     for line in pci_ids
         .lines()
