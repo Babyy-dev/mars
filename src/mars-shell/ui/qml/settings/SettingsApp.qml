@@ -15,6 +15,7 @@ AppWindow {
     property bool saving: false
     property real pageOpens: 0
     property string pageSession: ""
+    property string wantedRow: ""
     readonly property bool trying: themeTopic.data.trying === true
     readonly property var sections: [
         { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, heading: "Look & Feel", page: themePage },
@@ -48,6 +49,16 @@ AppWindow {
     function revert(): void {
         shownPage.run("settings.revert", {}, null)
     }
+    function show(key: string, rowTitle: string): void {
+        open(key)
+        wantedRow = rowTitle
+        Qt.callLater(app.revealWantedRow)
+    }
+    function revealWantedRow(): void {
+        if (shownPage && wantedRow !== "")
+            shownPage.reveal(wantedRow)
+        wantedRow = ""
+    }
     function open(key: string): void {
         if (key === current)
             return
@@ -68,7 +79,7 @@ AppWindow {
             app.pageSession = Core.session
             const key = data.page ?? ""
             if (app.sections.some(section => section.key === key))
-                app.open(key)
+                app.show(key, data.row ?? "")
         }
     }
     Topic {
@@ -187,6 +198,12 @@ AppWindow {
         height: app.height
         focus: true
         Keys.onEscapePressed: app.trying ? app.revert() : Qt.quit()
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) {
+                side.focusSearch()
+                event.accepted = true
+            }
+        }
 
         SettingsSide {
             id: side
@@ -197,6 +214,7 @@ AppWindow {
             schemeName: app.scheme ? app.scheme.name : ""
             lively: app.active
             onPicked: key => app.open(key)
+            onPickedRow: (key, rowTitle) => app.show(key, rowTitle)
         }
 
         Item {

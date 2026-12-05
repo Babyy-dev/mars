@@ -6,6 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
+use std::sync::Arc;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
@@ -49,9 +50,11 @@ use super::things::Thing;
 use super::timers;
 use super::timers::Pending;
 use super::when;
+use crate::modules::settings::SettingsIndex;
 use crate::util::desktop::{self, AppIndex};
 
 const GOLDENS: &str = include_str!("../../../../goldens/launcher.jsonl");
+const SETTINGS_INDEX: &str = include_str!("../../../../../ui/qml/settings/index.json");
 
 struct Fixture(Value);
 
@@ -381,6 +384,7 @@ fn world(world: &Value, states: &Value) -> World {
         projects,
         things: thing_list,
         shortcuts: shortcuts::load(&world["binds"]),
+        settings_links: Arc::default(),
         pending: pending.clone(),
     };
     remove_leftover(&tmp);
@@ -637,15 +641,66 @@ impl Tally {
     }
 }
 
-#[test]
-fn the_launcher_python_goldens_hold() {
-    let lines: Vec<Value> = GOLDENS
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
+fn golden_checker(lines: &[Value]) -> Checker {
     let world_line = lines.iter().find(|line| line["fn"] == "world").unwrap();
     let states_line = lines.iter().find(|line| line["fn"] == "states").unwrap();
-    let checker = Checker::new(world(&world_line["in"], &states_line["in"]));
+    Checker::new(world(&world_line["in"], &states_line["in"]))
+}
+
+fn golden_lines() -> Vec<Value> {
+    GOLDENS
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn is_setting(row: &Row) -> bool {
+    row.key.starts_with("setting:")
+}
+
+fn titles_of(rows: &[Row]) -> Vec<String> {
+    rows.iter().map(|row| row.title.clone()).collect()
+}
+
+#[test]
+fn settings_rows_from_the_real_index_stay_below_apps() {
+    let mut checker = golden_checker(&golden_lines());
+    checker.world.index.settings_links = Arc::new(SettingsIndex::parse(SETTINGS_INDEX).unwrap());
+    let terminal = checker.ranked("terminal");
+    let last_app = terminal.iter().rposition(|row| row.key.starts_with("app:"));
+    let first_setting = terminal.iter().position(is_setting);
+    assert!(
+        matches!((last_app, first_setting), (Some(app), Some(setting)) if app < setting),
+        "{:?}",
+        titles_of(&terminal)
+    );
+    assert!(
+        terminal
+            .first()
+            .is_some_and(|row| row.key.starts_with("app:")),
+        "{:?}",
+        titles_of(&terminal)
+    );
+    let zen = checker.ranked("zen");
+    assert!(
+        zen.iter()
+            .any(|row| is_setting(row) && row.title == "Browser"),
+        "{:?}",
+        titles_of(&zen)
+    );
+    let blur = checker.ranked("settings blur");
+    assert!(
+        blur.first()
+            .is_some_and(|row| is_setting(row) && row.title == "Blur"),
+        "{:?}",
+        titles_of(&blur)
+    );
+}
+
+#[test]
+fn the_launcher_python_goldens_hold() {
+    let lines = golden_lines();
+    let checker = golden_checker(&lines);
     let mut tally = Tally::default();
     for case in &lines {
         let (function, input, want) = (case["fn"].as_str().unwrap(), &case["in"], &case["out"]);

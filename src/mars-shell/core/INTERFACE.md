@@ -519,11 +519,17 @@ Glyphs are sent as Nerd Font code points.
   Recolouring runs in the child `mars-recolour`. Exact shapes: modules/theme/CONTEXT.md, "Wire shapes".
 - `settings.open|close|toggle {}` and the front door's `open|close|toggle settings`: core starts
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
-  `settings.close` on the `settings.events` channel. `settings.open {page?}` names a page key
-  (`"activity"`, `"game"`, ...): core sets the state topic `settings.page {page, opens}` (`opens` counts them from 1,
+  `settings.close` on the `settings.events` channel. `settings.open {page?, row?}` names a page key
+  (`"activity"`, `"game"`, ...) and a row's title as shown: core sets the state topic
+  `settings.page {page, row?, opens}` (`opens` counts them from 1,
   again from 1 after a core restart: the window tells a restart by `Core.session`) before
   it starts or raises the window, and the window shows that page (an unknown key changes
-  nothing; no `page` leaves the window where it was or on its first page).
+  nothing; no `page` leaves the window where it was or on its first page), scrolls the row
+  into view and flashes it once (a title not on the page only opens the page).
+- `settings.search {query}` → `{results: [{page, page_name, title, score}]}`, reading, best
+  first, at most 30: the rows and pages of `ui/qml/settings/index.json` matched by the
+  launcher's text matching (typos forgiven in titles). A page's own result has `title` equal
+  to `page_name`. The launcher offers the same rows (modules/settings/CONTEXT.md).
 - State `settings.window {open: b, generation: n}`: whether a Settings window runs (core's
   child, or one found by `settings.pid`). `generation` grows by one each time `open` changes
   (also when a window ended while the settings module restarted), never when one started before

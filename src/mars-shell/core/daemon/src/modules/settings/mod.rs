@@ -1,12 +1,19 @@
 mod commands;
+mod settings_index;
 mod settings_window;
 pub(super) mod watched;
 
 use mars_core_proto::Kind;
+use mars_textmatch::Typos;
 use serde_json::{Value, json};
+use tokio::task;
 
+use crate::args;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
+pub(super) use settings_index::SettingsIndex;
+pub(super) use settings_index::SettingsLink;
+pub(super) use settings_index::Titles;
 pub(super) use settings_window::SettingsWindow;
 use settings_window::{Seen, WindowState};
 use watched::Watched;
@@ -18,6 +25,7 @@ const EVENTS: &str = "settings.events";
 const PAGE: &str = "settings.page";
 const RAISE: &str = "settings.raise";
 const CLOSE: &str = "settings.close";
+const RESULTS_SHOWN: usize = 30;
 
 pub(super) struct Settings;
 
@@ -103,13 +111,16 @@ impl Window {
             "settings.toggle" => Wanted::Toggle,
             "settings.save" | "settings.revert" => return ctx.hub.forward("theme", cmd),
             "settings.commands" => return answer_commands(ctx, cmd),
+            "settings.search" => return answer_search(ctx, cmd),
             verb => {
                 let error = CmdError::unknown(format!("no command {verb}"));
                 return cmd.reply.err(error);
             }
         };
-        if wanted == Wanted::Open {
-            self.name_page(ctx, &cmd.args);
+        match wanted {
+            Wanted::Open => self.name_page(ctx, &cmd.args),
+            Wanted::Toggle => forget_row(ctx),
+            Wanted::Close => {}
         }
         if self.watched.is_none() {
             self.look_for_one(ctx);
@@ -142,8 +153,11 @@ impl Window {
     fn name_page(&mut self, ctx: &Ctx, args: &Value) {
         self.opens += 1;
         let page = args.get("page").and_then(Value::as_str).unwrap_or_default();
-        ctx.hub
-            .set_state(PAGE, json!({ "page": page, "opens": self.opens }));
+        let mut named = json!({ "page": page, "opens": self.opens });
+        if let Some(row) = args.get("row").and_then(Value::as_str) {
+            named["row"] = json!(row);
+        }
+        ctx.hub.set_state(PAGE, named);
     }
 
     fn started(&mut self, ctx: &Ctx) -> Result<(), CmdError> {
@@ -151,6 +165,60 @@ impl Window {
         self.publish(ctx);
         Ok(())
     }
+}
+
+fn answer_search(ctx: &Ctx, cmd: Cmd) {
+    let words = match args::text(&cmd.args, "query") {
+        Ok(query) => query_words(query),
+        Err(error) => return cmd.reply.err(error),
+    };
+    ctx.spawn(async move {
+        let read = task::spawn_blocking(SettingsIndex::current)
+            .await
+            .expect("reading the settings index doesn't panic");
+        let answer = match read {
+            Ok(index) => Ok(json!({ "results": search_results(&index, &words) })),
+            Err(error) => Err(CmdError::unavailable(format!("settings index: {error}"))),
+        };
+        cmd.reply.send(answer);
+    });
+}
+
+fn query_words(query: &str) -> Vec<String> {
+    mars_textmatch::split(&mars_textmatch::lower(query))
+        .into_iter()
+        .map(String::from)
+        .collect()
+}
+
+fn forget_row(ctx: &Ctx) {
+    let Some(mut named) = ctx.hub.get(PAGE) else {
+        return;
+    };
+    if named
+        .as_object_mut()
+        .and_then(|named| named.remove("row"))
+        .is_some()
+    {
+        ctx.hub.set_state(PAGE, named);
+    }
+}
+
+fn search_results(index: &SettingsIndex, words: &[String]) -> Vec<Value> {
+    index
+        .matches(words, Typos::Forgiven, Titles::All)
+        .iter()
+        .take(RESULTS_SHOWN)
+        .map(|found| {
+            json!({
+                "page": found.link.page,
+                "page_name": found.link.page_name,
+                "title": found.link.title,
+                "row": found.link.row(),
+                "score": found.score,
+            })
+        })
+        .collect()
 }
 
 fn answer_commands(ctx: &Ctx, cmd: Cmd) {

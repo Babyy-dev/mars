@@ -17,7 +17,7 @@ the Settings window's process (`mars-ui --app settings`): it starts it, and whil
 (core's child, or someone holds the flock on `settings.pid` beside the socket, which finds a
 window started before a core restart) it raises or closes it through `settings.events`. The
 settings process says hello as `ctl`: a second `ui` would replace the shell's. Opening a window
-changes nothing on the system, so a dev core does it too. `settings.open {page}` reaches the
+changes nothing on the system, so a dev core does it too. `settings.open {page, row}` reaches the
 window as the `settings.page` state topic, not an event: a window core is only starting is not
 subscribed yet, and events are not replayed. Every open rewrites it (`opens` counts them from
 1, so the same page asked twice still changes the topic; the window forgets the count with

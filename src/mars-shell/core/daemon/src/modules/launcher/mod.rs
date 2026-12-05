@@ -3,6 +3,7 @@ mod act;
 mod act_goldens;
 mod act_runner;
 mod apps;
+mod asked_source;
 pub(crate) mod calc;
 mod extras;
 #[cfg(test)]
@@ -16,6 +17,7 @@ mod projects;
 mod query;
 mod row;
 mod settings;
+mod settings_links;
 mod shortcuts;
 mod shown_results;
 mod steam;
@@ -682,6 +684,7 @@ async fn collect(ctx: &Ctx) -> Collected {
             projects,
             things,
             shortcuts: shortcuts::load(&binds),
+            settings_links: settings_links::load(),
             pending,
         };
         Collected {

@@ -1,24 +1,20 @@
-use std::cmp::Ordering;
+use std::borrow::Cow;
 
 use serde_json::Value;
 use serde_json::json;
 
 use super::act::Act;
+use super::asked_source::Asking;
 use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
 use super::text::Typos;
-use super::text::WORD;
-use super::things::FILLER;
 use crate::modules::hypr::KeyCombo;
 use crate::util::py;
 
 const GLYPH: &str = "\u{F030C}";
 const WEIGHT: f64 = 0.8;
-const ASKED_WEIGHT: f64 = 1.05;
-const UNASKED_MAX: usize = 3;
-const WORD_OR_BETTER: f64 = WORD * 0.95;
 const KEYS_SHOWN: usize = 2;
 const ASK: [&str; 12] = [
     "shortcut",
@@ -40,7 +36,6 @@ const QUESTION: [&str; 15] = [
 ];
 const LIST_SCORE: f64 = 50.0;
 const LIST_STEP: f64 = 0.01;
-const MIN_UNASKED_LETTERS: usize = 3;
 const MIN_STEM_LETTERS: usize = 3;
 const STEMMED_WEIGHT: f64 = 0.95;
 const JOINED_WEIGHT: f64 = 0.95;
@@ -116,49 +111,38 @@ fn stem(word: &str) -> String {
         .to_string()
 }
 
-struct Attempt {
-    terms: Vec<String>,
+struct Attempt<'terms> {
+    terms: Cow<'terms, [String]>,
     weight: f64,
 }
 
 #[must_use]
 pub(super) fn rows(shortcuts: &[Shortcut], words: &[String]) -> Vec<Row> {
-    let asked = words.iter().any(|w| ASK.contains(&w.as_str()));
-    let terms: Vec<String> = words
-        .iter()
-        .filter(|w| {
-            !ASK.contains(&w.as_str())
-                && !QUESTION.contains(&w.as_str())
-                && !FILLER.contains(&w.as_str())
-        })
-        .cloned()
-        .collect();
-    if terms.is_empty() {
-        return if asked { listed(shortcuts) } else { vec![] };
+    let asking = Asking::read(words, &ASK, &QUESTION);
+    if asking.terms.is_empty() {
+        return if asking.asked {
+            listed(shortcuts)
+        } else {
+            vec![]
+        };
     }
-    let letters: usize = terms.iter().map(|t| t.chars().count()).sum();
-    if !asked && letters < MIN_UNASKED_LETTERS {
+    if asking.too_short() {
         return vec![];
     }
-    let attempts = attempts(terms);
+    let attempts = attempts(&asking.terms);
     let mut found = Vec::new();
     for shortcut in shortcuts {
-        if !asked && shortcut.only_on_labelled_keys() {
+        if !asking.asked && shortcut.only_on_labelled_keys() {
             continue;
         }
         let Some(score) = best_attempt(&attempts, shortcut) else {
             continue;
         };
-        if asked {
-            found.push(row(shortcut, score * ASKED_WEIGHT));
-        } else if score >= WORD_OR_BETTER {
-            found.push(row(shortcut, score * WEIGHT));
+        if let Some(score) = asking.weighed(score, WEIGHT) {
+            found.push(row(shortcut, score));
         }
     }
-    found.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(Ordering::Equal));
-    if !asked {
-        found.truncate(UNASKED_MAX);
-    }
+    asking.keep_best(&mut found);
     found
 }
 
@@ -173,26 +157,29 @@ fn listed(shortcuts: &[Shortcut]) -> Vec<Row> {
         .collect()
 }
 
-fn attempts(terms: Vec<String>) -> Vec<Attempt> {
+fn attempts(terms: &[String]) -> Vec<Attempt<'_>> {
     let stems = terms.iter().map(|t| stem(t)).collect();
     let joined = (terms.len() > 1).then(|| terms.concat());
     let mut attempts = vec![
-        Attempt { terms, weight: 1.0 },
         Attempt {
-            terms: stems,
+            terms: Cow::Borrowed(terms),
+            weight: 1.0,
+        },
+        Attempt {
+            terms: Cow::Owned(stems),
             weight: STEMMED_WEIGHT,
         },
     ];
     if let Some(joined) = joined {
         attempts.push(Attempt {
-            terms: vec![joined],
+            terms: Cow::Owned(vec![joined]),
             weight: JOINED_WEIGHT,
         });
     }
     attempts
 }
 
-fn best_attempt(attempts: &[Attempt], shortcut: &Shortcut) -> Option<f64> {
+fn best_attempt(attempts: &[Attempt<'_>], shortcut: &Shortcut) -> Option<f64> {
     attempts
         .iter()
         .filter_map(|a| {

@@ -8,10 +8,51 @@ Item {
     required property string current
     required property string schemeName
     required property bool lively
+    readonly property bool searching: query.text.trim() !== ""
+    property var results: []
+    property bool answered: false
+    property string failure: ""
+    property int cursor: 0
     signal picked(string key)
+    signal pickedRow(string key, string rowTitle)
+
+    function focusSearch(): void {
+        query.focusField()
+        query.selectAll()
+    }
+    function search(text: string): void {
+        cursor = 0
+        if (text.trim() === "") {
+            answered = false
+            results = []
+            return
+        }
+        searchCall.ask(text, (ok, reply) => side.answer(text, ok, reply))
+    }
+    function answer(text: string, ok: bool, reply: var): void {
+        if (text !== query.text || reply?.code === "superseded")
+            return
+        answered = true
+        failure = ok ? "" : Format.failure(reply)
+        results = ok ? reply.results ?? [] : []
+    }
+    function move(step: int): void {
+        cursor = Math.max(0, Math.min(results.length - 1, cursor + step))
+    }
+    function pick(result: var): void {
+        pickedRow(result.page, result.row ?? "")
+    }
+    function glyphOf(key: string): string {
+        return sections.find(section => section.key === key)?.glyph ?? ""
+    }
+
+    NewestCall {
+        id: searchCall
+        act: (text, done) => Core.call("settings.search", { query: text }, done)
+    }
 
     FlowTile {
-        id: hero
+        id: heroTile
         x: Tokens.settingsSideX
         y: Tokens.settingsSideY
         width: side.width - 2 * Tokens.settingsSideX
@@ -21,10 +62,23 @@ Item {
         sub: side.schemeName
     }
 
+    ListSearch {
+        id: query
+        x: Tokens.settingsSideX
+        y: heroTile.y + heroTile.height + Tokens.settingsHeroBelow
+        width: side.width - 2 * Tokens.settingsSideX
+        onTextChanged: side.search(query.text)
+        onStepped: step => side.move(step)
+        onAccepted: {
+            if (side.searching && side.results.length > 0)
+                side.pick(side.results[side.cursor])
+        }
+    }
+
     ScrollBox {
         id: scroll
         x: Tokens.settingsSideX
-        y: hero.y + hero.height + Tokens.settingsHeroBelow
+        y: query.y + query.height + Tokens.settingsHeroBelow
         width: side.width - 2 * Tokens.settingsSideX
         height: side.height - y - Tokens.settingsSideY
         Repeater {
@@ -35,6 +89,7 @@ Item {
                 required property int index
                 readonly property bool chosen: modelData.key === side.current
                 width: scroll.width
+                visible: !side.searching
                 onChosenChanged: if (chosen) scroll.reveal(entry, true)
                 Header {
                     visible: entry.index === 0 || side.sections[entry.index - 1].heading !== entry.modelData.heading
@@ -53,6 +108,30 @@ Item {
                     }
                 }
             }
+        }
+        Repeater {
+            model: side.searching ? side.results : []
+            ListRow {
+                id: hit
+                required property var modelData
+                required property int index
+                readonly property bool pageItself: !modelData.row
+                padX: Tokens.pad
+                selected: index === side.cursor
+                onSelectedChanged: if (selected) scroll.reveal(hit, false)
+                onClicked: side.pick(modelData)
+                SideLabel {
+                    glyph: side.glyphOf(hit.modelData.page)
+                    text: hit.modelData.title
+                    sub: hit.pageItself ? "" : hit.modelData.page_name
+                    strong: hit.selected
+                }
+            }
+        }
+        EmptyState {
+            visible: side.searching && side.answered && side.results.length === 0
+            tone: side.failure !== "" ? "danger" : "empty"
+            text: side.failure !== "" ? side.failure : "No settings match"
         }
     }
 

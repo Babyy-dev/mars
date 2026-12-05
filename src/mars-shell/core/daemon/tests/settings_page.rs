@@ -55,6 +55,74 @@ fn opening_settings_names_the_page_and_counts_the_opens() {
 }
 
 #[test]
+fn opening_settings_on_a_row_names_the_row() {
+    let (core, bin) = core_with_a_stand_in_window("row", STAYS_OPEN);
+    let mut client = core.client(Role::Ctl);
+    client
+        .call(
+            "settings.open",
+            json!({"page": "windows", "row": "Throw windows"}),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        snap(&core.socket(), "settings.page"),
+        json!({"page": "windows", "row": "Throw windows", "opens": 1})
+    );
+    common::remove_dir_if_present(&bin);
+}
+
+#[test]
+fn a_toggle_forgets_the_row_so_no_later_window_reveals_it() {
+    let (core, bin) = core_with_a_stand_in_window("toggle", STAYS_OPEN);
+    let mut client = core.client(Role::Ctl);
+    client
+        .call(
+            "settings.open",
+            json!({"page": "windows", "row": "Throw windows"}),
+        )
+        .unwrap()
+        .unwrap();
+    client.call("settings.toggle", json!({})).unwrap().unwrap();
+    assert_eq!(
+        snap(&core.socket(), "settings.page"),
+        json!({"page": "windows", "opens": 1})
+    );
+    common::remove_dir_if_present(&bin);
+}
+
+#[test]
+fn search_finds_a_row_by_the_words_people_type() {
+    let repo = std::env::temp_dir().join(format!("mars-core-settings-{}-repo", std::process::id()));
+    common::remove_dir_if_present(&repo);
+    let settings = repo.join("src/mars-shell/ui/qml/settings");
+    std::fs::create_dir_all(&settings).unwrap();
+    let index = json!([
+        {"page": "windows", "title": "Windows", "words": []},
+        {"page": "windows", "title": "Throw windows", "words": ["fling"]},
+        {"page": "region", "title": "Date & Language", "words": []},
+        {"page": "region", "title": "Time zone", "words": ["timezone"]},
+    ]);
+    std::fs::write(settings.join("index.json"), index.to_string()).unwrap();
+    let core = Core::start_with(
+        &["--modules", "settings"],
+        &[("MARS_DOTFILES", repo.to_str().unwrap())],
+    );
+    let mut client = core.client(Role::Ctl);
+    let found = client
+        .call("settings.search", json!({"query": "Timezone"}))
+        .unwrap()
+        .unwrap();
+    let results = found["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["page"], "region");
+    assert_eq!(results[0]["page_name"], "Date & Language");
+    assert_eq!(results[0]["title"], "Time zone");
+    assert_eq!(results[0]["row"], "Time zone");
+    common::remove_dir_if_present(&repo);
+}
+
+#[test]
 fn the_front_door_forwards_the_settings_page() {
     let (core, bin) = core_with_a_stand_in_window("front", STAYS_OPEN);
     let door = UnixDatagram::unbound().unwrap();

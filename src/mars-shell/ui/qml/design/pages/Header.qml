@@ -15,6 +15,15 @@ Item {
     readonly property real rowHeight: Math.max(boxed ? Tokens.headerBox : 0, label.implicitHeight, trailer.height)
     width: parent ? parent.width : implicitWidth
     implicitHeight: (first ? 0 : above) + rowHeight + below
+    readonly property Item flashArea: flashBox
+    RoundedBox {
+        id: flashBox
+        y: label.y
+        width: header.width
+        height: header.rowHeight
+        radius: Tokens.control
+        color: "transparent"
+    }
     Txt {
         id: label
         x: header.inset

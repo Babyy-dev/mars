@@ -95,6 +95,7 @@ QtObject {
     readonly property real hoverBare: 0.08
     readonly property real fill: 0.07
     readonly property real selected: 0.12
+    readonly property real flashWash: 0.22
     readonly property real divider: 0.10
     readonly property real trackAlpha: 0.15
     readonly property real badgeAlpha: 0.13
@@ -122,6 +123,7 @@ QtObject {
     readonly property int slideMs: 220
     readonly property int pageShift: 60
     readonly property int stateMs: 150
+    readonly property int flashHoldMs: 700
     readonly property int beatMs: 600
     readonly property int scrollIndicatorMs: 900
     readonly property int layerFadeMs: 160

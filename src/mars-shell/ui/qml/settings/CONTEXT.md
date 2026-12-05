@@ -30,6 +30,18 @@ Facts the code can't show:
   connects again and after each pick, which holds in a `HeldPick` until that answer has it), in
   core's order; the page only names the roles it knows. Each role's failure is its own
   `runFor` thing. The pick menu shows each app's icon (SettingsRow pick options' fourth item).
+- `settings.page` may carry `row`, a row's or header's title as shown (`SettingsPage.reveal`).
+  Each tick after layout it looks for the first visible item with that title; found, it scrolls
+  there and flashes it once, then keeps it in view while the content's height still changes
+  (topic data arriving above it) until the height holds for a few ticks. Not found once the
+  height holds (hidden or conditional row), it scrolls to the nearest visible group holding a
+  hidden one, else the page top, and stops. A scroll, wheel or click, or the page hiding, stops
+  it. The sidebar's search (`ListSearch`; Ctrl+F) asks `settings.search`
+  on each key (`NewestCall`) and lists the results in place of the sections; Enter opens the
+  selected one, opening its `row` (null for a page's own result). Arrows and Ctrl+J/K/N/P move;
+  Tab leaves the field. Every row and header title a page shows must
+  be in `index.json` (core's search and the launcher read it; `tools/settingsindex.py` checks
+  it): a new row means a new entry, with the words people would type for it.
 - Shortcuts lists `hypr.bindings` (hypr/CONTEXT.md, "Bindings"), read once when the page is made.
   Search filters by every word in the description or the key names; every row stays made and only
   hides, so typing never remakes the list. Escape clears a search first.

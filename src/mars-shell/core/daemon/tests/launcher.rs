@@ -391,7 +391,7 @@ fn enter_on_first_row(
     activate(ui, json!({"gen": generation, "row": id}))
 }
 
-const STARTED_PROGRAMS: [&str; 3] = ["sh ", "ghostty ", "xdg-open "];
+const STARTED_PROGRAMS: [&str; 3] = ["sh ", "xdg-terminal-exec -e ", "xdg-open "];
 
 fn launched(bin: &Path) -> Vec<String> {
     common::calls(bin)
@@ -427,7 +427,6 @@ fn uses_of(core: &Core, app: &str) -> usize {
 #[test]
 fn an_app_starts_through_spawn_and_counts_as_used() {
     let (dir, mut variables) = world("apps", "0");
-    variables.push(("TERMINAL".into(), "ghostty".into()));
     let apps = dir.join("data/applications");
     fs::write(apps.join("htop.desktop"), HTOP_ENTRY).unwrap();
     fs::write(
@@ -436,7 +435,7 @@ fn an_app_starts_through_spawn_and_counts_as_used() {
     )
     .unwrap();
     let bin = dir.join("bin");
-    for program in ["htop", "sh", "ghostty"] {
+    for program in ["htop", "sh", "xdg-terminal-exec"] {
         common::logging_script(&bin, program, "");
     }
     let user_manager = FakeUserManager::start();
@@ -459,10 +458,10 @@ fn an_app_starts_through_spawn_and_counts_as_used() {
     common::eventually(Duration::from_secs(3), || launched(&bin).len() == 3);
     let mut started = launched(&bin);
     started.sort();
-    assert_eq!(started, ["ghostty -e htop", "sh ", "sh "]);
+    assert_eq!(started, ["sh ", "sh ", "xdg-terminal-exec -e htop"]);
     let mut scoped = scoped_apps(&user_manager);
     scoped.sort();
-    assert_eq!(scoped, ["firefox", "firefox", "ghostty"]);
+    assert_eq!(scoped, ["firefox", "firefox", r"xdg\x2dterminal\x2dexec"]);
     common::eventually(Duration::from_secs(3), || {
         (
             uses_of(&core, "firefox.desktop"),

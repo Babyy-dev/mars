@@ -1,0 +1,282 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::iter;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
+
+use mars_textmatch::Letters;
+use mars_textmatch::Text;
+use mars_textmatch::Typos;
+use serde::Deserialize;
+use thiserror::Error;
+
+use crate::util;
+
+const INDEX_IN_REPO: &str = "src/mars-shell/ui/qml/settings/index.json";
+const TITLE_WEIGHT: f64 = 1.0;
+const WORDS_WEIGHT: f64 = 0.9;
+const PAGE_NAME_WEIGHT: f64 = 0.6;
+
+pub(in crate::modules) type IndexRead = Result<Arc<SettingsIndex>, Arc<IndexError>>;
+
+struct LastRead {
+    path: Option<PathBuf>,
+    changed_at: Option<SystemTime>,
+    read: IndexRead,
+}
+
+static LAST_READ: Mutex<Option<LastRead>> = Mutex::new(None);
+
+#[derive(Deserialize)]
+struct Listed {
+    page: String,
+    title: String,
+    #[serde(default)]
+    words: Vec<String>,
+}
+
+#[derive(Debug, Error)]
+pub(in crate::modules) enum IndexError {
+    #[error("no repo: neither MARS_DOTFILES nor mars-theme's repo is there")]
+    NoRepo,
+    #[error("{}: {source}", path.display())]
+    Unreadable { path: PathBuf, source: io::Error },
+    #[error("{} isn't a settings index: {source}", path.display())]
+    Broken {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::modules) enum Titles {
+    All,
+    OneWordByWordsOnly,
+}
+
+pub(in crate::modules) struct SettingsLink {
+    pub page: String,
+    pub page_name: String,
+    pub title: String,
+    searched: Vec<(Text, f64)>,
+    searched_by_words: Option<Vec<(Text, f64)>>,
+}
+
+impl SettingsLink {
+    fn new(page: String, page_name: String, title: String, words: &[String]) -> SettingsLink {
+        let title_field = (Text::new(&title), TITLE_WEIGHT);
+        let word_fields: Vec<(Text, f64)> = words
+            .iter()
+            .map(|word| (Text::new(word), WORDS_WEIGHT))
+            .collect();
+        let page_name_field = (Text::new(&page_name), PAGE_NAME_WEIGHT);
+        let one_word_title = mars_textmatch::split(&mars_textmatch::lower(&title)).len() == 1;
+        let searched_by_words = one_word_title.then(|| word_fields.clone());
+        let searched = iter::once(title_field)
+            .chain(word_fields)
+            .chain(iter::once(page_name_field))
+            .collect();
+        SettingsLink {
+            page,
+            page_name,
+            title,
+            searched,
+            searched_by_words,
+        }
+    }
+
+    fn fields(&self, titles: Titles) -> &[(Text, f64)] {
+        match (titles, &self.searched_by_words) {
+            (Titles::OneWordByWordsOnly, Some(by_words)) => by_words,
+            _ => &self.searched,
+        }
+    }
+
+    #[must_use]
+    pub(in crate::modules) fn row(&self) -> Option<&str> {
+        (self.title != self.page_name).then_some(self.title.as_str())
+    }
+}
+
+pub(in crate::modules) struct Match<'index> {
+    pub link: &'index SettingsLink,
+    pub score: f64,
+}
+
+#[derive(Default)]
+pub(in crate::modules) struct SettingsIndex {
+    links: Vec<SettingsLink>,
+}
+
+impl SettingsIndex {
+    pub(in crate::modules) fn current() -> IndexRead {
+        let path = util::repo_dir().map(|repo| repo.join(INDEX_IN_REPO));
+        let changed_at = path
+            .as_deref()
+            .and_then(|path| fs::metadata(path).and_then(|file| file.modified()).ok());
+        let mut last_read = LAST_READ.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(last) = last_read
+            .as_ref()
+            .filter(|last| last.path == path && last.changed_at == changed_at)
+        {
+            return last.read.clone();
+        }
+        let read = path
+            .as_deref()
+            .map_or(Err(IndexError::NoRepo), SettingsIndex::read)
+            .map(Arc::new)
+            .map_err(|error| {
+                log::warn!("settings index: {error}");
+                Arc::new(error)
+            });
+        *last_read = Some(LastRead {
+            path,
+            changed_at,
+            read: read.clone(),
+        });
+        read
+    }
+
+    fn read(path: &Path) -> Result<SettingsIndex, IndexError> {
+        let text = fs::read_to_string(path).map_err(|source| IndexError::Unreadable {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        SettingsIndex::parse(&text).map_err(|source| IndexError::Broken {
+            path: path.to_path_buf(),
+            source,
+        })
+    }
+
+    pub(in crate::modules) fn parse(text: &str) -> Result<SettingsIndex, serde_json::Error> {
+        Ok(SettingsIndex::from_listed(serde_json::from_str(text)?))
+    }
+
+    fn from_listed(listed: Vec<Listed>) -> SettingsIndex {
+        let mut page_names: HashMap<String, String> = HashMap::new();
+        let mut links = Vec::with_capacity(listed.len());
+        for Listed { page, title, words } in listed {
+            let page_name = page_names
+                .entry(page.clone())
+                .or_insert_with(|| title.clone())
+                .clone();
+            links.push(SettingsLink::new(page, page_name, title, &words));
+        }
+        SettingsIndex { links }
+    }
+
+    #[must_use]
+    pub(in crate::modules) fn matches(
+        &self,
+        words: &[String],
+        typos: Typos,
+        titles: Titles,
+    ) -> Vec<Match<'_>> {
+        let mut found: Vec<Match> = self
+            .links
+            .iter()
+            .filter_map(|link| {
+                mars_textmatch::best(words, link.fields(titles), Letters::Adjacent, typos)
+                    .map(|score| Match { link, score })
+            })
+            .collect();
+        found.sort_by(|a, b| b.score.total_cmp(&a.score));
+        found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listed(page: &str, title: &str, words: &[&str]) -> Listed {
+        Listed {
+            page: page.into(),
+            title: title.into(),
+            words: words.iter().map(|word| (*word).to_string()).collect(),
+        }
+    }
+
+    fn index() -> SettingsIndex {
+        SettingsIndex::from_listed(vec![
+            listed("windows", "Windows", &["tiling"]),
+            listed("windows", "Focus follows pointer", &["hover focus"]),
+            listed("region", "Date & Language", &[]),
+            listed("region", "Time zone", &["timezone", "clock"]),
+        ])
+    }
+
+    fn words(query: &str) -> Vec<String> {
+        query.split_whitespace().map(String::from).collect()
+    }
+
+    fn titles(index: &SettingsIndex, query: &str, typos: Typos) -> Vec<String> {
+        index
+            .matches(&words(query), typos, Titles::All)
+            .iter()
+            .map(|found| found.link.title.clone())
+            .collect()
+    }
+
+    #[test]
+    fn the_first_entry_of_a_page_names_the_page_and_opens_no_row() {
+        let index = index();
+        let zone = &index.links[3];
+        assert_eq!(zone.page_name, "Date & Language");
+        assert_eq!(zone.row(), Some("Time zone"));
+        assert_eq!(index.links[2].row(), None);
+    }
+
+    #[test]
+    fn a_word_people_type_finds_its_row() {
+        assert_eq!(
+            titles(&index(), "timezone", Typos::Refused),
+            vec!["Time zone"]
+        );
+        assert_eq!(
+            titles(&index(), "hover", Typos::Refused),
+            vec!["Focus follows pointer"]
+        );
+    }
+
+    #[test]
+    fn a_page_name_finds_the_page_before_its_rows() {
+        assert_eq!(
+            titles(&index(), "windows", Typos::Refused),
+            vec!["Windows", "Focus follows pointer"]
+        );
+    }
+
+    #[test]
+    fn a_typo_in_a_title_is_forgiven_only_when_asked() {
+        assert!(titles(&index(), "pointre", Typos::Refused).is_empty());
+        assert_eq!(
+            titles(&index(), "pointre", Typos::Forgiven),
+            vec!["Focus follows pointer"]
+        );
+    }
+
+    #[test]
+    fn a_one_word_title_matches_only_by_its_words_when_asked() {
+        let index = SettingsIndex::from_listed(vec![
+            listed("terminal", "Terminal", &["shell"]),
+            listed("windows", "Windows", &[]),
+            listed("windows", "Blur", &["frosted glass"]),
+            listed("windows", "Focus follows pointer", &[]),
+        ]);
+        let found = |query: &str| -> Vec<String> {
+            index
+                .matches(&words(query), Typos::Refused, Titles::OneWordByWordsOnly)
+                .iter()
+                .map(|found| found.link.title.clone())
+                .collect()
+        };
+        assert!(found("terminal").is_empty());
+        assert_eq!(found("shell"), vec!["Terminal"]);
+        assert!(found("blur").is_empty());
+        assert_eq!(found("frosted"), vec!["Blur"]);
+        assert_eq!(found("focus"), vec!["Focus follows pointer"]);
+    }
+}

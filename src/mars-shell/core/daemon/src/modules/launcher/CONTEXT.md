@@ -8,7 +8,7 @@ Facts the code can't show. Goldens in `core/goldens/launcher.jsonl`
 - `launcher.query {gen, text}` is fire-and-forget, latest wins; `launcher.results` is the
   answer. The sources run in this order: calc, apps (a project's
   row stands in for its window's, and so does a Steam game's: `steam/CONTEXT.md`), Steam's
-  games, projects, Things, timers, shortcuts, extras (the web
+  games, projects, Things, timers, shortcuts, settings rows (modules/settings/CONTEXT.md), extras (the web
   fallback when nothing else matched), then the slow rows; a stable sort by score, so equal
   scores keep that order; the first 8 are shown.
 - A query that also reads as a conversion skips the Things: "100 c to f" is not "Connect VPN
@@ -20,7 +20,8 @@ Facts the code can't show. Goldens in `core/goldens/launcher.jsonl`
   for an older generation is dropped. qalc's answers are remembered (64), a failure is not.
 - What the sources read is collected again on each open (`ui.shown` gains `launcher`): desktop entries, the frecency file, Hyprland's `clients` and `binds`
   (read-only queries), VS Code's storage, timers.json, the Things, where Zen's profile is,
-  Steam's library.
+  Steam's library, the settings index (kept by the settings module, read again only when
+  index.json's mtime changes).
 
 ## Rows on the wire
 
@@ -70,14 +71,14 @@ with the error.
 A verb not known answers `unknown`/`unavailable` and nothing happens (logged).
 
 A project's Shift+Enter is `spawn.cmd {argv: [], terminal: true, folder: PATH}`: it runs
-`$TERMINAL --working-directory=PATH` (the terminal's flag, not the process's folder). A project
+the chosen terminal in PATH (`xdg-terminal-exec --dir=PATH`, modules/CONTEXT.md "spawn"). A project
 without a window opens with `spawn.cmd {argv: [code, PATH], app: true}` (a remote one with
 `--folder-uri URI`).
 
 ## Apps
 
 An app's Enter is `spawn.app {desktop_id}` (an action's `{desktop_id, action}`); a running app's
-Shift+Enter opens another the same way. An entry with `Terminal=true` runs in `$TERMINAL -e`
+Shift+Enter opens another the same way. An entry with `Terminal=true` runs in the chosen terminal
 (`spawn.cmd {argv, terminal: true}`) with its Exec line split as GLib's g_shell_parse_argv
 splits it (util/shell_words.rs; field codes like `%F` dropped). An Exec line that doesn't split
 (an open quote) falls back to `spawn.app`. Each opening counts as a use in
@@ -99,7 +100,7 @@ doesn't.
   that Shift+Enter when the app was added; the old shell had none.
 - Web rows are `spawn.open {uri}` (the default browser, as an app), the query URL-quoted with `+` for spaces.
 - `:sh CMD` is `spawn.cmd {argv: [$SHELL, -c, CMD], app: true}`; Shift+Enter runs
-  `CMD; exec $SHELL` in `$TERMINAL`. `$SHELL` is core's own (systemd gives user services the
+  `CMD; exec $SHELL` in the chosen terminal. `$SHELL` is core's own (systemd gives user services the
   login shell), else `/bin/sh`.
 - A key binding is `hypr.run_binding {keys}` (its first keys); hypr waits the 150 ms.
 - A new timer is `launcher.set_timer {kind, label, length, due}`, sent back to the launcher.
@@ -278,7 +279,8 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
   least 3 letters) and joined.
 - Without "shortcut(s)/keybind(s)/hotkey(s)/…" in the query: fewer than 3 letters in total find
   nothing (they are an app's first letters), only word-start matches or better show, at most
-  3, and binds on labelled keys only (all XF86: Mute, Play) are left out.
+  3, and binds on labelled keys only (all XF86: Mute, Play) are left out. That asked/unasked
+  rule is `asked_source.rs`, shared with settings rows.
 
 ## Things
 

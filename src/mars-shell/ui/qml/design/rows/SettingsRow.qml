@@ -54,6 +54,7 @@ Item {
     property point growFeel: Feels.glide
     property bool editing: false
     property bool fitsTrail: false
+    readonly property Item flashArea: ground
     readonly property Item editSlot: slot
     signal clicked()
     signal pickMade(var value)
@@ -114,6 +115,7 @@ Item {
     }
 
     RoundedBox {
+        id: ground
         y: row.sep
         width: row.width
         height: row.bodyHeight

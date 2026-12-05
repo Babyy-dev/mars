@@ -264,3 +264,14 @@ What the user just picked, shown as chosen (with a spinner) from the click until
 the call fails, or core publishes a different value after the call succeeds. A newer pick takes
 its place.
 _Avoid_: pending, asked, waiting
+
+**Settings index**:
+Every page and every row or header title of Settings, with the words people type for each
+(`ui/qml/settings/index.json`). Settings' search and the launcher find settings through it.
+_Avoid_: search index (the Files index is another), registry, catalog
+
+**Row link**:
+A page plus a row's title as shown (`settings.open {page, row}`): Settings opens the page,
+scrolls the row into view and flashes it once.
+_Avoid_: deep link, anchor, URL
+

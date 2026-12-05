@@ -13,6 +13,8 @@ FocusScope {
     property bool saveBarShown: false
     property real reach: 0
     property var lastSent: ({})
+    readonly property int revealWaitMs: 1500
+    readonly property int revealSteadyMs: 64
     default property alias rows: content.data
     property alias head: headBox.data
     property alias titleTrail: titleTrailBox.data
@@ -48,6 +50,135 @@ FocusScope {
     function showFailure(thing: string, failure: string): void {
         failedThing = thing
         error = failure
+    }
+    function reveal(rowTitle: string): void {
+        stopRevealing()
+        if (rowTitle === "")
+            return
+        revealState.title = rowTitle
+        revealTimer.interval = revealWaitMs
+        revealTimer.start()
+        lookForRow()
+    }
+    function stopRevealing(): void {
+        revealTimer.stop()
+        revealState.title = ""
+        revealState.following = null
+    }
+    function lookForRow(): void {
+        if (!visible)
+            return
+        const found = shownTitled(content, revealState.title)
+        if (found === null)
+            return
+        revealState.following = found
+        bringIntoView(found)
+        flashOver(found)
+        revealTimer.interval = revealSteadyMs
+        revealTimer.restart()
+    }
+    function followRow(): void {
+        if (!revealState.following.visible) {
+            stopRevealing()
+            return
+        }
+        bringIntoView(revealState.following)
+        revealTimer.restart()
+    }
+    function revealTimedOut(): void {
+        if (revealState.following === null) {
+            const near = nearestShown(revealState.title)
+            if (near !== null)
+                bringIntoView(near)
+            else
+                list.toTop()
+        }
+        stopRevealing()
+    }
+    function bringIntoView(item: Item): void {
+        for (let at = item.parent; at !== null && at !== content; at = at.parent)
+            (at as Column)?.forceLayout()
+        list.reveal(item, true)
+    }
+    function flashOver(item: Item): void {
+        flasher.parent = (item as SettingsRow)?.flashArea ?? (item as Header)?.flashArea
+        flasher.play()
+    }
+    function nearestShown(rowTitle: string): Item {
+        const hidden = itemTitled(content, rowTitle)
+        for (let at = hidden?.parent ?? null; at !== null && at !== content; at = at.parent) {
+            if (at.visible)
+                return at
+        }
+        return null
+    }
+    function itemTitled(item: Item, rowTitle: string): Item {
+        for (let at = 0; at < item.children.length; ++at) {
+            const child = item.children[at]
+            if ((child as SettingsRow)?.title === rowTitle || (child as Header)?.text === rowTitle)
+                return child
+            const inner = itemTitled(child, rowTitle)
+            if (inner !== null)
+                return inner
+        }
+        return null
+    }
+    function shownTitled(item: Item, rowTitle: string): Item {
+        for (let at = 0; at < item.children.length; ++at) {
+            const child = item.children[at]
+            if (!child.visible)
+                continue
+            if ((child as SettingsRow)?.title === rowTitle || (child as Header)?.text === rowTitle)
+                return child
+            const inner = shownTitled(child, rowTitle)
+            if (inner !== null)
+                return inner
+        }
+        return null
+    }
+
+    onVisibleChanged: {
+        if (!visible)
+            stopRevealing()
+        else if (revealState.title !== "" && revealState.following === null)
+            lookForRow()
+    }
+
+    QtObject {
+        id: revealState
+        property string title
+        property Item following: null
+    }
+    Timer {
+        id: revealTimer
+        onTriggered: page.revealTimedOut()
+    }
+    Connections {
+        target: content
+        enabled: revealTimer.running
+        function onImplicitHeightChanged(): void {
+            if (revealState.following === null)
+                page.lookForRow()
+            else
+                page.followRow()
+        }
+    }
+    Connections {
+        target: page.Window.window
+        enabled: revealTimer.running
+        function onActiveFocusItemChanged(): void {
+            if (page.activeFocus)
+                page.stopRevealing()
+        }
+    }
+    RowFlash {
+        id: flasher
+        readonly property RoundedBox shape: parent as RoundedBox
+        anchors.fill: parent
+        topLeftRadius: shape?.topLeftRadius ?? 0
+        topRightRadius: shape?.topRightRadius ?? 0
+        bottomLeftRadius: shape?.bottomLeftRadius ?? 0
+        bottomRightRadius: shape?.bottomRightRadius ?? 0
     }
 
     PageTitle {
@@ -125,5 +256,18 @@ FocusScope {
     Item {
         id: asideBox
         anchors.fill: parent
+    }
+    MouseArea {
+        anchors.fill: parent
+        enabled: revealTimer.running
+        acceptedButtons: Qt.AllButtons
+        onPressed: mouse => {
+            page.stopRevealing()
+            mouse.accepted = false
+        }
+        onWheel: wheel => {
+            page.stopRevealing()
+            wheel.accepted = false
+        }
     }
 }
