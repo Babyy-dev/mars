@@ -725,12 +725,12 @@ fi
 [ "$(gsettings get org.gnome.desktop.wm.preferences button-layout)" = "'appmenu:'" ] ||
   gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'
 
-# blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell); its tray's
-# autostart is off (mars/.config/autostart): stop one an old blueberry window left running
+# blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell) and is a
+# packages.txt "gone:" package: stop one an old blueberry window left running
 pkill -x blueberry-tray
 
-# iwgtk was replaced by the Wi-Fi panel (mars-wifi, in mars-shell); its tray indicator's
-# autostart is off (mars/.config/autostart): stop the one running since login
+# iwgtk was replaced by the Wi-Fi panel (mars-wifi, in mars-shell) and is a packages.txt
+# "gone:" package: stop its tray indicator still running since login
 pkill -x iwgtk
 
 # swaync was replaced by mars-shell's notifications (it owns the bus name once swaync is

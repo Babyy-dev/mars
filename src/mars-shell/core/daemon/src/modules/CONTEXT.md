@@ -451,6 +451,10 @@ gnome-keyring's password prompter, drawn by the polkit sheet; its own CONTEXT.md
 
 What Settings > About shows, read only when the page asks: no topic, nothing at start.
 
+## startup (startup/, its own CONTEXT.md, INTERFACE 3.1o2)
+
+Open at login: the XDG autostart folders, read when Settings asks; nothing at start.
+
 ## region (region/, its own CONTEXT.md, INTERFACE 3.25b)
 
 Settings > Date & Language and the clock's hours: timedate1 for the time, a root helper for

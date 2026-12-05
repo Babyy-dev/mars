@@ -50,6 +50,7 @@ mod settings;
 mod setup;
 mod sounds;
 mod spawn;
+mod startup;
 mod store;
 mod terminal;
 mod test;
@@ -137,6 +138,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(users::Users),
         Arc::new(region::Region),
         Arc::new(about::About),
+        Arc::new(startup::Startup),
     ];
     modules.extend(file_modules());
     modules

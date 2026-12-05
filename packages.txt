@@ -166,6 +166,9 @@ gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-
 gone: ghostty-git ghostty-shell-integration-git ghostty-terminfo-git
 # kitty: foot is the rescue terminal instead (its pieces go once kitty has left them orphaned)
 gone: kitty kitty-shell-integration? kitty-terminfo?
+# blueberry, iwgtk and emote: the Bluetooth panel, the Wi-Fi panel and the emoji picker
+# (SUPER+period) replaced them; installed, each would open its tray or helper at login
+gone: blueberry iwgtk emote
 # keyd: it grabbed every keyboard to turn the Copilot key into F24; Hyprland binds the
 # key's own chord (bindings/dictate.lua)
 gone: keyd

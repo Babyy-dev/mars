@@ -2,6 +2,8 @@
 # learn: Everyday: Start an app in a systemd scope of its own, as the launcher does
 #   mars-app ID[.desktop][:ACTION] [FILE...]   an installed app (its desktop entry), an action of
 #                                              it, opening files
+#   mars-app --login ID                        an app that opens at login: an ID no longer
+#                                              installed is skipped (a journal line, exit 0)
 #   mars-app -t                                a new window of the terminal chosen in Settings >
 #                                              Apps (xdg-terminal-exec's pick)
 #   mars-app -m TYPE                           a new window of the default app for TYPE
@@ -21,7 +23,7 @@ terminal=xdg-terminal-exec
 token=${XDG_ACTIVATION_TOKEN:-}
 
 usage() {
-  echo "usage: mars-app ID[.desktop][:ACTION] [FILE...] | mars-app -t | mars-app -m|-q TYPE | mars-app [-s SLICE] -- COMMAND ARGS..." >&2
+  echo "usage: mars-app ID[.desktop][:ACTION] [FILE...] | mars-app --login ID | mars-app -t | mars-app -m|-q TYPE | mars-app [-s SLICE] -- COMMAND ARGS..." >&2
   exit 2
 }
 
@@ -124,6 +126,15 @@ PY
 }
 
 [ $# -ge 1 ] || usage
+
+if [ "$1" = --login ]; then
+  [ $# -eq 2 ] || usage
+  if ! entry_file "${2%.desktop}.desktop" >/dev/null; then
+    echo "mars-app: $2 is not installed, so it doesn't open at login" >&2
+    exit 0
+  fi
+  shift
+fi
 
 if [ "$1" = -t ]; then
   [ $# -eq 1 ] || usage

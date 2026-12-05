@@ -275,6 +275,11 @@ A page plus a row's title as shown (`settings.open {page, row}`): Settings opens
 scrolls the row into view and flashes it once.
 _Avoid_: deep link, anchor, URL
 
+**Open at login**:
+An app the session starts when the user logs in: an XDG autostart entry
+(`~/.config/autostart`, `/etc/xdg/autostart`) the session would start, listed on Settings >
+Apps. Mars's own daemons are not; they are switched in Activity.
+_Avoid_: startup apps, autostart, login items (search words only)
 
 ## Power
 

@@ -241,7 +241,8 @@ old_camera_build() {
     /usr/libexec/libcamera/soft_ipa_proxy /usr/libexec/libcamera/v4l2-compat.so \
     /usr/bin/libcamera-bug-report /usr/local/bin/camera-relay /usr/local/bin/camera-relay-monitor \
     /usr/local/bin/camera-relay-gst /usr/local/share/camera-relay/camera-relay-systray.py \
-    /usr/share/applications/camera-relay-systray.desktop; do
+    /usr/share/applications/camera-relay-systray.desktop \
+    /etc/xdg/autostart/camera-relay-systray.desktop; do
     [ -e "$f" ] && ! pacman -Qqo "$f" >/dev/null 2>&1 && echo "$f"
   done
   return 0
