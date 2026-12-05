@@ -7,7 +7,6 @@ use tokio::fs;
 use crate::hub::{Follower, Hub};
 
 const PREFS_TOPIC: &str = "ui.prefs";
-const KEY_PREFIX: &str = "media.";
 
 async fn saved(file: &Path) -> Map<String, Value> {
     let Ok(text) = fs::read_to_string(file).await else {
@@ -19,58 +18,69 @@ async fn saved(file: &Path) -> Map<String, Value> {
     }
 }
 
-fn media_prefs(hub: &Hub) -> Map<String, Value> {
+fn prefs_under(hub: &Hub, prefix: &str) -> Map<String, Value> {
     let Some(Value::Object(prefs)) = hub.get(PREFS_TOPIC) else {
         return Map::new();
     };
     prefs
         .into_iter()
-        .filter_map(|(key, value)| Some((key.strip_prefix(KEY_PREFIX)?.to_string(), value)))
+        .filter_map(|(key, value)| Some((key.strip_prefix(prefix)?.to_string(), value)))
         .collect()
 }
 
-pub(super) struct Prefs {
+pub(crate) struct SavedPrefs {
     file: PathBuf,
+    prefix: &'static str,
     follower: Follower,
     written: Map<String, Value>,
 }
 
-impl Prefs {
-    pub(super) async fn load(hub: &Hub, file: PathBuf) -> Prefs {
+impl SavedPrefs {
+    pub(crate) async fn load(hub: &Hub, prefix: &'static str, file: PathBuf) -> SavedPrefs {
         let follower = hub.follow(&[PREFS_TOPIC]);
         let written = saved(&file).await;
-        let set_since_start = media_prefs(hub);
+        let set_since_start = prefs_under(hub, prefix);
         let missing: Map<String, Value> = written
             .iter()
             .filter(|(key, _)| !set_since_start.contains_key(*key))
-            .map(|(key, value)| (format!("{KEY_PREFIX}{key}"), value.clone()))
+            .map(|(key, value)| (format!("{prefix}{key}"), value.clone()))
             .collect();
         if !missing.is_empty() {
             hub.merge_state(PREFS_TOPIC, &Value::Object(missing));
         }
-        Prefs {
+        SavedPrefs {
             file,
+            prefix,
             follower,
             written,
         }
     }
 
-    pub(super) async fn changed(&mut self) {
+    pub(crate) async fn changed(&mut self) {
         self.follower.changed_topics().await;
     }
 
-    pub(super) async fn save_if_changed(&mut self, hub: &Hub) {
-        let current = media_prefs(hub);
-        let changed = current
+    pub(crate) async fn save_if_changed(&mut self, hub: &Hub) {
+        let current = prefs_under(hub, self.prefix);
+        let set = current
             .iter()
             .any(|(key, value)| self.written.get(key) != Some(value));
-        if !changed {
+        let unset: Vec<String> = self
+            .written
+            .keys()
+            .filter(|key| !current.contains_key(*key))
+            .cloned()
+            .collect();
+        if !set && unset.is_empty() {
             return;
         }
         let mut merged = saved(&self.file).await;
+        for key in &unset {
+            merged.remove(key);
+        }
         merged.extend(current);
         if let Err(e) = self.write(&merged).await {
-            log::warn!("media: saving {}: {e}", self.file.display());
+            log::warn!("saving {}: {e}", self.file.display());
         }
         self.written = merged;
     }

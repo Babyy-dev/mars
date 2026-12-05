@@ -6,7 +6,7 @@ Facts the code can't show. Goldens: `core/goldens/media.jsonl` and `media_bar.js
 
 Built: every MPRIS player on the session bus, the one shown, its position, its lyrics, the
 acting verbs (acting.rs), the wave (wave.rs), the hidden sources (streams.rs, hidden.rs), web
-covers and their accent (cover/), and the panel's saved prefs (prefs.rs). `media.lyrics_retry`
+covers and their accent (cover/), and the panel's saved prefs (util/saved_prefs.rs). `media.lyrics_retry`
 looks the song up again when its lookup found nothing (offline at the first ask); a miss is
 cached a day, so it stays missing then.
 
@@ -65,7 +65,7 @@ runtime files are: no disk behind it.
 - `tint` (`#rrggbb`, with the accent) is the cover's mean colour over the same 48 px thumbnail,
   a grey cover's too: the lock screen's Now Bar tints its pill from it.
 
-## Prefs (prefs.rs)
+## Prefs (util/saved_prefs.rs)
 
 The panel's prefs live in `$XDG_STATE_HOME/mars/media.json` (`lyrics_open`): each key there is `media.KEY` in `ui.prefs`. At start the file's keys fill in
 what `ui.prefs` doesn't have yet; afterwards every change of a `media.*` pref is merged into the

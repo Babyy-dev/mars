@@ -1,8 +1,18 @@
+use std::path::PathBuf;
+
 use mars_core_proto::Role;
 use serde_json::{Value, json};
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
+use crate::util::saved_prefs::SavedPrefs;
+use crate::util::xdg;
+
+const PANE_PREFIX: &str = "panes.";
+
+fn panes_file() -> PathBuf {
+    xdg::state().join("mars/panes.json")
+}
 
 pub(super) struct Core;
 
@@ -13,9 +23,12 @@ impl Module for Core {
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
+            let mut panes = SavedPrefs::load(&ctx.hub, PANE_PREFIX, panes_file()).await;
             loop {
-                let cmd = ctx.cmd().await;
-                handle(&ctx, cmd);
+                tokio::select! {
+                    () = panes.changed() => panes.save_if_changed(&ctx.hub).await,
+                    cmd = ctx.cmd() => handle(&ctx, cmd),
+                }
             }
         })
     }

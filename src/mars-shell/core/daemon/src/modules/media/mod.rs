@@ -9,7 +9,6 @@ mod hidden;
 mod lyrics;
 pub(crate) mod mpris;
 mod players;
-mod prefs;
 mod shelf;
 #[cfg(test)]
 mod shelf_tests;
@@ -33,6 +32,7 @@ use tokio::time::Instant;
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::options::Profile;
 use crate::util::inotify::{self, Inotify};
+use crate::util::saved_prefs::SavedPrefs;
 use crate::util::xdg;
 use crate::util::{mono, now_s, sleep_until};
 use cover::{Covers, Wanted};
@@ -41,7 +41,6 @@ use lyrics::FoundLyrics;
 use mars_fetch::http;
 use mpris::Event;
 use players::{Arrival, Files, Player, Players, Reading, Status, Track};
-use prefs::Prefs;
 use streams::Streams;
 use view::LyricsState;
 use wave::Wave;
@@ -189,7 +188,7 @@ struct Watcher {
     pids: EndpointPids,
     peek: Option<String>,
     covers: Covers,
-    prefs: Prefs,
+    prefs: SavedPrefs,
 }
 
 impl Watcher {
@@ -206,7 +205,7 @@ impl Watcher {
         let (answers_tx, answers_rx) = mpsc::unbounded_channel();
         let cache = cache_dir();
         let covers = Covers::new(&cache, ctx.opts.profile);
-        let prefs = Prefs::load(&ctx.hub, prefs_file()).await;
+        let prefs = SavedPrefs::load(&ctx.hub, "media.", prefs_file()).await;
         let streams = Streams::new(ctx.hub.clone());
         Ok(Watcher {
             ctx,
