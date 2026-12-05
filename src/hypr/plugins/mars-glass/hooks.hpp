@@ -37,6 +37,20 @@ namespace mars_glass {
     };
     inline SPending g_pending;
 
+    // A window under transformers that keep its geometry, set while Hyprland draws it
+    // (drawTransformedWindow): its one draw that mixes the blur in through the matte of `box` is
+    // drawn as the lens, then the window over it.
+    struct SMatte {
+        bool         armed = false;
+        PHLWINDOWREF owner;
+        CBox         box; // monitor px, the window's box the matte covers
+        float        radius = 0.F; // monitor px
+        float        power  = 2.F;
+        float        alpha  = 1.F; // the backdrop's alpha in the window's own untransformed draw
+        SLook        look;
+    };
+    inline SMatte g_matte;
+
     inline CFunctionHook*      g_textureHook     = nullptr; // CHyprOpenGLImpl::renderTextureInternal
     inline CFunctionHook*      g_blurTextureHook = nullptr; // CHyprOpenGLImpl::renderTextureWithBlurInternal
     inline CFunctionHook*      g_blurRectHook    = nullptr; // CHyprOpenGLImpl::renderRectWithBlurInternal
@@ -44,6 +58,7 @@ namespace mars_glass {
     inline CFunctionHook*      g_expandHook      = nullptr; // CHyprGLRenderer::expandBlurDamage
     inline CFunctionHook*      g_passHook        = nullptr; // CRenderPass::render
     inline CFunctionHook*      g_preBlurHook     = nullptr; // IHyprRenderer::preBlurForCurrentMonitor
+    inline CFunctionHook*      g_transformedHook = nullptr; // IElementRenderer::drawTransformedWindow
 
     inline CHyprSignalListener g_optionsListener;
 

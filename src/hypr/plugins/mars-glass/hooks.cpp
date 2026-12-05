@@ -9,13 +9,18 @@
 #include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/desktop/view/View.hpp>
 #include <hyprland/src/desktop/view/WLSurface.hpp>
+#include <hyprland/src/desktop/view/window/WindowEffectsController.hpp>
 #include <hyprland/src/helpers/cm/ColorManagement.hpp>
 #include <hyprland/src/protocols/ColorManagement.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/render/ElementRenderer.hpp>
 #include <hyprland/src/render/SceneResources.hpp>
 #include <hyprland/src/render/pass/Pass.hpp>
+#include <hyprland/src/render/pass/TransformedWindowPassElement.hpp>
+#include <hyprland/src/render/transformer/TransformerList.hpp>
 
 #include <array>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -24,12 +29,13 @@ namespace mars_glass {
     using Render::CRenderContext;
     using Render::GL::CHyprOpenGLImpl;
 
-    using TextureFn  = void (*)(CHyprOpenGLImpl*, CRenderContext&, SP<Render::ITexture>, const CBox&, const STextureData&);
-    using RectFn     = void (*)(CHyprOpenGLImpl*, CRenderContext&, const CBox&, const CHyprColor&, const SRectData&);
-    using BlurMainFn = SP<Render::IFramebuffer> (*)(Render::IHyprRenderer*, CRenderContext&, float, const CRegion&, const Render::SBlurContext&);
-    using ExpandFn   = void (*)(const void*, CRegion&, float);
-    using PassFn     = CRegion (*)(Render::CRenderPass*, CRenderContext&, const CRegion&);
-    using PreBlurFn  = void (*)(Render::IHyprRenderer*, CRenderContext&, const CRegion&);
+    using TextureFn     = void (*)(CHyprOpenGLImpl*, CRenderContext&, SP<Render::ITexture>, const CBox&, const STextureData&);
+    using RectFn        = void (*)(CHyprOpenGLImpl*, CRenderContext&, const CBox&, const CHyprColor&, const SRectData&);
+    using BlurMainFn    = SP<Render::IFramebuffer> (*)(Render::IHyprRenderer*, CRenderContext&, float, const CRegion&, const Render::SBlurContext&);
+    using ExpandFn      = void (*)(const void*, CRegion&, float);
+    using PassFn        = CRegion (*)(Render::CRenderPass*, CRenderContext&, const CRegion&);
+    using PreBlurFn     = void (*)(Render::IHyprRenderer*, CRenderContext&, const CRegion&);
+    using TransformedFn = void (*)(Render::IElementRenderer*, CRenderContext&, WP<CTransformedWindowPassElement>, const CRegion&);
 
     namespace {
 
@@ -156,7 +162,55 @@ namespace mars_glass {
             return !ctx.m_gl.applyFinalShader && data.damage && !stockColourManages(ctx, tex) && shaderReady();
         }
 
+        // the draw of a window under transformers that mixes its blur in through the matte (renderTexture with forceBlurBlend)
+        bool isMatteDraw(const STextureData& data) {
+            return g_matte.armed && data.blur && data.forceBlurBlend && data.blurredBG && data.blurAlphaMatte && !data.motionBlur.enabled;
+        }
+
+        // The stock shader adds blurredBG * (1 - window alpha) * matte * blurA under the window, the same as the backdrop drawn
+        // through the matte's rounded box at blurA and the window over it. The backdrop is drawn as the window's untransformed
+        // draw draws it (its alpha, rounding, tint and focus), clipped to the transformed draw's box.
+        void drawMatteLens(CHyprOpenGLImpl* self, CRenderContext& ctx, const CBox& box, const STextureData& data, const SMatte& matte) {
+            const auto& BG    = data.blurredBG;
+            CBox        drawn = matte.box;
+            ctx.m_data.renderModif.applyToBox(drawn);
+            const auto SIZE = Vector2D{std::max(BG->m_size.x, 1.0), std::max(BG->m_size.y, 1.0)};
+            CRegion    clip{box};
+            ctx.m_data.renderModif.applyToRegion(clip);
+            const SLensShape SHAPE{
+                .box    = matte.box,
+                .uv0    = drawn.pos() / SIZE,
+                .uv1    = (drawn.pos() + drawn.size()) / SIZE,
+                .radius = matte.radius,
+                .power  = matte.power,
+                .clip   = &clip,
+                .open   = {},
+            };
+            STextureData backdrop;
+            backdrop.damage     = data.damage;
+            backdrop.a          = matte.alpha;
+            backdrop.wrapX      = data.wrapX;
+            backdrop.wrapY      = data.wrapY;
+            backdrop.clipRegion = data.clipRegion;
+            const auto SHARP    = matte.look.bend > 0 ? sharpFor(ctx, BG) : nullptr;
+            const auto WINDOW   = std::exchange(ctx.m_data.currentWindow, matte.owner);
+            drawLens(self, ctx, BG, SHARP, {&SHAPE, 1}, backdrop, matte.look, writesMirror(ctx));
+            ctx.m_data.currentWindow = WINDOW;
+        }
+
         void onTexture(CHyprOpenGLImpl* self, CRenderContext& ctx, SP<Render::ITexture> tex, const CBox& box, const STextureData& data) {
+            if (isMatteDraw(data)) {
+                const auto MATTE = std::exchange(g_matte, {});
+                if (lensCanDraw(ctx, data.blurredBG, data)) {
+                    drawMatteLens(self, ctx, box, data, MATTE);
+                    auto window           = data;
+                    window.blur           = false;
+                    window.forceBlurBlend = false;
+                    window.blurAlphaMatte.reset();
+                    reinterpret_cast<TextureFn>(g_textureHook->m_original)(self, ctx, tex, box, window);
+                    return;
+                }
+            }
             if (isPendingBackdrop(tex, data)) {
                 const auto LOOK  = g_pending.look;
                 const auto CARDS = std::move(g_pending.cards);
@@ -231,6 +285,52 @@ namespace mars_glass {
             }
             CArm arm{true, nullptr, LOOK};
             reinterpret_cast<RectFn>(g_blurRectHook->m_original)(self, ctx, box, col, data);
+        }
+
+        // the backdrop's alpha in the window's untransformed draw: its main surface's blurred draw (drawSurface) as
+        // renderTextureWithBlurInternal draws its backdrop
+        float settledBackdropAlpha(const CTransformedWindowPassElement::SData& d, const PHLWINDOW& w) {
+            static auto PIGNOREOPACITY = CConfigValue<Config::INTEGER>("decoration:blur:ignore_opacity");
+            const auto  SURFACE        = w->wlSurface();
+            const float MODIFIER       = SURFACE ? SURFACE->m_alphaModifier : 1.F;
+            const float OVERALL        = SURFACE ? SURFACE->m_overallOpacity : 1.F;
+            const float ALPHA = (w->m_ruleApplicator->opaque().valueOrDefault() ? 1.F : d.workspacePresentation.alpha) * d.workspacePresentation.fadeAlpha * MODIFIER;
+            return (*PIGNOREOPACITY ? d.blurA : ALPHA * d.blurA) * OVERALL;
+        }
+
+        // A window whose transformers all keep its geometry: each keeps the extents and draws into the buffer it is given
+        // (no output buffer of its own) and none blurs motion, so the matte stays the window's rounded box where it is.
+        std::optional<SMatte> matteOf(const CTransformedWindowPassElement::SData& d) {
+            const auto W = d.window.lock();
+            if (!d.blur || !W || d.standalone || d.renderingSnapshot || d.motionBlur.enabled || d.transformedBox != d.currentBox)
+                return std::nullopt;
+            const auto LOOK = look(eSet::WINDOWS);
+            if (!LOOK.active)
+                return std::nullopt;
+            const auto PLAN = W->effects().transformers()->plan(d.currentBox, d.transformedBox);
+            if (std::ranges::any_of(PLAN.stages, [](const auto& s) { return s.allocatesOutputBuffer || s.fullOutputBox != s.fullInputBox; }))
+                return std::nullopt;
+            return SMatte{
+                .armed  = true,
+                .owner  = W,
+                .box    = d.blurBox,
+                .radius = sc<float>(d.blurRound),
+                .power  = d.blurRoundingPower,
+                .alpha  = settledBackdropAlpha(d, W),
+                .look   = LOOK,
+            };
+        }
+
+        void onTransformed(Render::IElementRenderer* self, CRenderContext& ctx, WP<CTransformedWindowPassElement> element, const CRegion& damage) {
+            const auto ORIGINAL = reinterpret_cast<TransformedFn>(g_transformedHook->m_original);
+            const auto MATTE    = element ? matteOf(element->m_data) : std::nullopt;
+            if (!MATTE) {
+                ORIGINAL(self, ctx, element, damage);
+                return;
+            }
+            const auto SAVED = std::exchange(g_matte, *MATTE);
+            ORIGINAL(self, ctx, element, damage);
+            g_matte = SAVED;
         }
 
         // The finish pass writes only the damage it is given, so a backdrop pulled in from
@@ -316,8 +416,8 @@ namespace mars_glass {
     namespace {
 
         // the draw hook in first and out last, so an armed draw always finds it
-        std::array<CFunctionHook*, 7> inOrder() {
-            return {g_textureHook, g_expandHook, g_blurMainHook, g_preBlurHook, g_passHook, g_blurTextureHook, g_blurRectHook};
+        std::array<CFunctionHook*, 8> inOrder() {
+            return {g_textureHook, g_expandHook, g_blurMainHook, g_preBlurHook, g_passHook, g_blurTextureHook, g_blurRectHook, g_transformedHook};
         }
 
         void unhookAll() {
@@ -327,6 +427,7 @@ namespace mars_glass {
             g_hooked = false;
             g_monitorRemoved.reset();
             g_pending      = {};
+            g_matte        = {};
             g_captureGlass = nullptr;
             g_passDepth    = 0;
             g_liveGlass.clear();
@@ -365,6 +466,8 @@ namespace mars_glass {
         g_expandHook   = mars_hypr::createHook(PHANDLE, PLUGIN, "expandBlurDamage", "Render::GL::CHyprGLRenderer::expandBlurDamage(", rc<void*>(&onExpand));
         g_passHook     = mars_hypr::createHook(PHANDLE, PLUGIN, "render", "Render::CRenderPass::render(", rc<void*>(&onPass));
         g_preBlurHook  = mars_hypr::createHook(PHANDLE, PLUGIN, "preBlurForCurrentMonitor", "Render::IHyprRenderer::preBlurForCurrentMonitor(", rc<void*>(&onPreBlur));
+        g_transformedHook =
+            mars_hypr::createHook(PHANDLE, PLUGIN, "drawTransformedWindow", "Render::IElementRenderer::drawTransformedWindow(", rc<void*>(&onTransformed));
         // hooked once now, so a function that can't be hooked fails the load rather than the first time glass is turned on
         if (!hookAll()) {
             removeHooks();
@@ -400,13 +503,14 @@ namespace mars_glass {
     }
 
     void removeHooks() {
-        for (auto* hook : {g_passHook, g_blurTextureHook, g_blurRectHook, g_preBlurHook, g_blurMainHook, g_expandHook, g_textureHook})
+        for (auto* hook : {g_transformedHook, g_passHook, g_blurTextureHook, g_blurRectHook, g_preBlurHook, g_blurMainHook, g_expandHook, g_textureHook})
             if (hook)
                 HyprlandAPI::removeFunctionHook(PHANDLE, hook);
-        g_textureHook = g_blurTextureHook = g_blurRectHook = g_blurMainHook = g_expandHook = g_passHook = g_preBlurHook = nullptr;
+        g_textureHook = g_blurTextureHook = g_blurRectHook = g_blurMainHook = g_expandHook = g_passHook = g_preBlurHook = g_transformedHook = nullptr;
         g_hooked = false;
         g_monitorRemoved.reset();
         g_pending      = {};
+        g_matte        = {};
         g_captureGlass = nullptr;
         g_passDepth    = 0;
         g_liveGlass.clear();

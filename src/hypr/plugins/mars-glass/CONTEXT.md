@@ -24,7 +24,8 @@ xray). Both are already through Kawase and its finish shader.
 | Hook | Why |
 |---|---|
 | `renderTextureWithBlurInternal`, `renderRectWithBlurInternal` | arm `g_pending` for the duration: the texture to swap (`data.blurredBG`) and its surface's cards, or for a rect the first draw with `allowDim` off |
-| `renderTextureInternal` | the armed backdrop draw goes through `drawLens`, which repeats that function's set-up (renderModif, projection, custom UVs, clip and damage scissors, dim tint) with the lens shader; every other draw goes on untouched |
+| `renderTextureInternal` | the armed backdrop draw goes through `drawLens`, which repeats that function's set-up (renderModif, projection, custom UVs, clip and damage scissors, dim tint) with the lens shader; so does the backdrop of an armed matte draw (below), before the window itself; every other draw goes on untouched |
+| `IElementRenderer::drawTransformedWindow` | arms `g_matte` for the duration when the window's transformers keep its geometry (below) |
 | `IHyprRenderer::blurMainFramebuffer` | Kawase's finish pass writes only the damage it is given and the work buffer is cleared, so a live backdrop is blurred `reachPx` further out for the bend to read |
 | `CHyprGLRenderer::expandBlurDamage` | blur damage grows by the same reach; its `(…, 2)` call in `CRenderPass::render` also hands over the live-blurred elements' boxes |
 | `IHyprRenderer::preBlurForCurrentMonitor` | brackets the monitor's pre-blur, which itself runs through `blurMainFramebuffer`: the unblurred copy taken inside goes with the monitor's blur framebuffer (below) |
@@ -197,11 +198,34 @@ Panels at their own strength would need config values written mid-frame or a fak
 The plain draw is Hyprland's own blur at the same alpha, so the look loses the lens (bend, darken
 range, rim) there but is never darker or brighter than stock.
 
-- `forceBlurBlend` draws, which in 0.57.2 are only windows under a window transformer
-  (`ElementRenderer.cpp`, the blur alpha matte; fadeouts never set `forceBlend`, and a closing
-  window's backdrop is a blurred rect, which gets the lens): the blur is mixed inside Hyprland's
-  surface shader through a matte of the transformed shape, so there is no box and corner to bend
-  around and no separate draw to swap. The glass goes plain for the length of such an animation.
+- `forceBlurBlend` draws of a window whose transformers change its geometry (wobble, motion blur,
+  any that scales or turns it). In 0.57.2 these draws are only windows under a window transformer
+  (`ElementRenderer.cpp` `drawTransformedWindow`; fadeouts never set `forceBlend`, and a closing
+  window's backdrop is a blurred rect, which gets the lens): the window and its decorations are
+  drawn into a canvas, a white rect of the window's box (`blurBox`, monitor px, rounded at
+  `blurRound` = rounding - 1) into a matte canvas, both go through the transformers, and one
+  `renderTexture` of the canvas (box = the canvas, the window's whole bounding box plus 1 logical
+  px, so not the blur box) with `forceBlurBlend` and `blurAlphaMatte` goes straight to
+  `renderTextureInternal`, whose surface shader adds `blurredBG * (1 - window alpha) * matte * blurA`.
+  `blurredBG` is the precomputed or live blur as for any surface (`drawTex`, live with no shape).
+  A transformed matte has no box and corner to bend around, so that glass goes plain for the length
+  of the animation.
+
+  Geometry-preserving transformers keep the lens (mars-resize's morph). `drawTransformedWindow`
+  arms `g_matte` when the element blurs, is neither standalone nor a snapshot, has no motion blur,
+  its `transformedBox` equals its `currentBox`, and every stage of the transformers' `plan` keeps
+  its extents and allocates no output buffer (so each returns the buffer it was given, the matte
+  untouched). Its matte draw then becomes the lens over `blurBox` with `blurRound` and
+  `blurRoundingPower`, clipped to the canvas box, the damage and the clips, sampling `blurredBG` at
+  the modified box over its size (as the shader's `resolveBlurUV`), and then the original draw with
+  `blur`, `forceBlurBlend` and `blurAlphaMatte` cleared, so the canvas lands over the lens. With
+  premultiplied blending that is the stock result term for term, and the lens's own rounding cut is
+  the matte's (same box, radius, power, `rounding.glsl`), so nothing shows outside the rounded box.
+  The backdrop is drawn as the settled window's own (`drawSurface` →
+  `renderTextureWithBlurInternal`), not at the matte's `blurA` alone: alpha `blurA`, times the
+  window's alpha and alpha modifier when `decoration:blur:ignore_opacity` is off, times the main
+  surface's `m_overallOpacity`; `currentWindow` is the owner during the lens draw, so the dim tint
+  and the rim's focus are the window's.
 - `render:use_shader_blur_blend` (off by default): the same in-shader mix for every surface.
 - A screen shader (`ctx.m_gl.applyFinalShader`).
 - A draw the stock path would colour-manage (its `skipCM` test, repeated; `m_cmSupported` is
