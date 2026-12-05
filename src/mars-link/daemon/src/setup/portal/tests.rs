@@ -69,6 +69,20 @@ fn get(path: &str, host: &str) -> String {
     format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: test\r\n\r\n")
 }
 
+#[test]
+fn only_the_setup_hotspot_and_loopback_are_answered() {
+    let yes = |s: &str| from_hotspot(s.parse().unwrap());
+    assert!(yes("10.42.0.1"));
+    assert!(yes("10.42.0.50"));
+    assert!(yes("127.0.0.1"));
+    assert!(yes("::1"));
+    // a neighbour on the laptop's own Wi-Fi/LAN, or anywhere else that can route to the address
+    assert!(!yes("192.168.1.20"));
+    assert!(!yes("10.43.0.1"));
+    assert!(!yes("10.42.1.1"));
+    assert!(!yes("172.16.0.5"));
+}
+
 #[tokio::test]
 async fn any_other_host_is_sent_to_the_page() {
     let served = serving("redirect").await;

@@ -14,6 +14,7 @@ const PATTERN: &str = "Noise_IKpsk1_25519_ChaChaPoly_BLAKE2s";
 const PROLOGUE: &[u8] = b"mars-link pairing 1";
 const PAIR_SECRET_LABEL: &[u8] = b"mars-link pair secret";
 const MAX_NAME_LEN: usize = 64;
+const MAX_NAME_CHARS: usize = MAX_NAME_LEN;
 const MAX_DESCRIPTION_LEN: usize = 2048;
 const MAX_MESSAGE_LEN: usize = 4096;
 const DESCRIPTION_MARK: u8 = 0;
@@ -184,7 +185,28 @@ fn read(
         .try_into()
         .expect("the payload was cut to exactly one contribution");
     let name = String::from_utf8(name).map_err(|_| PairingError::Malformed)?;
+    let name = cleaned(&name).ok_or(PairingError::Malformed)?;
     Ok((contribution, name, description))
+}
+
+/// A received name is shown in the pairing prompt and kept as the device's label, so a peer
+/// mustn't be able to forge invisible, formatting or bidirectional characters into it, spoof a
+/// blank name, or make it unbounded: the sender's `shortened` only runs on well-behaved peers.
+fn cleaned(name: &str) -> Option<String> {
+    let visible: String = name
+        .chars()
+        .filter(|character| !is_hidden(*character))
+        .collect();
+    let name: String = visible.trim().chars().take(MAX_NAME_CHARS).collect();
+    (!name.is_empty()).then_some(name)
+}
+
+fn is_hidden(character: char) -> bool {
+    character.is_control()
+        || matches!(character,
+            '\u{00ad}' | '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}' | '\u{2029}'
+                | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}'
+                | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 fn shortened(name: &str) -> &str {

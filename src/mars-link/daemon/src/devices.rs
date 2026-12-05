@@ -68,8 +68,8 @@ impl Record {
         let info = Info::kept(kept.model.clone(), kept.android.clone());
         let screen = kept
             .display
-            .clone()
-            .and_then(|body| serde_json::from_value(body).ok());
+            .as_ref()
+            .and_then(|body| Screen::deserialize(body).ok());
         Self {
             kept,
             screen,
@@ -361,7 +361,7 @@ impl Devices {
     }
 
     pub(crate) fn display_told(&self, device: &str, body: Value) -> Option<DisplayTold> {
-        let screen = match serde_json::from_value::<Screen>(body.clone()) {
+        let screen = match Screen::deserialize(&body) {
             Ok(screen) => screen,
             Err(error) => {
                 log::debug!("{device} told a display that doesn't add up: {error}");

@@ -29,7 +29,7 @@ impl Asker {
             return Asker::default();
         };
         let told = description.screen.and_then(|body| {
-            let screen = serde_json::from_value::<Screen>(body.clone()).ok()?;
+            let screen = Screen::deserialize(&body).ok()?;
             Some((body, screen))
         });
         let screen = told
