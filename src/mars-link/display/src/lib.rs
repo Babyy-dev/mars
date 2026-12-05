@@ -4,6 +4,8 @@ pub mod hyprland;
 pub mod mode;
 pub mod packets;
 #[cfg(feature = "laptop")]
+pub mod pen;
+#[cfg(feature = "laptop")]
 pub mod placement;
 #[cfg(feature = "laptop")]
 pub mod pump;

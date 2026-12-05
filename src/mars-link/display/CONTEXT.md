@@ -45,6 +45,13 @@ crate (`../android`) uses them to route frames, and must not pull GStreamer or W
   - `{"pointer": {"x", "y"}, "buttons": n}`: a mouse or a hovering pen on the device; `buttons`
     is Android's mask (1 primary, 2 secondary, 4 middle).
   - `{"wheel": {"dx", "dy"}}`: wheel detents, Android's sign (positive dy scrolls up).
+  - Any of these may also carry `"pen": {"near", "touching", "x", "y", "pressure", "tilt",
+    "orientation", "eraser", "buttons"}` when a pen made it: `near: false` (alone) when the pen
+    left; `pressure` 0..1, `tilt` radians from upright, `orientation` Android's (0 the pen points
+    up, positive clockwise), `buttons` Android's mask (0x20 side button, 0x40 the second). The
+    old fields stay, so a laptop that doesn't know `pen` still gets a pointer. The app sends the
+    pen's going away 100 ms after a hover exit or a lift (Android sends a hover exit before every
+    pen touch; a pen that doesn't hover never sends one); side-button presses alone send nothing.
 
 ### Frames (binary, laptop → device, `record.rs`)
 
@@ -156,11 +163,22 @@ commands and by the encoder's output), 50 ms tick.
   after a move to the last spot (the shared cursor may have left the output since: a click
   would land wherever it is). A stream that ends lets go of a held drag or mouse button there
   (`Gestures::stop`, then a frame).
+- Pen (`pen.rs`, pure; `stream/stylus.rs`): a uinput tablet per stream (made with it, so libinput
+  has opened it before the first stroke), named `mars-link pen MARSLINK-...` (direct, ABS_X/Y over
+  the output's px at about the device's units/mm, pressure 0..4095, a distance axis held at 0,
+  tilt ±90°, pen, eraser, touch and two side buttons). Hyprland binds it to the output by
+  `hl.device({ name = "mars-link-pen-marslink-...", output })`, shown with the screen and again on
+  every config reload; a failing rule only logs. An input with a `pen` goes to it and lets go of
+  any finger gesture under way; with no uinput (the device couldn't be made) the old fields drive
+  the virtual pointer as before. Tilt: Android's lean and direction (where the tip points) become
+  the kernel's two angles (where the top leans, `tilts`), capped at 89° (a flat pen has no
+  direction to share out). libinput decides contact from pressure alone (5 % of the range down, 1
+  % up) and guesses a resting offset for a pen with no distance axis; the app says outright when
+  the pen touches, so a touch maps onto 5..100 % (`CONTACT_FLOOR`) and the distance axis turns the
+  guessing off. A pen that comes near is reported near at pressure 0 before it presses.
 
 ## Not supported
 
-- Pen pressure, tilt and eraser don't reach the laptop: input is one zwlr_virtual_pointer
-  (a pen presses at once).
 - The cursor is drawn into the frames (paint_cursors).
 
 ## Live trial tools

@@ -8,6 +8,7 @@ use serde::Deserialize;
 use tokio::io::AsyncBufReadExt;
 
 use crate::mode::OUTPUT_PREFIX;
+use crate::pen::hyprland_device_name;
 use crate::session::ScreenError;
 use crate::session::ScreenPlan;
 use crate::session::Screens;
@@ -123,6 +124,15 @@ pub fn monitor_lua(plan: &ScreenPlan) -> String {
         quoted(&plan.mode.mode_text()),
         quoted(&format!("{x}x{y}")),
         plan.mode.scale(),
+    )
+}
+
+#[must_use]
+pub fn pen_lua(plan: &ScreenPlan) -> String {
+    format!(
+        "hl.device({{ name = {}, output = {} }})",
+        quoted(&hyprland_device_name(&plan.name)),
+        quoted(&plan.name),
     )
 }
 
@@ -257,7 +267,11 @@ impl<R: Run> Screens for Hyprland<R> {
                 .await?;
             self.wait_until_shown(&plan.name).await?;
         }
-        self.eval(&monitor_lua(plan)).await
+        self.eval(&monitor_lua(plan)).await?;
+        if let Err(error) = self.eval(&pen_lua(plan)).await {
+            log::warn!("the pen isn't bound to {}: {error}", plan.name);
+        }
+        Ok(())
     }
 
     async fn change(&self, plan: &ScreenPlan) -> Result<(), ScreenError> {
@@ -403,6 +417,10 @@ mod tests {
         assert_eq!(
             monitor_lua(&plan()),
             r#"hl.monitor({ output = "MARSLINK-abc", mode = "2800x1752@60", position = "1800x0", scale = 2, transform = 0, bitdepth = 8 })"#
+        );
+        assert_eq!(
+            pen_lua(&plan()),
+            r#"hl.device({ name = "mars-link-pen-marslink-abc", output = "MARSLINK-abc" })"#
         );
         assert!(workspace_lua(&plan()).contains(
             r#"hl.workspace_rule({ workspace = "95", monitor = "MARSLINK-abc", default = true })"#

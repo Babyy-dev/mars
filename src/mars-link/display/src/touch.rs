@@ -3,6 +3,8 @@ use std::time::Instant;
 
 use serde::Deserialize;
 
+use crate::pen::PenSample;
+
 pub const TAP_SLOP: f64 = 0.012;
 pub const PRESS_AFTER: Duration = Duration::from_millis(150);
 pub const TWO_FINGER_TAP: Duration = Duration::from_millis(300);
@@ -83,6 +85,8 @@ pub struct Input {
     pub buttons: u32,
     #[serde(default)]
     pub wheel: Option<Wheel>,
+    #[serde(default)]
+    pub pen: Option<PenSample>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

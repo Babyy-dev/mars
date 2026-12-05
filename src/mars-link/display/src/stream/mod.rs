@@ -2,6 +2,7 @@ pub mod encoder;
 pub mod pictures;
 mod pointing;
 mod running;
+mod stylus;
 mod wayland;
 
 use std::os::fd::OwnedFd;

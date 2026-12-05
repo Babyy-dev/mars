@@ -49,6 +49,7 @@ use super::pictures::allocate_shared;
 use super::pictures::encoder_fourcc;
 use super::pictures::memory_format;
 use super::pointing::Pointing;
+use super::stylus::Stylus;
 use super::wayland::Capturing;
 use super::wayland::Constraints;
 use super::wayland::Failure;
@@ -134,6 +135,7 @@ struct Running<'a, S: FrameSink> {
     pump: Pump,
     pending: Option<(ExtImageCopyCaptureFrameV1, usize)>,
     pointing: Option<Pointing>,
+    stylus: Option<Stylus>,
     gestures: Gestures,
 }
 
@@ -151,6 +153,9 @@ pub(super) fn run(parts: Parts, sink: &impl FrameSink) -> Result<(), StreamError
         .ok_or(StreamError::Missing("a buffer size"))?;
     let (slots, encoder) = buffers(&mut link, &globals, &constraints, size, &parts.waker)?;
     let pointing = virtual_pointer(&globals, &output, &link.qh, &parts.config, size);
+    let stylus = Stylus::new(&parts.config.output, size, parts.config.mode.scale())
+        .inspect_err(|error| log::warn!("no pen for {}: {error}", parts.config.output))
+        .ok();
     let pump = pump_for(&parts.config, size)?;
     log::info!("capturing {} at {}x{}", parts.config.output, size.0, size.1);
     let mut running = Running {
@@ -164,9 +169,13 @@ pub(super) fn run(parts: Parts, sink: &impl FrameSink) -> Result<(), StreamError
         pump,
         pending: None,
         pointing,
+        stylus,
         gestures: Gestures::default(),
     };
     let ended = running.run();
+    if let Some(stylus) = &mut running.stylus {
+        stylus.leave();
+    }
     if let Some(pointing) = &running.pointing {
         pointing.play(&running.gestures.stop(), monotonic_ms());
     }
@@ -497,6 +506,16 @@ impl<S: FrameSink> Running<'_, S> {
                 Command::Ready => self.pump.ready(now),
                 Command::Ack { stream, frame } => self.pump.acked(stream, frame, now),
                 Command::Input(input) => {
+                    if let Some(sample) = &input.pen
+                        && let Some(stylus) = &mut self.stylus
+                    {
+                        stylus.play(sample);
+                        let let_go = self.gestures.stop();
+                        if let Some(pointing) = &self.pointing {
+                            pointing.play(&let_go, monotonic_ms());
+                        }
+                        continue;
+                    }
                     let acts = self.gestures.act(input, now);
                     if let Some(pointing) = &self.pointing {
                         pointing.play(&acts, monotonic_ms());
