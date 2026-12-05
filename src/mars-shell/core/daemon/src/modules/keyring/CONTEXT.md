@@ -56,6 +56,18 @@ nameless.
   gcr-prompter.
 - gnome-keyring checks the password itself; nothing here touches PAM or faillock, so tests run
   against a real `gnome-keyring-daemon` on a private bus (`tests/keyring.rs`).
+- `BeginPrompting` is taken only from gnome-keyring: the caller's pid
+  (`GetConnectionUnixProcessID`) must have `/proc/PID/exe` resolve to the root-owned install path
+  `/usr/bin/gnome-keyring-daemon`, not merely a binary of that basename — a same-user attacker,
+  the whole threat here, could otherwise run a copy named `gnome-keyring-daemon` and pass. Any
+  session-bus peer can reach the interface, and without this gate one could begin a prompt with
+  its own text and have core encrypt the typed password back to its key — the login keyring's
+  password is the login password. `PerformPrompt`/`StopPrompting` need no check: they match an
+  `Active`/`waiting` whose caller the `Begin` gate already cleared.
+- The gate does not close a separate hole: core asks for `SystemPrompter` with `AllowReplacement`
+  (so a dev core can take the prompter from the live one), so any peer can `ReplaceExisting` and
+  become the prompter itself, bypassing the gate. Closing that means giving up dev-core takeover,
+  so it is a deliberate, documented residual, not fixed here.
 - Calls to gnome-keyring's callback (`PromptReady`, `PromptDone`) are sent with no reply
   expected, as gcr's prompter can afford to: the client's handlers return at once. Whether the
   client is still there is followed by its name instead (`NameOwnerChanged` for its unique name,

@@ -33,6 +33,7 @@ const REPLY_NONE: &str = "";
 const REPLY_YES: &str = "yes";
 const REPLY_NO: &str = "no";
 const CALLER_WATCH_QUEUE: usize = 4;
+const KEYRING_DAEMON: &str = "/usr/bin/gnome-keyring-daemon";
 
 pub(super) struct Serving {
     ctx: Ctx,
@@ -124,12 +125,31 @@ impl Serving {
     async fn on_call(&mut self, call: PrompterCall) {
         match call {
             PrompterCall::Begin(callback) => {
+                if !self.caller_is_keyring(&callback.caller).await {
+                    log::warn!(
+                        "keyring: {} tried to drive the prompter and isn't gnome-keyring",
+                        callback.caller
+                    );
+                    return;
+                }
                 self.waiting.push_back(callback);
                 self.next_ready().await;
             }
             PrompterCall::Perform(perform) => self.perform(perform),
             PrompterCall::Stop(callback) => self.stop(&callback).await,
         }
+    }
+
+    async fn caller_is_keyring(&self, caller: &str) -> bool {
+        let Some(pid) = secret_calls::sender_pid(&self.conn, caller).await else {
+            return false;
+        };
+        let Ok(exe) = tokio::fs::read_link(format!("/proc/{pid}/exe")).await else {
+            return false;
+        };
+        exe.to_str()
+            .map(|path| path.strip_suffix(" (deleted)").unwrap_or(path))
+            .is_some_and(|path| path == KEYRING_DAEMON)
     }
 
     async fn next_ready(&mut self) {
