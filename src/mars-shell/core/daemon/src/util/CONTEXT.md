@@ -171,8 +171,13 @@ when the service's name changes owner. A burst of signals within 5 ms is one upd
 - `CallError::is_denied()` is a refusal by polkit or the service (AccessDenied,
   InteractiveAuthorizationRequired, PermissionDenied, NotAuthorized): a dismissed ask.
   `CmdError::from(&CallError)` answers it as `denied`, anything else as `failed`.
-- `root_socket::asked` sends one request line to a socket-activated root helper
-  (`/etc/mars/power`, `/etc/mars/locale`) and reads one answer line: "ok", or the reason.
+- `root_socket::told` sends a line to a socket-activated root helper (`/etc/mars/power`, `locale`,
+  `firewall`) and reads one back: "ok" and what follows it, or the reason (`asked`: only "ok";
+  a bare "ok" to `told` is `Unanswered`, since its caller wanted something told).
+  `RootFailure::is_not_set_up`: the socket missing, refusing or closed to the caller (setup.sh
+  hasn't installed or started its socket unit). A connection reset or a broken pipe is
+  `Unanswered`, not "not set up": the per-connection service failed to start, or systemd turned
+  the connection away past the socket's MaxConnections. Each module words these itself.
 
 ## inotify (inotify.rs)
 

@@ -63,6 +63,7 @@ mod random;
 mod remove_if_present;
 mod repo_dir;
 mod send_if_listening;
+mod system_root;
 mod which;
 
 pub(super) use clock::{
@@ -75,4 +76,5 @@ pub(super) use random::random_hex;
 pub(super) use remove_if_present::remove_if_present;
 pub(super) use repo_dir::repo_dir;
 pub(super) use send_if_listening::send_if_listening;
+pub(super) use system_root::system_root;
 pub(super) use which::{which, which_outside};

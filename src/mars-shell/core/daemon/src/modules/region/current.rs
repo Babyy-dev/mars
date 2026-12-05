@@ -13,7 +13,6 @@ use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
 use crate::modules::theme::settings_file::{CLOCK, CLOCK_HOURS24, Entry};
 use crate::modules::theme::trial::{Mode, SettingsFiles};
-use crate::util::root_socket::RootFailure;
 
 pub(super) const TOPIC: &str = "region";
 const FAILED: &str = "failed";
@@ -115,10 +114,10 @@ fn internal(error: &JoinError) -> CmdError {
 fn locale_refusal(error: &LocaleFailure) -> CmdError {
     match error {
         LocaleFailure::NotListed(_) => CmdError::not_found(error.to_string()),
-        LocaleFailure::Root(RootFailure::Io(_)) => CmdError::unavailable(error.to_string()),
-        LocaleFailure::Root(RootFailure::Refused(_) | RootFailure::Unanswered) => {
-            CmdError::new(FAILED, error.to_string())
+        LocaleFailure::Root(failure) if failure.is_not_set_up() => {
+            CmdError::unavailable(error.to_string())
         }
+        LocaleFailure::Root(_) => CmdError::new(FAILED, error.to_string()),
     }
 }
 
