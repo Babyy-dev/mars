@@ -3220,6 +3220,53 @@ Settings > Users through accounts-daemon (modules/users/CONTEXT.md). Nothing run
   its call.
 - The passwords never reach a topic, a reply, an error or the log (cmdlog redacts them).
 
+### 3.25d `firewall` (Settings > Firewall)
+ufw, through the root helper `/etc/mars/firewall` (modules/firewall/CONTEXT.md). Nothing runs
+while `firewall` isn't followed; following it reads the state at once and again within about
+150 ms of any change to ufw's settings, whoever made it.
+
+`allowance = {id: s, name: s|null, about: s, ports: [s], from: [s], place: s}`: what is let
+in, one row per app profile, rule comment or port. `id` is stable: `"app:Mars Link"`,
+`"comment:COMMENT"`, `"port:8088"`. `name` is the profile's title ("Mars Link", "Hotspot",
+"LocalSend") or the comment; null for a rule with neither: show its `ports` then ("53317/tcp,
+53317/udp"), or "All ports" when `ports` is empty. `about` is the profile's one-line
+description ("" without one). `ports` like "41000:41255/tcp", "53" (TCP and UDP), "67/udp".
+`from` the sources, empty for anywhere ("10.0.0.0/8", "fc00::/7", "192.168.40.0/24").
+`place` says where the row's rules apply, in words for its sub line ("On the hotspot" for ap0, "On wg0"), "" when
+every rule is on every network, and every place when they differ ("On the hotspot and every
+network"). In ufw's order, IPv4 and IPv6 together. Mars's own rows: `app:Mars Link`
+(always, from private addresses), `app:Mars Hotspot` (always, on ap0; it only matters while a
+hotspot or phone network runs), `app:LocalSend` (while installed, from private addresses),
+`app:SSH` (ufw's own profile, "SSH server", from anywhere while openssh is installed). Any
+other row is the person's own rule: shown, never changed here.
+
+- State `firewall {read: b, on: b, blocked: b, allowed: [allowance], unavailable: s|null,
+  changing: [s]}`. `read` false until the first answer (show the controls without values).
+  `on` ufw is running. `blocked`: "Block all incoming connections" is on (Mars's deny from
+  anywhere on every interface, `in on +`, is ufw's first rule, IPv4 and IPv6; first in IPv4
+  alone, set while IPv6 was off, is false, though unblocking still deletes it and setup.sh adds
+  the IPv6 one; a deny from
+  anywhere the person wrote is theirs, never Block all and never removed here); every row of `allowed` is then shut out though
+  still listed (show them as off). `unavailable` a sentence
+  when the state can't be read ("Firewall control isn't set up yet: run setup.sh.", "The
+  firewall (ufw) isn't installed yet: run setup.sh.", "The firewall's helper didn't answer.");
+  `on`, `blocked` false and `allowed` empty then. `changing` the keys a running
+  `firewall.set` changes, in the order it changes them (`["blocked", "on"]`, `["on"]`), `[]`
+  when none runs (it may be waiting on a password): both switches wait, the named ones spin.
+- Command `firewall.set {on?: b, blocked?: b}` *acts* → `{}` once the state shows the result.
+  Turning on and blocking need only the seat (no password); turning off and unblocking are
+  admin-only: wheel at the seat without a password, anyone else gets an admin's password ask
+  (mars-core's polkit sheet). A refused or dismissed ask is `denied` (nothing changed); the
+  helper's socket missing or ufw not installed is `unavailable`; the helper not answering
+  (its service didn't start, or the socket was busy) is `failed` ("The firewall's helper
+  didn't answer."), ufw's own error `failed` with its text. The first `on` (before apply ever turned ufw on) puts
+  Mars's allowances in place first and is `failed` ("not turned on, an allowance failed: ...")
+  while one fails. A value
+  already in effect changes nothing and asks nothing. With both keys, `blocked` goes first; a
+  `denied` or `failed` second step leaves the first one done (the state shows it). A second
+  `firewall.set` while one runs is `busy`. No timeout (a password ask can wait); `denied` on a
+  dev core.
+
 ### 3.26 Command lines (ctl)
 `mars-core-ctl` (Rust, std only, fast start): `sub TOPIC…` (prints JSON lines), `call CMD [k=v…|JSON]`,
 `snap TOPIC`, `topics`, plus the old command lines as subcommands so the shims become one line each:

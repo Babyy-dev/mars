@@ -460,6 +460,10 @@ Open at login: the XDG autostart folders, read when Settings asks; nothing at st
 Settings > Date & Language and the clock's hours: timedate1 for the time, a root helper for
 the locale, settings.toml's `[clock]` for 24-hour.
 
+## firewall (firewall/, its own CONTEXT.md, INTERFACE 3.25d)
+
+Settings > Firewall: ufw through a root helper's socket, read only while the topic is followed.
+
 ## users (users/, its own CONTEXT.md, INTERFACE 3.25c)
 
 Settings > Users: accounts-daemon for the accounts, `passwd` for your own password. Nothing

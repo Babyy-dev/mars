@@ -19,6 +19,7 @@ mod emoji;
 mod explorer;
 mod fileops;
 mod files;
+mod firewall;
 mod focus;
 mod fonts;
 mod gamemode;
@@ -137,6 +138,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(keyring::Keyring),
         Arc::new(users::Users),
         Arc::new(region::Region),
+        Arc::new(firewall::Firewall),
         Arc::new(about::About),
         Arc::new(startup::Startup),
     ];
