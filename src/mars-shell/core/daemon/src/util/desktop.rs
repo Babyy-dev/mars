@@ -190,7 +190,14 @@ pub(crate) fn installed_apps() -> Arc<AppIndex> {
     index
 }
 
-fn application_folders_changed_at(dirs: &[PathBuf]) -> Vec<Option<SystemTime>> {
+pub(crate) fn forget_installed_apps() {
+    *INSTALLED_APPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+#[must_use]
+pub(crate) fn application_folders_changed_at(dirs: &[PathBuf]) -> Vec<Option<SystemTime>> {
     dirs.iter()
         .map(|dir| {
             fs::metadata(dir.join("applications"))
@@ -442,7 +449,8 @@ fn actions(text: &str, listed: Option<&str>, langs: &[String]) -> Vec<Action> {
         .collect()
 }
 
-fn semicolon_list(value: Option<&str>) -> Vec<String> {
+#[must_use]
+pub(crate) fn semicolon_list(value: Option<&str>) -> Vec<String> {
     value
         .map(|value| {
             value
@@ -462,7 +470,12 @@ fn executable_word(exec: &str) -> String {
         .to_string()
 }
 
-fn localized(fields: &HashMap<String, String>, key: &str, langs: &[String]) -> Option<String> {
+#[must_use]
+pub(crate) fn localized(
+    fields: &HashMap<String, String>,
+    key: &str,
+    langs: &[String],
+) -> Option<String> {
     langs
         .iter()
         .find_map(|lang| fields.get(&format!("{key}[{lang}]")))
@@ -470,7 +483,8 @@ fn localized(fields: &HashMap<String, String>, key: &str, langs: &[String]) -> O
         .cloned()
 }
 
-fn icon_string(icon: &str) -> String {
+#[must_use]
+pub(crate) fn icon_string(icon: &str) -> String {
     if icon.starts_with('/') {
         return icon.to_string();
     }
@@ -605,6 +619,7 @@ fn load(text: &str, langs: &[String], path: &[PathBuf]) -> Option<App> {
     entry("", text, langs, path).map(|found| App::of(&found))
 }
 
+#[must_use]
 fn group(text: &str, name: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let mut inside = false;
@@ -652,7 +667,8 @@ pub(crate) fn path_dirs() -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn installed(program: &str, path: &[PathBuf]) -> bool {
+#[must_use]
+pub(crate) fn installed(program: &str, path: &[PathBuf]) -> bool {
     if program.contains('/') {
         return is_executable(Path::new(program));
     }

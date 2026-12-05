@@ -49,8 +49,10 @@ last the program its `Exec` starts (`code` finds `com.microsoft.VSCode.desktop`)
 when exactly one shown entry starts it (`env`, `sh` and `flatpak` start many apps). An
 entry shown in this desktop wins a shared class or short name over a `NoDisplay` one.
 `installed_apps()` keeps one index for the whole core and reads it again only when an
-`applications` folder's mtime changes (no watch, so it costs nothing while nobody asks; an edit
-inside a subfolder waits for the next top-level change). `App` has both `name` (short, for
+`applications` folder's mtime changes (no watch of its own, so it costs nothing while nobody
+asks; an edit inside a subfolder waits for the next top-level change). `forget_installed_apps`
+drops it: the handlers module's watch does that while Settings shows the default apps, so an
+in-place edit counts there too. `App` has both `name` (short, for
 labels) and `display_name` (`X-GNOME-FullName`, as notifications and the camera notice show).
 `find` is the older lookup by exact desktop ids (with dash-as-folder variants); only claude still
 uses it.
@@ -137,8 +139,7 @@ both `activation-token` and `desktop-startup-id`, so the window may take focus.
 
 ## Steam's files (steam/)
 
-Installed apps, library folders and app kinds, shared by the launcher and game mode: its own
-CONTEXT.md.
+Installed apps, library folders and app kinds, shared by the launcher and game mode: own CONTEXT.md.
 
 ## Bus name owners (name_owner.rs)
 
@@ -221,7 +222,8 @@ only, answering `DownloadError` (`TooLarge`, `Offline`, `Failed`); `downloaded_w
 limit, for a file too large to fetch in 120 s on a slow link (depth's 99 MB model). Both give
 up when fewer than 1 KiB/s arrive for a minute (`Request::given_up_when_stalled_for`; curl's
 timeout, so `Offline`), rather than holding a dead transfer until the limit. `quote` is the one
-percent-encoder. `remove_if_present` removes a file that may already be gone.
+percent-encoder. `remove_if_present` removes a file that may already be gone. `atomic_file` is
+the one file replacer (fsynced, old mode's 0777 bits kept past the umask; `Link`: target or link).
 
 ## Colours (colour.rs)
 

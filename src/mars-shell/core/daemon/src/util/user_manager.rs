@@ -103,6 +103,10 @@ impl UserManager {
         }
     }
 
+    pub(crate) async fn reload(&self) -> zbus::Result<()> {
+        self.proxy.call::<_, _, ()>("Reload", &()).await
+    }
+
     pub(crate) async fn try_restart(&self, unit: &str) -> zbus::Result<()> {
         self.proxy
             .call::<_, _, OwnedObjectPath>("TryRestartUnit", &(unit, REPLACE_QUEUED_JOBS))
