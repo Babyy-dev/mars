@@ -7,7 +7,7 @@ export MARS_PATH=$HOME/.local/share/mars
 export PATH=$MARS_PATH/shims:$MARS_PATH/bin/:$HOME/.local/bin:$PATH
 
 # deafult apps
-export TERMINAL=ghostty
+export TERMINAL=xdg-terminal-exec
 export EDITOR="code --wait"
 
 # Toolkits on Wayland. Here, not hl.env in envs.lua: hl.env only reaches Hyprland's own

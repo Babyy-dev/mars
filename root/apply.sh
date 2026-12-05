@@ -243,6 +243,7 @@ if [ "$mode" = check ]; then
     [ -d "$f" ] && continue
     changed "$f" && pending+=("${f#root}")
   done
+  changed root/etc/xdg/xdg-terminals.list && pending+=("/etc/xdg/xdg-terminals.list (Ghostty is the terminal until one is chosen)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
@@ -413,6 +414,10 @@ fi
 
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
 /etc/mars/vscode-patch
+
+# The terminal xdg-terminal-exec picks until Settings > Apps writes the user's own list
+changed root/etc/xdg/xdg-terminals.list &&
+  install -Dm644 root/etc/xdg/xdg-terminals.list /etc/xdg/xdg-terminals.list
 
 # Zen's startup hook; a running Zen picks it up at its next start
 if [ -d $zen ]; then

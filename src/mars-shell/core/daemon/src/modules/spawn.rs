@@ -3,14 +3,14 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rustix::process::Pid;
 use serde_json::{Value, json};
 use zbus::Connection;
 
 use super::handlers;
-use super::handlers::AppOpening;
+use super::handlers::{AppOpening, ChosenTerminal};
 use super::launch::ActivationLaunch;
 use crate::args;
 use crate::hub::Hub;
@@ -18,6 +18,7 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::options;
 use crate::util;
+use crate::util::accounts;
 use crate::util::activatable_app;
 use crate::util::activatable_app::{ActivatableApp, Activation, ActivationError};
 use crate::util::app_scope;
@@ -36,16 +37,20 @@ impl Module for Spawn {
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
+            let terminal = Arc::new(Mutex::new(ChosenTerminal::default()));
             loop {
                 let cmd = ctx.cmd().await;
-                handle(&ctx, cmd);
+                handle(&ctx, cmd, &terminal);
             }
         })
     }
 }
 
-const TERMINAL: &str = "ghostty";
+const TERMINAL: &str = "xdg-terminal-exec";
 const TERMINAL_RUNS: &str = "-e";
+const TERMINAL_FOLDER: &str = "--dir=";
+const SHELL_VARIABLE: &str = "SHELL";
+const SHELL_WITHOUT_ONE: &str = "/bin/sh";
 const XDG_OPEN: &str = "xdg-open";
 const SHIMS: &str = ".local/share/mars/shims";
 const NEW_WINDOW_ACTION_START: &str = "new-";
@@ -75,6 +80,10 @@ enum Program {
         action: Option<String>,
         parameter: Option<String>,
         files: Vec<String>,
+    },
+    Terminal {
+        argv: Vec<String>,
+        chosen: Option<String>,
     },
 }
 
@@ -183,11 +192,13 @@ impl Args<'_> {
     }
 }
 
-fn plan(verb: &str, args: &Value, env: &dyn Fn(&str) -> Option<String>) -> Result<Asked, CmdError> {
+type ShellOf = fn() -> Option<String>;
+
+fn plan(verb: &str, args: &Value, shell: ShellOf) -> Result<Asked, CmdError> {
     let args = Args(args);
     let token = args.non_empty_text("token")?;
     let program = match verb {
-        "spawn.cmd" => command_program(&args, env)?,
+        "spawn.cmd" => command_program(&args, shell)?,
         "spawn.open" => {
             let uri = args
                 .non_empty_text("uri")?
@@ -237,10 +248,7 @@ fn plan(verb: &str, args: &Value, env: &dyn Fn(&str) -> Option<String>) -> Resul
     }))
 }
 
-fn command_program(
-    args: &Args<'_>,
-    env: &dyn Fn(&str) -> Option<String>,
-) -> Result<Program, CmdError> {
+fn command_program(args: &Args<'_>, shell: ShellOf) -> Result<Program, CmdError> {
     let argv = args.strings("argv")?;
     let terminal = args.flag("terminal")?;
     if argv.is_empty() && !terminal {
@@ -267,72 +275,85 @@ fn command_program(
         };
         return Ok(Program::Command { argv, started });
     }
-    let mut in_terminal = vec![terminal_program(env)];
-    if let Some(folder) = folder {
+    let mut in_terminal = vec![TERMINAL.to_string()];
+    if let Some(folder) = &folder {
         if !folder.starts_with('/') {
             return Err(CmdError::bad_request("folder: an absolute path".into()));
         }
-        in_terminal.push(format!("--working-directory={folder}"));
+        in_terminal.push(format!("{TERMINAL_FOLDER}{folder}"));
     }
+    let argv = if argv.is_empty() && folder.is_some() {
+        vec![shell().unwrap_or_else(|| SHELL_WITHOUT_ONE.to_string())]
+    } else {
+        argv
+    };
     if !argv.is_empty() {
         in_terminal.push(TERMINAL_RUNS.into());
     }
     in_terminal.extend(argv);
-    Ok(Program::Command {
+    Ok(Program::Terminal {
         argv: in_terminal,
-        started: Started::as_app(),
+        chosen: None,
     })
 }
 
-fn terminal_program(env: &dyn Fn(&str) -> Option<String>) -> String {
-    env("TERMINAL").unwrap_or_else(|| TERMINAL.to_string())
-}
-
-fn launches(
-    request: Request,
-    apps: &AppIndex,
-    env: &dyn Fn(&str) -> Option<String>,
-) -> Result<Vec<Launch>, CmdError> {
+fn launches(request: Request, apps: &AppIndex) -> Result<Vec<Launch>, CmdError> {
     let Request {
         program,
         cwd,
         token,
     } = request;
-    let (id, action, files) = match program {
+    let (argv, scope) = match program {
         Program::Command { argv, started } => {
             let scope = match started {
                 Started::AsItIs => None,
                 Started::InScope { slice } => Some(command_scope(&argv[0], slice)),
             };
-            return Ok(vec![Launch {
-                argv,
-                cwd,
-                token,
-                scope,
-                intent: None,
-            }]);
+            (argv, scope)
+        }
+        Program::Terminal { argv, chosen } => {
+            let scope = terminal_scope(chosen.as_deref(), &argv[0], apps);
+            (argv, Some(scope))
         }
         Program::Entry {
             id, action, files, ..
-        } => (id, action, files),
+        } => {
+            let entry = apps
+                .entry(&id)
+                .ok_or_else(|| CmdError::not_found(format!("no app {id}")))?;
+            return entry_launches(entry, action.as_deref(), &files, cwd, token.as_deref());
+        }
     };
-    let entry = apps
-        .entry(&id)
-        .ok_or_else(|| CmdError::not_found(format!("no app {id}")))?;
+    Ok(vec![Launch {
+        argv,
+        cwd,
+        token,
+        scope,
+        intent: None,
+    }])
+}
+
+fn entry_launches(
+    entry: &Entry,
+    action: Option<&str>,
+    files: &[String],
+    cwd: Option<PathBuf>,
+    token: Option<&str>,
+) -> Result<Vec<Launch>, CmdError> {
     let lines = entry
-        .command_lines(action.as_deref(), &files)
+        .command_lines(action, files)
         .map_err(|error| match error {
             StartError::NoAction { .. } => CmdError::not_found(error.to_string()),
             StartError::Exec { .. } => CmdError::new("failed", error.to_string()),
         })?;
     let scope = entry_scope(entry);
-    let intent = intent_of_action(action.as_deref());
+    let intent = intent_of_action(action);
     let cwd = entry.working_dir.clone().or(cwd);
     Ok(lines
         .into_iter()
         .map(|line| Launch {
             argv: if entry.terminal {
-                [terminal_program(env), TERMINAL_RUNS.to_string()]
+                [TERMINAL.to_string(), TERMINAL_RUNS.to_string()]
                     .into_iter()
                     .chain(line)
                     .collect()
@@ -340,11 +361,18 @@ fn launches(
                 line
             },
             cwd: cwd.clone(),
-            token: token.clone(),
+            token: token.map(str::to_string),
             scope: Some(scope.clone()),
             intent,
         })
         .collect())
+}
+
+fn terminal_scope(chosen: Option<&str>, program: &str, apps: &AppIndex) -> ScopeFor {
+    chosen.and_then(|id| apps.entry(id)).map_or_else(
+        || command_scope(program, APP_SLICE.to_string()),
+        entry_scope,
+    )
 }
 
 fn bus_launch_of(request: &Request, apps: &AppIndex) -> Option<BusLaunch> {
@@ -373,10 +401,31 @@ fn bus_launch_of(request: &Request, apps: &AppIndex) -> Option<BusLaunch> {
 }
 
 fn intent_of_action(action: Option<&str>) -> Option<Intent> {
-    let opens_a_new_window = action?
-        .strip_prefix(NEW_WINDOW_ACTION_START)?
-        .ends_with(NEW_WINDOW_ACTION_END);
-    opens_a_new_window.then_some(Intent::NewWindow)
+    action
+        .is_some_and(opens_a_new_window)
+        .then_some(Intent::NewWindow)
+}
+
+fn opens_a_new_window(action: &str) -> bool {
+    action
+        .strip_prefix(NEW_WINDOW_ACTION_START)
+        .is_some_and(|rest| rest.ends_with(NEW_WINDOW_ACTION_END))
+}
+
+#[must_use]
+pub(super) fn new_window_action(entry: &Entry) -> Option<&str> {
+    entry
+        .actions
+        .iter()
+        .map(|action| action.id.as_str())
+        .find(|action| opens_a_new_window(action))
+}
+
+fn users_shell() -> Option<String> {
+    env::var(SHELL_VARIABLE)
+        .ok()
+        .filter(|shell| !shell.is_empty())
+        .or_else(|| accounts::login_shell(rustix::process::getuid().as_raw()))
 }
 
 fn entry_scope(entry: &Entry) -> ScopeFor {
@@ -401,7 +450,7 @@ fn command_scope(program: &str, slice: String) -> ScopeFor {
     }
 }
 
-fn handle(ctx: &Ctx, cmd: Cmd) {
+fn handle(ctx: &Ctx, cmd: Cmd, terminal: &Arc<Mutex<ChosenTerminal>>) {
     if !cmd.verb.starts_with("spawn.") {
         let verb = &cmd.verb;
         return cmd
@@ -411,14 +460,18 @@ fn handle(ctx: &Ctx, cmd: Cmd) {
     if let Err(error) = ctx.acting() {
         return cmd.reply.err(error);
     }
-    let asked = match plan(&cmd.verb, &cmd.args, &|name| env::var(name).ok()) {
+    let asked = match plan(&cmd.verb, &cmd.args, users_shell) {
         Ok(asked) => asked,
         Err(error) => return cmd.reply.err(error),
     };
     let hub = ctx.hub.clone();
+    let terminal = Arc::clone(terminal);
     ctx.spawn(async move {
         let started = match asked {
-            Asked::Start(request) => start_all(&hub, request).await,
+            Asked::Start(request) => {
+                let request = in_chosen_terminal(request, terminal).await;
+                start_all(&hub, request).await
+            }
             Asked::Open { uri, token } => open(&hub, uri, token).await,
             Asked::Adopt(adoption) => adopt(adoption).await,
         };
@@ -495,8 +548,46 @@ async fn installed_apps() -> Result<Arc<AppIndex>, CmdError> {
         .map_err(|error| CmdError::new("failed", error.to_string()))
 }
 
+async fn in_chosen_terminal(request: Request, terminal: Arc<Mutex<ChosenTerminal>>) -> Request {
+    if !matches!(request.program, Program::Terminal { .. }) {
+        return request;
+    }
+    let chosen = tokio::task::spawn_blocking(move || {
+        terminal
+            .lock()
+            .map_or_else(|_| handlers::chosen_terminal(), |mut kept| kept.entry())
+    })
+    .await
+    .ok()
+    .flatten();
+    with_chosen_terminal(request, chosen)
+}
+
+fn with_chosen_terminal(request: Request, chosen: Option<(String, Option<String>)>) -> Request {
+    let argv = match &request.program {
+        Program::Terminal { argv, .. } => argv.clone(),
+        _ => return request,
+    };
+    let program = match chosen {
+        Some((id, action)) if argv.len() == 1 => Program::Entry {
+            id,
+            action,
+            parameter: None,
+            files: Vec::new(),
+        },
+        chosen => Program::Terminal {
+            argv,
+            chosen: chosen.map(|(id, _)| id),
+        },
+    };
+    Request { program, ..request }
+}
+
 async fn start_all(hub: &Hub, request: Request) -> Result<(), CmdError> {
-    let apps = if matches!(request.program, Program::Entry { .. }) {
+    let apps = if matches!(
+        request.program,
+        Program::Entry { .. } | Program::Terminal { .. }
+    ) {
         installed_apps().await?
     } else {
         Arc::default()
@@ -516,7 +607,7 @@ async fn start_all(hub: &Hub, request: Request) -> Result<(), CmdError> {
             }
         }
     }
-    let launches = launches(request, &apps, &|name| env::var(name).ok())?;
+    let launches = launches(request, &apps)?;
     if let Some(cwd) = launches.iter().find_map(|launch| launch.cwd.as_ref())
         && !cwd.is_dir()
     {
@@ -586,6 +677,25 @@ pub(super) async fn start_app_with_files(
             action: None,
             parameter: None,
             files: files.to_vec(),
+        },
+        cwd: None,
+        token: token.map(String::from),
+    };
+    start_all(hub, request).await
+}
+
+pub(super) async fn start_app_action(
+    hub: &Hub,
+    desktop_id: &str,
+    action: Option<&str>,
+    token: Option<&str>,
+) -> Result<(), CmdError> {
+    let request = Request {
+        program: Program::Entry {
+            id: desktop_id.to_string(),
+            action: action.map(String::from),
+            parameter: None,
+            files: Vec::new(),
         },
         cwd: None,
         token: token.map(String::from),
@@ -706,9 +816,10 @@ mod goldens {
     use crate::util::desktop::{Action, Entry};
 
     const GOLDENS: &str = include_str!("../../../goldens/spawn.jsonl");
+    const SHELL: &str = "/bin/zsh";
 
-    fn no_env(_: &str) -> Option<String> {
-        None
+    fn planned(verb: &str, args: &Value) -> Result<Asked, CmdError> {
+        plan(verb, args, || Some(SHELL.to_string()))
     }
 
     fn request_of(asked: Asked) -> Request {
@@ -735,7 +846,9 @@ mod goldens {
                 argv,
                 started: Started::AsItIs,
             } => argv.clone(),
-            Program::Command { argv, .. } => through_uwsm.into_iter().chain(argv.clone()).collect(),
+            Program::Command { argv, .. } | Program::Terminal { argv, .. } => {
+                through_uwsm.into_iter().chain(argv.clone()).collect()
+            }
             Program::Entry {
                 id, action, files, ..
             } => {
@@ -785,24 +898,19 @@ mod goldens {
                 (json!(false), Value::Null),
                 "{c}"
             );
-            let terminal = c["terminal"].as_str().map(String::from);
-            let got = plan(c["ui"]["do"].as_str().unwrap(), &c["ui"]["args"], &|k| {
-                (k == "TERMINAL").then(|| terminal.clone()).flatten()
-            })
-            .unwrap();
+            let got = planned(c["ui"]["do"].as_str().unwrap(), &c["ui"]["args"]).unwrap();
             assert_eq!(json!(as_uwsm_ran_it(&got)), py["argv"], "{}", c["name"]);
             n += 1;
         }
-        assert_eq!(n, 12);
+        assert_eq!(n, 9);
     }
 
     #[test]
     fn a_command_can_name_its_slice() {
         let request = request_of(
-            plan(
+            planned(
                 "spawn.cmd",
                 &json!({"argv": ["a"], "app": true, "slice": "app-mars\\x2dlaptop.slice"}),
-                &|_| None,
             )
             .unwrap(),
         );
@@ -849,19 +957,18 @@ mod goldens {
             ),
         ] {
             assert_eq!(
-                plan(verb, &args, &no_env).unwrap_err().code,
+                planned(verb, &args).unwrap_err().code,
                 "bad_request",
                 "{verb} {args}"
             );
         }
         assert_eq!(
-            plan("spawn.fork", &json!({}), &no_env).unwrap_err().code,
+            planned("spawn.fork", &json!({})).unwrap_err().code,
             "unknown"
         );
-        let t = plan(
+        let t = planned(
             "spawn.cmd",
             &json!({"argv": ["x"], "cwd": "/tmp", "token": "abc"}),
-            &no_env,
         )
         .unwrap();
         assert_eq!(
@@ -880,10 +987,9 @@ mod goldens {
     #[test]
     fn an_open_keeps_its_uri_and_token_until_the_default_app_is_known() {
         assert_eq!(
-            plan(
+            planned(
                 "spawn.open",
-                &json!({"uri": "https://example.org/", "token": "abc"}),
-                &no_env
+                &json!({"uri": "https://example.org/", "token": "abc"})
             )
             .unwrap(),
             Asked::Open {
@@ -925,7 +1031,7 @@ mod goldens {
     }
 
     fn launched(verb: &str, args: &Value, apps: &AppIndex) -> Result<Vec<Launch>, CmdError> {
-        launches(request_of(plan(verb, args, &no_env)?), apps, &no_env)
+        launches(request_of(planned(verb, args)?), apps)
     }
 
     #[test]
@@ -957,8 +1063,33 @@ mod goldens {
             &AppIndex::default(),
         )
         .unwrap();
-        assert_eq!(terminal[0].argv, ["ghostty"]);
-        assert_eq!(terminal[0].scope.as_ref().unwrap().app, "ghostty");
+        assert_eq!(terminal[0].argv, ["xdg-terminal-exec"]);
+        assert_eq!(terminal[0].scope.as_ref().unwrap().app, "xdg-terminal-exec");
+        let project = launched(
+            "spawn.cmd",
+            &json!({"argv": [], "terminal": true, "folder": "/tmp/project"}),
+            &AppIndex::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            project[0].argv,
+            ["xdg-terminal-exec", "--dir=/tmp/project", "-e", SHELL]
+        );
+        let shell_unknown = plan(
+            "spawn.cmd",
+            &json!({"argv": [], "terminal": true, "folder": "/tmp/project"}),
+            || None,
+        )
+        .unwrap();
+        assert_eq!(
+            as_uwsm_ran_it(&shell_unknown)[2..],
+            [
+                "xdg-terminal-exec",
+                "--dir=/tmp/project",
+                "-e",
+                SHELL_WITHOUT_ONE
+            ]
+        );
         let plain = launched("spawn.cmd", &json!({"argv": ["x"]}), &AppIndex::default()).unwrap();
         assert_eq!(plain[0].scope, None);
     }
@@ -1090,6 +1221,34 @@ mod goldens {
     }
 
     #[test]
+    fn the_chosen_terminal_starts_alone_as_its_entry_and_names_the_scope_of_a_command() {
+        let chosen = || Some(("foot.desktop".to_string(), Some("new-window".to_string())));
+        let alone =
+            request_of(planned("spawn.cmd", &json!({"argv": [], "terminal": true})).unwrap());
+        assert_eq!(
+            with_chosen_terminal(alone, chosen()).program,
+            Program::Entry {
+                id: "foot.desktop".into(),
+                action: Some("new-window".into()),
+                parameter: None,
+                files: Vec::new(),
+            }
+        );
+        let btop =
+            request_of(planned("spawn.cmd", &json!({"argv": ["btop"], "terminal": true})).unwrap());
+        assert_eq!(
+            with_chosen_terminal(btop.clone(), chosen()).program,
+            Program::Terminal {
+                argv: vec!["xdg-terminal-exec".into(), "-e".into(), "btop".into()],
+                chosen: Some("foot.desktop".into()),
+            }
+        );
+        assert_eq!(with_chosen_terminal(btop.clone(), None), btop);
+        let app = request_of(planned("spawn.app", &json!({"desktop_id": "a.desktop"})).unwrap());
+        assert_eq!(with_chosen_terminal(app.clone(), chosen()), app);
+    }
+
+    #[test]
     fn a_terminal_app_runs_inside_the_terminal() {
         let started = launched(
             "spawn.app",
@@ -1097,7 +1256,7 @@ mod goldens {
             &installed(),
         )
         .unwrap();
-        assert_eq!(started[0].argv, ["ghostty", "-e", "btop"]);
+        assert_eq!(started[0].argv, ["xdg-terminal-exec", "-e", "btop"]);
         let scope = started[0].scope.as_ref().unwrap();
         assert_eq!(
             (scope.app.as_str(), scope.description.as_str()),
@@ -1121,7 +1280,7 @@ mod goldens {
         let mut apps = installed().entries().to_vec();
         apps.push(term);
         bus_launch_of(
-            &request_of(plan("spawn.app", args, &no_env).unwrap()),
+            &request_of(planned("spawn.app", args).unwrap()),
             &AppIndex::of(&apps),
         )
     }

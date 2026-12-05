@@ -94,7 +94,7 @@ FocusScope {
                 id: content
                 x: page.inset
                 width: page.contentWidth
-                topPadding: pageTitle.visible ? Tokens.groupGap : 0
+                topPadding: edges.fade
                 bottomPadding: Tokens.settingsPaneBottom + (page.saveBarShown ? Tokens.saveBarRoom : 0)
             }
         }

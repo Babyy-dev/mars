@@ -33,6 +33,7 @@ AppWindow {
         { key: "lock", name: "Lock & Sleep", glyph: Tokens.glyphLocked, heading: "System", page: lockPage },
         { key: "region", name: "Date & Language", glyph: Tokens.glyphEarth, heading: "System", page: regionPage },
         { key: "users", name: "Users", glyph: Tokens.glyphAccounts, heading: "System", page: usersPage },
+        { key: "about", name: "About", glyph: Tokens.glyphInfo, heading: "System", page: aboutPage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
@@ -95,6 +96,11 @@ AppWindow {
     Component {
         id: fontsPage
         FontsPage {}
+    }
+
+    Component {
+        id: aboutPage
+        AboutPage {}
     }
 
     Component {

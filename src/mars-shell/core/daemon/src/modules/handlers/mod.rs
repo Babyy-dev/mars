@@ -2,7 +2,9 @@ mod choices;
 mod commands;
 mod mime_apps_list;
 mod opening;
+mod roles;
 mod search_path;
+mod terminals;
 #[cfg(test)]
 mod tests;
 mod uri_opener;
@@ -17,8 +19,9 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::desktop;
 use commands::Read;
-use opening::{Launch, OpenRequest};
+use opening::{Launch, NO_APP, OpenRequest};
 use search_path::SearchPath;
+pub(super) use terminals::ChosenTerminal;
 pub(super) use uri_opener::AppOpening;
 
 pub(super) struct Handlers;
@@ -43,7 +46,10 @@ enum Verb {
     List,
     All,
     Open,
+    NewWindow,
     SetDefault,
+    Roles,
+    SetRole,
 }
 
 impl Verb {
@@ -52,13 +58,19 @@ impl Verb {
             "handlers.list" => Some(Verb::List),
             "handlers.all" => Some(Verb::All),
             "handlers.open" => Some(Verb::Open),
+            "handlers.new_window" => Some(Verb::NewWindow),
             "handlers.set_default" => Some(Verb::SetDefault),
+            "handlers.roles" => Some(Verb::Roles),
+            "handlers.set_role" => Some(Verb::SetRole),
             _ => None,
         }
     }
 
     fn acts(self) -> bool {
-        matches!(self, Verb::Open | Verb::SetDefault)
+        matches!(
+            self,
+            Verb::Open | Verb::NewWindow | Verb::SetDefault | Verb::SetRole
+        )
     }
 }
 
@@ -83,6 +95,11 @@ fn start_answering(ctx: &Ctx, cmd: Cmd) {
             Ok(Answer::Opening { launches, token }) => {
                 start(&hub, &launches, token.as_deref()).await
             }
+            Ok(Answer::NewWindow { app, action, token }) => {
+                spawn::start_app_action(&hub, &app, action.as_deref(), token.as_deref())
+                    .await
+                    .map(|()| json!({"app": app}))
+            }
             Err(error) => Err(error),
         };
         reply.send(finished);
@@ -95,6 +112,11 @@ enum Answer {
         launches: Vec<Launch>,
         token: Option<String>,
     },
+    NewWindow {
+        app: String,
+        action: Option<String>,
+        token: Option<String>,
+    },
 }
 
 fn read_now() -> Result<Read, CmdError> {
@@ -104,6 +126,11 @@ fn read_now() -> Result<Read, CmdError> {
         MimeDb::load(),
     )
     .map_err(|error| CmdError::new("failed", error.to_string()))
+}
+
+#[must_use]
+pub(super) fn chosen_terminal() -> Option<(String, Option<String>)> {
+    terminals::chosen_entry()
 }
 
 pub(super) fn default_opening(uri: &str) -> Result<Option<AppOpening>, CmdError> {
@@ -119,9 +146,33 @@ fn answer(verb: Verb, request: &Value) -> Result<Answer, CmdError> {
             token: args::optional_text(request, "token")?.map(String::from),
             launches: opening::launches(&read, OpenRequest::parse(request)?)?,
         }),
+        Verb::NewWindow => {
+            let mime = args::filled_text(request, "mime")?;
+            let (_, choices) = read.opening_choices(mime);
+            let app = choices
+                .default
+                .ok_or_else(|| CmdError::new(NO_APP, format!("no app opens {mime}")))?;
+            let entry = read
+                .apps
+                .entry(&app)
+                .ok_or_else(|| CmdError::not_found(format!("no app {app}")))?;
+            Ok(Answer::NewWindow {
+                action: spawn::new_window_action(entry).map(String::from),
+                token: args::optional_text(request, "token")?
+                    .filter(|token| !token.is_empty())
+                    .map(String::from),
+                app,
+            })
+        }
         Verb::SetDefault => {
             let mime = args::filled_text(request, "mime")?;
             read.set_default(mime, args::filled_text(request, "app")?)?;
+            Ok(Answer::Done(json!({})))
+        }
+        Verb::Roles => Ok(Answer::Done(read.roles())),
+        Verb::SetRole => {
+            let role = args::filled_text(request, "role")?;
+            read.set_role(role, args::filled_text(request, "app")?)?;
             Ok(Answer::Done(json!({})))
         }
     }

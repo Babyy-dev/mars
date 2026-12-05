@@ -7,7 +7,7 @@ mod drm_client;
 mod energy;
 mod history;
 mod layout;
-mod memory_info;
+pub(in crate::modules) mod memory_info;
 mod memory_kill;
 mod off_list;
 mod pending;
@@ -15,7 +15,7 @@ mod process;
 mod row;
 mod sampler;
 mod smoothing;
-mod summary;
+pub(in crate::modules) mod summary;
 mod switching;
 mod throughput;
 #[cfg(test)]

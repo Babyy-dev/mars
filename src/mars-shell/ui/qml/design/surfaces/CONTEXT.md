@@ -113,7 +113,8 @@ model would turn the choices into variants and drop their calls. A press outside
 TextZoom.factor lives on the QQuickWindow, so it ends when an AppWindow closes; Txt and ReadText
 zoom their `size` (a Txt never sets `font.pixelSize`). A submenu's list may be a function, made
 when it opens (a checklist from a topic that may still be on its way). `keyed(label, keys)` is
-the one way to write a choice with a shortcut hint (`["", label, "", "", keys]`). Taller than the
+the one way to write a choice with a shortcut hint (`["", label, "", "", keys]`). A choice's parts are `[glyph, label, detail, picture file, keys, icon names]`; icon names
+draw a themed icon in the lead (an app's, `SettingsRow` pick options' fourth item). Taller than the
 room on its side, the choices scroll (a ScrollBox); it opens on the side with more room.
 `overChoices` / `underChoices` are components over / under the choices (a message's reactions;
 the status popover); `over()` opens above a thing. The part over the choices holds the card's

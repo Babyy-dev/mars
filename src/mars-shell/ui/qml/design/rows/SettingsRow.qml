@@ -378,7 +378,7 @@ Item {
     }
     function openOptions(): void {
         const listed = pickOptions.map(option => option === null ? null
-            : [option[2] ? ["", option[0], option[2]] : option[0], () => {
+            : [option[2] || option[3] ? ["", option[0], option[2] ?? "", "", [], option[3] ?? null] : option[0], () => {
                 if (option[1] !== row.pickChosen)
                     row.pickMade(option[1])
             }].concat(option[1] === pickChosen ? ["current"] : []))

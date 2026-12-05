@@ -64,6 +64,9 @@ stow python jq
 zsh fzf zoxide eza bat keychain tmux
 # the terminal (ghostty/; the repo's prebuilt one, so updates never compile it)
 ghostty
+# which terminal opens (Settings > Apps > Terminal): xdg-terminals.list, read by mars-app -t,
+# mars-core's terminal commands and GLib's Terminal=true apps
+xdg-terminal-exec
 # the rescue terminal: Hyprland's safe mode (after a crash it skips hypr/) opens the first of
 # kitty, alacritty, foot, wezterm, gnome-terminal and xterm on SUPER+Q, never ghostty. foot is
 # the smallest of them and draws on the CPU, so it still opens when the GPU is what crashed.

@@ -405,7 +405,7 @@ Glyphs are sent as Nerd Font code points.
 - Shared services used by modules (not topics): `apps` (desktop entries index, display names, icon
   candidates, `by_class`; inotify on the application dirs instead of `Gio.AppInfoMonitor`),
   `spawn` (launch in its own systemd scope with `LD_PRELOAD`/`PYTHONPATH` removed;
-  `$TERMINAL` default `ghostty`; `XDG_ACTIVATION_TOKEN` when the ui gave one), `http` (ureq with
+  terminals through `xdg-terminal-exec`; `XDG_ACTIVATION_TOKEN` when the ui gave one), `http` (ureq with
   User-Agent, timeout, 8 MB cap, replay dir for tests), `files` (atomic write via tmp+rename with a
   mode, `flock`), `bus` (session and system connections).
 - State `core.info {proto: i, build: s, profile: "live"|"dev"|"test", started: ts}`.
@@ -419,9 +419,10 @@ Glyphs are sent as Nerd Font code points.
   spawn` lifts observe mode for them alone; in observe mode every one answers `denied` before its
   arguments are looked at). `spawn.cmd {argv, app?: b, slice?: s, terminal?: b, cwd?: path, token?: s}`: `app`
   runs ARGV in a new scope `app-DESKTOP-PROGRAM-HEX8.scope` (`slice` puts it in that slice, a name ending `.slice`, instead of app-graphical), else as it is;
-  `terminal` runs `$TERMINAL` (default `ghostty`) `-e ARGV` as an app, and with an empty argv just the terminal. `folder` (only with `terminal`, absolute) puts
-  `--working-directory=FOLDER` after the terminal's name (the launcher's project in a terminal:
-  `{argv: [], terminal: true, folder: PATH}`). `spawn.open {uri, token?}`
+  `terminal` runs `xdg-terminal-exec` (the terminal `handlers.roles` names) `-e ARGV` as an app in a scope named after that terminal's entry, and with an empty argv and no folder starts the terminal's entry as `spawn.app`. `folder` (only with `terminal`, absolute) puts
+  `--dir=FOLDER` after its name (the launcher's project in a terminal:
+  `{argv: [], terminal: true, folder: PATH}`, which runs `$SHELL`, else the passwd login shell,
+  else `/bin/sh`). `spawn.open {uri, token?}`
   opens URI in its default app, found as `handlers` finds it (3.1o): an absolute path
   or a local `file://` URI by the file's type (`inode/directory` for a folder), any other
   `SCHEME:` URI by `x-scheme-handler/SCHEME` (scheme lowercased). That app starts exactly as
@@ -436,7 +437,7 @@ Glyphs are sent as Nerd Font code points.
   path; a core refusal other than `not_found` is exit 4 with the reason, as xdg-open's "action
   failed".
   `spawn.app {desktop_id, action?, files?, token?}` runs the entry's (or the action's) Exec line
-  with its field codes expanded (one start per file for `%f`/`%u`), inside `$TERMINAL -e` for a
+  with its field codes expanded (one start per file for `%f`/`%u`), inside `xdg-terminal-exec -e` for a
   Terminal=true entry, in its `Path`, in a scope `app-DESKTOP-ID-HEX8.scope` described as
   "Name - GenericName" with `SourcePath` the entry file, as `uwsm-app -- ID[:ACTION] FILE...` did.
   `not_found` for no such entry or action; `failed` for an Exec line that can't take the files.
@@ -1484,9 +1485,25 @@ OnlyShowIn/NotShowIn), except a NoDisplay app the user named as default or added
   `remember` (only with `app`) puts the app first in `[Added Associations]` for the paths'
   types. Starts it as `spawn.app {desktop_id: ID, files: PATHS}` does (core expands the field codes). `phone://` paths are
   `bad_request` for now; a missing path is `not_found`.
+- `handlers.new_window {mime, token?}` *acts* → `{app}`. Starts the type's default (as `list`
+  answers) as `spawn.app` does, with its first `new-…window` action when it has one (SUPER+B,
+  SUPER+F). No default → `no_app`.
 - `handlers.set_default {mime, app}` *acts* → `{}`. Writes `$XDG_CONFIG_HOME/mimeapps.list`
   (and a `{desktop}-mimeapps.list` there that sets the same type); system files are never
   touched. Unknown app → `not_found`; an app that takes no files → `bad_request`.
+- `handlers.roles {}` → `{roles: [{role, current: id|null, choices: [app]}]}`, roles in page order:
+  `browser` (`x-scheme-handler/http`, `https`, `text/html`), `mail` (`x-scheme-handler/mailto`),
+  `files` (`inode/directory`), `terminal`, `text` (`text/plain`), `images`, `video`, `music`
+  (`image/*`, `video/*`, `audio/*`), `pdf` (`application/pdf`). A typed role's `current` and
+  choices are its first type's default and recommended apps; `images`/`video`/`music` answer
+  the default of `image/png`/`video/mp4`/`audio/mpeg` and every offered app declaring a type of
+  the family. `terminal`: `current` is what `xdg-terminal-exec --print-id` picks (null when it
+  isn't installed), choices every shown `TerminalEmulator` entry. Choices are by name.
+- `handlers.set_role {role, app}` *acts* → `{}`. A typed role: `set_default` for each of its
+  types in one write; a family: for each type of the family the app declares (none →
+  `bad_request`). `terminal`: the app (with its `new-…window` action when it has one) goes first
+  in `$XDG_CONFIG_HOME/xdg-terminals.list` (and a `{desktop}-xdg-terminals.list` there), its
+  other lines kept; not a `TerminalEmulator` → `not_found`. Unknown role → `bad_request`.
 - `spawn.open {uri}` (3.0) asks the same lookup for one path or URI: a file's type, or
   `x-scheme-handler/SCHEME` for a link; the default it answers is the app that opens it.
 
@@ -3028,6 +3045,17 @@ State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_
   running and shown). Commands `setup.dismiss`. On `done|problems` with `dismissed`: notification
   "Setup applied" / "Setup applied, with problems".
 - The state survives a ui restart in the middle of setup.sh.
+
+### 3.25a `about`
+- No topic. Command `about.read {}` → `{os: {name, version}, mars: {commit, changes: b, deployed?: ms,
+  committed?: ms}|null,
+  device: s|null, processor, cores: i, graphics: [s], memory_bytes: i, disk: {total, free}
+  (bytes), kernel: s|null, hyprland: s|null}`, read when asked (modules/about/CONTEXT.md).
+  `os` comes from os-release, `mars` from what setup.sh last deployed (`deployed`, its time;
+  `changes` when the tree had uncommitted ones), else the dotfiles repo's last commit
+  (`committed`, the commit's time), `device` from DMI
+  without placeholder strings, `graphics` names each GPU from pci.ids. Never a serial number.
+  Not acting: a dev core answers it too.
 
 ### 3.25b `region`
 - State `region {time_zone: s, time_zone_city: s?, time_zone_offset: s?, ntp: b,

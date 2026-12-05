@@ -64,7 +64,8 @@ Item {
                 id: choiceLead
                 readonly property string picture: entry.parts ? entry.name[3] ?? "" : ""
                 readonly property bool emoji: entry.styles.indexOf("emoji") >= 0
-                visible: entry.parts && (entry.name[0] !== "" || picture !== "")
+                readonly property var iconNames: entry.parts ? entry.name[5] ?? null : null
+                visible: entry.parts && (entry.name[0] !== "" || picture !== "" || !!iconNames)
                 height: parent.height
                 width: entry.owner.glyphColumn
                 Glyph {
@@ -81,6 +82,13 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: entry.owner.pictureSize
                     picture: choiceLead.emoji ? "" : choiceLead.picture
+                }
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !!choiceLead.iconNames && !missing
+                    names: choiceLead.iconNames
+                    symbolic: false
+                    size: entry.owner.pictureSize
                 }
                 StatusEmoji {
                     anchors.verticalCenter: parent.verticalCenter

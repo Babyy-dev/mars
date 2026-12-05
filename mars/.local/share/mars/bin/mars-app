@@ -2,6 +2,11 @@
 # learn: Everyday: Start an app in a systemd scope of its own, as the launcher does
 #   mars-app ID[.desktop][:ACTION] [FILE...]   an installed app (its desktop entry), an action of
 #                                              it, opening files
+#   mars-app -t                                a new window of the terminal chosen in Settings >
+#                                              Apps (xdg-terminal-exec's pick)
+#   mars-app -m TYPE                           a new window of the default app for TYPE
+#                                              (x-scheme-handler/https: the web browser)
+#   mars-app -q TYPE                           print the default app's ID for TYPE
 #   mars-app [-s SLICE] -- COMMAND ARGS...     any command, as an app, in SLICE (default
 #                                              app-graphical.slice; a name ending .slice)
 # mars-core starts it (spawn.app / spawn.cmd), so it is tracked, gets its scope
@@ -12,11 +17,11 @@ set -u
 
 slice=app-graphical.slice
 custom_slice=
-terminal=${TERMINAL:-ghostty}
+terminal=xdg-terminal-exec
 token=${XDG_ACTIVATION_TOKEN:-}
 
 usage() {
-  echo "usage: mars-app ID[.desktop][:ACTION] [FILE...] | mars-app [-s SLICE] -- COMMAND ARGS..." >&2
+  echo "usage: mars-app ID[.desktop][:ACTION] [FILE...] | mars-app -t | mars-app -m|-q TYPE | mars-app [-s SLICE] -- COMMAND ARGS..." >&2
   exit 2
 }
 
@@ -70,6 +75,13 @@ entry_file() {
   return 1
 }
 
+default_app() {
+  local id
+  id=$(mars-core-ctl call handlers.list "$(jq -cn --arg mime "$1" '{mime: $mime}')" 2>/dev/null | jq -r '.default.id // empty')
+  [ -n "$id" ] || id=$(xdg-mime query default "$1" 2>/dev/null)
+  [ -n "$id" ] && printf '%s\n' "$id"
+}
+
 entry_launch() {
   python3 -I - "$@" <<'PY'
 import shlex, sys, urllib.parse
@@ -101,6 +113,24 @@ PY
 }
 
 [ $# -ge 1 ] || usage
+
+if [ "$1" = -t ]; then
+  [ $# -eq 1 ] || usage
+  chosen=$("$terminal" --print-id 2>/dev/null) && [ -n "$chosen" ] || failed "no terminal installed"
+  set -- "$chosen"
+fi
+
+if [ "$1" = -m ]; then
+  [ $# -eq 2 ] || usage
+  ask_core handlers.new_window "$(jq -cn --arg mime "$2" --arg token "$token" '{mime: $mime, token: $token}')"
+fi
+
+if [ "$1" = -q ] || [ "$1" = -m ]; then
+  [ $# -eq 2 ] || usage
+  app=$(default_app "$2") || { [ "$1" = -q ] && exit 1; failed "no app opens $2"; }
+  [ "$1" = -q ] && { printf '%s\n' "$app"; exit 0; }
+  set -- "$app"
+fi
 
 if [ "$1" = -s ]; then
   [ $# -ge 3 ] && [ "$3" = -- ] || usage

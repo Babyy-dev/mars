@@ -1,3 +1,4 @@
+mod about;
 mod activity;
 mod apps;
 mod arrangement;
@@ -135,6 +136,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(keyring::Keyring),
         Arc::new(users::Users),
         Arc::new(region::Region),
+        Arc::new(about::About),
     ];
     modules.extend(file_modules());
     modules

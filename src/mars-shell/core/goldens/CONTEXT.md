@@ -54,11 +54,13 @@ set of players with made-up endpoints, streams and a process tree.
 ## spawn.jsonl, record.jsonl, setup.jsonl
 
 - `spawn.jsonl`: the launch command for each call site (Sound Settings, the calendar's Google
-  link, the bar's CPU click (btop in `$TERMINAL`, set and unset), a link, a desktop entry and an
-  action of one, a plain command), recorded with nothing started, next to the command the ui
-  sends core for the same thing; each with uwsm-app installed and without. Core starts apps in
-  its own scopes, so tests compare only the uwsm-app cases: the command after `uwsm-app --` is
-  what core runs, in a scope. Plus what the host takes out of the environment.
+  link, a link, a desktop entry and an action of one, a plain command), recorded with nothing
+  started, next to the command the ui sends core for the same thing; each with uwsm-app
+  installed and without. Core starts apps in its own scopes, so tests compare only the uwsm-app
+  cases: the command after `uwsm-app --` is what core runs, in a scope. Plus what the host takes
+  out of the environment. The two terminal cases (btop, a project's folder) are written for
+  core's rule, not recorded: the old shell ran `$TERMINAL`, core always runs
+  `xdg-terminal-exec`, and a folder alone runs the shell the test passes in (`/bin/zsh`).
 - `record.jsonl`: the bar's Recording source reading pid and start files written to a temp
   dir, timers replaced by a recorder and the clock frozen; the bar's pill shows the result on a
   stand-in bar. Pid "self" is a live process, "dead" one that has exited. Cases that raised when

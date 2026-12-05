@@ -29,6 +29,7 @@ fn scratch(name: &str) -> PathBuf {
 fn fake(bin: &Path, log: &Path, name: &str) {
     let script = format!(
         r#"#!/bin/sh
+[ "${{1-}}" = --print-id ] && exit 1
 in=no; [ /proc/$$/fd/0 -ef /dev/null ] && in=null
 o=no; [ /proc/$$/fd/1 -ef /dev/null ] && o=null
 e=no; [ /proc/$$/fd/2 -ef /dev/null ] && e=null
@@ -159,7 +160,7 @@ impl Table {
         };
         let bin = scratch("bin");
         for name in [
-            "ghostty",
+            "xdg-terminal-exec",
             "plain-tool",
             "pavucontrol",
             "xdg-open",
@@ -179,7 +180,6 @@ impl Table {
             &[
                 ("PATH", bin.to_str().unwrap()),
                 ("HOME", dirs.home.to_str().unwrap()),
-                ("TERMINAL", "ghostty"),
                 ("XDG_CURRENT_DESKTOP", "Hyprland"),
                 ("XDG_DATA_HOME", dirs.home.join("no-data").to_str().unwrap()),
                 ("XDG_DATA_DIRS", dirs.data.to_str().unwrap()),
@@ -339,8 +339,8 @@ fn terminals_start_as_apps(ui: &mut Client, table: &Table) {
     ui.call("spawn.cmd", json!({"argv": ["btop"], "terminal": true}))
         .unwrap()
         .unwrap();
-    let start = started(&table.dirs.log, "ghostty", &["-e", "btop"]);
-    assert_unit(&table.scope_of(&start), "ghostty");
+    let start = started(&table.dirs.log, "xdg-terminal-exec", &["-e", "btop"]);
+    assert_unit(&table.scope_of(&start), r"xdg\x2dterminal\x2dexec");
 }
 
 fn entries_start_their_exec_lines(ui: &mut Client, table: &Table) {
@@ -367,7 +367,7 @@ fn entries_start_their_exec_lines(ui: &mut Client, table: &Table) {
     ui.call("spawn.app", json!({"desktop_id": "btop.desktop"}))
         .unwrap()
         .unwrap();
-    let start = started(log, "ghostty", &["-e", "btop"]);
+    let start = started(log, "xdg-terminal-exec", &["-e", "btop"]);
     let scope = table.scope_of(&start);
     assert_unit(&scope, "btop");
     assert_eq!(scope.description, "btop++");
@@ -481,7 +481,7 @@ fn without_a_user_manager_an_app_is_refused_and_never_runs() {
 fn observe_mode_starts_nothing() {
     let log = scratch("log3");
     let bin = scratch("bin3");
-    for name in ["pavucontrol", "ghostty", "xdg-open"] {
+    for name in ["pavucontrol", "xdg-terminal-exec", "xdg-open"] {
         fake(&bin, &log, name);
     }
     let core = Core::start_with(

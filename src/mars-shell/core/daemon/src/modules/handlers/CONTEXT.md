@@ -57,6 +57,50 @@ comments, unknown groups and keys stay as they were. Written as `.NAME.mars-XXXX
 target (same mode), fsynced, renamed over it, then the folder fsynced. A symlinked list is
 written at its target, so a stowed list keeps its link.
 
+## Default apps (Settings > Apps)
+
+`roles.rs` maps each role to types and answers through the same lookup and writer: no list of
+its own. A typed role shows its first type's default and recommended apps (`x-scheme-handler/http`
+for the browser, so an editor declaring `text/html` isn't offered) and sets all its types in one
+write. Images, video and music have no single type: each app declares its own slice of
+`image/*` (etc.), so the pick sets exactly the family types that app declares and leaves the
+rest as they were; the row shows the default most of the family's types (any app declares) have,
+the common type's default on a tie. The shell's Files app
+(`com.marslinux.files.desktop`) is offered for `inode/directory` because its entry declares it.
+
+The terminal is not a MIME type. Its choice lives where xdg-terminal-exec (the reference
+implementation of the proposed XDG Default Terminal Execution spec) reads it,
+`xdg-terminals.list`, so everything opens the same one: `mars-app -t` (SUPER+Return) starts
+`xdg-terminal-exec --print-id`'s entry and action (xdg-terminal-exec is a dependency, so no
+fallback), core's `spawn.cmd {terminal}` with nothing to run does the same, and with a command
+or folder, like `Terminal=true` entries, runs `xdg-terminal-exec` in a scope named after that
+entry; GLib runs Terminal=true apps with it too. The current choice is asked of
+`xdg-terminal-exec --print-id` (its own lookup, levels, fallbacks and cache), never resolved
+here. `spawn` keeps the answer (`ChosenTerminal`) and asks again only when a
+`[desktop-]xdg-terminals.list` it reads (config home and dirs, `DATA_DIR/xdg-terminal-exec/`)
+changes mtime; a pick writes the user's list, so it moves that. A pick goes first in the
+user's list with the entry's `new-…window` action (spawn's rule, `new_window_action`) when it
+has one; the
+other lines (fallbacks, `-id` exclusions, `/directives`) stay. `root/etc/xdg/xdg-terminals.list`
+names Ghostty until the user picks; without it xdg-terminal-exec would take any installed
+terminal (foot, the rescue one).
+
+Ghostty and single instance: its entry and its `new-window` action both run
+`ghostty --gtk-single-instance=true`. With an instance running, a second such process only asks
+it for a window: `--working-directory` alone is dropped (the window opens in `$HOME` or the
+focused window's folder), while `-e CMD` still runs, the folder honoured, in a process of its
+own. Only `ghostty +new-window [--working-directory=D] [-e CMD]` (1.2+) carries both into the
+running instance, and no entry or action has that Exec line. So a folder with nothing to run
+(the launcher's "open in a terminal") runs `$SHELL` (else the passwd login shell, else
+`/bin/sh`) through `-e`, which every terminal keeps the
+folder for. The bare window (SUPER+Return,
+`mars-app -t`) goes on the bus (`DBusActivatable`, `ActivateAction new-window`).
+
+SUPER+B and SUPER+F are `handlers.new_window {mime}` for `x-scheme-handler/https` and
+`inode/directory` (through `mars-core-ctl`; `mars-app -m` asks the same): the type's default
+(as `list` answers) starts with its first `new-…window` action, or plainly without one. The
+Files app needs no case of its own: its Exec line opens the explorer.
+
 ## Tests
 
 `tests.rs` builds temp XDG trees (no host lists). `associations_match_what_gio_answers_for_the_same_lists`

@@ -155,34 +155,38 @@ impl MimeAppsList {
     }
 
     pub(super) fn write(&self, path: &Path) -> io::Result<()> {
-        let target = written_path(path)?;
-        let folder = target
-            .parent()
-            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "a list path has a folder"))?;
-        let mode = fs::metadata(&target).map_or(NEW_LIST_MODE, |metadata| {
-            metadata.permissions().mode() & PERMISSION_BITS
-        });
-        let temporary = temporary_beside(&target);
-        let written = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(&temporary)
-            .and_then(|mut file| {
-                file.write_all(self.text().as_bytes())?;
-                file.sync_all()
-            });
-        let placed = written.and_then(|()| fs::rename(&temporary, &target));
-        if let Err(error) = placed {
-            if let Err(cleanup) = fs::remove_file(&temporary)
-                && cleanup.kind() != ErrorKind::NotFound
-            {
-                log::warn!("{}: {cleanup}", temporary.display());
-            }
-            return Err(error);
-        }
-        fs::File::open(folder)?.sync_all()
+        write_text(&self.text(), path)
     }
+}
+
+pub(super) fn write_text(text: &str, path: &Path) -> io::Result<()> {
+    let target = written_path(path)?;
+    let folder = target
+        .parent()
+        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "a list path has a folder"))?;
+    let mode = fs::metadata(&target).map_or(NEW_LIST_MODE, |metadata| {
+        metadata.permissions().mode() & PERMISSION_BITS
+    });
+    let temporary = temporary_beside(&target);
+    let written = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(&temporary)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        });
+    let placed = written.and_then(|()| fs::rename(&temporary, &target));
+    if let Err(error) = placed {
+        if let Err(cleanup) = fs::remove_file(&temporary)
+            && cleanup.kind() != ErrorKind::NotFound
+        {
+            log::warn!("{}: {cleanup}", temporary.display());
+        }
+        return Err(error);
+    }
+    fs::File::open(folder)?.sync_all()
 }
 
 fn written_path(path: &Path) -> io::Result<PathBuf> {

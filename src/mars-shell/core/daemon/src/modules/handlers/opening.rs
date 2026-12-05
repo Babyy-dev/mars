@@ -12,7 +12,7 @@ use crate::modules::files::mime;
 use crate::modules::files::mime::MimeDb;
 
 const PHONE_SCHEME: &str = "phone://";
-const NO_APP: &str = "no_app";
+pub(super) const NO_APP: &str = "no_app";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Launch {

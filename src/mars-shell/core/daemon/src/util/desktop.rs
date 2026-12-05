@@ -219,6 +219,7 @@ pub(crate) struct Entry {
     pub not_show_in: Vec<String>,
     pub actions: Vec<Action>,
     pub mime_types: Vec<String>,
+    pub categories: Vec<String>,
     pub data_dir: PathBuf,
     pub file: PathBuf,
     pub working_dir: Option<PathBuf>,
@@ -418,6 +419,7 @@ fn entry(id: &str, text: &str, langs: &[String], path: &[PathBuf]) -> Option<Ent
         not_show_in: semicolon_list(field("NotShowIn")),
         actions: actions(text, field("Actions"), langs),
         mime_types: semicolon_list(field("MimeType")),
+        categories: semicolon_list(field("Categories")),
         data_dir: PathBuf::new(),
         file: PathBuf::new(),
         working_dir: field("Path")

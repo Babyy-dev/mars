@@ -56,6 +56,7 @@ mod fd;
 mod placed_in_background;
 mod random;
 mod remove_if_present;
+mod repo_dir;
 mod send_if_listening;
 mod which;
 
@@ -67,5 +68,6 @@ pub(super) use fd::{process_exit, readable_fd};
 pub(super) use placed_in_background::placed_in_background;
 pub(super) use random::random_hex;
 pub(super) use remove_if_present::remove_if_present;
+pub(super) use repo_dir::repo_dir;
 pub(super) use send_if_listening::send_if_listening;
 pub(super) use which::{which, which_outside};

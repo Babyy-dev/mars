@@ -837,6 +837,14 @@ fi
 # The shell, once its build is done: the first run on a machine starts it here
 systemctl --user start mars-core.service mars-ui.service
 
+# Settings > About shows the commit this run deployed, +changes when the tree had uncommitted
+# ones, and when (git's HEAD and its commit date only without it)
+deployed=${XDG_STATE_HOME:-$HOME/.local/state}/mars/deployed
+if commit=$(git rev-parse --short HEAD 2>/dev/null) && mkdir -p "${deployed%/*}"; then
+  git diff --quiet HEAD -- 2>/dev/null || commit=$commit+changes
+  printf '%s %s\n' "$commit" "$(date +%s)" >"$deployed.tmp" && mv -f "$deployed.tmp" "$deployed"
+fi
+
 # ── Done ──
 took=$((SECONDS - started))s
 if [ -t 0 ]; then

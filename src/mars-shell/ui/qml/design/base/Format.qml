@@ -12,6 +12,7 @@ QtObject {
     readonly property string clockPattern: hours24 ? "%H:%M" : "%-I:%M"
     readonly property real dayMs: 86400000
     readonly property real hourMs: 3600000
+    readonly property real gibibyte: 1073741824
     readonly property int dateFromDays: 7
 
     function two(n: int): string {
@@ -103,6 +104,9 @@ QtObject {
     }
     function storage(free: real, total: real): string {
         return `${bytes(free)} free of ${bytes(total)}`
+    }
+    function memory(installed: real): string {
+        return `${Math.round(installed / gibibyte)} GB`
     }
     function lastSeen(seconds: var): string {
         return seconds ? `Last seen ${since(seconds * 1000)}` : "Not nearby"

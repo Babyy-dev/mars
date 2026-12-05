@@ -430,7 +430,9 @@ fn a_settings_window_core_starts_gets_its_entrys_scope_and_a_card() {
     assert_eq!(scopes.len(), 1, "{scopes:?}");
     let scope = &scopes[0];
     assert!(
-        scope.unit.starts_with("app-Hyprland-com.marslinux.settings-"),
+        scope
+            .unit
+            .starts_with("app-Hyprland-com.marslinux.settings-"),
         "{}",
         scope.unit
     );

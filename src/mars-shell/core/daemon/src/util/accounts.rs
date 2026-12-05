@@ -1,5 +1,7 @@
 use std::fs;
 
+const PASSWD: &str = "/etc/passwd";
+
 pub(crate) struct Accounts {
     users: Vec<(u32, String)>,
     groups: Vec<(u32, String)>,
@@ -9,7 +11,7 @@ impl Accounts {
     #[must_use]
     pub(crate) fn read() -> Accounts {
         Accounts::parse(
-            &fs::read_to_string("/etc/passwd").unwrap_or_default(),
+            &fs::read_to_string(PASSWD).unwrap_or_default(),
             &fs::read_to_string("/etc/group").unwrap_or_default(),
         )
     }
@@ -31,6 +33,24 @@ impl Accounts {
     pub(crate) fn group_name(&self, gid: u32) -> Option<&str> {
         name_of(&self.groups, gid)
     }
+}
+
+#[must_use]
+pub(crate) fn login_shell(uid: u32) -> Option<String> {
+    login_shell_in(&fs::read_to_string(PASSWD).ok()?, uid).map(String::from)
+}
+
+fn login_shell_in(passwd: &str, uid: u32) -> Option<&str> {
+    passwd
+        .lines()
+        .find_map(|line| {
+            let fields: Vec<&str> = line.split(':').collect();
+            let [_, _, id, _, _, _, shell] = fields[..] else {
+                return None;
+            };
+            id.parse::<u32>().is_ok_and(|id| id == uid).then_some(shell)
+        })
+        .filter(|shell| !shell.is_empty())
 }
 
 fn names_and_ids(table: &str) -> Vec<(u32, String)> {
@@ -65,5 +85,15 @@ mod tests {
         assert_eq!(accounts.user_name(1000), Some("mars"));
         assert_eq!(accounts.user_name(7), None);
         assert_eq!(accounts.group_name(100), Some("users"));
+    }
+
+    #[test]
+    fn the_login_shell_is_the_last_field_of_the_users_line() {
+        let passwd = "root:x:0:0:root:/root:/bin/bash\nmars:x:1000:1000::/home/mars:/bin/zsh\n\
+                      empty:x:1001:1001::/home/empty:\nbroken:x:1002\n";
+        assert_eq!(login_shell_in(passwd, 1000), Some("/bin/zsh"));
+        assert_eq!(login_shell_in(passwd, 1001), None);
+        assert_eq!(login_shell_in(passwd, 1002), None);
+        assert_eq!(login_shell_in(passwd, 7), None);
     }
 }

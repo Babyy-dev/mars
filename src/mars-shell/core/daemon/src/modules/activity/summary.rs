@@ -14,6 +14,7 @@ use crate::util::sysfs;
 
 const PCI_IDS: &str = "/usr/share/hwdata/pci.ids";
 const GPUS: &str = "/sys/class/drm";
+const GPU_PREFIX: &str = "card";
 const NPUS: &str = "/sys/class/accel";
 const BATTERIES: &str = "/sys/class/power_supply";
 const BATTERY_PREFIX: &str = "BAT";
@@ -25,11 +26,11 @@ const IDLE_FIELDS: [usize; 2] = [3, 4];
 const COUNTED_CPU_FIELDS: usize = 8;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Specs {
+pub(in crate::modules) struct Specs {
     pub cpu_model: String,
     pub cores: usize,
     pub threads: usize,
-    pub gpu: Option<String>,
+    pub gpus: Vec<String>,
     pub npu: Option<String>,
     pub disk_model: String,
     pub screen: Value,
@@ -37,7 +38,7 @@ pub(super) struct Specs {
 
 impl Specs {
     #[must_use]
-    pub(super) fn read(screen: Value) -> Specs {
+    pub(in crate::modules) fn read(screen: Value) -> Specs {
         let cpuinfo = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
         let pci_ids = fs::read_to_string(PCI_IDS).unwrap_or_default();
         let (cores, threads) = core_and_thread_counts(&cpuinfo);
@@ -45,7 +46,10 @@ impl Specs {
             cpu_model: cpu_model(&cpuinfo),
             cores,
             threads,
-            gpu: first_pci_name(Path::new(GPUS), "card", &pci_ids),
+            gpus: pci_devices(Path::new(GPUS), GPU_PREFIX)
+                .iter()
+                .filter_map(|device| pci_name(device, &pci_ids))
+                .collect(),
             npu: first_pci_name(Path::new(NPUS), "accel", &pci_ids),
             disk_model: root_disk_model().unwrap_or_default(),
             screen,
@@ -84,8 +88,15 @@ pub(super) fn core_and_thread_counts(cpuinfo: &str) -> (usize, usize) {
 }
 
 fn first_pci_name(class: &Path, prefix: &str, pci_ids: &str) -> Option<String> {
-    let mut devices: Vec<PathBuf> = fs::read_dir(class)
-        .ok()?
+    pci_name(pci_devices(class, prefix).first()?, pci_ids)
+}
+
+#[must_use]
+fn pci_devices(class: &Path, prefix: &str) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(class) else {
+        return Vec::new();
+    };
+    let mut devices: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .filter(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
@@ -95,7 +106,11 @@ fn first_pci_name(class: &Path, prefix: &str, pci_ids: &str) -> Option<String> {
         .map(|entry| entry.path().join("device"))
         .collect();
     devices.sort();
-    let device = devices.first()?;
+    devices
+}
+
+#[must_use]
+fn pci_name(device: &Path, pci_ids: &str) -> Option<String> {
     let id = |name: &str| {
         sysfs::text(&device.join(name)).map(|id| id.trim_start_matches("0x").to_string())
     };
@@ -243,7 +258,7 @@ pub(super) fn summary_json(specs: &Specs, live: &Live<'_>, sample: &Sample) -> V
         },
         "memory": memory,
         "gpu": {
-            "name": specs.gpu.clone().unwrap_or_default(),
+            "name": specs.gpus.first().cloned().unwrap_or_default(),
             "busy_percent": sample.gpu_share * FULL_SHARE,
             "memory_bytes": sample.gpu_memory_bytes,
             "last_minute": live.history.gpu.to_json(),
@@ -256,20 +271,35 @@ pub(super) fn summary_json(specs: &Specs, live: &Live<'_>, sample: &Sample) -> V
     })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::modules) struct RootSpace {
+    pub total: u64,
+    pub used: u64,
+    pub free: u64,
+}
+
+impl RootSpace {
+    #[must_use]
+    pub(in crate::modules) fn read() -> RootSpace {
+        rustix::fs::statvfs(ROOT)
+            .map(|stats| {
+                let block = stats.f_frsize;
+                RootSpace {
+                    total: stats.f_blocks * block,
+                    used: (stats.f_blocks - stats.f_bfree) * block,
+                    free: stats.f_bavail * block,
+                }
+            })
+            .unwrap_or_default()
+    }
+}
+
 fn disk_json(model: &str, rates: Option<Rates>) -> Value {
-    let (total, used) = rustix::fs::statvfs(ROOT)
-        .map(|stats| {
-            let block = stats.f_frsize;
-            (
-                stats.f_blocks * block,
-                (stats.f_blocks - stats.f_bfree) * block,
-            )
-        })
-        .unwrap_or_default();
+    let space = RootSpace::read();
     json!({
         "model": model,
-        "total_bytes": total,
-        "used_bytes": used,
+        "total_bytes": space.total,
+        "used_bytes": space.used,
         "bytes_per_second": rates.map(|rates| rates.disk_bytes_per_second),
     })
 }

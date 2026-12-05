@@ -1,4 +1,3 @@
-use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -8,8 +7,8 @@ use thiserror::Error;
 use toml_edit::{DocumentMut, Item, TomlError};
 
 use super::settings_file::ThemeChoice;
+use crate::util;
 use crate::util::colour::Rgba;
-use crate::util::xdg;
 use mars_wallpaper_collections::{
     COLLECTION_FORMS, SCHEME_EXTENSION, recolour_collections, scheme_collections, string_list,
 };
@@ -46,8 +45,6 @@ const SYNTAX_ROLES: [&str; 7] = [
 ];
 pub(super) const ACCENT: &str = "accent";
 const DEFAULT_SCHEME: &str = "nord";
-const MARS_THEME_FROM_HOME: &str = ".local/share/mars/bin/mars-theme";
-const REPO_ABOVE_MARS_THEME: usize = 6;
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SchemeError {
@@ -65,11 +62,7 @@ pub(in crate::modules) enum SchemeError {
 
 #[must_use]
 pub(in crate::modules) fn source_dir() -> Option<PathBuf> {
-    if let Some(repo) = env::var_os("MARS_DOTFILES").filter(|repo| !repo.is_empty()) {
-        return Some(PathBuf::from(repo).join("theme"));
-    }
-    let script = fs::canonicalize(xdg::home().join(MARS_THEME_FROM_HOME)).ok()?;
-    Some(script.ancestors().nth(REPO_ABOVE_MARS_THEME)?.join("theme"))
+    Some(util::repo_dir()?.join("theme"))
 }
 
 #[must_use]
@@ -315,6 +308,8 @@ pub(in crate::modules) fn palette_of(
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+
     use super::*;
 
     const NORD: &str = r##"name = "Nord"

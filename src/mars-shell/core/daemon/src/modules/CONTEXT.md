@@ -233,13 +233,14 @@ looked up. Programs start like this:
   own, so an app never writes into core's scratch dir;
 - in `cwd` when given (absolute, a directory), else `$HOME`: what a user service has.
 
-`spawn.cmd {argv, app?, slice?, terminal?, folder?, cwd?, token?}`: `terminal` runs `$TERMINAL`
-(default ghostty; set but empty stays empty and fails) with `-e argv`
-as an app; an empty argv opens just the
-terminal; `folder` gives `--working-directory`. `slice` (with `app`) names the slice the scope goes in, a name ending `.slice` (autostart's feature daemons: `mars-app -s SLICE --`).
+`spawn.cmd {argv, app?, slice?, terminal?, folder?, cwd?, token?}`: `terminal` runs `xdg-terminal-exec`
+(the terminal chosen in Settings > Apps, `xdg-terminals.list`, handlers/CONTEXT.md) `[--dir=FOLDER] -e argv`
+in a scope named after the chosen entry (`--print-id`); with no argv and no `folder` it starts the
+chosen entry (and action) as `spawn.app` does, on the bus when it is activatable.
+`slice` (with `app`) names the slice the scope goes in, a name ending `.slice` (autostart's feature daemons: `mars-app -s SLICE --`).
 `spawn.app {desktop_id, action?, files?}` runs the entry's Exec line expanded (util/exec_line.rs:
 field codes, one start per file for `%f`/`%u`; the entry's `Path` wins over `cwd`).
-A Terminal=true entry runs inside `$TERMINAL -e`, not inside the terminal's own entry Exec:
+A Terminal=true entry runs inside `xdg-terminal-exec -e`, not inside the terminal's own entry Exec:
 ghostty's is `--gtk-single-instance=true`, which hands the command to the running ghostty,
 outside the new scope. The launcher still sends Terminal=true entries as `spawn.cmd {terminal}`.
 The environment is `child_env()`'s only. Each answers once the program has been
@@ -445,6 +446,10 @@ The authentication agent; its own CONTEXT.md.
 ## keyring (keyring/, INTERFACE 3.5a)
 
 gnome-keyring's password prompter, drawn by the polkit sheet; its own CONTEXT.md.
+
+## about (about/, its own CONTEXT.md, INTERFACE 3.25a)
+
+What Settings > About shows, read only when the page asks: no topic, nothing at start.
 
 ## region (region/, its own CONTEXT.md, INTERFACE 3.25b)
 

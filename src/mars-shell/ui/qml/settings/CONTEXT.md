@@ -26,6 +26,10 @@ Facts the code can't show:
   session it came from (`Core.session`, new with each core) and forgotten with it. Not
   `Topic.ready`: it only drops after the link has been down a second, and a core restart can be
   quicker.
+- Apps' "Default apps" is `handlers.roles` (no topic: read when the page is made, when Core
+  connects again and after each pick, which holds in a `HeldPick` until that answer has it), in
+  core's order; the page only names the roles it knows. Each role's failure is its own
+  `runFor` thing. The pick menu shows each app's icon (SettingsRow pick options' fourth item).
 - Shortcuts lists `hypr.bindings` (hypr/CONTEXT.md, "Bindings"), read once when the page is made.
   Search filters by every word in the description or the key names; every row stays made and only
   hides, so typing never remakes the list. Escape clears a search first.
@@ -162,6 +166,26 @@ Its notes are in `system/activity/CONTEXT.md`.
   outside; after that the flip holds until the topic has it. The page calls `gamemode.recount` on open, as
   games installed since then have no launch options yet.
 - Its sidebar name is "Play", under the "System" heading after Activity.
+
+## About
+
+`about.read` (modules/about/CONTEXT.md) is asked each time the page is made and on reconnect;
+no topic, nothing polled. The hero (`AboutHero`) is the bar's Mars mark, the OS name and the
+dotfiles commit (os-release's version when there is no repo). Memory is shown in GiB as "GB"
+(installed memory is sold that way), storage in decimal GB as disks are. Copy puts every shown
+line, "Label: value", on the clipboard (`clipboard.copy`, logged as Commands' copy is).
+
+## Users
+
+- Everything is core's `users/all` (modules/users/CONTEXT.md) and applies at once; core refuses
+  removing yourself or the last administrator, and the banner shows why.
+- The two dialogs (Change password, Add someone) call core themselves and show a failure in
+  their own line, not the page banner: the banner sits behind the dialog's scrim, and a wrong
+  password clears and refocuses its field. The passwords live only in the fields until sent,
+  and are cleared when the dialog closes.
+- Your picture's file keeps its path when it changes (accounts-daemon's copy), so after a pick
+  the page adds a round number to the URL to load it again.
+- A suggested user name is the first word of the full name, until the user name is typed in.
 
 ## Sounds
 

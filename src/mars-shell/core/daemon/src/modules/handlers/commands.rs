@@ -64,7 +64,7 @@ impl Read {
         lineage.into_iter().find(|known| known.starts_with("text/"))
     }
 
-    fn offered(&self, entry: &Entry, named: &HashSet<String>) -> bool {
+    pub(super) fn offered(&self, entry: &Entry, named: &HashSet<String>) -> bool {
         takes_files(entry)
             && (named.contains(&entry.id) || entry.should_show(&self.search.desktops))
     }
@@ -124,30 +124,47 @@ impl Read {
     }
 
     pub(super) fn set_default(&self, mime: &str, app: &str) -> Result<(), CmdError> {
+        self.set_defaults(&[mime], app)
+    }
+
+    pub(super) fn set_defaults(&self, mimes: &[&str], app: &str) -> Result<(), CmdError> {
         self.app_opening_files(app)?;
-        let mime = self.types.canonical(mime);
+        let mimes: Vec<&str> = mimes
+            .iter()
+            .map(|mime| self.types.canonical(mime))
+            .collect();
         let user_list = self.search.user_list();
         let mut list = read_list(&user_list)?.unwrap_or_default();
-        list.set(Group::Defaults, mime, &[app.to_string()]);
-        list.set(
-            Group::Added,
-            mime,
-            &app_first(&list, Group::Added, mime, app),
-        );
-        list.set(
-            Group::Removed,
-            mime,
-            &without_app(&list, Group::Removed, mime, app),
-        );
+        for mime in &mimes {
+            list.set(Group::Defaults, mime, &[app.to_string()]);
+            list.set(
+                Group::Added,
+                mime,
+                &app_first(&list, Group::Added, mime, app),
+            );
+            list.set(
+                Group::Removed,
+                mime,
+                &without_app(&list, Group::Removed, mime, app),
+            );
+        }
         write_list(&list, &user_list)?;
         for desktop_list in self.search.user_desktop_lists() {
             let Some(mut list) = read_list(&desktop_list)? else {
                 continue;
             };
-            if list.has(Group::Defaults, mime) {
-                list.set(Group::Defaults, mime, &[app.to_string()]);
-                write_list(&list, &desktop_list)?;
+            let shadowing: Vec<&str> = mimes
+                .iter()
+                .copied()
+                .filter(|mime| list.has(Group::Defaults, mime))
+                .collect();
+            if shadowing.is_empty() {
+                continue;
             }
+            for mime in shadowing {
+                list.set(Group::Defaults, mime, &[app.to_string()]);
+            }
+            write_list(&list, &desktop_list)?;
         }
         Ok(())
     }
@@ -186,7 +203,7 @@ fn write_list(list: &MimeAppsList, path: &Path) -> Result<(), CmdError> {
     list.write(path).map_err(|error| list_failed(path, &error))
 }
 
-fn list_failed(path: &Path, error: &io::Error) -> CmdError {
+pub(super) fn list_failed(path: &Path, error: &io::Error) -> CmdError {
     CmdError::new("failed", format!("{}: {error}", path.display()))
 }
 
@@ -198,7 +215,7 @@ fn stamp_of(apps: &[Value]) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-fn app_json(entry: &Entry) -> Value {
+pub(super) fn app_json(entry: &Entry) -> Value {
     json!({
         "id": entry.id,
         "name": entry.name,
