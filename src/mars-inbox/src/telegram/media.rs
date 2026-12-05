@@ -232,21 +232,30 @@ pub(super) async fn save(tg: &Tg, client: &Client, media: &Media, kind: &str, ch
         _ => (String::new(), String::new()),
     };
     let path = file_path(tg, chat, id, &extension(kind, &mime, &name));
-    let part = path.with_extension("part");
-    let fetched = download(tg, client, media, &part, chat, id).await;
+    let part = Part(path.with_extension("part"));
+    let fetched = download(tg, client, media, &part.0, chat, id).await;
     if let Err(e) = fetched {
-        let _ = std::fs::remove_file(&part);
         if let Some(bus) = tg.bus.get() {
             bus.progress(chat, id, 0, 0).await;
         }
         bail!("fetching it: {e}");
     }
-    std::fs::rename(&part, &path)?;
+    std::fs::rename(&part.0, &path)?;
     let path = path.to_string_lossy().into_owned();
     tg.store.set_media(chat, id, &path)?;
     info!("fetched {chat}/{id}");
     tg.announce_message(chat, id).await;
     Ok(path)
+}
+
+/// A download's file while it comes: gone again unless it was put in its place, also when
+/// the fetch is stopped (dropped) halfway.
+struct Part(PathBuf);
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// Downloads a message's media into `part` a piece at a time, telling the shell how far it

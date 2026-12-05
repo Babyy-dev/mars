@@ -420,6 +420,10 @@ impl Backend for Wa {
         Box::pin(async move { media::fetch(self, chat, message, media::Ask::Opened).await })
     }
 
+    fn cancel_media(&self, chat: &str, message: &str) {
+        media::cancel(self, chat, message);
+    }
+
     fn viewing(&self, chat: &str) {
         *self.viewing.lock().unwrap() = (chat.to_string(), Instant::now());
         if let Ok(wa) = self.arc() {

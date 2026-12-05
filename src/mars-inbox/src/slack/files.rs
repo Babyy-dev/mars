@@ -121,24 +121,20 @@ pub async fn fetch(sl: &Arc<Sl>, chat: &str, message: &str) -> Result<String> {
     let to = file_for(&sl.media, chat, message, name);
     std::fs::create_dir_all(to.parent().unwrap_or(&sl.media))?;
     let (tell, mut told) = tokio::sync::mpsc::unbounded_channel::<(u64, u64)>();
-    let forward = {
-        let (sl, chat, message) = (sl.clone(), chat.to_string(), message.to_string());
-        tokio::spawn(async move {
-            let mut last = 0;
-            while let Some((done, total)) = told.recv().await {
-                if done >= last + STEP || done == total {
-                    last = done;
-                    if let Some(bus) = sl.bus.get() {
-                        bus.progress(&chat, &message, done, total).await;
-                    }
+    let forward = async {
+        let mut last = 0;
+        while let Some((done, total)) = told.recv().await {
+            if done >= last + STEP || done == total {
+                last = done;
+                if let Some(bus) = sl.bus.get() {
+                    bus.progress(chat, message, done, total).await;
                 }
             }
-        })
+        }
     };
-    let fetched = sl.api()?.download(url, &to, move |done, total| {
-        let _ = tell.send((done, total));
-    }).await;
-    let _ = forward.await;
+    let api = sl.api()?;
+    let download = api.download(url, &to, move |done, total| tell.send((done, total)).is_ok());
+    let (fetched, ()) = tokio::join!(download, forward);
     if let Err(e) = fetched {
         if let Some(bus) = sl.bus.get() {
             bus.progress(chat, message, 0, 0).await;

@@ -2,7 +2,8 @@
 //! cache (they can all be fetched again).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
@@ -263,12 +264,13 @@ pub fn fetch_unasked(message: &wa::Message) -> bool {
         && downloadable(message).is_some_and(|(_, _, size)| size > 0 && size <= AUTO_FETCH_BYTES)
 }
 
-/// A fetch under way: where its file grows, whether it is checked as it comes, and (once
-/// it is over) how it ended.
+/// A fetch under way: where its file grows, whether it is checked as it comes, (once
+/// it is over) how it ended, and the task it runs in when nobody's ask holds it (streamed).
 pub struct Flight {
     pub partial: PathBuf,
     pub checks: bool,
     over: watch::Sender<Option<Result<String, String>>>,
+    task: Mutex<Option<tokio::task::AbortHandle>>,
 }
 
 impl Flight {
@@ -346,18 +348,30 @@ pub async fn stream(wa: &Wa, chat: &str, id: &str) -> Result<(String, bool, bool
     }
     let (owned, chat_id, message_id) = (wa.arc()?, chat.to_string(), id.to_string());
     let (started, start) = tokio::sync::oneshot::channel();
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         if let Err(e) = run(&owned, &chat_id, &message_id, Some(started), Ask::Opened).await {
             warn!("fetching {message_id}: {e}");
         }
     });
     match start.await {
-        Ok(flight) => Ok((flight.partial.to_string_lossy().into_owned(), false, flight.checks)),
+        Ok(flight) => {
+            *flight.task.lock().unwrap() = Some(task.abort_handle());
+            Ok((flight.partial.to_string_lossy().into_owned(), false, flight.checks))
+        }
         // (over before it began: it was here already, or it couldn't start)
         Err(_) => match have(wa, chat, id)? {
             Some(path) => Ok((path, true, true)),
             None => bail!("couldn't fetch it"),
         },
+    }
+}
+
+/// Stops a streamed fetch of the message's file (one asked for through Media stops when
+/// that ask is dropped).
+pub fn cancel(wa: &Wa, chat: &str, id: &str) {
+    let flight = wa.fetches.lock().unwrap().get(&flight_key(chat, id)).cloned();
+    if let Some(task) = flight.and_then(|flight| flight.task.lock().unwrap().take()) {
+        task.abort();
     }
 }
 
@@ -388,13 +402,14 @@ async fn run(
         partial: partial.clone(),
         checks: sidecar_of(&message).is_some(),
         over: watch::channel(None).0,
+        task: Mutex::new(None),
     });
     let key = flight_key(chat, id);
     wa.fetches.lock().unwrap().insert(key.clone(), flight.clone());
     if let Some(started) = started {
         let _ = started.send(flight.clone());
     }
-    let courier = Network { wa, client, chat, id, partial, path, ext, size, flight, key };
+    let courier = Network { wa, client, chat, id, partial, path, ext, size, flight, key, told: AtomicBool::new(false) };
     deliver(&wa.store, chat, id, message, ask, &courier).await
 }
 
@@ -511,6 +526,27 @@ struct Network<'a> {
     size: u64,
     flight: Arc<Flight>,
     key: String,
+    told: AtomicBool,
+}
+
+/// Dropped before it said how it ended (stopped): nothing half stays, and whoever waits
+/// for it hears so.
+impl Drop for Network<'_> {
+    fn drop(&mut self) {
+        if self.told.load(Ordering::Relaxed) {
+            return;
+        }
+        self.discard();
+        self.wa.fetches.lock().unwrap().remove(&self.key);
+        self.flight.over.send_replace(Some(Err("stopped".to_string())));
+        let Ok(wa) = self.wa.arc() else { return };
+        let (chat, id) = (self.chat.to_string(), self.id.to_string());
+        tokio::spawn(async move {
+            if let Some(bus) = wa.bus() {
+                bus.progress(&chat, &id, 0, 0).await;
+            }
+        });
+    }
 }
 
 impl Courier for Network<'_> {
@@ -532,6 +568,7 @@ impl Courier for Network<'_> {
 
     async fn tell(&self, landed: &Result<String>) {
         let (wa, chat, id) = (self.wa, self.chat, self.id);
+        self.told.store(true, Ordering::Relaxed);
         wa.fetches.lock().unwrap().remove(&self.key);
         let over = match landed {
             Ok(path) => Ok(path.clone()),
