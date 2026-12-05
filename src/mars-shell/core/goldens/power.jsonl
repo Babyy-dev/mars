@@ -145,31 +145,31 @@
 {"case":"sleep","wall":1794628800.0,"record":{"t":1794301190.0,"hours":3.25,"lost":3},"out":"−3% over 3 h 15 min · 0.9%/h, 4d ago"}
 {"case":"sleep","wall":1794600000.0,"record":{"t":1793523590.0,"hours":3.25,"lost":3},"out":"−3% over 3 h 15 min · 0.9%/h, 12d ago"}
 {"case":"sleep","wall":1794628800.0,"record":{"t":1793523590.0,"hours":3.25,"lost":3},"out":"−3% over 3 h 15 min · 0.9%/h, 13d ago"}
-{"case":"tooltip","load":0.0,"temp":null,"out":"Load 0.00\nClick for btop"}
-{"case":"tooltip","load":0.0,"temp":0.0,"out":"Load 0.00\nClick for btop"}
-{"case":"tooltip","load":0.0,"temp":51.0,"out":"Load 0.00 · 51 °C\nClick for btop"}
-{"case":"tooltip","load":0.0,"temp":48.5,"out":"Load 0.00 · 48 °C\nClick for btop"}
-{"case":"tooltip","load":0.0,"temp":49.5,"out":"Load 0.00 · 50 °C\nClick for btop"}
-{"case":"tooltip","load":0.125,"temp":null,"out":"Load 0.12\nClick for btop"}
-{"case":"tooltip","load":0.125,"temp":0.0,"out":"Load 0.12\nClick for btop"}
-{"case":"tooltip","load":0.125,"temp":51.0,"out":"Load 0.12 · 51 °C\nClick for btop"}
-{"case":"tooltip","load":0.125,"temp":48.5,"out":"Load 0.12 · 48 °C\nClick for btop"}
-{"case":"tooltip","load":0.125,"temp":49.5,"out":"Load 0.12 · 50 °C\nClick for btop"}
-{"case":"tooltip","load":1.005,"temp":null,"out":"Load 1.00\nClick for btop"}
-{"case":"tooltip","load":1.005,"temp":0.0,"out":"Load 1.00\nClick for btop"}
-{"case":"tooltip","load":1.005,"temp":51.0,"out":"Load 1.00 · 51 °C\nClick for btop"}
-{"case":"tooltip","load":1.005,"temp":48.5,"out":"Load 1.00 · 48 °C\nClick for btop"}
-{"case":"tooltip","load":1.005,"temp":49.5,"out":"Load 1.00 · 50 °C\nClick for btop"}
-{"case":"tooltip","load":3.14159,"temp":null,"out":"Load 3.14\nClick for btop"}
-{"case":"tooltip","load":3.14159,"temp":0.0,"out":"Load 3.14\nClick for btop"}
-{"case":"tooltip","load":3.14159,"temp":51.0,"out":"Load 3.14 · 51 °C\nClick for btop"}
-{"case":"tooltip","load":3.14159,"temp":48.5,"out":"Load 3.14 · 48 °C\nClick for btop"}
-{"case":"tooltip","load":3.14159,"temp":49.5,"out":"Load 3.14 · 50 °C\nClick for btop"}
-{"case":"tooltip","load":12.5,"temp":null,"out":"Load 12.50\nClick for btop"}
-{"case":"tooltip","load":12.5,"temp":0.0,"out":"Load 12.50\nClick for btop"}
-{"case":"tooltip","load":12.5,"temp":51.0,"out":"Load 12.50 · 51 °C\nClick for btop"}
-{"case":"tooltip","load":12.5,"temp":48.5,"out":"Load 12.50 · 48 °C\nClick for btop"}
-{"case":"tooltip","load":12.5,"temp":49.5,"out":"Load 12.50 · 50 °C\nClick for btop"}
+{"case":"tooltip","load":0.0,"temp":null,"out":"Load 0.00\nClick for Activity"}
+{"case":"tooltip","load":0.0,"temp":0.0,"out":"Load 0.00\nClick for Activity"}
+{"case":"tooltip","load":0.0,"temp":51.0,"out":"Load 0.00 · 51 °C\nClick for Activity"}
+{"case":"tooltip","load":0.0,"temp":48.5,"out":"Load 0.00 · 48 °C\nClick for Activity"}
+{"case":"tooltip","load":0.0,"temp":49.5,"out":"Load 0.00 · 50 °C\nClick for Activity"}
+{"case":"tooltip","load":0.125,"temp":null,"out":"Load 0.12\nClick for Activity"}
+{"case":"tooltip","load":0.125,"temp":0.0,"out":"Load 0.12\nClick for Activity"}
+{"case":"tooltip","load":0.125,"temp":51.0,"out":"Load 0.12 · 51 °C\nClick for Activity"}
+{"case":"tooltip","load":0.125,"temp":48.5,"out":"Load 0.12 · 48 °C\nClick for Activity"}
+{"case":"tooltip","load":0.125,"temp":49.5,"out":"Load 0.12 · 50 °C\nClick for Activity"}
+{"case":"tooltip","load":1.005,"temp":null,"out":"Load 1.00\nClick for Activity"}
+{"case":"tooltip","load":1.005,"temp":0.0,"out":"Load 1.00\nClick for Activity"}
+{"case":"tooltip","load":1.005,"temp":51.0,"out":"Load 1.00 · 51 °C\nClick for Activity"}
+{"case":"tooltip","load":1.005,"temp":48.5,"out":"Load 1.00 · 48 °C\nClick for Activity"}
+{"case":"tooltip","load":1.005,"temp":49.5,"out":"Load 1.00 · 50 °C\nClick for Activity"}
+{"case":"tooltip","load":3.14159,"temp":null,"out":"Load 3.14\nClick for Activity"}
+{"case":"tooltip","load":3.14159,"temp":0.0,"out":"Load 3.14\nClick for Activity"}
+{"case":"tooltip","load":3.14159,"temp":51.0,"out":"Load 3.14 · 51 °C\nClick for Activity"}
+{"case":"tooltip","load":3.14159,"temp":48.5,"out":"Load 3.14 · 48 °C\nClick for Activity"}
+{"case":"tooltip","load":3.14159,"temp":49.5,"out":"Load 3.14 · 50 °C\nClick for Activity"}
+{"case":"tooltip","load":12.5,"temp":null,"out":"Load 12.50\nClick for Activity"}
+{"case":"tooltip","load":12.5,"temp":0.0,"out":"Load 12.50\nClick for Activity"}
+{"case":"tooltip","load":12.5,"temp":51.0,"out":"Load 12.50 · 51 °C\nClick for Activity"}
+{"case":"tooltip","load":12.5,"temp":48.5,"out":"Load 12.50 · 48 °C\nClick for Activity"}
+{"case":"tooltip","load":12.5,"temp":49.5,"out":"Load 12.50 · 50 °C\nClick for Activity"}
 {"case":"scenario","scenario":0,"base":{"sys/firmware/acpi/platform_profile":"performance\n","sys/firmware/acpi/platform_profile_choices":"low-power quiet balanced performance\n","sys/class/firmware-attributes/samsung-galaxybook/attributes/usb_charging/current_value":" 1 \n","sys/class/firmware-attributes/samsung-galaxybook/attributes/power_on_lid_open/current_value":"0\n","sys/class/hwmon/hwmon2/name":"acpitz\n","sys/class/hwmon/hwmon2/temp1_input":"61000\n","sys/class/hwmon/hwmon7/name":"coretemp\n","sys/class/hwmon/hwmon7/temp1_input":"0\n","sys/class/powercap/intel-rapl:0/max_energy_range_uj":"262143328850\n"},"state":"{\"charge_limit\": 85, \"details_open\": true}","history":["{\"t\": 1794675780, \"c\": 95, \"ac\": 0, \"chg\": 0}","{\"t\": 1794679780, \"c\": 95, \"ac\": 0, \"chg\": 0}","{\"t\": 1794679901, \"c\": 95, \"ac\": 0, \"chg\": 0}","{\"t\": 1794680022, \"c\": 95, \"ac\": 0, \"chg\": 0}","{\"t\": 1794680143, \"c\": 94, \"ac\": 0, \"chg\": 0}","{\"t\": 1794680263, \"c\": 94, \"ac\": 0, \"chg\": 0}","{\"t\": 1794680564, \"c\": 94, \"ac\": 0, \"chg\": 0}","{\"t\": 1794680865, \"c\": 93, \"ac\": 0, \"chg\": 0}","{\"t\": 1794680986, \"c\": 93, \"ac\": 0, \"chg\": 0}","{\"t\": 1794681286, \"c\": 92, \"ac\": 0, \"chg\": 0}","{\"t\": 1794681406, \"c\": 92, \"ac\": 0, \"chg\": 0}","{\"t\": 1794681527, \"c\": 91, \"ac\": 0, \"chg\": 0}","{\"t\": 1794681827, \"c\": 91, \"ac\": 0, \"chg\": 0}","{\"t\": 1794681947, \"c\": 90, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682067, \"c\": 89, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682187, \"c\": 88, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682307, \"c\": 87, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682608, \"c\": 86, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682728, \"c\": 86, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682849, \"c\": 85, \"ac\": 0, \"chg\": 0}","{\"t\": 1794682970, \"c\": 85, \"ac\": 0, \"chg\": 0}","{\"t\": 1794683090, \"c\": 85, \"ac\": 0, \"chg\": 0}","{\"t\": 1794683391, \"c\": 84, \"ac\": 0, \"chg\": 0}","{\"t\": 1794683692, \"c\": 84, \"ac\": 0, \"chg\": 0}","{\"t\": 1794683813, \"c\": 84, \"ac\": 0, \"chg\": 0}","{\"t\": 1794683934, \"c\": 84, \"ac\": 0, \"chg\": 0}","{\"t\": 1794684054, \"c\": 84, \"ac\": 0, \"chg\": 0}","{\"t\": 1794684175, \"c\": 84, \"ac\": 0, \"chg\": 0}","{\"t\": 1794684296, \"c\": 83, \"ac\": 0, \"chg\": 0}","{\"t\": 1794684416, \"c\": 82, \"ac\": 0, \"chg\": 0}","{\"t\": 1794684536, \"c\": 81, \"ac\": 0, \"chg\": 0}","{\"t\": 1794844980, \"c\": 80, \"ac\": 0, \"chg\": 0}","{\"t\": 1794845281, \"c\": 79, \"ac\": 0, \"chg\": 0}","{\"t\": 1794849281, \"c\": 79, \"ac\": 0, \"chg\": 0}","{\"t\": 1794849401, \"c\": 79, \"ac\": 0, \"chg\": 0}","{\"t\": 1794849521, \"c\": 78, \"ac\": 0, \"chg\": 0}","{\"t\": 1794849641, \"c\": 77, \"ac\": 0, \"chg\": 0}","{\"t\": 1794849941, \"c\": 77, \"ac\": 0, \"chg\": 0}","{\"t\": 1794850241, \"c\": 77, \"ac\": 0, \"chg\": 0}","{\"t\": 1794854241, \"c\": 76, \"ac\": 0, \"chg\": 0}","{\"t\": 1794854361, \"c\": 75, \"ac\": 0, \"chg\": 0}","{\"t\": 1794854481, \"c\": 74, \"ac\": 0, \"chg\": 0}","{\"t\": 1794854601, \"c\": 74, \"ac\": 0, \"chg\": 0}"],"health":[]}
 {"case":"step","scenario":0,"files":{"sys/class/power_supply/ADP1/type":"Mains\n","sys/class/power_supply/ADP1/online":"0\n","sys/class/power_supply/BAT0/type":"Battery\n","sys/class/powercap/intel-rapl:0/energy_uj":"183634689600\n"},"wall":1794858780.0,"mono":8650.0,"info":null,"bar":null,"panel":{"glyph":null,"pct":null,"detail":null,"footer":null,"bar":[],"note":"","cpu":"","active":["performance"],"switches":{"usb_charging":true,"power_on_lid_open":false},"rows":{"charger":null,"sleep":null,"capacity":null},"graph":null,"hist_len":0}}
 {"case":"step","scenario":0,"files":{"sys/class/power_supply/ADP1/type":"Mains\n","sys/class/power_supply/ADP1/online":"0\n","sys/class/power_supply/BAT0/type":"Battery\n","sys/class/powercap/intel-rapl:0/energy_uj":"183994689600\n"},"wall":1794858810.0,"mono":8680.0,"info":null,"bar":null,"panel":{"glyph":null,"pct":null,"detail":null,"footer":null,"bar":[],"note":"","cpu":"CPU  12.0 W","active":["performance"],"switches":{"usb_charging":true,"power_on_lid_open":false},"rows":{"charger":null,"sleep":null,"capacity":null},"graph":null,"hist_len":0}}

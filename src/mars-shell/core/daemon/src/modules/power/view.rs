@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use std::mem;
 use std::time::Duration;
 
 use jiff::civil::Date;
@@ -68,7 +69,7 @@ pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str, low_at: i
     });
     out.as_object_mut()
         .expect("an object")
-        .extend(shown.as_object().expect("an object").clone());
+        .extend(mem::take(shown.as_object_mut().expect("an object")));
     out
 }
 
@@ -181,7 +182,7 @@ pub(super) fn cpu_tooltip(load: f64, temp: Option<f64>) -> String {
     let t = temp
         .filter(|t| *t != 0.0)
         .map_or(String::new(), |t| format!(" · {t:.0} °C"));
-    format!("Load {load:.2}{t}\nClick for btop")
+    format!("Load {load:.2}{t}\nClick for Activity")
 }
 
 #[must_use]
