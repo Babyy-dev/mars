@@ -143,7 +143,9 @@
   {"page": "users", "title": "Other people", "words": ["other users", "other accounts"]},
   {"page": "users", "title": "Administrator", "words": ["admin", "sudo", "wheel"]},
   {"page": "users", "title": "Add someone…", "words": ["add user", "new user", "new account", "create account"]},
-  {"page": "shortcuts", "title": "Shortcuts", "words": ["keyboard shortcuts", "keybindings", "hotkeys", "keybinds"]},
+  {"page": "shortcuts", "title": "Shortcuts", "words": ["keyboard shortcuts", "keybindings", "hotkeys", "keybinds", "change shortcut", "rebind", "remap keys", "turn off shortcut"]},
+  {"page": "shortcuts", "title": "Your shortcuts", "words": ["custom shortcut", "add keybind", "new hotkey", "my shortcuts"]},
+  {"page": "shortcuts", "title": "Reset all shortcuts", "words": ["reset keybindings", "default shortcuts", "restore hotkeys"]},
   {"page": "commands", "title": "Commands", "words": ["terminal commands", "aliases", "scripts", "cli"]},
   {"page": "about", "title": "About", "words": ["system info", "version", "hardware", "specs", "computer name", "model"]},
   {"page": "about", "title": "Software", "words": ["kernel", "hyprland version", "os version", "updated"]}

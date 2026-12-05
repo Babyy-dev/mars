@@ -54,6 +54,21 @@ Facts the code can't show:
   A row opens into its demo (below), one row at a time (`RowAccordion`, shared with Sounds);
   opening scrolls the row and its demo into view, allowing for a row above that is closing at the
   same moment.
+- Shortcut editing: core's reply is the one source. No topic: the page asks once and takes
+  `groups` from every acting reply (`set_aside` and `problem` go in the banner). A reply that
+  keeps the same rows only refreshes each row's `binding` (by `id`, else group + description),
+  so an open row and its demo stay; the lists are remade only when rows come or go. Search
+  matches rows and group headers alike on that live binding (`SearchedGroups.current`). Added
+  shortcuts are pulled out of core's groups into "Your shortcuts" at the page end.
+- Core names the key and decides if it may be bound (`hypr.shortcut_name`), so a refusal is the
+  row's red sub line and the recorder stays on: the next keys are the user's next try. Edits call
+  Core themselves, not `run()`: a `bad_request` is a refusal that belongs under the row, a
+  `failed` one means the file was written but Hyprland didn't apply it. One recorder records at
+  a time (`recordingKey`); the inhibitor under it is one per window, the host's (`KeyGrab`), so
+  the dialog's recorder and a row's can't clash. A refusal goes when recording stops; only the
+  newest key press's answer counts. Any row action ends a recording first and the row buttons
+  are off while an edit is in flight, so no name answer can land during an edit. The add dialog lists `handlers.all`, not `startup.apps`,
+  which leaves out apps already opening at login; both dialogs pick from `AppPickList`.
 - Commands lists `settings.commands` (modules/CONTEXT.md, "settings": a script or alias is listed
   by a `learn:` tag beside it). Same page as Shortcuts (`SearchedGroups`: search, error line,
   groups, one open row); a row opens into its usages (`CommandUsage`), each with a copy button

@@ -31,13 +31,13 @@ AppWindow {
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
         { key: "phones", name: "Phones & Tablets", glyph: Tokens.glyphPhones, heading: "Devices", page: phonesPage },
         { key: "input", name: "Keyboard & Mouse", glyph: Tokens.glyphMouse, heading: "Devices", page: keyboardPage },
+        { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Devices", page: shortcutsPage },
         { key: "activity", name: "Activity", glyph: Tokens.glyphActivity, heading: "System", page: activityPage },
         { key: "game", name: "Play", glyph: Tokens.glyphGame, heading: "System", page: gamePage },
         { key: "lock", name: "Lock & Sleep", glyph: Tokens.glyphLocked, heading: "System", page: lockPage },
         { key: "region", name: "Date & Language", glyph: Tokens.glyphEarth, heading: "System", page: regionPage },
         { key: "users", name: "Users", glyph: Tokens.glyphAccounts, heading: "System", page: usersPage },
         { key: "about", name: "About", glyph: Tokens.glyphInfo, heading: "System", page: aboutPage },
-        { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
     readonly property var schemes: schemesTopic.data.schemes ?? []

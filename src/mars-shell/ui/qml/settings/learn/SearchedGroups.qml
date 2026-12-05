@@ -7,12 +7,14 @@ SettingsPage {
     required property string emptyText
     required property Component row
     property var groups: []
+    property var current: item => item
     readonly property RowAccordion accordion: rowAccordion
     readonly property list<string> words: query.text.toLowerCase().split(/\s+/).filter(word => word !== "")
     readonly property int firstShownGroup: groups.findIndex(group => shows(group))
 
     function matches(item: var): bool {
-        return words.every(word => item.search.includes(word))
+        const shown = current(item)
+        return words.every(word => shown.search.includes(word))
     }
     function shows(group: var): bool {
         return group.items.some(item => matches(item))

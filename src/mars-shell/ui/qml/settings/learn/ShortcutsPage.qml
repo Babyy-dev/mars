@@ -5,41 +5,224 @@ SearchedGroups {
     id: page
 
     readonly property bool coreConnected: Core.connected
+    readonly property string notices: "shortcuts"
+    property var added: []
+    property var live: ({})
+    property string groupsLayout
+    property string addedLayout
+    property string recordingKey
+    property bool recordingAdds: false
+    property string refusedKey
+    property string refusal
+    property int nameAsks: 0
+    readonly property bool anyResettable: Object.values(live).some(binding => page.resettable(binding))
+    readonly property bool addedShown: words.length === 0 || added.some(item => page.matches(item))
 
+    function keyOf(binding: var, group: string): string {
+        return binding.id ?? `${group}\t${binding.description}`
+    }
     function searchText(binding: var): string {
         const keys = Array.from(binding.combos, combo => Array.from(combo).join(" ")).join(" ")
         return `${binding.description} ${keys}`.toLowerCase()
+    }
+    function resettable(binding: var): bool {
+        return ["changed", "off", "taken"].includes(binding.state)
+    }
+    function layoutOf(listed: var): string {
+        return listed.map(group => [group.name].concat(group.items.map(item => item.key)).join("\n")).join("\n\n")
     }
     function readBindings(): void {
         if (!coreConnected)
             return
         run("hypr.bindings", {}, (ok, reply) => {
             if (ok)
-                page.groups = reply.groups.map(group => ({
-                    name: group.name,
-                    items: group.bindings.map(binding => Object.assign({ group: group.name, search: page.searchText(binding) }, binding))
-                }))
+                page.showBindings(reply)
         })
+    }
+    function showBindings(reply: var): void {
+        const listed = reply.groups.map(group => ({
+            name: group.name,
+            items: group.bindings.map(binding => Object.assign({ group: group.name, key: page.keyOf(binding, group.name), search: page.searchText(binding) }, binding))
+        }))
+        const byKey = {}
+        listed.forEach(group => group.items.forEach(item => byKey[item.key] = item))
+        live = byKey
+        showGroups(listed.map(group => ({ name: group.name, items: group.items.filter(item => item.state !== "added") }))
+                         .filter(group => group.items.length > 0))
+        showAdded(listed.flatMap(group => group.items.filter(item => item.state === "added")))
+        showNotice(reply)
+    }
+    function showGroups(shown: var): void {
+        const layout = layoutOf(shown)
+        if (layout === groupsLayout)
+            return
+        groupsLayout = layout
+        groups = shown
+    }
+    function showAdded(yours: var): void {
+        const layout = layoutOf([{ name: "", items: yours }])
+        if (layout === addedLayout)
+            return
+        addedLayout = layout
+        added = yours
+    }
+    function showNotice(reply: var): void {
+        if (reply.set_aside)
+            showFailure(notices, "Your shortcuts couldn't be read. They were set aside.")
+        else if (reply.problem)
+            showFailure(notices, reply.problem)
+        else if (failedThing === notices)
+            showFailure("", "")
+    }
+    function refuse(key: string, why: string): void {
+        refusedKey = key
+        refusal = why
+    }
+    function record(key: string, adds: bool): void {
+        refuse("", "")
+        ++nameAsks
+        recordingKey = ""
+        recordingAdds = adds
+        recordingKey = key
+    }
+    function stopRecording(key: string): void {
+        if (recordingKey !== key)
+            return
+        ++nameAsks
+        recordingKey = ""
+        if (refusedKey === key)
+            refuse("", "")
+    }
+    function endRecording(): void {
+        if (recordingKey !== "")
+            stopRecording(recordingKey)
+    }
+    function edit(key: string, verb: string, args: var): void {
+        endRecording()
+        if (failedThing === notices)
+            showFailure("", "")
+        edits.run(key, done => Core.call(verb, args, (ok, reply) => {
+            done(ok, reply)
+            page.edited(key, ok, reply)
+        }))
+    }
+    function edited(key: string, ok: bool, reply: var): void {
+        if (ok) {
+            if (refusedKey === key)
+                refuse("", "")
+            showBindings(reply)
+        } else if (reply.code === "bad_request" && key !== "") {
+            refuse(key, Format.failure(reply))
+        } else {
+            showFailure(notices, reply.code === "failed" ? "Saved, but Hyprland didn't take it yet. It applies the next time Hyprland reloads." : Format.failure(reply))
+        }
+    }
+    function askName(binding: var, modifiers: var, keycode: int): void {
+        const ask = ++nameAsks
+        Core.call("hypr.shortcut_name", { id: binding.id, modifiers: modifiers, keycode: keycode },
+                  (ok, reply) => page.nameAnswered(ask, binding, ok, reply))
+    }
+    function nameAnswered(ask: int, binding: var, ok: bool, reply: var): void {
+        if (ask !== nameAsks || recordingKey !== binding.key)
+            return
+        if (!ok || reply.refused) {
+            refuse(binding.key, ok ? reply.sentence : Format.failure(reply))
+            return
+        }
+        const adds = recordingAdds
+        recordingKey = ""
+        refuse("", "")
+        const current = live[binding.key] ?? binding
+        const others = adds ? current.keys.filter(keys => keys !== reply.keys) : []
+        setKeys(current, others.concat([reply.keys]), reply.keys)
+    }
+    function setKeys(binding: var, keys: list<string>, modifiers: string): void {
+        if ((binding.family ?? null) !== null)
+            edit(binding.key, "hypr.shortcut_set", { id: binding.id, modifiers: modifiers })
+        else if (binding.state === "added")
+            edit(binding.key, "hypr.shortcut_add", Object.assign({ id: binding.id, name: binding.added.name, keys: keys }, runOf(binding.added)))
+        else
+            edit(binding.key, "hypr.shortcut_set", { id: binding.id, keys: keys })
+    }
+    function runOf(added: var): var {
+        return added.app !== undefined ? { app: added.app } : { command: added.command }
     }
 
     emptyText: "No shortcuts"
+    current: item => page.live[item.key] ?? item
     Component.onCompleted: readBindings()
     onCoreConnectedChanged: readBindings()
 
-    row: SettingsRow {
-        id: row
-        required property var modelData
-        readonly property string key: `${modelData.group}\t${modelData.description}`
-        visible: page.matches(modelData)
-        title: modelData.description
-        clickable: true
-        expanded: page.accordion.opened === key
-        onClicked: page.accordion.toggle(row, key)
-        trail: Component {
-            KeyCombos { combos: row.modelData.combos }
+    InFlight { id: edits }
+
+    aside: [
+        ConfirmDialog { id: resetting },
+        AddShortcutDialog {
+            id: adder
+            onSaved: reply => page.showBindings(reply)
         }
-        detail: Component {
-            ShortcutDemo { binding: row.modelData }
+    ]
+
+    row: ShortcutRow {
+        id: shortcut
+        binding: page.live[modelData.key] ?? modelData
+        visible: page.matches(modelData)
+        expanded: page.accordion.opened === modelData.key
+        recording: page.recordingKey === modelData.key
+        refusal: page.refusedKey === modelData.key ? page.refusal : ""
+        acting: edits.running
+        resettable: page.resettable(shortcut.binding)
+        onClicked: page.accordion.toggle(shortcut, shortcut.modelData.key)
+        onRecordAsked: adding => page.record(shortcut.modelData.key, adding)
+        onRecordCancelled: page.stopRecording(shortcut.modelData.key)
+        onKeysPressed: (modifiers, keycode) => page.askName(shortcut.binding, modifiers, keycode)
+        onTurnOffAsked: page.edit(shortcut.modelData.key, "hypr.shortcut_set", { id: shortcut.binding.id, keys: [] })
+        onResetAsked: page.edit(shortcut.modelData.key, "hypr.shortcut_reset", { id: shortcut.binding.id })
+        onEditAsked: {
+            page.endRecording()
+            adder.change(shortcut.binding)
+        }
+        onRemoveAsked: page.edit(shortcut.modelData.key, "hypr.shortcut_remove", { id: shortcut.binding.id })
+    }
+
+    Column {
+        width: parent.width
+        visible: page.addedShown
+        Header {
+            text: "Your shortcuts"
+            above: Tokens.groupGap
+        }
+        Repeater {
+            model: page.added
+            delegate: page.row
+        }
+        SettingsRow {
+            title: "Open an app or run a command with keys you choose."
+            titleColor: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+            trail: Component {
+                Button {
+                    text: "Add shortcut…"
+                    filled: true
+                    onClicked: adder.begin()
+                }
+            }
+        }
+    }
+    Column {
+        width: parent.width
+        visible: page.words.length === 0
+        Gap { height: Tokens.groupGap }
+        SettingsRow {
+            title: "Reset all shortcuts"
+            trail: Component {
+                Button {
+                    text: "Reset all…"
+                    filled: true
+                    enabled: page.anyResettable && !edits.running
+                    onClicked: resetting.ask("Reset all shortcuts?", "Every shortcut goes back to how Mars sets it. Shortcuts you added stay.", "Reset",
+                                             () => page.edit("", "hypr.shortcut_reset", { all: true }))
+                }
+            }
         }
     }
 }
