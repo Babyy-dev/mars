@@ -29,6 +29,7 @@ use crate::wire::Message;
 const ENDED_MEMORY: Duration = Duration::from_mins(10);
 const TELL_AGAIN: Duration = Duration::from_secs(1);
 const MOST_FILES: usize = 100_000;
+const MOST_INCOMING_PER_PEER: usize = 8;
 const ID_BITS: u32 = 53;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
@@ -477,6 +478,11 @@ impl Shared {
             if table.live.contains_key(&transfer) || table.ended.contains_key(&transfer) {
                 return;
             }
+            if table.incoming_from(peer) >= MOST_INCOMING_PER_PEER {
+                drop(table);
+                self.tell(peer, wire::cancel(transfer, wire::FAILED));
+                return;
+            }
             let entry = Entry::Offered {
                 peer,
                 files: files.clone(),
@@ -495,6 +501,16 @@ impl Shared {
 }
 
 impl Table {
+    fn incoming_from(&self, peer: PublicKey) -> usize {
+        self.live
+            .values()
+            .filter(|entry| {
+                matches!(entry, Entry::Offered { .. } | Entry::Receiving { .. })
+                    && entry.peer() == peer
+            })
+            .count()
+    }
+
     fn after_the_end(&mut self, transfer: TransferId, peer: PublicKey) -> Option<Vec<u8>> {
         let ended = self.ended.entry(transfer).or_insert(Ended {
             peer,
