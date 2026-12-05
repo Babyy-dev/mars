@@ -44,7 +44,6 @@ use crate::util::inotify::Watch;
 use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
-use backlight::sysroot;
 use boost::Boost;
 use idle::IdleDim;
 use idle::Light;
@@ -400,7 +399,7 @@ async fn answer_and_show(
 }
 
 async fn run(ctx: Ctx) -> anyhow::Result<()> {
-    let root = sysroot();
+    let root = util::system_root();
     let runtime = xdg::runtime();
     let ino = Inotify::new()?;
     let night_light_wd = ino.add(&runtime, inotify::dir_changes()).ok();

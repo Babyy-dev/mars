@@ -44,12 +44,6 @@ pub(super) struct Runner {
     next_sample_at: Option<Instant>,
 }
 
-fn system_root() -> PathBuf {
-    std::env::var_os("MARS_SYSROOT")
-        .filter(|root| !root.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
-}
-
 struct Look {
     sample: Option<Sample>,
     holders: Vec<Holder>,
@@ -64,7 +58,7 @@ impl Runner {
             ctx,
             files,
             conf: conf_file::path(),
-            root: system_root(),
+            root: util::system_root(),
             ticks_per_second: rustix::param::clock_ticks_per_second(),
             chosen: None,
             picture: Picture::default(),

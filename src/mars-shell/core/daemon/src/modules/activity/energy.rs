@@ -10,7 +10,6 @@ mod tests;
 
 use std::collections::HashMap;
 use std::collections::VecDeque;
-use std::env;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -35,6 +34,7 @@ use window::Window;
 
 use crate::util::package_energy::PackageReading;
 use crate::util::package_energy::read_once;
+use crate::util::system_root;
 
 const STATE_FILE: &str = "energy-model.json";
 const LOW_BELOW_WATTS: f64 = 0.5;
@@ -106,10 +106,7 @@ pub(super) struct Energy {
 
 impl Energy {
     pub(super) fn open(state_dir: &Path) -> Energy {
-        let root = env::var_os("MARS_SYSROOT")
-            .filter(|root| !root.is_empty())
-            .map_or_else(|| PathBuf::from("/"), PathBuf::from);
-        Energy::open_under(&root, state_dir)
+        Energy::open_under(&system_root(), state_dir)
     }
 
     pub(super) fn open_under(root: &Path, state_dir: &Path) -> Energy {

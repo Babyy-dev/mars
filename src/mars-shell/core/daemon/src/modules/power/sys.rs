@@ -18,6 +18,7 @@ use crate::util::package_energy::PackageReading;
 use crate::util::process_name;
 use crate::util::py;
 use crate::util::sysfs;
+use crate::util::system_root;
 use crate::util::xdg;
 
 pub(super) const ROOT_SOCKET: &str = "run/mars/power.sock";
@@ -107,7 +108,7 @@ impl Sys {
     #[must_use]
     pub(super) fn from_env(core_dir: PathBuf) -> Sys {
         Sys::new(
-            non_empty_env("MARS_SYSROOT").unwrap_or_else(|| PathBuf::from("/")),
+            system_root(),
             non_empty_env("MARS_POWER_STATE_DIR").unwrap_or_else(default_state_dir),
             core_dir,
         )

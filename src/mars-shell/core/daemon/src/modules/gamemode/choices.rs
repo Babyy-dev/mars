@@ -1,7 +1,6 @@
 use serde_json::Value;
 use serde_json::json;
 
-use super::processes;
 use super::steam_play;
 use crate::mailbox::CmdError;
 use crate::modules::theme::settings_file::Entry;
@@ -37,7 +36,7 @@ impl Installed {
     #[must_use]
     pub(super) fn on_this_machine() -> Installed {
         Installed {
-            upscaler: steam_play::ge_proton(&processes::sysroot()).is_some(),
+            upscaler: steam_play::ge_proton(&util::system_root()).is_some(),
             overlay: util::which(OVERLAY_PROGRAM).is_some(),
         }
     }

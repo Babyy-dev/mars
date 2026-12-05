@@ -1,7 +1,8 @@
-use std::env;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+
+use crate::util::system_root;
 
 const STEAM_LAUNCH_WORD: &str = "SteamLaunch";
 const STEAM_PROGRAM: &str = "steam";
@@ -13,15 +14,8 @@ pub(super) struct SteamProcesses {
 }
 
 #[must_use]
-pub(super) fn sysroot() -> PathBuf {
-    env::var_os("MARS_SYSROOT")
-        .filter(|root| !root.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
-}
-
-#[must_use]
 pub(super) fn proc_folder() -> PathBuf {
-    sysroot().join("proc")
+    system_root().join("proc")
 }
 
 #[must_use]
@@ -59,6 +53,7 @@ pub(super) fn running(proc: &Path) -> SteamProcesses {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
     use std::process;
 
     use super::*;

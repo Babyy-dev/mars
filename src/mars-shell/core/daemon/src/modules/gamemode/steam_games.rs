@@ -23,6 +23,7 @@ use crate::mailbox::Reply;
 use crate::module::Ctx;
 use crate::modules::spawn;
 use crate::util::steam::installed;
+use crate::util::system_root;
 
 pub(super) const REWRITE_TIMEOUT: Duration = Duration::from_mins(1);
 const STEAM_CLOSES_WITHIN: Duration = Duration::from_secs(30);
@@ -64,7 +65,7 @@ impl SteamGames {
     pub(super) async fn recount(&mut self) -> Result<(), JoinError> {
         let root = self.root.clone();
         self.counted = task::spawn_blocking(move || {
-            let ge_proton = steam_play::ge_proton(&processes::sysroot());
+            let ge_proton = steam_play::ge_proton(&system_root());
             launch_option_files::counted(&root, ge_proton.as_deref())
         })
         .await?;
@@ -135,7 +136,7 @@ async fn rewritten(root: PathBuf, wrapper: Wrapper) -> Result<Value, CmdError> {
         shut_down_steam(&proc).await?;
     }
     let edited = task::spawn_blocking(move || {
-        let ge_proton = steam_play::ge_proton(&processes::sysroot());
+        let ge_proton = steam_play::ge_proton(&system_root());
         launch_option_files::rewrite(&root, wrapper, ge_proton.as_deref())
     })
     .await

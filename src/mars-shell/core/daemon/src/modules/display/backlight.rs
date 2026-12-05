@@ -1,4 +1,3 @@
-use std::env;
 use std::io;
 use std::path::PathBuf;
 use std::process::Command;
@@ -11,6 +10,7 @@ use super::lights::name_of;
 use super::lights::panel_backlight;
 use crate::util::py;
 use crate::util::sysfs;
+use crate::util::system_root;
 
 const FLOOR_SHARE: f64 = 0.01;
 const STEP_PERCENT: i64 = 5;
@@ -90,13 +90,6 @@ pub(crate) enum BacklightError {
 }
 
 #[must_use]
-pub(super) fn sysroot() -> PathBuf {
-    env::var_os("MARS_SYSROOT")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
-}
-
-#[must_use]
 pub(crate) fn floor_of(top: i64) -> i64 {
     1.max(py::round(top as f64 * FLOOR_SHARE))
 }
@@ -107,11 +100,11 @@ pub(crate) fn keyboard_step(top: i64) -> i64 {
 }
 
 pub(crate) fn read_first() -> Result<Option<Backlight>, BacklightError> {
-    level_of(panel_backlight(&sysroot()))
+    level_of(panel_backlight(&system_root()))
 }
 
 pub(crate) fn read_keyboard() -> Result<Option<Backlight>, BacklightError> {
-    level_of(keyboard_light(&sysroot()))
+    level_of(keyboard_light(&system_root()))
 }
 
 fn level_of(light: Option<PathBuf>) -> Result<Option<Backlight>, BacklightError> {

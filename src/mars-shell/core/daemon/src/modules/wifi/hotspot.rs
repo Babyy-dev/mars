@@ -13,7 +13,7 @@ use super::view::{band, duration};
 use super::{HOTSPOT_INTERFACE, Watcher, hotspot_settings_path, hotspot_state_path};
 use crate::args;
 use crate::mailbox::{Cmd, CmdError, Reply};
-use crate::util::{now_s, py, qr, random_hex};
+use crate::util::{now_s, py, qr, random_hex, system_root};
 
 pub(super) const START_WAIT: Duration = Duration::from_secs(8);
 const PASS_LASTS_SECONDS: f64 = 24.0 * 3600.0;
@@ -53,10 +53,8 @@ fn unit() -> String {
 }
 
 fn bound_path() -> PathBuf {
-    let root = env::var_os("MARS_SYSROOT")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from);
-    root.join("var/lib/mars-hotspot")
+    system_root()
+        .join("var/lib/mars-hotspot")
         .join(format!("{}.json", user()))
 }
 

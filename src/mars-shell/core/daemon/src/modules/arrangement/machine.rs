@@ -1,6 +1,5 @@
-use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::output::Output;
 use super::rules::Lid;
@@ -9,13 +8,6 @@ const DRM_FOLDER: &str = "sys/class/drm";
 const LID_FOLDER: &str = "proc/acpi/button/lid";
 const CARD_PREFIX: &str = "card";
 const SHUT_WORD: &str = "closed";
-
-#[must_use]
-pub(super) fn system_root() -> PathBuf {
-    env::var_os("MARS_SYSROOT")
-        .filter(|root| !root.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
-}
 
 #[must_use]
 pub(super) fn lid(root: &Path) -> Lid {
