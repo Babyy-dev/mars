@@ -1,8 +1,9 @@
 #!/bin/sh
-# One reading of the energy counters (RAPL, through powercap), for Activity's energy column.
-# mars-energy.socket runs this once per connection, at most once a second, so a user gets
-# the counters without the udev rule that opens them to wheel: the kernel keeps them
-# root-only because a fast reader can learn secrets from them (Platypus, CVE-2020-8694).
+# One reading of the energy counters (RAPL, through powercap), for mars-core (Activity's
+# energy column, the power panel's CPU watts, the camera's watts) and mars-power-bench.
+# mars-energy.socket runs this once per connection, a few times a second at most, so a user
+# gets the counters while the kernel keeps them root-only: a fast reader can learn secrets
+# from them (Platypus, CVE-2020-8694).
 # Any machine with powercap RAPL (Intel, AMD Zen) has them; elsewhere this prints nothing.
 #
 # One line per zone: <zone> <name> <energy_uj> <max_energy_range_uj>
@@ -11,6 +12,6 @@ for zone in /sys/class/powercap/*rapl*:*; do
   [ -r "$zone/energy_uj" ] || continue
   read -r name <"$zone/name"
   read -r energy <"$zone/energy_uj"
-  read -r range <"$zone/max_energy_range_uj"
+  { read -r range <"$zone/max_energy_range_uj"; } 2>/dev/null || range=0
   echo "${zone##*/} $name $energy $range"
 done
