@@ -13,7 +13,9 @@ dotfiles); its line protocol is the contract this folder follows.
   helper exits 2 and the job fails as `pacman_failed`.
 - One job at a time per mars-store; across processes the Mars lock decides: a `flock` on
   `/run/mars-store/lock` (opened read-only, made by tmpfiles) held from before the password to
-  the outcome. pacman's PreTransaction hook refuses any other pacman while it is held. The lock
+  the outcome. Any account can open it, so it only puts Store jobs in turn. pacman's
+  PreTransaction hook refuses other pacmans only while the helper holds its own flock on
+  `/run/mars-store/job.lock` (root's alone), so no account can hold pacman off. The lock
   and pacman's `db.lck` are checked every 500 ms while waiting (stages `waiting_lock`,
   `waiting_other`) so a cancel there is answered at once. A repair doesn't wait on `db.lck`:
   removing a stale one is its job.
