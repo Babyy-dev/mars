@@ -559,7 +559,11 @@ fn a_file_no_app_opens_shows_its_folder_and_is_never_left_to_xdg_open() {
     let folder = world.root.to_string_lossy().into_owned();
     let page_named_as_data = world.file("received.bin");
     fs::write(&page_named_as_data, "<!DOCTYPE html><html></html>").unwrap();
-    let shown_page = shown(&page_named_as_data, BINARY, Some(("folders.desktop", &folder)));
+    let shown_page = shown(
+        &page_named_as_data,
+        BINARY,
+        Some(("folders.desktop", &folder)),
+    );
     for uri in [
         page_named_as_data.clone(),
         format!("file://localhost{page_named_as_data}"),
@@ -570,7 +574,11 @@ fn a_file_no_app_opens_shows_its_folder_and_is_never_left_to_xdg_open() {
     let program = world.file("tool.appimage");
     assert_eq!(
         default_opening(&read, &format!("file://{program}")).unwrap(),
-        shown(&program, "application/vnd.appimage", Some(("folders.desktop", &folder)))
+        shown(
+            &program,
+            "application/vnd.appimage",
+            Some(("folders.desktop", &folder))
+        )
     );
     assert_eq!(
         default_opening(&read, &folder).unwrap(),

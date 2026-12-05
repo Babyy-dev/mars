@@ -495,9 +495,9 @@ async fn open(hub: &Hub, uri: String, token: Option<String>) -> Result<(), CmdEr
             match file_manager::show_item(shown_by, Path::new(&file), token.as_deref()).await {
                 Ok(()) => return Ok(()),
                 Err(ShowError::Failed(error)) => return Err(CmdError::from(&error)),
-                Err(ShowError::NoFileManager) => app_program(
-                    folder.ok_or_else(|| handlers::no_app_or_file_manager(&opened_as))?,
-                ),
+                Err(ShowError::NoFileManager) => {
+                    app_program(folder.ok_or_else(|| handlers::no_app_or_file_manager(&opened_as))?)
+                }
             }
         }
         Opening::UnhandledLink(link) => link_program(link, real_xdg_open)?,
