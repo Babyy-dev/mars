@@ -26,6 +26,7 @@ mod handlers;
 pub(super) mod helper_ops;
 mod hypr;
 mod inbox;
+mod input;
 mod keyring;
 mod launch;
 pub(super) mod launcher;
@@ -121,6 +122,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(corners::Corners),
         Arc::new(activity::Activity),
         Arc::new(windows::Windows),
+        Arc::new(input::Input),
         Arc::new(session::Session),
         Arc::new(lock::Lock),
         Arc::new(launch::Launch),

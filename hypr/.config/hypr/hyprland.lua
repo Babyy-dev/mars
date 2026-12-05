@@ -18,6 +18,7 @@ source("hdr")
 -- per machine, not in git: Settings > Arrangement writes it, setup.sh starts new machines on a default
 source("monitors")
 source("input")
+source("input-feel")
 -- before the bindings: lets the launcher find a binding by what it does, and run it
 source("shortcuts")
 source("bindings")

@@ -1,6 +1,8 @@
--- The machine's own choices: [input] in ~/.config/mars/settings.toml (kb_layout, kb_variant,
--- kb_model, kb_options, sensitivity). Without them the keyboard is the system's and the
--- pointer speed is libinput's.
+-- The keymap: [input] in ~/.config/mars/settings.toml (kb_layout, kb_variant, kb_model,
+-- kb_options), written by Settings > Keyboard & Mouse. mars-core runs this file again (hyprctl
+-- eval dofile) after a keymap change, so a choice applies at once; running it resets the active
+-- layout, so it holds the keymap only. Without them the keyboard is the system's. Key repeat and
+-- the pointer are input-feel.lua's.
 local chosen = dofile(os.getenv("HOME") .. "/.config/hypr/mars-settings.lua")("input")
 
 local function read_lines(path, each)
@@ -81,34 +83,5 @@ hl.config({
         kb_model = text(chosen.kb_model) or keyboard.model or "",
         kb_options = text(chosen.kb_options) or without_terminate(system.options),
         kb_rules = "",
-
-        repeat_rate = 40,
-        repeat_delay = 600,
-
-        -- every pointer: Hyprland has no touchpad-only speed, and mars-core's swipe tracking
-        -- reads this one. A mouse that needs its own goes in hl.device by name.
-        sensitivity = type(chosen.sensitivity) == "number" and chosen.sensitivity or 0,
-
-        touchpad = {
-            scroll_factor = 0.4,
-            natural_scroll = true,
-            clickfinger_behavior = true,
-        },
-    },
-
-    gestures = {
-        workspace_swipe_distance = 400,
-        workspace_swipe_cancel_ratio = 0.3,
     },
 })
-
--- Touchpad gestures are in bindings/gestures.lua.
-
--- Scroll nicely in the terminal
-hl.window_rule({ match = { initial_title = "Ghostty" }, scroll_touchpad = 0.8 })
-
--- Scroll nicely in the vscod
-hl.window_rule({ match = { initial_title = "VSCodium" }, scroll_touchpad = 1.25 })
-hl.window_rule({ match = { initial_class = "code-oss" }, scroll_touchpad = 1.25 })
-hl.window_rule({ match = { initial_class = "Code" }, scroll_touchpad = 1.25 })
-hl.window_rule({ match = { initial_class = "com.microsoft.VSCode" }, scroll_touchpad = 1.25 }) -- 1.146+

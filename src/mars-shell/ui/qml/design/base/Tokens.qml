@@ -681,6 +681,7 @@ QtObject {
     readonly property real lockRiseShare: 0.0124
 
     readonly property int settingsWidth: 1180
+    readonly property int layoutPickListHeight: 320
     readonly property int settingsHeight: 860
     readonly property int explorerWidth: 1080
     readonly property int explorerHeight: 720

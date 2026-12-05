@@ -260,15 +260,9 @@ impl Choices {
 }
 
 async fn choices_run_again() -> Result<(), CmdError> {
-    let code = format!("dofile([[{}]])", choices_file().display());
-    let answer = socket::eval_within(&code, EVAL_TIMEOUT)
+    socket::config_file_runs_again(CHOICES_FILE)
         .await
-        .map_err(|error| CmdError::new("failed", error.to_string()))?;
-    if answer == "ok" {
-        Ok(())
-    } else {
-        Err(CmdError::new("failed", answer))
-    }
+        .map_err(|error| CmdError::new("failed", error.to_string()))
 }
 
 fn entries(args: &Value) -> Result<Vec<(&'static str, Entry)>, CmdError> {
@@ -354,10 +348,6 @@ async fn gap(option: &str) -> Option<i64> {
 
 async fn seconds(option: &str) -> Option<f64> {
     socket::query(option).await.ok()?["float"].as_f64()
-}
-
-fn choices_file() -> PathBuf {
-    xdg::config().join("hypr").join(CHOICES_FILE)
 }
 
 async fn lens_draws() -> bool {

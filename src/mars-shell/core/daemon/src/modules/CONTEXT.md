@@ -429,6 +429,10 @@ settings file whose `panel_edge` is missing or out of step with the panels' grou
 in the file in effect only, so a trial's ground never reaches the saved file.
 Not part of `hypr`: that module reads Hyprland, this one keeps saved choices.
 
+## input (input/, its own CONTEXT.md, INTERFACE 3.1i2)
+
+Settings > Keyboard & Mouse: settings.toml `[input]`, applied by running its hypr/input*.lua again.
+
 ## clicks (clicks/, its own CONTEXT.md)
 
 A sound for every key press and pointer button press, told what to play by `sounds`

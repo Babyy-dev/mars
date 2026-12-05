@@ -6,6 +6,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use serde_json::Value;
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::libinput::Gestures;
@@ -79,7 +80,7 @@ impl Hyprland for LiveHyprland {
     }
 }
 
-pub(super) fn follow_swipes(swipes: &UnboundedSender<Fingers>) {
+pub(super) fn follow_swipes(swipes: &UnboundedSender<Fingers>, mut speeds: UnboundedReceiver<f64>) {
     let library = match Gestures::load() {
         Ok(library) => library,
         Err(error) => {
@@ -101,6 +102,9 @@ pub(super) fn follow_swipes(swipes: &UnboundedSender<Fingers>) {
     while !swipes.is_closed() {
         if !touchpad.wait_until_readable() {
             continue;
+        }
+        while let Ok(speed) = speeds.try_recv() {
+            touchpad.set_pointer_speed(speed);
         }
         for event in touchpad.swipe_events() {
             if let Some(swipe) = track_event(&mut track, event) {

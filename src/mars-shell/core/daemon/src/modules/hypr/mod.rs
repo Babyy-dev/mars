@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
+use super::input;
 use super::launch::WindowEvent;
 use super::windows;
 use crate::mailbox::Cmd;
@@ -260,6 +261,8 @@ impl Layout {
         if changed.config_loads > 0 {
             ctx.hub
                 .tell(windows::MODULE, windows::HYPRLAND_RELOADED, json!({}));
+            ctx.hub
+                .tell(input::MODULE, input::HYPRLAND_RELOADED, json!({}));
         }
         let drag_before = self.drag;
         for event in [changed.drag_started, changed.drag_moved]

@@ -14,15 +14,19 @@ use crate::mailbox::CmdError;
 use crate::module::BoxFuture;
 use crate::module::Ctx;
 use crate::module::Module;
+use crate::util::send_if_listening;
 use touchpad::Fingers;
 use touchpad::Swipe;
 use vertical::Rise;
+
+pub(super) const MODULE: &str = "gesture";
+pub(super) const POINTER_SPEED: &str = "gesture.pointer_speed";
 
 pub(super) struct Gesture;
 
 impl Module for Gesture {
     fn id(&self) -> &'static str {
-        "gesture"
+        MODULE
     }
 
     fn topics(&self) -> Vec<(String, Kind)> {
@@ -35,9 +39,10 @@ impl Module for Gesture {
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
             let (swipes_tx, mut swipes) = mpsc::unbounded_channel();
+            let (speeds_tx, speeds) = mpsc::unbounded_channel();
             thread::Builder::new()
                 .name("gesture".into())
-                .spawn(move || touchpad::follow_swipes(&swipes_tx))?;
+                .spawn(move || touchpad::follow_swipes(&swipes_tx, speeds))?;
             let mut moving = false;
             let mut super_held = false;
             let mut reader_alive = true;
@@ -48,10 +53,16 @@ impl Module for Gesture {
                         Some(Fingers::Rise { fingers, rise }) => publish_rise(&ctx, fingers, rise, &mut super_held),
                         None => reader_alive = false,
                     },
-                    cmd = ctx.cmd() => {
-                        let verb = cmd.verb.clone();
-                        cmd.reply.err(CmdError::unknown(format!("no command {verb}")));
-                    }
+                    cmd = ctx.cmd() => match cmd.args["speed"].as_f64() {
+                        Some(speed) if cmd.verb == POINTER_SPEED && cmd.from.role.is_none() => {
+                            send_if_listening(&speeds_tx, speed);
+                            cmd.reply.send(Ok(json!({})));
+                        }
+                        _ => {
+                            let verb = cmd.verb.clone();
+                            cmd.reply.err(CmdError::unknown(format!("no command {verb}")));
+                        }
+                    },
                 }
             }
         })

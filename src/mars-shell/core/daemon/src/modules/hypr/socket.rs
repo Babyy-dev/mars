@@ -10,8 +10,13 @@ use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
 use tokio::net::UnixStream;
 
+use crate::util::xdg;
+
 const QUERY_TIMEOUT: Duration = Duration::from_millis(500);
 const SET_CURSOR_TIMEOUT: Duration = Duration::from_secs(3);
+const RUN_AGAIN_TIMEOUT: Duration = Duration::from_secs(1);
+const RAN: &str = "ok";
+const CONFIG_FOLDER: &str = "hypr";
 const QUERY_SOCKET: &str = ".socket.sock";
 const EVENT_SOCKET: &str = ".socket2.sock";
 
@@ -78,6 +83,17 @@ pub(crate) async fn set_cursor(theme: &str, size: u32) -> io::Result<String> {
 pub(crate) async fn eval_within(code: &str, limit: Duration) -> io::Result<String> {
     let answer = request_within(&format!("{} {code}", LuaVerb::Eval.as_str()), limit).await?;
     Ok(String::from_utf8_lossy(&answer).trim().to_string())
+}
+
+pub(crate) async fn config_file_runs_again(name: &str) -> io::Result<()> {
+    let file = xdg::config().join(CONFIG_FOLDER).join(name);
+    let code = format!("dofile([[{}]])", file.display());
+    let answer = eval_within(&code, RUN_AGAIN_TIMEOUT).await?;
+    if answer == RAN {
+        Ok(())
+    } else {
+        Err(io::Error::other(answer))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

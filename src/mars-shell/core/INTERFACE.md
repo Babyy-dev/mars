@@ -896,6 +896,41 @@ Glyphs are sent as Nerd Font code points.
   as `solid_apps` rows are. `failed` when Hyprland can't be asked. Asked on each "Add app…"
   click, not a topic: Settings is a `ctl` client, so no `ui.shown` says when the page shows.
 
+### 3.1i2 `input` (Settings > Keyboard & Mouse)
+- Kept in settings.toml's `[input]`: `kb_layout`, `kb_variant`, `kb_options` (xkb lists, comma
+  separated), `kb_model` (never written here), `repeat_rate` (keys a second), `repeat_delay` (ms),
+  `sensitivity` (-1..1, every pointer), `natural_scroll_mouse`, `natural_scroll_touchpad`,
+  `tap_to_click`, `scroll_speed` (the touchpad's `scroll_factor`). `hypr/.config/hypr/input.lua`
+  (keymap) and `input-feel.lua` (repeat, pointer) read them; a key missing is that file's default
+  (repeat 40/600, touchpad natural scrolling and tap on, factor 0.4, the system's keyboard from
+  vconsole.conf / the X11 file).
+- State `input {layouts: [{layout, variant, name}], options: [s], switch_with: s?, caps: s,
+  repeat_rate: i?, repeat_delay: i?, sensitivity: f?, natural_scroll_mouse: b?,
+  natural_scroll_touchpad: b?, tap_to_click: b?, scroll_speed: f?, sensitivity_default: f?,
+  scroll_speed_default: f?, has_touchpad: b}`: what Hyprland
+  has (`getoption`, asked while followed: at follow, after each `input.set` and after each config
+  load), so null when it can't be asked. `layouts` in Hyprland's order (the first is the one in use at login),
+  named from `/usr/share/X11/xkb/rules/base.lst` (a variant missing there takes its layout's name,
+  an unknown layout its code in capitals). `switch_with` is "alt_space", "alt_shift", "ctrl_shift"
+  or "caps" (`grp:*_toggle`), null for none or another `grp:` option; `caps` is "caps", "ctrl",
+  "escape" or "off" (`ctrl:nocaps`, `caps:escape`, `caps:none`). `has_touchpad`: a pointer in
+  `hyprctl devices` whose name has "touchpad".
+- Command `input.set {layouts?: [{layout, variant?}], switch_with?: s, caps?: s, repeat_rate?: i,
+  repeat_delay?: i, sensitivity?: f, natural_scroll_mouse?: b, natural_scroll_touchpad?: b,
+  tap_to_click?: b, scroll_speed?: f}` → `{}` once settings.toml has them and Hyprland has run
+  again the part they touch (`eval dofile`): input.lua for keymap keys (layouts, switch_with,
+  caps), input-feel.lua for the rest; both run even if the first fails. At least one key; anything else is
+  `bad_request`. `layouts`: 1 to 4 different pairs, each listed in base.lst. `repeat_rate` 10..80, `repeat_delay` 150..1000
+  (whole numbers), `sensitivity` -1..1, `scroll_speed` 0.1..2 (kept to hundredths). Any keyboard
+  key writes `kb_options`: Hyprland's options with the switch and Caps Lock ones replaced; two or
+  more layouts keep the `grp:` option in effect or get Alt+Space (Super+Space opens the
+  launcher), one layout drops it, and Caps Lock switching layouts drops its other use. `layouts`
+  also writes `kb_layout` and `kb_variant`. A `sensitivity` is told to `gesture` (3.3), whose
+  swipe tracking reads the pointer speed. A refused `eval` is `failed` with Hyprland's answer,
+  the file already written. Acting.
+- Command `input.layouts {}` → `{layouts: [{layout, variant, name}]}`: every layout and variant in
+  base.lst (variant "" for the layout itself), sorted by name. Read on each ask, never kept.
+
 ### 3.1j `link`
 - Every topic that shows a device (`link`, `link.devices`, the pairing's `asking`) uses snake_case
   fields, `key` for its identifier and `link` (""|"cable"|"wifi"|"wifi_direct") for how it is
@@ -1970,6 +2005,8 @@ placeholder. Nothing runs while the list is empty.
 - Owns: a thread with libinput (path backend) on the touchpad's `/dev/input/eventN` (`input` group),
   the replay of Hyprland 0.57's workspace-swipe moves (`Track`: 5-unit start,
   one-workspace cap, direction lock), options read through `hypr`.
+- Command `gesture.pointer_speed {speed: f}`, internal only (from `input`): the new
+  `input:sensitivity`, set as the touchpad's accel speed before its next events are read.
 - Stream `gesture.swipe {phase: "begin"|"update"|"end", from: i, to: i?, progress: f?}`.
   The ui moves the pill with TRACK.
 - Retries every 30 s without a touchpad; ignores swipes while `$XDG_RUNTIME_DIR/mars-touchpad-off`

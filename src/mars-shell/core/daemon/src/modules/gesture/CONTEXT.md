@@ -12,6 +12,8 @@ hypr/input.lua) does, and no mars process ever did.
 - Its own libinput context (the path backend) on a thread of its own: the same library Hyprland
   reads the touchpad with (aquamarine passes libinput's accelerated deltas), given Hyprland's
   pointer speed (`input:sensitivity` as the accel speed), so the distances are Hyprland's.
+  Read once when the touchpad opens; a change from Settings arrives as `gesture.pointer_speed`
+  (told by `input`, internal only) and is set before the next events are read.
 - The device is read, not grabbed: Hyprland still gets everything. That needs the `input` group;
   without it nothing follows, and the pill moves only when the swipe ends.
 - libinput is loaded with `dlopen` (`libinput.so.10`): no build
