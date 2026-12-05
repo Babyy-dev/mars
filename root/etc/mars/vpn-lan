@@ -15,7 +15,8 @@
 # them. The tunnel's DNS servers are the exception: Mullvad's and Proton's are local addresses,
 # so each gets its own route into the tunnel, which beats the throw. Everything here carries
 # PROTO, so one flush takes it all back, throws first: a DNS query never goes around the tunnel,
-# even for a moment. The kill switch lets the same ranges through.
+# even for a moment. While it's on the kill switch lets the same ranges through (DNS to the
+# local resolver stays plugged); while it's off the kill switch allows only the attached subnet.
 set -euo pipefail
 PATH=/usr/bin
 . /etc/mars/vpn-lib.sh
@@ -31,20 +32,13 @@ for family in -4 -6; do
 done
 [ -e "$mark" ] || exit 0
 
-dns_servers() {
-  local server
-  while read -r server; do
-    [[ $server =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ || ($server == *:* && $server =~ ^[0-9a-fA-F:]+$) ]] &&
-      printf '%s\n' "$server"
-  done < <(config_values dns "/etc/wireguard/$1.conf")
-}
-
 for iface in $(wg show interfaces); do
   [[ $iface =~ $profile_name && -f /etc/wireguard/$iface.conf ]] || continue
   table=$(wg show "$iface" fwmark 2>/dev/null) || continue
   [[ $table =~ $fwmark_number ]] || continue
   table=$((table))
-  mapfile -t dns < <(dns_servers "$iface")
+  servers=$(dns_servers "$iface") || continue
+  mapfile -t dns <<<"$servers"
   for family in -4 -6; do
     [ -n "$(ip "$family" route show table "$table" default dev "$iface")" ] || continue
     if [ "$family" = -4 ]; then ranges=("${lan4[@]}") sep='.'; else ranges=("${lan6[@]}") sep=':'; fi

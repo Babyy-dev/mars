@@ -5,10 +5,20 @@
 # Run by mars-vpn-killswitch@IFACE.service (root/etc/systemd/system), which mars-vpn starts
 # and stops through systemctl (root/etc/polkit-1/rules.d/50-mars-vpn.rules).
 #
-# Still allowed outside the tunnel: loopback, the LAN (private ranges, link-local, multicast),
-# DHCP, and the WireGuard handshake itself (to the profile's endpoints, and anything wg-quick
-# marks with its fwmark). Containers and the hotspot's clients (forwarded traffic) get the
-# same rules, so a hotspot set to go around the VPN goes through it while this is up.
+# Always allowed outside the tunnel: loopback, the tunnel interface, DHCP, IPv6 link-local and
+# multicast (ND), IPv4 link-local and broadcast, and the WireGuard handshake itself (to the
+# profile's endpoints, and anything wg-quick marks with its fwmark). DNS and LLMNR (ports 53 and
+# 5355) to any local address are rejected, except to the profile's own DNS servers, so a tunnel
+# that isn't up can never leak queries to the router's resolver.
+# The rest of the local address space depends on Local Network (/run/mars-vpn/lan, vpn-lan's
+# mark): while it's on, the whole of vpn-lib.sh's lan4/lan6 is allowed (as it goes around the
+# tunnel); while it's off (or the mark can't be read: fail closed), only the subnet the machine
+# is attached to is allowed, and only where it is itself private (each attached prefix is
+# intersected with lan4/lan6), so it can reach its gateway and DHCP while a rogue DHCP/RA that
+# advertises an over-wide on-link prefix still can't open the public internet around the tunnel;
+# the other private ranges are rejected.
+# Containers and the hotspot's clients (forwarded traffic) get the same rules, so a hotspot set
+# to go around the VPN goes through it while this is up.
 # The table is replaced in one nft transaction, so switching profiles never leaves a gap.
 # MARK names the profile whose table is in place, so mars-vpn can tell without asking systemd.
 set -euo pipefail
@@ -19,6 +29,7 @@ mode=${1:-} iface=${2:-}
 conf=/etc/wireguard/$iface.conf
 owner="mars-vpn:$iface"
 mark=/run/mars-vpn/killswitch
+lan_mark=/run/mars-vpn/lan  # vpn-lan's: there while Local Network is on
 
 case $mode in
   down)
@@ -32,7 +43,8 @@ case $mode in
 esac
 
 # Endpoints: the live ones once the tunnel is up (already resolved, and they follow roaming),
-# else the config's, resolving names now.
+# else the config's. vpn-helper checks them and resolves names, and gives back only canonical
+# `ip|ip6 ADDRESS PORT` lines, so nothing from a config reaches nft unchecked.
 endpoints=()
 if ip link show dev "$iface" >/dev/null 2>&1; then
   while read -r _ ep; do
@@ -40,32 +52,76 @@ if ip link show dev "$iface" >/dev/null 2>&1; then
   done < <(wg show "$iface" endpoints 2>/dev/null)
 fi
 if [ ${#endpoints[@]} -eq 0 ]; then
-  while read -r value; do
-    host=${value%:*} port=${value##*:}
-    host=${host#[} host=${host%]}
-    if [[ $host =~ ^[0-9.]+$ || $host == *:* ]]; then
-      endpoints+=("$host:$port")
-    else
-      while read -r addr _; do
-        endpoints+=("$addr:$port")
-      done < <(getent ahosts "$host" | awk '$2 == "DGRAM"' | sort -u)
-    fi
-  done < <(config_values endpoint "$conf")
+  mapfile -t endpoints < <(config_values endpoint "$conf")
 fi
 
 handshake=""
-for ep in "${endpoints[@]}"; do
-  host=${ep%:*} port=${ep##*:}
-  host=${host#[} host=${host%]}
-  [[ $port =~ ^[0-9]+$ ]] || continue
-  if [[ $host == *:* ]]; then
-    handshake+="    ip6 daddr $host udp dport $port accept"$'\n'
-  elif [[ $host =~ ^[0-9.]+$ ]]; then
-    handshake+="    ip daddr $host udp dport $port accept"$'\n'
-  fi
-done
+while read -r family address port; do
+  handshake+="    $family daddr $address udp dport $port accept"$'\n'
+done < <(printf '%s\n' "${endpoints[@]}" | /etc/mars/vpn-helper endpoints)
 fwmark=$(wg show "$iface" fwmark 2>/dev/null || true)
 [[ $fwmark =~ $fwmark_number ]] && handshake+="    meta mark $fwmark accept"$'\n'
+
+# The DNS plug: let DNS and LLMNR (53, 5355) through to the profile's own DNS servers that are
+# local addresses (one elsewhere is reached through the tunnel or not at all), reject them to
+# every other local address. dns_servers drops anything but a bare IP, so only a
+# validated literal is interpolated. Placed before any local-access rule, so it holds whether
+# Local Network is on or off.
+dns_allow=""
+while read -r server; do
+  if [[ $server == *:* ]]; then
+    dns_allow+="    ip6 daddr $server ip6 daddr @lan6 meta l4proto { tcp, udp } th dport { 53, 5355 } accept"$'\n'
+  else
+    dns_allow+="    ip daddr $server ip daddr @lan4 meta l4proto { tcp, udp } th dport { 53, 5355 } accept"$'\n'
+  fi
+done < <(dns_servers "$iface")
+dns_reject="    ip daddr @lan4 meta l4proto { tcp, udp } th dport { 53, 5355 } reject with icmpx admin-prohibited
+    ip6 daddr @lan6 meta l4proto { tcp, udp } th dport { 53, 5355 } reject with icmpx admin-prohibited
+"
+
+# The attached subnets: the kernel's own on-link routes, already masked to the network, minus
+# the tunnel's and loopback's and any route reached through a gateway, so only a directly
+# attached prefix (validated below) is interpolated. The accept also matches @lan4/@lan6, so an
+# attacker-advertised prefix can widen it only within private space, never into the public
+# internet, whatever mask a rogue DHCP/RA hands out.
+attached_subnets() {
+  local family=$1 skip=$2 field prev dev via
+  local -a fields
+  while read -r -a fields; do
+    [[ ${fields[0]:-} == default || ${fields[0]:-} != */* ]] && continue
+    dev="" via=0 prev=""
+    for field in "${fields[@]:1}"; do
+      [[ $prev == dev ]] && dev=$field
+      [[ $field == via ]] && via=1
+      prev=$field
+    done
+    (( via )) && continue
+    [[ -z $dev || $dev == lo || $dev == "$skip" ]] && continue
+    printf '%s\n' "${fields[0]}"
+  done < <(ip "$family" -o route show table main 2>/dev/null)
+}
+
+if [ -e "$lan_mark" ]; then
+  local_access="    ip daddr @lan4 accept
+    ip6 daddr @lan6 accept
+"
+else
+  attached=""
+  cidr4='^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$'
+  cidr6='^[0-9a-fA-F:]+/[0-9]{1,3}$'
+  while read -r cidr; do
+    [[ $cidr =~ $cidr4 ]] && attached+="    ip daddr $cidr ip daddr @lan4 accept"$'\n'
+  done < <(attached_subnets -4 "$iface")
+  while read -r cidr; do
+    [[ $cidr =~ $cidr6 ]] && attached+="    ip6 daddr $cidr ip6 daddr @lan6 accept"$'\n'
+  done < <(attached_subnets -6 "$iface")
+  local_access="$attached    ip daddr { 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 } accept
+    ip6 daddr { fe80::/10, ff00::/8 } accept
+    ip daddr @lan4 reject with icmpx admin-prohibited
+    ip6 daddr @lan6 reject with icmpx admin-prohibited
+"
+fi
+policy="$dns_allow$dns_reject$local_access"
 
 nft -f - <<EOF
 table inet mars_vpn
@@ -86,17 +142,13 @@ table inet mars_vpn {
     oifname "$iface" accept
 $handshake    udp sport 68 udp dport 67 accept
     udp sport 546 udp dport 547 accept
-    ip daddr @lan4 accept
-    ip6 daddr @lan6 accept
-    reject with icmpx admin-prohibited
+$policy    reject with icmpx admin-prohibited
   }
   chain forward {
     type filter hook forward priority filter; policy accept;
     oifname "$iface" accept
     iifname "$iface" accept
-    ip daddr @lan4 accept
-    ip6 daddr @lan6 accept
-    reject with icmpx admin-prohibited
+$policy    reject with icmpx admin-prohibited
   }
 }
 EOF

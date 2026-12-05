@@ -1,21 +1,29 @@
 #!/usr/bin/python3 -I
 """mars-vpn's root half for profiles (mars-vpn runs it through pkexec, so it asks for a password).
 
-  vpn-helper import NAME FILE [NAME FILE...]   install WireGuard configs as /etc/wireguard/NAME.conf
-                                               (replacing any of that name)
+  vpn-helper import NAME...                    install WireGuard configs as /etc/wireguard/NAME.conf
+                                               (replacing any of that name); stdin holds the
+                                               configs in NAME order, separated by NUL bytes
   vpn-helper remove NAME...                    disconnect and delete profiles
   vpn-helper index                             rewrite the profile list (root/apply.sh runs this)
+  vpn-helper endpoints                         Endpoint values on stdin, one per line, to
+                                               `ip|ip6 ADDRESS PORT` lines, host names resolved
+                                               (vpn-killswitch builds its nft rules from them)
+  vpn-helper addresses                         values on stdin, one per line, to the IP addresses
+                                               among them (what vpn-lib.sh's dns_servers gives)
 
 /etc/wireguard is root-only because the configs hold private keys, so mars-vpn can't list
 it: this keeps a world-readable list of what's there, minus the keys, in INDEX.
 A config that runs commands (PreUp/PostUp/PreDown/PostDown) is refused: wg-quick would run
 them as root on every connect. Install one like that by hand if you trust it.
+The configs arrive on stdin, never as paths: root opens no file the caller chose.
 """
 
 import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -30,6 +38,11 @@ PEER_KEYS = {"publickey", "presharedkey", "allowedips", "endpoint", "persistentk
 PROTON_DNS, MULLVAD_NET = "10.2.0.1", ipaddress.ip_network("10.64.0.0/10")
 WARP_HOST = "engage.cloudflareclient.com"
 WARP_NETS = [ipaddress.ip_network("162.159.192.0/22"), ipaddress.ip_network("2606:4700:d0::/48")]
+CONFIG_LIMIT = 64 * 1024  # bytes per config, as mars-vpn caps them before sending
+NETWORK = re.compile(r"[0-9A-Fa-f.:]+(/[0-9]{1,3})?")
+LABEL = r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+HOSTNAME = re.compile(rf"(?=.{{1,253}}$){LABEL}(\.{LABEL})*\.?")
+SEARCH_DOMAIN = re.compile(r"(?![0-9.]+$)[A-Za-z0-9_][A-Za-z0-9_.-]{0,252}")
 
 
 def fail(msg: str) -> None:
@@ -38,16 +51,22 @@ def fail(msg: str) -> None:
 
 
 def parse(text: str) -> tuple[dict, list[dict], list[str]]:
-    """-> ([Interface] keys, [Peer] sections, comments); keys are lowercased, values lists."""
+    """-> ([Interface] keys, [Peer] sections, comments); keys are lowercased, values lists.
+
+    Lines end where wg-quick ends them, at a newline only, and a line that isn't a comment is
+    plain ASCII with no control character: so no value can hold a second line for wg-quick.
+    """
     iface, peers, comments, section = None, [], [], None
-    for n, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
+    for n, raw in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        line = raw.strip(" \t")
         if line.startswith("#"):
             comments.append(line.lstrip("# ").strip())
             continue
-        line = line.split("#", 1)[0].strip()
+        line = line.split("#", 1)[0].strip(" \t")
         if not line:
             continue
+        if not line.isascii() or any(c != "\t" and not c.isprintable() for c in line):
+            raise ValueError(f"line {n}: not plain text")
         if m := re.fullmatch(r"\[(\w+)\]", line):
             name = m[1].lower()
             if name == "interface":
@@ -71,11 +90,112 @@ def parse(text: str) -> tuple[dict, list[dict], list[str]]:
         raise ValueError("no [Interface] with a PrivateKey")
     if not peers or any("publickey" not in p for p in peers):
         raise ValueError("no [Peer] with a PublicKey")
+    check_addresses(iface, peers)
     return iface, peers, comments
+
+
+def unscoped(address: str, kind=ipaddress.ip_address):
+    """An IP address without a zone id (fe80::1%eth0): nft and wg-quick have no use for one."""
+    parsed = kind(address)
+    if getattr(parsed, "scope_id", None) is not None:
+        raise ValueError(f"{address!r} has a zone id")
+    return parsed
+
+
+def plain_address(value: str) -> str:
+    """The IP address as nft and ip take it, or "" when the value isn't one."""
+    try:
+        address = unscoped(value)
+    except ValueError:
+        return ""
+    return nft_address(address).split()[1] if "." in str(address) and address.version == 6 else str(address)
+
+
+def endpoint_parts(endpoint: str) -> tuple[str, int, bool]:
+    """-> (host, port, whether the host is an IP address, then in canonical form)."""
+    host, colon, port = endpoint.rpartition(":")
+    if not colon or not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise ValueError(f"Endpoint {endpoint!r} needs a port from 1 to 65535")
+    bracketed = host.startswith("[") and host.endswith("]")
+    try:
+        if bracketed:
+            return str(unscoped(host[1:-1], ipaddress.IPv6Address)), int(port), True
+        return str(unscoped(host, ipaddress.IPv4Address)), int(port), True
+    except ValueError:
+        pass
+    if not bracketed and HOSTNAME.fullmatch(host) and not re.fullmatch(r"[0-9.]+", host):
+        return host, int(port), False
+    raise ValueError(f"Endpoint {endpoint!r} isn't an IP address or host name")
+
+
+def check_network(key: str, value: str, kind) -> None:
+    """Address and AllowedIPs: an address with an optional /N (wg-quick takes no netmasks)."""
+    try:
+        if not NETWORK.fullmatch(value):
+            raise ValueError
+        kind(value)
+    except ValueError:
+        raise ValueError(f"{key} {value!r} isn't an IP address with an optional /N") from None
+
+
+def check_addresses(iface: dict, peers: list[dict]) -> None:
+    for address in words(iface.get("address", [])):
+        check_network("Address", address, ipaddress.ip_interface)
+    for server in words(iface.get("dns", [])):
+        if not plain_address(server) and not SEARCH_DOMAIN.fullmatch(server):
+            raise ValueError(f"DNS {server!r} isn't an IP address or a search domain")
+    for peer in peers:
+        for endpoint in peer.get("endpoint", []):
+            endpoint_parts(endpoint)
+        for allowed in split(peer.get("allowedips", [])):
+            check_network("AllowedIPs", allowed, lambda value: ipaddress.ip_network(value, strict=False))
+
+
+def resolved(host: str) -> list[str]:
+    """What getent ahosts gives for UDP, minus anything with a zone id."""
+    try:
+        found = socket.getaddrinfo(host, None, type=socket.SOCK_DGRAM)
+    except (OSError, UnicodeError):
+        return []
+    addresses = set()
+    for *_, sockaddr in found:
+        try:
+            addresses.add(unscoped(sockaddr[0]))
+        except ValueError:
+            pass
+    return sorted(addresses, key=lambda a: (a.version, a))
+
+
+def nft_address(address) -> str:
+    """`ip ADDRESS` or `ip6 ADDRESS`, the IPv6 one as eight hex groups (no dotted tail)."""
+    if address.version == 4:
+        return f"ip {address}"
+    return "ip6 " + ":".join(address.packed[i:i + 2].hex() for i in range(0, 16, 2))
+
+
+def handshake_rules(endpoints: list[str]) -> list[str]:
+    """`ip|ip6 ADDRESS PORT` per address an endpoint reaches, for the kill switch's nft rules."""
+    rules = []
+    for endpoint in endpoints:
+        try:
+            host, port, literal = endpoint_parts(endpoint)
+        except ValueError as e:
+            print(f"vpn-helper: {e}", file=sys.stderr)
+            continue
+        addresses = [ipaddress.ip_address(host)] if literal else resolved(host)
+        for address in addresses:
+            if (rule := f"{nft_address(address)} {port}") not in rules:
+                rules.append(rule)
+    return rules
 
 
 def split(values: list[str]) -> list[str]:
     return [v.strip() for value in values for v in value.split(",") if v.strip()]
+
+
+def words(values: list[str]) -> list[str]:
+    """Address and DNS values as wg-quick splits them: at commas and at blanks."""
+    return [word for value in values for word in re.split(r"[,\s]+", value) if word]
 
 
 def is_warp(endpoint: str) -> bool:
@@ -89,7 +209,7 @@ def is_warp(endpoint: str) -> bool:
 def describe(name: str, text: str) -> dict:
     """The index entry: what mars-vpn shows and the kill switch needs, nothing secret."""
     iface, peers, comments = parse(text)
-    address, dns = split(iface.get("address", [])), split(iface.get("dns", []))
+    address, dns = words(iface.get("address", [])), words(iface.get("dns", []))
     allowed = split(sum((p.get("allowedips", []) for p in peers), []))
     endpoints = [p["endpoint"][0] for p in peers if "endpoint" in p]
     provider = ""
@@ -109,7 +229,7 @@ def describe(name: str, text: str) -> dict:
         "provider": provider,
         "endpoints": endpoints,
         "address": address,
-        "dns": [d for d in dns if re.fullmatch(r"[0-9a-fA-F.:]+", d)],
+        "dns": [server for d in dns if (server := plain_address(d))],
         "full": "0.0.0.0/0" in allowed or "::/0" in allowed,  # all traffic, not just a subnet
     }
 
@@ -131,21 +251,37 @@ def write_index() -> None:
     os.replace(f.name, INDEX)
 
 
-def install(name: str, src: str) -> None:
+def read_configs(names: list[str]) -> list[str]:
+    limit = CONFIG_LIMIT * len(names) + len(names) - 1
+    data = sys.stdin.buffer.read(limit + 1)
+    if len(data) > limit:
+        fail("the configs are too big")
+    configs = data.split(b"\0")
+    if len(configs) != len(names):
+        fail(f"{len(names)} names but {len(configs)} configs")
+    texts = []
+    for name, config in zip(names, configs):
+        if len(config) > CONFIG_LIMIT:
+            fail(f"{name}: bigger than {CONFIG_LIMIT // 1024} KiB")
+        try:
+            texts.append(config.decode())
+        except UnicodeDecodeError:
+            fail(f"{name}: not text")
+    return texts
+
+
+def install(name: str, text: str) -> None:
     if not NAME.fullmatch(name):
         fail(f"{name!r}: names are 1-15 letters, digits or _=+.-")
     dest = WG_DIR / f"{name}.conf"  # an existing one is replaced: re-importing updates its keys
     try:
-        text = Path(src).read_text()
         iface, _, _ = parse(text)
-    except (OSError, UnicodeDecodeError) as e:
-        fail(f"{src}: {e}")
     except ValueError as e:
-        fail(f"{src}: {e}")
+        fail(f"{name}: {e}")
     if hooks := sorted(k for k in iface if k in HOOKS):
-        fail(f"{src}: runs commands as root on connect ({', '.join(hooks)}); not importing it")
+        fail(f"{name}: runs commands as root on connect ({', '.join(hooks)}); not importing it")
     if any(v.lower() == "true" for v in iface.get("saveconfig", [])):
-        fail(f"{src}: SaveConfig = true would let wg-quick rewrite it; not importing it")
+        fail(f"{name}: SaveConfig = true would let wg-quick rewrite it; not importing it")
     WG_DIR.mkdir(mode=0o700, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=WG_DIR, delete=False) as f:
         os.fchmod(f.fileno(), 0o600)
@@ -164,13 +300,14 @@ def remove(name: str) -> None:
 def main(args: list[str]) -> int:
     if os.geteuid() != 0:
         fail("runs as root (mars-vpn calls it through pkexec)")
-    if args[:1] == ["import"] and len(args) >= 3 and len(args) % 2 == 1:
-        pairs = list(zip(args[1::2], args[2::2]))
-        if len({n for n, _ in pairs}) != len(pairs):
+    if args[:1] == ["import"] and len(args) >= 2:
+        names = args[1:]
+        if len(set(names)) != len(names):
             fail("the same name twice")
+        texts = read_configs(names)
         try:
-            for name, src in pairs:
-                install(name, src)
+            for name, text in zip(names, texts):
+                install(name, text)
         finally:
             write_index()
         return 0
@@ -183,6 +320,16 @@ def main(args: list[str]) -> int:
         return 0
     if args == ["index"]:
         write_index()
+        return 0
+    if args == ["endpoints"]:
+        endpoints = [line.strip() for line in sys.stdin.read(CONFIG_LIMIT).splitlines() if line.strip()]
+        for rule in handshake_rules(endpoints):
+            print(rule)
+        return 0
+    if args == ["addresses"]:
+        for value in sys.stdin.read(CONFIG_LIMIT).split():
+            if address := plain_address(value):
+                print(address)
         return 0
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2
