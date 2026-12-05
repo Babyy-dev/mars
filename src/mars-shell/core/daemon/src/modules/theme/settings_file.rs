@@ -79,6 +79,8 @@ pub(in crate::modules) const POINTER_COLOUR: &str = "colour";
 pub(in crate::modules) const POINTER_FILL: &str = "fill";
 pub(in crate::modules) const POINTER_OUTLINE: &str = "outline";
 pub(in crate::modules) const POINTER_SIZE: &str = "size";
+pub(in crate::modules) const CLOCK: &str = "clock";
+pub(in crate::modules) const CLOCK_HOURS24: &str = "hours24";
 pub(in crate::modules) const IDLE: &str = "idle";
 pub(in crate::modules) const IDLE_DIM: &str = "dim";
 pub(in crate::modules) const IDLE_LOCK: &str = "lock";
@@ -306,6 +308,17 @@ pub(in crate::modules) struct PointerSetting {
     pub size: Option<i64>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::modules) struct ClockSetting {
+    pub hours24: bool,
+}
+
+impl Default for ClockSetting {
+    fn default() -> ClockSetting {
+        ClockSetting { hours24: true }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::modules) struct IdleSetting {
     pub dim: Option<i64>,
@@ -335,6 +348,7 @@ pub(in crate::modules) struct Settings {
     pub terminal: TerminalSetting,
     pub corners: BTreeMap<String, i64>,
     pub pointer: PointerSetting,
+    pub clock: ClockSetting,
     pub idle: IdleSetting,
     pub battery: BatterySetting,
 }
@@ -481,6 +495,10 @@ fn settings_in(document: &DocumentMut) -> Settings {
         },
         corners: integers_in(document.get(CORNERS).and_then(Item::as_table)),
         pointer: pointer_in(document.get(POINTER).and_then(Item::as_table)),
+        clock: ClockSetting {
+            hours24: flag_in(document.get(CLOCK).and_then(Item::as_table), CLOCK_HOURS24)
+                .unwrap_or(ClockSetting::default().hours24),
+        },
         idle: idle_in(document.get(IDLE).and_then(Item::as_table)),
         battery: battery_in(document.get(BATTERY).and_then(Item::as_table)),
     }

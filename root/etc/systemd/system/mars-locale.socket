@@ -1,0 +1,14 @@
+[Unit]
+Description=mars locale: making the locales the system's language and formats need, for wheel
+Documentation=file:///etc/mars/locale
+
+[Socket]
+ListenStream=/run/mars/locale.sock
+SocketGroup=wheel
+SocketMode=0660
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

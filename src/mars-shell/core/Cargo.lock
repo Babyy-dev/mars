@@ -970,6 +970,7 @@ dependencies = [
  "log",
  "mars-core-proto",
  "mars-fetch",
+ "mars-picture",
  "mars-textmatch",
  "mars-wallpaper-collections",
  "md-5",

@@ -25,7 +25,7 @@ const OBJECT_SIGNAL_QUEUE: usize = 1024;
 const BURST_GAP: Duration = Duration::from_millis(5);
 const ROOT: &str = "/";
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+pub(crate) const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 fn json_properties(properties: &Properties) -> Map<String, Value> {
     properties

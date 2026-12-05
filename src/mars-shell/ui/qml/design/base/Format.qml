@@ -6,7 +6,10 @@ QtObject {
     id: format
 
     readonly property string datePattern: "ddd d MMM"
-    readonly property string timePattern: "HH:mm"
+    readonly property Topic regionTopic: Topic { name: "region" }
+    readonly property bool hours24: regionTopic.data.hours24 ?? true
+    readonly property string timePattern: hours24 ? "HH:mm" : "h:mm AP"
+    readonly property string clockPattern: hours24 ? "%H:%M" : "%-I:%M"
     readonly property real dayMs: 86400000
     readonly property real hourMs: 3600000
     readonly property int dateFromDays: 7

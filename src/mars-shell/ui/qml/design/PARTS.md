@@ -163,8 +163,9 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   `diameter` sizes the disc and the glyph with it.
 - `Format` (singleton) is where text for a time comes from: `clock` (m:ss, h:mm:ss from an hour),
   `duration` ("30 min", "2 h 5 min", "7 days"), `ago`, `day` (Today / Tomorrow / Yesterday, else
-  "ddd d MMM"), `timeOfDay`, `dateTime`. Time of day is 24-hour, set once by `timePattern`; the
-  bar and lock clocks (`Clock.format`) use the same hours.
+  "ddd d MMM"), `timeOfDay`, `dateTime`. Time of day is 24-hour unless the `region` topic's
+  `hours24` is off (`Format.hours24`, `timePattern`); the bar and lock clocks (`Clock.format`)
+  take `clockPattern`.
 - Raw codepoints live only in `Tokens` as `glyph*`; one codepoint has one name.
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
   `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside

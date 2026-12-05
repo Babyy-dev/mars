@@ -38,6 +38,8 @@ adwaita-cursors
 # saved passwords for apps (the Secret Service): the login keyring unlocks with the login
 # password (root/etc/pam.d/login), and mars-core draws its prompts
 gnome-keyring
+# accounts for Settings > Users (adding, removing, names, pictures; polkit decides)
+accountsservice
 # clipboard, notifications
 cliphist wl-clipboard libnotify
 # opening a link or file when no app is set for it: the xdg-open shim and mars-core run the

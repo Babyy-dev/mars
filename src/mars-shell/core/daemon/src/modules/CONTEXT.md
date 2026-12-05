@@ -446,6 +446,16 @@ The authentication agent; its own CONTEXT.md.
 
 gnome-keyring's password prompter, drawn by the polkit sheet; its own CONTEXT.md.
 
+## region (region/, its own CONTEXT.md, INTERFACE 3.25b)
+
+Settings > Date & Language and the clock's hours: timedate1 for the time, a root helper for
+the locale, settings.toml's `[clock]` for 24-hour.
+
+## users (users/, its own CONTEXT.md, INTERFACE 3.25c)
+
+Settings > Users: accounts-daemon for the accounts, `passwd` for your own password. Nothing
+runs while no `users/*` topic is followed.
+
 ## test (test.rs)
 
 The test profile's modules (`test`, `test2`): one topic of each kind, a family with arguments

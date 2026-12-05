@@ -3029,6 +3029,60 @@ State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_
   "Setup applied" / "Setup applied, with problems".
 - The state survives a ui restart in the middle of setup.sh.
 
+### 3.25b `region`
+- State `region {time_zone: s, time_zone_city: s?, time_zone_offset: s?, ntp: b,
+  ntp_available: b, hours24: b, language: s, language_name: s, formats: s, formats_name: s}`.
+  `time_zone` is an IANA id ("Asia/Kolkata"), `time_zone_offset` "UTC+5:30" / "UTC-3" / "UTC"
+  (null for a zone tzdb doesn't know). `language` is LANG, `formats` LC_TIME (LANG when
+  unset), both as `/usr/share/i18n/SUPPORTED` names; `*_name` "English (India)". `hours24` is
+  settings.toml's `[clock] hours24` (true when absent): the bar and lock clocks follow it.
+  Starts from files only; `ntp` and `ntp_available` stay false and `*_name` empty until
+  `region.read` (modules/region/CONTEXT.md).
+- Command `region.read {}` → `{}`: reads timedate1 (starting it) and the locale names into the
+  state. Not acting; never waits behind a `region.set` still running.
+- Command `region.set {time_zone?: s, ntp?: b, hours24?: b, language?: s, formats?: s}` → `{}`
+  once the state shows it. `time_zone`/`ntp` through timedate1 (polkit may ask for a
+  password: a dismissed ask is `denied`); `language`/`formats` made by `/etc/mars/locale` when
+  missing, then set through locale1 SetLocale (polkit asks; dismissed is `denied`; takes effect
+  at next sign-in; a name not listed is `not_found`, the socket missing `unavailable`); an
+  omitted one of the two keeps its current value, and `formats` alone with no LANG set becomes
+  LANG too. `hours24` is saved last, only when the rest succeeded. A second change of zone,
+  network time or locale while one runs is `busy`. Acting. Up to 6 min (password asks, then
+  localedef).
+- Command `region.zones {}` → `{zones: [{id, city, area, offset, search}]}`: timedate1's
+  ListTimezones, sorted by city; `area` the rest of the id ("America · Argentina"), `search`
+  the lower-cased words to match typing against. Not acting.
+- Command `region.locales {}` → `{locales: [{id, name, search}]}`: SUPPORTED's UTF-8 names,
+  sorted by name. Not acting.
+
+### 3.25c `users`
+Settings > Users through accounts-daemon (modules/users/CONTEXT.md). Nothing runs while no
+`users/*` topic is followed.
+- State `users/all {me: {uid, name, full_name, picture, admin}, others: [same], unavailable?: s}`:
+  `name` the user name, `picture` accounts-daemon's copy of the picture (a path, "" when none;
+  the path stays the same when the picture changes), `admin` account type Administrator.
+  `others` are the other non-system accounts by user name. Read on open and again on each
+  change accounts-daemon signals while followed. Without accounts-daemon: `me` null,
+  `unavailable` its error.
+- Every command below is acting (`denied` on a dev core) and has no timeout (a polkit ask can
+  wait). A dismissed or refused ask is `denied`; accounts-daemon's other errors `failed`.
+- `users.set_name {name}` → `{}`: your full name (trimmed).
+- `users.set_picture {path?}` → `{path: s|null}`: without `path` core opens the file chooser
+  (Pictures, jpg/png); `null` when cancelled. Also copied to `~/.face`. Over 1 MB, core
+  shrinks it (480 px longest side) before handing it to accounts-daemon.
+- `users.password {old, new}` → `{}`: runs `passwd` for you, so PAM checks `old` and the
+  system's rules check `new`; the login keyring follows if it had the old password.
+  `wrong_password` when PAM says `old` is wrong, `refused` with passwd's reason ("BAD PASSWORD: …"), `bad_request` for an empty `new`.
+- `users.add {full_name, name, password, admin}` → `{name}`: `name` must match
+  `^[a-z_][a-z0-9_-]{0,31}$` (`bad_request`); the password is hashed (yescrypt) in core. If
+  the password can't be set, the new account is removed again and the answer is `failed`.
+- `users.remove {uid}` → `{}`: the home folder stays.
+- `users.set_admin {uid, on}` → `{}`.
+- `remove` and `set_admin` are for others only: your own uid, or leaving no administrator, is
+  `refused`; an unknown uid `not_found`. They run one at a time, each checking right before
+  its call.
+- The passwords never reach a topic, a reply, an error or the log (cmdlog redacts them).
+
 ### 3.26 Command lines (ctl)
 `mars-core-ctl` (Rust, std only, fast start): `sub TOPIC…` (prints JSON lines), `call CMD [k=v…|JSON]`,
 `snap TOPIC`, `topics`, plus the old command lines as subcommands so the shims become one line each:
@@ -3118,7 +3172,7 @@ When unsure: core. Moving code from core to the ui later is cheaper than keeping
 - Passwords, passphrases and PINs pass through core memory only: from `prompt.answer` (or
   `wifi.join_hidden`) to the helper or the D-Bus reply. Never in a topic, a reply, or a log line.
   The command logger redacts `prompt.answer`, `wifi.join_hidden.password`, `hotspot.set.password`,
-  `inbox.call_method` args of `Password`.
+  `inbox.call_method` args of `Password`, `users.password` and `users.add.password`.
 - Written to disk only here: `hotspot.json` (0600), the VPN import work dir in
   tmpfs (0700, removed after), the calendars file (0600). The calendar URLs never leave core.
 - The hotspot password is in the `hotspot` topic because the panel shows it.

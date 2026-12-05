@@ -1,14 +1,22 @@
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use thiserror::Error;
 use tokio::time;
 use zbus::Connection;
 use zbus::proxy::MethodFlags;
-use zbus::zvariant::{DynamicType, Value};
+use zbus::zvariant::{DynamicType, Type, Value};
 
-use super::objmgr;
+use super::objmgr::{self, PROPERTIES};
+use crate::mailbox::CmdError;
 
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const FAILED: &str = "failed";
+const DENIED: [&str; 4] = [
+    "AccessDenied",
+    "InteractiveAuthorizationRequired",
+    "PermissionDenied",
+    "NotAuthorized",
+];
 
 #[derive(Debug, Error)]
 pub(crate) enum CallError {
@@ -26,6 +34,21 @@ impl CallError {
         match self {
             CallError::Remote { name, .. } => name.rsplit('.').next().unwrap_or_default(),
             CallError::TimedOut(_) | CallError::Bus(_) => "",
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn is_denied(&self) -> bool {
+        DENIED.contains(&self.short_name())
+    }
+}
+
+impl From<&CallError> for CmdError {
+    fn from(error: &CallError) -> CmdError {
+        if error.is_denied() {
+            CmdError::denied(error.to_string())
+        } else {
+            CmdError::new(FAILED, error.to_string())
         }
     }
 }
@@ -54,6 +77,54 @@ enum ServiceStart {
     WhenNotRunning,
 }
 
+#[derive(Clone, Copy)]
+enum PasswordAsk {
+    Never,
+    Allowed,
+}
+
+pub(crate) struct Call<'a> {
+    method: &'a str,
+    within: Duration,
+    start: ServiceStart,
+    password: PasswordAsk,
+}
+
+impl Call<'_> {
+    #[must_use]
+    pub(crate) fn may_ask_password(method: &str, within: Duration) -> Call<'_> {
+        Call {
+            method,
+            within,
+            start: ServiceStart::WhenNotRunning,
+            password: PasswordAsk::Allowed,
+        }
+    }
+}
+
+pub(crate) async fn answered<B, R>(
+    connection: &Connection,
+    target: &Target<'_>,
+    call: &Call<'_>,
+    body: &B,
+) -> Result<R, CallError>
+where
+    B: serde::Serialize + DynamicType,
+    R: DeserializeOwned + Type,
+{
+    let proxy = objmgr::plain(connection, target.service, target.path, target.interface).await?;
+    let flags = [
+        matches!(call.start, ServiceStart::Never).then_some(MethodFlags::NoAutoStart),
+        matches!(call.password, PasswordAsk::Allowed).then_some(MethodFlags::AllowInteractiveAuth),
+    ];
+    let answer =
+        proxy.call_with_flags::<_, B, R>(call.method, flags.into_iter().flatten().collect(), body);
+    let reply = time::timeout(call.within, answer)
+        .await
+        .map_err(|_| CallError::TimedOut(call.within))??;
+    Ok(reply.expect("a call without NoReplyExpected always waits for its reply"))
+}
+
 pub(crate) async fn call<B>(
     connection: &Connection,
     target: &Target<'_>,
@@ -68,6 +139,7 @@ where
         method,
         within,
         start: ServiceStart::Never,
+        password: PasswordAsk::Never,
     };
     answered(connection, target, &call, body).await
 }
@@ -86,44 +158,9 @@ where
         method,
         within,
         start: ServiceStart::WhenNotRunning,
+        password: PasswordAsk::Never,
     };
     answered(connection, target, &call, body).await
-}
-
-struct Call<'a> {
-    method: &'a str,
-    within: Duration,
-    start: ServiceStart,
-}
-
-async fn answered<B>(
-    connection: &Connection,
-    target: &Target<'_>,
-    call: &Call<'_>,
-    body: &B,
-) -> Result<(), CallError>
-where
-    B: serde::Serialize + DynamicType,
-{
-    let Call {
-        method,
-        within,
-        start,
-    } = *call;
-    let proxy = objmgr::plain(connection, target.service, target.path, target.interface).await?;
-    let answer = async {
-        match start {
-            ServiceStart::Never => proxy
-                .call_with_flags::<_, B, ()>(method, MethodFlags::NoAutoStart.into(), body)
-                .await
-                .map(drop),
-            ServiceStart::WhenNotRunning => proxy.call::<_, B, ()>(method, body).await,
-        }
-    };
-    time::timeout(within, answer)
-        .await
-        .map_err(|_| CallError::TimedOut(within))??;
-    Ok(())
 }
 
 pub(crate) async fn set_flag(

@@ -18,7 +18,7 @@ statement, as GTK's CSS reads it, so `border_glow`'s `rgba(136, 192, 208, 0.682)
 writer: `[theme]` from `theme.set`, `[wallpaper]` from the wallpaper module, `[browser]` and
 `[browser.site]` from the apps module, `[fonts.text]` and `[fonts.code]` from the fonts
 module, `[terminal]` from the terminal module, `[corners]` from the corners module, `[pointer]` from the
-pointer module. mars-theme (Python, `mars/.local/share/mars/bin/mars-theme`) only reads `[theme] scheme,
+pointer module, `[clock]` from the region module. mars-theme (Python, `mars/.local/share/mars/bin/mars-theme`) only reads `[theme] scheme,
 accent`, `[wallpaper] file`, `[browser]`, `[fonts]`, `[terminal]` and `[corners]` and renders every app's colours and fonts. Tables core doesn't know stay as they are,
 comments included (toml_edit, not a re-serialised map). A write takes an flock on the
 `~/.config/mars` folder (the file itself is replaced by rename, so its inode can't carry the

@@ -161,6 +161,18 @@ when the service's name changes owner. A burst of signals within 5 ms is one upd
   GET_INVALIDATED_PROPERTIES.
 - `DBUS_SYSTEM_BUS_ADDRESS` (the tests' private bus) wins over the system's.
 
+## Method calls (bus_call.rs) and root sockets (root_socket.rs)
+
+- `answered` is the one call path: a `Call` says whether the service may be started and whether
+  polkit may ask (`Call::may_ask_password` sets ALLOW_INTERACTIVE_AUTHORIZATION, so polkit asks
+  for a password through mars-core's agent). `call` / `call_starting_service` are its unit
+  cases without an ask. All take a deadline: give one that covers the password ask.
+- `CallError::is_denied()` is a refusal by polkit or the service (AccessDenied,
+  InteractiveAuthorizationRequired, PermissionDenied, NotAuthorized): a dismissed ask.
+  `CmdError::from(&CallError)` answers it as `denied`, anything else as `failed`.
+- `root_socket::asked` sends one request line to a socket-activated root helper
+  (`/etc/mars/power`, `/etc/mars/locale`) and reads one answer line: "ok", or the reason.
+
 ## inotify (inotify.rs)
 
 Reads until EAGAIN so one wake-up returns every event the kernel has.

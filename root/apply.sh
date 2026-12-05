@@ -278,7 +278,7 @@ if [ "$mode" = check ]; then
     systemctl is-enabled -q $unit 2>/dev/null || pending+=("enable $unit (the last boot's /tmp is deleted after the boot, not during it)")
   done
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
-  for socket in "mars-energy.socket (energy readings for Activity)" "mars-power.socket (power mode and charge limit)"; do
+  for socket in "mars-energy.socket (energy readings for Activity)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)"; do
     systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
     systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
   done
@@ -533,7 +533,7 @@ changed_sockets=" "
 for f in "${old_oomd_files[@]}"; do
   [ -e "$f" ] && rm -f "$f" && units=1
 done
-for socket in mars-energy.socket mars-power.socket; do
+for socket in mars-energy.socket mars-power.socket mars-locale.socket; do
   changed root/etc/systemd/system/$socket && changed_sockets+="$socket "
 done
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
@@ -556,8 +556,10 @@ fi
 # connects. mars-energy.socket: one reading of the energy counters (/etc/mars/energy), at most
 # once a second, for Activity. mars-power.socket: the power mode, the charge limit and the
 # firmware switches, written for wheel (/etc/mars/power checks each against what the machine
-# offers), for the power panel. A changed socket file takes effect once the socket restarts.
-for socket in mars-energy.socket mars-power.socket; do
+# offers), for the power panel. mars-locale.socket: the language and formats, generated and set
+# for wheel (/etc/mars/locale takes only a UTF-8 locale glibc lists), for Settings > Date &
+# Language. A changed socket file takes effect once the socket restarts.
+for socket in mars-energy.socket mars-power.socket mars-locale.socket; do
   systemctl is-enabled -q $socket || systemctl enable -q $socket
   if [[ $changed_sockets == *" $socket "* ]] || ! systemctl is-active -q $socket; then
     systemctl restart $socket || pkg_failed=1
@@ -605,7 +607,7 @@ if [ -e $address_kept ]; then
   done
   [ $iwd = 1 ] && systemctl try-restart iwd
 fi
-# the lock screen's PAM service: read at each unlock, nothing to reload
+# PAM services (login, the lock screen, passwd): read at each use, nothing to reload
 for src in root/etc/pam.d/*; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done

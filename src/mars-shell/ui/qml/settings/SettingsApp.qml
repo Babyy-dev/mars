@@ -31,6 +31,8 @@ AppWindow {
         { key: "activity", name: "Activity", glyph: Tokens.glyphActivity, heading: "System", page: activityPage },
         { key: "game", name: "Play", glyph: Tokens.glyphGame, heading: "System", page: gamePage },
         { key: "lock", name: "Lock & Sleep", glyph: Tokens.glyphLocked, heading: "System", page: lockPage },
+        { key: "region", name: "Date & Language", glyph: Tokens.glyphEarth, heading: "System", page: regionPage },
+        { key: "users", name: "Users", glyph: Tokens.glyphAccounts, heading: "System", page: usersPage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
@@ -153,6 +155,15 @@ AppWindow {
     Component {
         id: lockPage
         LockPage {}
+    }
+
+    Component {
+        id: regionPage
+        RegionPage {}
+    }
+    Component {
+        id: usersPage
+        UsersPage {}
     }
 
     Component {

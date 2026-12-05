@@ -43,6 +43,7 @@ mod portal;
 mod power;
 mod props;
 mod record;
+mod region;
 mod session;
 mod settings;
 mod setup;
@@ -53,6 +54,7 @@ mod terminal;
 mod test;
 pub(super) mod theme;
 mod trash;
+mod users;
 mod vpn;
 pub(super) mod wallpaper;
 mod wifi;
@@ -131,6 +133,8 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
         Arc::new(keyring::Keyring),
+        Arc::new(users::Users),
+        Arc::new(region::Region),
     ];
     modules.extend(file_modules());
     modules

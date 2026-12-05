@@ -1,0 +1,171 @@
+#!/usr/bin/python3 -I
+"""The locales the system's language and formats need, made as root.
+
+mars-locale.socket runs this once per connection (wheel may connect). It reads one line,
+"LANGUAGE FORMATS", two locale names as /usr/share/i18n/SUPPORTED lists them with the UTF-8
+character set, and answers one line: "ok", or why not. mars-core's region module is the caller;
+it then sets them through localed itself, where polkit asks for the password.
+
+Only a name missing from the locale archive is made, one localedef each, so the rest of the
+archive stays (locale-gen would remove it and remake every turned-on locale). Each name's own
+line in /etc/locale.gen is turned on, so a later locale-gen keeps it. A locale this helper made
+earlier (listed in /var/lib/mars-locale/made, the unit's StateDirectory) that is neither asked
+for nor set in /etc/locale.conf now is turned off there and removed from the archive again;
+locales the system had before are never touched. A name SUPPORTED doesn't list with UTF-8 is
+refused.
+"""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+
+SUPPORTED = "/usr/share/i18n/SUPPORTED"
+LOCALE_GEN = "/etc/locale.gen"
+LOCALE_CONF = "/etc/locale.conf"
+SOURCES = "/usr/share/i18n/locales"
+OVERRIDES = "/usr/local/share/i18n/locales"
+ALIASES = "/usr/share/locale/locale.alias"
+MADE_HERE = "/var/lib/mars-locale/made"
+CHARSET = "UTF-8"
+GEN_LINE = re.compile(rf"#?(\S+) {CHARSET}\s*")
+REQUEST_BYTES = 256
+REQUEST_WITHIN_SECONDS = 5
+
+
+def supported() -> set[str]:
+    with open(SUPPORTED, encoding="ascii") as listed:
+        return {
+            name
+            for name, _, charset in (line.strip().partition(" ") for line in listed)
+            if charset == CHARSET
+        }
+
+
+def archive_name(name: str) -> str:
+    base, _, modifier = name.partition("@")
+    language, _, codeset = base.partition(".")
+    codeset = re.sub(r"[^a-z0-9]", "", (codeset or CHARSET).lower())
+    return f"{language}.{codeset}" + (f"@{modifier}" if modifier else "")
+
+
+def available() -> set[str]:
+    listed = subprocess.run(["locale", "-a"], capture_output=True, text=True, check=False)
+    return set(listed.stdout.split())
+
+
+def stored_as(name: str, have: set[str]) -> str | None:
+    return next((stored for stored in (name, archive_name(name)) if stored in have), None)
+
+
+def source(name: str) -> str:
+    _, at, modifier = name.partition("@")
+    partial = name.partition(".")[0].partition("@")[0] + at + modifier
+    if os.path.exists(f"{OVERRIDES}/{name}"):
+        return f"{OVERRIDES}/{name}"
+    if os.path.exists(f"{SOURCES}/{name}"):
+        return name
+    if os.path.exists(f"{OVERRIDES}/{partial}"):
+        return f"{OVERRIDES}/{partial}"
+    return partial
+
+
+def made(name: str) -> str:
+    run = subprocess.run(
+        ["localedef", "-i", source(name), "-c", "-f", CHARSET, "-A", ALIASES, name],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    if stored_as(name, available()) is None:
+        return f"localedef couldn't make {name}: {run.stderr.strip()}".strip()
+    return "ok"
+
+
+def in_use() -> set[str]:
+    try:
+        with open(LOCALE_CONF, encoding="utf-8") as conf:
+            text = conf.read()
+    except FileNotFoundError:
+        return set()
+    return {
+        value.strip().strip('"')
+        for _, equals, value in (line.strip().partition("=") for line in text.splitlines())
+        if equals and value.strip()
+    }
+
+
+def made_here() -> set[str]:
+    try:
+        with open(MADE_HERE, encoding="ascii") as listed:
+            return set(listed.read().split())
+    except FileNotFoundError:
+        return set()
+
+
+def kept_in_step(on: set[str], off: set[str]) -> None:
+    with open(LOCALE_GEN, "r+", encoding="utf-8") as gen:
+        lines = gen.read().splitlines()
+        missing = set(on)
+        for index, line in enumerate(lines):
+            entry = GEN_LINE.fullmatch(line)
+            if entry is None:
+                continue
+            name = entry[1]
+            if name in on:
+                lines[index] = f"{name} {CHARSET}"
+                missing.discard(name)
+            elif name in off:
+                lines[index] = f"#{name} {CHARSET}"
+        lines += [f"{name} {CHARSET}" for name in sorted(missing)]
+        gen.seek(0)
+        gen.write("\n".join(lines) + "\n")
+        gen.truncate()
+
+
+def removed(names: set[str]) -> None:
+    have = available()
+    stored = [found for found in (stored_as(name, have) for name in names) if found]
+    if stored:
+        subprocess.run(
+            ["localedef", "--delete-from-archive", *stored],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+
+
+def answer(request: str) -> str:
+    parts = request.split()
+    if len(parts) != 2 or not set(parts) <= supported():
+        return "refused: not a UTF-8 locale this system lists"
+    wanted = set(parts)
+    have = available()
+    before = made_here()
+    missing = {name for name in wanted if stored_as(name, have) is None}
+    for name in sorted(missing):
+        result = made(name)
+        if result != "ok":
+            return result
+    unused = before - wanted - in_use()
+    try:
+        kept_in_step(wanted, unused)
+        with open(MADE_HERE, "w", encoding="ascii") as listed:
+            listed.write("".join(f"{name}\n" for name in sorted((before | missing) - unused)))
+    except OSError as error:
+        return f"{error.filename}: {error.strerror}"
+    removed(unused)
+    return "ok"
+
+
+def request() -> str:
+    signal.alarm(REQUEST_WITHIN_SECONDS)
+    line = sys.stdin.buffer.readline(REQUEST_BYTES)
+    signal.alarm(0)
+    return line.decode("ascii", "replace")
+
+
+if __name__ == "__main__":
+    print(answer(request()))

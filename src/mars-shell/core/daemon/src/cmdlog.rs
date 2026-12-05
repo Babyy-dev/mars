@@ -38,8 +38,17 @@ const SECRETS: &[SecretArgs] = &[
         verb: "drives.connect",
         args: &["password"],
     },
+    SecretArgs {
+        verb: "users.password",
+        args: &["old", "new"],
+    },
+    SecretArgs {
+        verb: "users.add",
+        args: &["password"],
+    },
 ];
 const SECRET_METHODS: [&str; 2] = ["Password", "SignIn"];
+const PASSED_THROUGH: &[&str] = &["args"];
 
 pub(super) fn log(cmd: &Cmd) {
     if !log::log_enabled!(target: "mars_core::cmd", log::Level::Debug) {
@@ -54,26 +63,36 @@ pub(super) fn log(cmd: &Cmd) {
 
 #[must_use]
 fn redact(verb: &str, args: &Value) -> Value {
-    let mut out = args.clone();
-    if let Some(secrets) = SECRETS.iter().find(|secrets| secrets.verb == verb)
-        && let Value::Object(fields) = &mut out
-    {
-        for name in secrets.args {
-            if let Some(value) = fields.get_mut(*name) {
-                *value = Value::String(HIDDEN.into());
-            }
-        }
+    let Value::Object(fields) = args else {
+        return args.clone();
+    };
+    let hidden = hidden_args(verb, args);
+    let shown = fields
+        .iter()
+        .map(|(name, value)| {
+            let value = if hidden.contains(&name.as_str()) {
+                Value::String(HIDDEN.into())
+            } else {
+                value.clone()
+            };
+            (name.clone(), value)
+        })
+        .collect();
+    Value::Object(shown)
+}
+
+fn hidden_args(verb: &str, args: &Value) -> &'static [&'static str] {
+    if let Some(secrets) = SECRETS.iter().find(|secrets| secrets.verb == verb) {
+        return secrets.args;
     }
-    if verb == "inbox.call_method"
-        && args
-            .get("method")
-            .and_then(Value::as_str)
-            .is_some_and(|method| SECRET_METHODS.iter().any(|secret| method.contains(secret)))
-        && let Some(passed_through) = out.get_mut("args")
-    {
-        *passed_through = Value::String(HIDDEN.into());
+    let secret_method = args
+        .get("method")
+        .and_then(Value::as_str)
+        .is_some_and(|method| SECRET_METHODS.iter().any(|secret| method.contains(secret)));
+    if verb == "inbox.call_method" && secret_method {
+        return PASSED_THROUGH;
     }
-    out
+    &[]
 }
 
 #[cfg(test)]
