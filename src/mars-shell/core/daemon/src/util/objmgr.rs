@@ -5,12 +5,13 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
+use zbus::names::UniqueName;
 use zbus::proxy::MethodFlags;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
 use crate::modules::media::mpris::json_of;
-use crate::util::name_owner::{self, Change, Watched};
+use crate::util::name_owner::{self, Watched};
 
 pub(crate) type Objects = BTreeMap<String, BTreeMap<String, Map<String, Value>>>;
 
@@ -43,16 +44,6 @@ pub(crate) async fn system_bus() -> zbus::Result<Connection> {
         }
         _ => Connection::system().await,
     }
-}
-
-async fn has_owner(connection: &Connection, service: &str) -> bool {
-    let Ok(dbus) = zbus::fdo::DBusProxy::new(connection).await else {
-        return false;
-    };
-    let Ok(name) = zbus::names::BusName::try_from(service.to_string()) else {
-        return false;
-    };
-    dbus.name_has_owner(name).await.unwrap_or(false)
 }
 
 pub(crate) async fn managed_objects(
@@ -138,20 +129,21 @@ pub(crate) async fn mirror_at(
     let mut signals = Signals::listen(&connection, service).await?;
     let (updates, receiver) = mpsc::unbounded_channel();
     tokio::spawn(async move {
-        let mut model: Update = if has_owner(&connection, service).await {
-            managed_objects(&connection, service, root).await.ok()
-        } else {
-            None
+        let owner = name_owner::current(&connection, service).await;
+        let model = match owner {
+            Some(_) => managed_objects(&connection, service, root).await.ok(),
+            None => None,
         };
-        if updates.send(model.clone()).is_err() {
+        let mut mirrored = Mirrored { model, owner };
+        if updates.send(mirrored.model.clone()).is_err() {
             return;
         }
         while let Some(Ok(msg)) = signals.next().await {
-            apply(&connection, service, root, &mut model, &msg).await;
+            let mut heard = apply(&connection, service, root, &mut mirrored, &msg).await;
             while let Some(msg) = signals.next_in_burst().await {
-                apply(&connection, service, root, &mut model, &msg).await;
+                heard |= apply(&connection, service, root, &mut mirrored, &msg).await;
             }
-            if updates.send(model.clone()).is_err() {
+            if heard && updates.send(mirrored.model.clone()).is_err() {
                 break;
             }
         }
@@ -159,34 +151,54 @@ pub(crate) async fn mirror_at(
     Ok(receiver)
 }
 
+struct Mirrored {
+    model: Update,
+    owner: Option<String>,
+}
+
+impl Mirrored {
+    fn sent_by_owner(&self, msg: &Message) -> bool {
+        let header = msg.header();
+        let sender = header.sender().map(UniqueName::as_str);
+        sender.is_some() && sender == self.owner.as_deref()
+    }
+}
+
 async fn apply(
     connection: &Connection,
     service: &str,
     root: &str,
-    model: &mut Update,
+    mirrored: &mut Mirrored,
     msg: &Message,
-) {
+) -> bool {
     let header = msg.header();
     let member = header.member().map(ToString::to_string).unwrap_or_default();
+    if member == "NameOwnerChanged" {
+        let Some(change) = name_owner::changed(msg) else {
+            return false;
+        };
+        mirrored.owner = change.owner();
+        mirrored.model = match mirrored.owner {
+            Some(_) => Some(
+                managed_objects(connection, service, root)
+                    .await
+                    .unwrap_or_default(),
+            ),
+            None => None,
+        };
+        return true;
+    }
+    if !mirrored.sent_by_owner(msg) {
+        return false;
+    }
+    let model = &mut mirrored.model;
     match member.as_str() {
-        "NameOwnerChanged" => {
-            let Some(change) = name_owner::changed(msg) else {
-                return;
-            };
-            *model = match change {
-                Change::Vanished => None,
-                Change::Taken(_) => Some(
-                    managed_objects(connection, service, root)
-                        .await
-                        .unwrap_or_default(),
-                ),
-            };
-        }
         "InterfacesAdded" => interfaces_added(model, msg),
         "InterfacesRemoved" => interfaces_removed(model, msg),
         "PropertiesChanged" => properties_changed(model, msg),
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 fn interfaces_added(model: &mut Update, msg: &Message) {
