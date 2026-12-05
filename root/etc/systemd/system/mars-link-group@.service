@@ -10,7 +10,7 @@ Before=mars-hotspot@%i.service
 [Service]
 Type=simple
 ExecStart=/etc/mars/hotspot link %i
-ExecStopPost=/etc/mars/hotspot clean link
+ExecStopPost=/etc/mars/hotspot clean link %i
 KillMode=mixed
 TimeoutStopSec=10
 ProtectSystem=strict

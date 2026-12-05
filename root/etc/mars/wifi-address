@@ -55,7 +55,7 @@ def network_file(ssid: str, kind: str) -> Path:
     """iwd's name for a network's file: the SSID as it is, or = and its bytes in hex."""
     if kind not in TYPES:
         fail(f"unknown network type {kind!r}")
-    raw = ssid.encode()
+    raw = os.fsencode(ssid)
     if not 1 <= len(raw) <= 32:
         fail("a network name is 1 to 32 bytes")
     stem = ssid if VERBATIM.fullmatch(ssid) else "=" + raw.hex()

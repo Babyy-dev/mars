@@ -10,7 +10,7 @@ After=mars-link-group@%i.service mars-hotspot@%i.service
 [Service]
 Type=simple
 ExecStart=/etc/mars/hotspot setup %i
-ExecStopPost=/etc/mars/hotspot clean setup
+ExecStopPost=/etc/mars/hotspot clean setup %i
 KillMode=mixed
 TimeoutStopSec=10
 # the helper stops itself after 630 s; this is for a helper that hangs
