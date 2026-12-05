@@ -6,11 +6,17 @@ dotfiles); its line protocol is the contract this folder follows.
 
 - A job runs a kept plan (`KeptPlans`, by id), never a plan the UI sends back, so the packages
   shown in the sheet are exactly the ones handed to the helper.
-- Plan → helper verb: repo install `install TARGET`; any plan with `system_first` (behind the
-  mirrors) `update NAMES [--built ...]`; AUR install `install-built BASE@COMMIT/PKG[,PKG]...
-  [--repo DEPS...]`, consecutive builds of one base joined; remove `remove TARGET`; Update all
-  `update`; repair `repair`. The AUR verbs belong to the helper's R2 slice: until it lands the
-  helper exits 2 and the job fails as `pacman_failed`.
+- Plan → helper verb: repo install `install TARGET`, or `update TARGET` when the plan has
+  `system_first` (behind the mirrors); remove `remove TARGET`; Update all `update`; repair
+  `repair`. An install with AUR builds is
+  `install-built BASE@COMMIT/PKG[,PKG]... [--repo DEPS...] --target PKG... [--system-first]`,
+  flags in that order: consecutive builds of one base joined, `--target` the plan's AUR rows of
+  reason `target`, `--system-first` when behind the mirrors. A build never runs under `update`:
+  its polkit action keeps the password for minutes, while `install-built` asks every time, and
+  a PKGBUILD runs as root. Update all never rebuilds AUR apps: the planner gives it no builds.
+- Install reason is the helper's: a `--target` is explicit, another built package new to the
+  system a dependency, one already installed keeps its reason. So the split siblings an app
+  needs go with it when it is removed.
 - One job at a time per mars-store; across processes the Mars lock decides: a `flock` on
   `/run/mars-store/lock` (opened read-only, made by tmpfiles) held from before the password to
   the outcome. Any account can open it, so it only puts Store jobs in turn. pacman's

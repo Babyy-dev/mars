@@ -87,7 +87,7 @@ class PacmanHook:
 
 
 def job(rig, verb, args):
-    return rig.helper.run_job(*rig.helper.parse([verb, *args]))
+    return rig.helper.run_job(rig.helper.parse([verb, *args]))
 
 
 class StoreCase(unittest.TestCase):
@@ -108,7 +108,7 @@ class ParseArguments(StoreCase):
         helper = self.rig().helper
         for verb in ("install", "remove", "update"):
             for name in GOOD_NAMES:
-                self.assertEqual(helper.parse([verb, name]), (verb, [name], []), (verb, name))
+                self.assertEqual(helper.parse([verb, name]), (verb, [name], [], [], False), (verb, name))
 
     def test_every_verb_refuses_each_bad_name(self):
         helper = self.rig().helper
@@ -131,8 +131,8 @@ class ParseArguments(StoreCase):
 
     def test_update_and_repair_take_no_name(self):
         helper = self.rig().helper
-        self.assertEqual(helper.parse(["update"]), ("update", [], []))
-        self.assertEqual(helper.parse(["repair"]), ("repair", [], []))
+        self.assertEqual(helper.parse(["update"]), ("update", [], [], [], False))
+        self.assertEqual(helper.parse(["repair"]), ("repair", [], [], [], False))
 
     def test_repair_refuses_any_name(self):
         helper = self.rig().helper
@@ -142,7 +142,7 @@ class ParseArguments(StoreCase):
     def test_at_most_500_names(self):
         helper = self.rig().helper
         names = [f"pkg{i}" for i in range(500)]
-        self.assertEqual(helper.parse(["install", *names]), ("install", names, []))
+        self.assertEqual(helper.parse(["install", *names]), ("install", names, [], [], False))
         self.assertIsNone(helper.parse(["install", *names, "pkg500"]))
 
 
@@ -170,7 +170,7 @@ class Main(StoreCase):
         rig = self.rig()
         rig.helper.in_scope = lambda: True
         ran = []
-        rig.helper.run_job = lambda *job: ran.append(job) or 0
+        rig.helper.run_job = lambda call: ran.append(call) or 0
         for args in (["install", "-alice"], ["bogus"], [], ["repair", "alice"], ["remove", "a/b"]):
             self.assertEqual(rig.helper.main(args), 2, args)
         self.assertEqual(ran, [])
@@ -194,9 +194,9 @@ class Main(StoreCase):
         rig = self.rig()
         rig.helper.in_scope = lambda: True
         ran = []
-        rig.helper.run_job = lambda *job: ran.append(job) or 0
+        rig.helper.run_job = lambda call: ran.append(call) or 0
         self.assertEqual(rig.helper.main(["remove", "alice", "bob"]), 0)
-        self.assertEqual(ran, [("remove", ["alice", "bob"], [])])
+        self.assertEqual(ran, [("remove", ["alice", "bob"], [], [], False)])
         self.assertEqual(rig.execs, [])
 
     def test_environment_is_cleared_to_path_and_locale(self):
@@ -651,6 +651,8 @@ class World(FakeSubprocess):
         elif argv[1] == "-U":
             for name in (Path(f).read_text() for f in names):
                 self.installed[name] = why if why == "dep" else self.installed.get(name, why)
+        elif argv[1] == "-D":
+            self.installed.update(dict.fromkeys(names, why))
         elif argv[1] in ("-R", "-Rs"):
             for name in names:
                 self.installed.pop(name, None)
@@ -705,34 +707,38 @@ class BuiltCase(StoreCase):
 
 
 class ParseBuilt(StoreCase):
-    def test_install_built_takes_builds_then_repo_names(self):
+    def test_install_built_takes_builds_then_repo_names_then_targets_then_system_first(self):
         helper = self.rig().helper
         lib, tool = build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob", "bob-cli")
         lib_split, tool_split = ("alice-lib", LIB, ["alice-lib"]), ("bob", TOOL, ["bob", "bob-cli"])
-        for args, names, builds in (([lib], [], [lib_split]), ([lib, tool], [], [lib_split, tool_split]),
-                                    ([lib, tool, "--repo", "gtk4", "cargo"], ["gtk4", "cargo"],
-                                     [lib_split, tool_split]),
-                                    ([tool, "--repo", "a@b"], ["a@b"], [tool_split])):
-            self.assertEqual(helper.parse(["install-built", *args]), ("install-built", names, builds), args)
+        call = helper.parse(["install-built", lib, tool, "--repo", "gtk4", "a@b", "--target", "bob", "--system-first"])
+        self.assertEqual((call.verb, call.names, call.builds, call.targets, call.system_first),
+                         ("install-built", ["gtk4", "a@b"], [lib_split, tool_split], ["bob"], True))
+        call = helper.parse(["install-built", tool, "--target", "bob", "bob-cli"])
+        self.assertEqual((call.names, call.builds, call.targets, call.system_first),
+                         ([], [tool_split], ["bob", "bob-cli"], False))
 
-    def test_update_takes_names_then_builds(self):
+    def test_an_install_built_that_names_no_app_is_refused(self):
         helper = self.rig().helper
-        tool, split = build_arg("bob", TOOL, "bob"), ("bob", TOOL, ["bob"])
-        for args, names, builds in ((["--built", tool], [], [split]), (["gtk4", "--built", tool], ["gtk4"], [split]),
-                                    (["gtk4", "cargo", "--built", tool, tool], ["gtk4", "cargo"], [split, split])):
-            self.assertEqual(helper.parse(["update", *args]), ("update", names, builds), args)
+        tool = build_arg("bob", TOOL, "bob")
+        for rest in ([], ["--system-first"], ["--repo", "gtk4"], ["--target"], ["--target", "--system-first"]):
+            self.assertIsNone(helper.parse(["install-built", tool, *rest]), rest)
 
     def test_flags_out_of_place_are_refused(self):
         helper = self.rig().helper
-        tool = build_arg("bob", TOOL, "bob")
-        for args in (["install-built"], ["install-built", "--repo", "gtk4"], ["install-built", tool, "--repo"],
-                     ["install-built", tool, "--repo", "a", "--repo", "b"], ["install-built", "gtk4"],
-                     ["install-built", tool, "gtk4"], ["install-built", tool, "--built", tool],
-                     ["install-built", "--", tool], ["update", "--built"], ["update", "--repo", "gtk4"],
-                     ["update", "--built", tool, "--built", tool], ["update", "--built", "gtk4"],
-                     ["update", tool], ["update", "--built", tool, "gtk4"], ["install", "alice", "--built", tool],
-                     ["install", tool], ["remove", "--repo", "alice"], ["repair", "--built", tool]):
+        tool = build_arg("bob", TOOL, "bob", "bob-cli")
+        for rest in (["--repo", "--target", "bob"], ["--repo", "a", "--repo", "b", "--target", "bob"],
+                     ["gtk4", "--target", "bob"], ["--target", "bob", "--repo", "gtk4"],
+                     ["--target", "bob", "--target", "bob-cli"], ["--system-first", "--target", "bob"],
+                     ["--target", "bob", "--system-first", "--system-first"], ["--target", "bob", "--system-first=1"],
+                     ["--target", "charlie"], ["--target", "bob", "--asdeps"]):
+            self.assertIsNone(helper.parse(["install-built", tool, *rest]), rest)
+        for args in (["install-built", "--target", "bob"], ["install-built", "--", tool, "--target", "bob"],
+                     ["install", "alice", "--target", "alice"], ["install", tool], ["remove", "--repo", "alice"],
+                     ["repair", "--system-first"]):
             self.assertIsNone(helper.parse(args), args)
+        for name in BAD_NAMES:
+            self.assertIsNone(helper.parse(["install-built", build_arg("bob", TOOL, "bob"), "--target", name]), name)
 
     def test_hostile_bases_commits_and_packages_are_refused(self):
         helper = self.rig().helper
@@ -743,27 +749,23 @@ class ParseBuilt(StoreCase):
                       "bob@" + TOOL + "/-bob", "bob@" + TOOL + "/bob\n", "bob@" + TOOL + " /bob",
                       "@" + TOOL + "/bob", "bob" + TOOL + "/bob", "bob@" + TOOL, "bob@HEAD/bob",
                       "bob@" + TOOL + "/bob;rm", "b" * 129 + "@" + TOOL + "/bob", "bob@" + TOOL + "/bob,,c"):
-            self.assertIsNone(helper.parse(["install-built", build]), build)
-            self.assertIsNone(helper.parse(["update", "--built", build]), build)
+            self.assertIsNone(helper.parse(["install-built", build, "--target", "bob"]), build)
         for name in BAD_NAMES:
-            self.assertIsNone(helper.parse(["install-built", build_arg("bob", TOOL, "bob"), "--repo", name]), name)
-            self.assertIsNone(helper.parse(["update", name, "--built", build_arg("bob", TOOL, "bob")]), name)
+            self.assertIsNone(helper.parse(["install-built", build_arg("bob", TOOL, "bob"), "--repo", name,
+                                            "--target", "bob"]), name)
 
     def test_at_most_500_names_and_bases_in_all(self):
         helper = self.rig().helper
-        packages = [f"pkg{i}" for i in range(499)]
-        whole = build_arg("bob", TOOL, *packages)
-        self.assertIsNotNone(helper.parse(["install-built", whole]))
-        self.assertIsNone(helper.parse(["install-built", whole, "--repo", "gtk4"]))
-        self.assertIsNone(helper.parse(["install-built", build_arg("bob", TOOL, *packages, "pkg499")]))
-        names = [f"dep{i}" for i in range(498)]
-        self.assertIsNotNone(helper.parse(["update", *names, "--built", build_arg("bob", TOOL, "bob")]))
-        self.assertIsNone(helper.parse(["update", *names, "dep498", "--built", build_arg("bob", TOOL, "bob")]))
+        packages = [f"pkg{i}" for i in range(498)]
+        whole = [build_arg("bob", TOOL, *packages), "--target", "pkg0"]
+        self.assertIsNotNone(helper.parse(["install-built", *whole]))
+        self.assertIsNone(helper.parse(["install-built", whole[0], "--repo", "gtk4", *whole[1:]]))
+        self.assertIsNone(helper.parse(["install-built", *whole, "pkg1"]))
 
     def test_main_execs_install_built_with_its_arguments_unchanged(self):
         rig = self.rig()
         rig.helper.in_scope = lambda: False
-        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo"]
+        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "--target", "bob", "--system-first"]
         rig.helper.main(["install-built", *args])
         argv = rig.execs[0][1]
         self.assertEqual(argv[argv.index("--why=Installing apps"):],
@@ -773,9 +775,24 @@ class ParseBuilt(StoreCase):
     def test_bad_built_arguments_exit_2_before_acting(self):
         rig = self.rig()
         rig.helper.in_scope = lambda: True
-        rig.helper.run_job = lambda *job: self.fail("ran")
+        rig.helper.run_job = lambda call: self.fail("ran")
         self.assertEqual(rig.helper.main(["install-built", "bob@" + TOOL[:-1] + "/bob"]), 2)
+        self.assertEqual(rig.helper.main(["install-built", build_arg("bob", TOOL, "bob"), "--target", "alice"]), 2)
         self.assertEqual(rig.helper.main(["update", "--built"]), 2)
+        self.assertEqual(rig.said, [])
+
+    def test_update_with_builds_exits_2_and_runs_nothing(self):
+        rig = self.rig()
+        world = World(rig)
+        rig.helper.subprocess = world
+        for in_scope in (True, False):
+            rig.helper.in_scope = lambda: in_scope
+            for args in (["--built", build_arg("bob", TOOL, "bob")],
+                         ["cargo", "--built", build_arg("bob", TOOL, "bob")]):
+                self.assertEqual(rig.helper.main(["update", *args]), 2, args)
+        self.assertEqual(world.popens, [])
+        self.assertEqual(world.runs, [])
+        self.assertEqual(rig.execs, [])
         self.assertEqual(rig.said, [])
 
 
@@ -920,12 +937,13 @@ class PickBuilt(BuiltCase):
 
 
 class InstallBuilt(BuiltCase):
-    def test_deps_as_dependencies_then_builds_in_order_then_the_last_as_explicit(self):
-        rig, world = self.world()
+    def test_deps_as_dependencies_then_builds_in_order_then_only_the_target_as_explicit(self):
+        rig, world = self.world(depends={"bob": {"bob-cli"}})
+        rig.helper.REMOVED.write_text("bob\ncharlie\n")
         world.builds = {0: {"alice-lib-1-1-any.pkg.tar.zst": "alice-lib"},
                         1: {"bob-1-1-any.pkg.tar.zst": "bob", "bob-cli-1-1-any.pkg.tar.zst": "bob-cli"}}
         args = [build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob", "bob-cli"),
-                "--repo", "gtk4"]
+                "--repo", "gtk4", "--target", "bob"]
         self.assertEqual(job(rig, "install-built", args), 0)
         built = rig.helper.BUILDS
         self.assertEqual(self.pacman_argvs(world), [
@@ -934,11 +952,13 @@ class InstallBuilt(BuiltCase):
             ["pacman", "-U", "--noconfirm", "--asdeps", "--", str(built / "0/out/alice-lib-1-1-any.pkg.tar.zst")],
             ["pacman", "-U", "--noconfirm", "--", str(built / "1/out/bob-1-1-any.pkg.tar.zst"),
              str(built / "1/out/bob-cli-1-1-any.pkg.tar.zst")],
+            ["pacman", "-D", "--asdeps", "--", "bob-cli"],
             ["pacman", "-R", "--noconfirm", "--", "alice-lib", "gtk4"]])
         self.assertEqual(self.built_argvs(world), [
             ["https://aur.archlinux.org/alice-lib.git", LIB], ["https://aur.archlinux.org/bob.git", TOOL]])
-        self.assertEqual(world.installed, {"bob": "explicit", "bob-cli": "explicit"})
+        self.assertEqual(world.installed, {"bob": "explicit", "bob-cli": "dep"})
         self.assertEqual(rig.said[-1], {"done": {"unchanged": False}})
+        self.assertEqual(rig.helper.REMOVED.read_text(), "charlie\n")
         self.assertEqual([said["stage"] for said in rig.said if "stage" in said],
                          ["download", "install", "build", "install", "build", "install", "remove"])
         for leftover in (rig.helper.BUILDS, rig.helper.BUILD_LINKS):
@@ -948,16 +968,17 @@ class InstallBuilt(BuiltCase):
         rig, world = self.world(installed={"alice-lib": "explicit"})
         world.depends = {"bob": {"alice-lib"}}
         world.builds = {0: {"alice-lib-2-1-any.pkg.tar.zst": "alice-lib"}, 1: {"bob-1-1-any.pkg.tar.zst": "bob"}}
-        args = [build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob")]
+        args = [build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob"), "--target", "bob"]
         self.assertEqual(job(rig, "install-built", args), 0)
         self.assertNotIn("--asdeps", self.pacman_argvs(world)[0])
+        self.assertNotIn("-D", [a[1] for a in self.pacman_argvs(world)])
         self.assertEqual(world.installed, {"alice-lib": "explicit", "bob": "explicit"})
 
     def test_only_build_tools_this_run_installed_and_nothing_needs_are_removed(self):
         rig, world = self.world(installed={"charlie-old": "dep", "make": "dep"},
                                 depends={"bob": {"gtk4"}, "cargo": {"rust"}, "gtk4": set()})
         world.builds = {0: {"bob-1-1-any.pkg.tar.zst": "bob"}}
-        args = [build_arg("bob", TOOL, "bob"), "--repo", "gtk4", "cargo", "make"]
+        args = [build_arg("bob", TOOL, "bob"), "--repo", "gtk4", "cargo", "make", "--target", "bob"]
         self.assertEqual(job(rig, "install-built", args), 0)
         removals = [a for a in self.pacman_argvs(world) if a[1] == "-R"]
         self.assertEqual(removals, [["pacman", "-R", "--noconfirm", "--", "cargo"],
@@ -969,7 +990,7 @@ class InstallBuilt(BuiltCase):
         world.builds = {0: {"alice-lib-1-1-any.pkg.tar.zst": "alice-lib"}}
         world.codes = {"build 1": 1}
         args = [build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob"),
-                build_arg("charlie", APP, "charlie"), "--repo", "cargo"]
+                build_arg("charlie", APP, "charlie"), "--repo", "cargo", "--target", "charlie"]
         self.assertEqual(job(rig, "install-built", args), 1)
         self.assertEqual(len(self.built_argvs(world)), 2)
         self.assertEqual(self.pacman_argvs(world)[-1], ["pacman", "-R", "--noconfirm", "--", "alice-lib", "cargo"])
@@ -984,14 +1005,14 @@ class InstallBuilt(BuiltCase):
     def test_a_package_that_is_not_what_was_asked_for_is_never_installed(self):
         rig, world = self.world()
         world.builds = {0: {"bob-1-1-any.pkg.tar.zst": "glibc"}}
-        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob")]), 1)
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob"]), 1)
         self.assertEqual([a for a in self.pacman_argvs(world) if a[1] == "-U"], [])
         self.assertEqual(rig.said[-1]["failed"]["code"], "build_failed")
 
     def test_a_failed_take_back_says_the_system_changed(self):
         rig, world = self.world()
         world.codes = {"build 0": 1, "-R": 1}
-        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--repo", "cargo"]), 1)
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "--target", "bob"]), 1)
         failed = rig.said[-1]["failed"]
         self.assertEqual((failed["code"], failed["unchanged"]), ("build_failed", False))
         self.assertNotIn({"changing": True}, rig.said)
@@ -1001,7 +1022,7 @@ class InstallBuilt(BuiltCase):
         rig, world = self.world()
         world.codes = {"build 0": 1}
         world.build_output = ["warning: unused variable", "mars-store: changing", "(1/1) installing glibc"]
-        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob")]), 1)
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob"]), 1)
         self.assertEqual([said["log"] for said in rig.said if "log" in said],
                          ["build: warning: unused variable", "build: mars-store: changing",
                           "build: (1/1) installing glibc"])
@@ -1013,18 +1034,46 @@ class InstallBuilt(BuiltCase):
         rig, world = self.world()
         world.codes = {"build 0": 1}
         world.build_output = ["x" * (3 * rig.helper.LINE_LIMIT) + "mars-store: changing"]
-        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob")]), 1)
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob"]), 1)
         logged = [said["log"] for said in rig.said if "log" in said]
         self.assertEqual(len(logged), 4)
         self.assertTrue(all(line.startswith("build: ") and len(line) <= rig.helper.LINE_LIMIT + 7 for line in logged))
         self.assertNotIn({"changing": True}, rig.said)
 
 
-class UpdateBuilt(BuiltCase):
+class InstallReason(BuiltCase):
+    def test_a_target_already_there_as_a_dependency_becomes_explicit(self):
+        rig, world = self.world(installed={"bob": "dep", "charlie": "explicit"}, depends={"charlie": {"bob"}})
+        world.builds = {0: {"bob-2-1-any.pkg.tar.zst": "bob"}}
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob"]), 0)
+        self.assertEqual([a[1:] for a in self.pacman_argvs(world)], [
+            ["-U", "--noconfirm", "--", str(rig.helper.BUILDS / "0/out/bob-2-1-any.pkg.tar.zst")],
+            ["-D", "--asexplicit", "--", "bob"]])
+        self.assertEqual(world.installed, {"bob": "explicit", "charlie": "explicit"})
+
+    def test_a_split_sibling_that_is_not_the_target_goes_in_as_a_dependency(self):
+        rig, world = self.world(depends={"bob": {"bob-libs"}})
+        world.builds = {0: {"bob-libs-1-1-any.pkg.tar.zst": "bob-libs", "bob-1-1-any.pkg.tar.zst": "bob"}}
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob-libs", "bob"), "--target", "bob"]), 0)
+        self.assertEqual(world.installed, {"bob": "explicit", "bob-libs": "dep"})
+
+    def test_a_reason_that_cannot_be_set_does_not_fail_the_install(self):
+        rig, world = self.world()
+        world.codes = {"-D": 1}
+        world.builds = {0: {"bob-1-1-any.pkg.tar.zst": "bob", "bob-cli-1-1-any.pkg.tar.zst": "bob-cli"}}
+        args = [build_arg("bob", TOOL, "bob", "bob-cli"), "--target", "bob"]
+        code = job(rig, "install-built", args)
+        self.assertEqual((code, rig.said[-1]), (0, {"done": {"unchanged": False}}))
+        self.assertEqual(world.installed["bob"], "explicit")
+        self.assertIn("bob-cli", world.installed)
+
+
+class SystemFirst(BuiltCase):
     def test_the_upgrade_first_then_deps_and_builds_then_the_sweep(self):
         rig, world = self.world()
         world.builds = {0: {"bob-1-1-any.pkg.tar.zst": "bob"}}
-        self.assertEqual(job(rig, "update", ["cargo", "--built", build_arg("bob", TOOL, "bob")]), 0)
+        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "--target", "bob", "--system-first"]
+        self.assertEqual(job(rig, "install-built", args), 0)
         self.assertEqual(self.pacman_argvs(world), [
             ["pacman", "-Sy", "--noconfirm"],
             ["pacman", "-Swu", "--noconfirm"],
@@ -1033,17 +1082,38 @@ class UpdateBuilt(BuiltCase):
             ["pacman", "-S", "--needed", "--asdeps", "--noconfirm", "--", "cargo"],
             ["pacman", "-U", "--noconfirm", "--", str(rig.helper.BUILDS / "0/out/bob-1-1-any.pkg.tar.zst")],
             ["pacman", "-R", "--noconfirm", "--", "cargo"]])
+        self.assertLess(world.popens.index(["pacman", "-Su", "--needed", "--noconfirm"]),
+                        next(i for i, a in enumerate(world.popens) if a[0] == "systemd-run"))
         self.assertIn("freed", rig.said[-1]["done"])
+        self.assertEqual(world.installed, {"bob": "explicit"})
         self.assertLess(world.runs.index(["pacman", "-Qq"]), world.runs.index(["pacman", "-Q"]))
+
+    def test_without_it_nothing_upgrades_and_no_cache_is_swept(self):
+        rig, world = self.world()
+        world.builds = {0: {"bob-1-1-any.pkg.tar.zst": "bob"}}
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob"]), 0)
+        self.assertFalse([a for a in self.pacman_argvs(world) if a[1] in ("-Sy", "-Su", "-Swu")])
+        self.assertEqual(rig.said[-1], {"done": {"unchanged": False}})
+        self.assertNotIn(["pacman", "-Q"], world.runs)
 
     def test_a_failed_build_after_the_upgrade_takes_back_its_deps_and_leaves_the_rest_for_repair(self):
         rig, world = self.world()
         world.codes = {"build 0": 1}
-        job(rig, "update", ["cargo", "--built", build_arg("bob", TOOL, "bob")])
+        job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "--target", "bob",
+                                   "--system-first"])
         self.assertEqual(self.pacman_argvs(world)[-1], ["pacman", "-R", "--noconfirm", "--", "cargo"])
         self.assertEqual(world.installed, {})
         failed = rig.said[-1]["failed"]
         self.assertEqual((failed["code"], failed["unchanged"]), ("build_failed", False))
+
+    def test_a_cancel_during_the_upgrade_download_builds_nothing(self):
+        rig, world = self.world()
+        rig.helper.HOOK.write_text("")
+        world.on_start = lambda argv: argv[1:2] == ["-Swu"] and self.jobs[-1].cancel()
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob",
+                                                    "--system-first"]), 1)
+        self.assertEqual(self.built_argvs(world), [])
+        self.assertEqual(rig.said[-1]["failed"]["code"], "canceled")
 
 
 class CancelBuilt(BuiltCase):
@@ -1057,7 +1127,7 @@ class CancelBuilt(BuiltCase):
         rig, world = self.world()
         rig.helper.HOOK.write_text("")
         self.cancel_at(world, "--wait")
-        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "gtk4"]
+        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "gtk4", "--target", "bob"]
         self.assertEqual(job(rig, "install-built", args), 1)
         self.assertEqual(world.stopped, ["mars-store-download.service", rig.helper.build_unit(0)])
         self.assertEqual(rig.kills, [])
@@ -1072,7 +1142,7 @@ class CancelBuilt(BuiltCase):
         rig, world = self.world()
         rig.helper.HOOK.write_text("")
         self.cancel_at(world, "--asdeps")
-        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo"]
+        args = [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "--target", "bob"]
         self.assertEqual(job(rig, "install-built", args), 1)
         self.assertEqual(rig.kills, [])
         self.assertEqual(self.built_argvs(world), [])
@@ -1085,7 +1155,7 @@ class CancelBuilt(BuiltCase):
         rig.helper.HOOK.write_text("")
         world.builds = {0: {"alice-lib-1-1-any.pkg.tar.zst": "alice-lib"}}
         self.cancel_at(world, "--asdeps")
-        args = [build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob")]
+        args = [build_arg("alice-lib", LIB, "alice-lib"), build_arg("bob", TOOL, "bob"), "--target", "bob"]
         self.assertEqual(job(rig, "install-built", args), 1)
         self.assertEqual(len(self.built_argvs(world)), 1)
         self.assertEqual(self.pacman_argvs(world)[-1], ["pacman", "-R", "--noconfirm", "--", "alice-lib"])
@@ -1098,7 +1168,7 @@ class CancelBuilt(BuiltCase):
         rig.helper.HOOK.write_text("")
         world.codes = {"-R": 1}
         self.cancel_at(world, "--wait")
-        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--repo", "cargo"]), 1)
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--repo", "cargo", "--target", "bob"]), 1)
         failed = rig.said[-1]["failed"]
         self.assertEqual((failed["code"], failed["unchanged"]), ("canceled", False))
         self.assertEqual(world.installed, {"cargo": "dep"})
@@ -1109,7 +1179,7 @@ class CancelBuilt(BuiltCase):
         rig.helper.HOOK.write_text("")
         world.builds = {0: {"bob-1-1-any.pkg.tar.zst": "bob"}}
         self.cancel_at(world, "-U")
-        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob")]), 0)
+        self.assertEqual(job(rig, "install-built", [build_arg("bob", TOOL, "bob"), "--target", "bob"]), 0)
         self.assertEqual(rig.kills, [])
         self.assertFalse(self.jobs[-1].canceled)
         self.assertEqual(world.installed, {"bob": "explicit"})

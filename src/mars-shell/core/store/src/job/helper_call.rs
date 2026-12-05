@@ -7,8 +7,10 @@ const TARGET: &str = "target";
 const DEPENDENCY: &str = "dependency";
 const BUILD_TOOL: &str = "build_tool";
 const REPO_SOURCE: &str = "repo";
-const BUILT_FLAG: &str = "--built";
+const AUR_SOURCE: &str = "aur";
 const REPO_FLAG: &str = "--repo";
+const TARGET_FLAG: &str = "--target";
+const SYSTEM_FIRST_FLAG: &str = "--system-first";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Verb {
@@ -76,7 +78,10 @@ impl HelperCall {
                 verb: Verb::Remove,
                 arguments: rows.targets()?,
             }),
-            Some("update_all") => Ok(rows.update(Vec::new())),
+            Some("update_all") => Ok(HelperCall {
+                verb: Verb::Update,
+                arguments: Vec::new(),
+            }),
             Some("repair") => Ok(HelperCall {
                 verb: Verb::Repair,
                 arguments: Vec::new(),
@@ -108,54 +113,48 @@ impl<'plan> PlanRows<'plan> {
     }
 
     fn install(self) -> Result<HelperCall, CallError> {
-        if self.builds.is_empty() {
-            let targets = self.targets()?;
-            if self.behind {
-                return Ok(self.update(targets));
-            }
-            return Ok(HelperCall {
-                verb: Verb::Install,
-                arguments: targets,
-            });
+        if !self.builds.is_empty() {
+            let repo = self.names_from(REPO_SOURCE, &[DEPENDENCY, BUILD_TOOL]);
+            return Ok(self.install_built(repo));
         }
-        let repo = self.repo_names(&[DEPENDENCY, BUILD_TOOL]);
-        if self.behind {
-            return Ok(self.update(repo));
-        }
-        let mut arguments = self.builds;
-        if !repo.is_empty() {
-            arguments.push(REPO_FLAG.to_string());
-            arguments.extend(repo);
-        }
+        let targets = self.targets()?;
+        let verb = if self.behind {
+            Verb::Update
+        } else {
+            Verb::Install
+        };
         Ok(HelperCall {
-            verb: Verb::InstallBuilt,
-            arguments,
+            verb,
+            arguments: targets,
         })
     }
 
-    fn update(self, mut arguments: Vec<String>) -> HelperCall {
-        if !self.builds.is_empty() {
-            arguments.push(BUILT_FLAG.to_string());
-            arguments.extend(self.builds);
+    fn install_built(self, repo: Vec<String>) -> HelperCall {
+        let targets = self.names_from(AUR_SOURCE, &[TARGET]);
+        let mut arguments = self.builds;
+        push_flagged(&mut arguments, REPO_FLAG, repo);
+        push_flagged(&mut arguments, TARGET_FLAG, targets);
+        if self.behind {
+            arguments.push(SYSTEM_FIRST_FLAG.to_string());
         }
         HelperCall {
-            verb: Verb::Update,
+            verb: Verb::InstallBuilt,
             arguments,
         }
     }
 
     fn targets(&self) -> Result<Vec<String>, CallError> {
-        let targets = self.repo_names(&[TARGET]);
+        let targets = self.names_from(REPO_SOURCE, &[TARGET]);
         if targets.is_empty() {
             return Err(CallError::NoTarget);
         }
         Ok(targets)
     }
 
-    fn repo_names(&self, reasons: &[&str]) -> Vec<String> {
+    fn names_from(&self, source: &str, reasons: &[&str]) -> Vec<String> {
         self.packages
             .iter()
-            .filter(|row| row.get("source").and_then(Value::as_str) == Some(REPO_SOURCE))
+            .filter(|row| row.get("source").and_then(Value::as_str) == Some(source))
             .filter(|row| {
                 row.get("reason")
                     .and_then(Value::as_str)
@@ -165,6 +164,14 @@ impl<'plan> PlanRows<'plan> {
             .map(String::from)
             .collect()
     }
+}
+
+fn push_flagged(arguments: &mut Vec<String>, flag: &str, names: Vec<String>) {
+    if names.is_empty() {
+        return;
+    }
+    arguments.push(flag.to_string());
+    arguments.extend(names);
 }
 
 fn built_arguments(aur: &[Value]) -> Result<Vec<String>, CallError> {
@@ -279,26 +286,49 @@ mod tests {
                 tool.as_str(),
                 "--repo",
                 "gtk4",
-                "cargo"
+                "cargo",
+                "--target",
+                "tool"
             ]
         );
     }
 
     #[test]
-    fn an_aur_install_behind_the_mirrors_updates_first_and_builds_after() {
+    fn an_aur_install_behind_the_mirrors_builds_under_install_built_with_the_system_first() {
         let behind = json!({"count": 3, "download": 0, "restart": false});
         let lib = format!("libtool-bin@{LIB_COMMIT}/libtool-bin");
         let tool = format!("tool@{TOOL_COMMIT}/tool,tool-cli");
         assert_eq!(
             argv_of(&aur_install(&behind)),
             [
-                "update",
+                "install-built",
+                lib.as_str(),
+                tool.as_str(),
+                "--repo",
                 "gtk4",
                 "cargo",
-                "--built",
-                lib.as_str(),
-                tool.as_str()
+                "--target",
+                "tool",
+                "--system-first"
             ]
+        );
+    }
+
+    #[test]
+    fn a_split_group_names_only_the_target_package_as_the_app() {
+        let plan = json!({
+            "kind": "install",
+            "packages": [row("tool-cli", "aur", "dependency"), row("tool", "aur", "target")],
+            "aur": [
+                {"package": "tool-cli", "base": "tool", "commit": TOOL_COMMIT},
+                {"package": "tool", "base": "tool", "commit": TOOL_COMMIT},
+            ],
+            "system_first": null,
+        });
+        let tool = format!("tool@{TOOL_COMMIT}/tool-cli,tool");
+        assert_eq!(
+            argv_of(&plan),
+            ["install-built", tool.as_str(), "--target", "tool"]
         );
     }
 

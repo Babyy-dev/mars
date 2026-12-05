@@ -3,7 +3,8 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
 <!-- The Store's root helper (/etc/mars/store-helper VERB ...), one action per verb: pkexec picks
-     the action whose argv1 is the verb. One password covers the next few minutes. -->
+     the action whose argv1 is the verb. One password covers the next few minutes, except for
+     install-built, which runs AUR builds as root and asks every time. -->
 <policyconfig>
   <action id="com.marslinux.store.install">
     <description>Install apps</description>
