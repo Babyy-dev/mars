@@ -13,12 +13,14 @@ use thiserror::Error;
 pub(super) const USAGE: &str =
     "usage: mars-core [--profile live|dev|test] [--dir PATH] [--allow MOD,...] \
 [--modules MOD,...] [--observe]
+       mars-core --print-idle-steps
 
   --profile   live (default; or MARS_CORE_PROFILE), dev (beside the live shell), test
   --dir       where the socket, front door and pidfile go (dev and test)
   --allow     dev: modules allowed to act (observe mode is lifted for them)
   --modules   run only these modules (test: default test,test2)
-  --observe   test: observe mode, as dev has it";
+  --observe   test: observe mode, as dev has it
+  --print-idle-steps  print hypridle's default idle steps (setup.sh writes them) and exit";
 
 const LIVE_STALL_CHECK: Duration = Duration::from_millis(7500);
 const TEST_STALL_CHECK: Duration = Duration::from_millis(200);

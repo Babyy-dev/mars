@@ -490,6 +490,19 @@ for f in rules or [["", "preferred", "auto", "auto"]]:
     print("hl.monitor({ " + ", ".join(f"{k} = {lua(v)}" for k, v in fields.items()) + " })")
 EOF
 fi
+# hypridle's steps are per machine too (untracked): mars-core rewrites them from Settings >
+# Lock & Sleep at its start, but a core that only observes never does, and a file with no
+# steps never locks. A new file gets the default steps from mars-core itself; before the first
+# build has installed it, a stand-in line that the run swaps for them once the build is done.
+idle_steps=hypr/.config/hypr/idle-steps.conf
+idle_stand_in='# Per machine, not in git. setup.sh writes the default steps here once mars-core is built.'
+default_idle_steps() { # true when it wrote them
+  { [ ! -e "$idle_steps" ] || [ "$(cat "$idle_steps")" = "$idle_stand_in" ]; } &&
+    [ -x ~/.local/bin/mars-core ] &&
+    ~/.local/bin/mars-core --print-idle-steps >"$tmp/idle-steps" &&
+    mv -f "$tmp/idle-steps" "$idle_steps"
+}
+default_idle_steps || [ -e "$idle_steps" ] || echo "$idle_stand_in" >"$idle_steps"
 stow -R hypr
 
 stow -R mars
@@ -767,6 +780,8 @@ if [ ${#build_pids[@]} -gt 0 ]; then
     problem "${build_msgs[i]}" "$(tail -n 3 "${build_logs[i]}")"
   done
 fi
+# The first build installed mars-core: the stand-in steps file becomes the default steps
+default_idle_steps && systemctl --user try-restart hypridle.service
 # The camera's monitor holds its code from when it started (a stream starts each time from
 # the new file): restart it on a new one, which turns off a camera in use for a second
 changed mars-camera ~/.local/bin/mars-camera && ! feature_off camera &&

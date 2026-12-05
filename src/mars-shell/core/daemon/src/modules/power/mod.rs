@@ -6,7 +6,6 @@ mod daemon;
 mod goldens;
 mod info;
 mod profile;
-mod root_writer;
 mod sys;
 mod view;
 mod watch;
@@ -25,6 +24,8 @@ use tokio::time::Instant;
 use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
+use crate::modules::idle;
+use crate::util::charge::Levels;
 use crate::util::py;
 use crate::util::uevent::Uevents;
 use crate::util::{mono, now_s, now_whole_s, sleep_until};
@@ -193,13 +194,19 @@ struct Rendered {
     details_closed: bool,
 }
 
-fn render(r: Reading, mem: &mut PanelMemory, tz: &TimeZone, at: ReadTime) -> Rendered {
+fn render(
+    r: Reading,
+    mem: &mut PanelMemory,
+    tz: &TimeZone,
+    at: ReadTime,
+    levels: Levels,
+) -> Rendered {
     let context = &r.context;
     let once = context.state.get("full_once").is_some_and(py::truthy);
     let mut states = vec![
         (
             "power.battery",
-            view::battery(r.info.as_ref(), context.ac, r.mode_label),
+            view::battery(r.info.as_ref(), context.ac, r.mode_label, levels.warn_at),
         ),
         (
             "power.mode",
@@ -259,6 +266,7 @@ struct Watcher {
     last_mode_context: ModeContext,
     details: Option<bool>,
     awake: Awake,
+    levels: Levels,
 }
 
 impl Watcher {
@@ -274,6 +282,7 @@ impl Watcher {
             last_mode_context: ModeContext::default(),
             details: None,
             awake: Awake::off(),
+            levels: Levels::default(),
         }
     }
 
@@ -287,6 +296,8 @@ impl Watcher {
             .flatten();
         let mut shown_rx = self.ctx.shown();
         self.shown = shown_rx.borrow().contains(PANEL);
+        let mut chosen_levels = idle::ChosenLevel::follow(&self.ctx, |levels| levels).await;
+        self.levels = chosen_levels.now();
         self.first_read().await;
         self.restore_awake().await;
         let mut game_mode = self.ctx.hub.follow(&[GAME_MODE_TOPIC]);
@@ -330,6 +341,7 @@ impl Watcher {
                 }
                 () = sleep_until(self.awake.next_check(now_whole_s())) => self.end_awake_if_due().await,
                 _ = game_mode.changed_topics() => self.follow_game_mode(&mut background).await?,
+                Some(levels) = chosen_levels.changed() => self.follow_levels(&mut background, levels).await,
                 cmd = self.ctx.cmd() => self.command(cmd).await,
             }
         }
@@ -345,9 +357,16 @@ impl Watcher {
             Arc::clone(&self.sys),
             effects,
             performance,
+            self.levels,
             self.ctx.shown(),
         )
         .await
+    }
+
+    async fn follow_levels(&mut self, background: &mut Background, levels: Levels) {
+        self.levels = levels;
+        background.follow_levels(levels);
+        self.read(Reader::Bar).await;
     }
 
     async fn follow_game_mode(&self, background: &mut Background) -> anyhow::Result<()> {
@@ -402,7 +421,7 @@ impl Watcher {
         };
         self.eta = eta;
         self.last_mode_context.clone_from(&reading.context);
-        let out = render(reading, &mut self.mem, &self.tz, at);
+        let out = render(reading, &mut self.mem, &self.tz, at, self.levels);
         for (topic, value) in out.states {
             self.ctx.state(topic, value);
         }

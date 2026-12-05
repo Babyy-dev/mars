@@ -9,8 +9,9 @@ use std::time::SystemTime;
 use tokio::time::Instant;
 
 use crate::module::Ctx;
+use crate::modules::idle;
 use crate::options::Profile;
-use crate::util::charge;
+use crate::util::charge::Levels;
 use crate::util::cpu_sensor::cpu_celsius;
 use crate::util::remove_if_present;
 use crate::util::spawn_detached;
@@ -124,7 +125,7 @@ impl Awake {
         }
     }
 
-    pub(super) fn check_while_held(&mut self, ctx: &Ctx) {
+    pub(super) async fn check_while_held(&mut self, ctx: &Ctx) {
         let Some(held) = self.held_for() else {
             self.check_at = None;
             return;
@@ -132,7 +133,8 @@ impl Awake {
         let hot =
             lid_closed() && cpu_celsius(Path::new(SYSTEM_ROOT)).is_some_and(|c| c >= HOT_CELSIUS);
         self.hot_checks = if hot { self.hot_checks + 1 } else { 0 };
-        if held > HOLD_AT_MOST || battery_low() || self.hot_checks >= HOT_CHECKS_IN_A_ROW {
+        let levels = idle::starting_battery_levels(ctx).await;
+        if held > HOLD_AT_MOST || battery_low(levels) || self.hot_checks >= HOT_CHECKS_IN_A_ROW {
             self.check_at = None;
             self.sleep(ctx);
             return;
@@ -165,7 +167,7 @@ fn replace_file(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(partial, path)
 }
 
-fn battery_low() -> bool {
+fn battery_low(levels: Levels) -> bool {
     let Ok(supplies) = fs::read_dir(POWER_SUPPLIES) else {
         return false;
     };
@@ -177,7 +179,7 @@ fn battery_low() -> bool {
             let discharging =
                 sysfs::text(&battery.join("status")).is_some_and(|s| s == "Discharging");
             let capacity = sysfs::text(&battery.join("capacity")).and_then(|c| c.parse().ok());
-            discharging && capacity.is_some_and(|c: i64| charge::is_low(c))
+            discharging && capacity.is_some_and(|c: i64| levels.is_low(c))
         })
 }
 

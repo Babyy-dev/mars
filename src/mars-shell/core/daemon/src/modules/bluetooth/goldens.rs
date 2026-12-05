@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::view;
+use crate::util::charge::Levels;
 use crate::util::objmgr::Objects;
 
 const GOLDENS: &str = include_str!("../../../../goldens/bluetooth.jsonl");
@@ -53,7 +54,11 @@ fn battery_and_icons() {
                     .into(),
                 );
                 objs.insert("/a/d".into(), [(view::DEVICE.to_string(), d)].into());
-                let (_, rows) = view::main(&view::read(Some(&objs)), &mut view::Order::default());
+                let (_, rows) = view::main(
+                    &view::read(Some(&objs)),
+                    &mut view::Order::default(),
+                    Levels::default().warn_at,
+                );
                 assert_eq!(
                     (&rows[0]["kind"], &rows[0]["glyph"]),
                     (&c["kind"], &c["glyph"]),
@@ -127,7 +132,11 @@ fn panel_and_bar_against_their_python() {
         let mut order = view::Order::default();
         for st in c["states"].as_array().unwrap() {
             let objs = objects(&st["objects"]);
-            let (main, rows) = view::main(&view::read(objs.as_ref()), &mut order);
+            let (main, rows) = view::main(
+                &view::read(objs.as_ref()),
+                &mut order,
+                Levels::default().warn_at,
+            );
             let what = st["objects"].to_string();
             assert_eq!(
                 main_as_drawn(&main, &rows),

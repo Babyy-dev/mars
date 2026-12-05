@@ -3,13 +3,19 @@
 # not while Claude is still at work. mars-shell keeps $dir/claude-busy while a Claude Code
 # session works (mars-core's claude module); then
 # this only notes that sleep is due, and the shell sleeps once the work is done, if you're
-# still away. A low battery sleeps anyway.
+# still away. A low battery (at or under Settings > Lock & Sleep's "Warn at", settings.toml
+# [battery] warn_at, the level mars-core's own Claude check uses) sleeps anyway. mars-core
+# keeps the list of levels and writes only those; here any whole number 1-100 counts, else 20 %.
 # (Only the idle sleep waits: the lid, the power key and Sleep in the session panel don't.)
 dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mars-shell
 playerctl -a status 2>/dev/null | grep -q Playing && exit 0
+warn_at=$(awk -F= '/^[[:space:]]*\[/ { table = $0 } table ~ /^[[:space:]]*\[battery\]/ && $1 ~ /^[[:space:]]*warn_at[[:space:]]*$/ { sub(/#.*/, "", $2); gsub(/[[:space:]]/, "", $2); print $2; exit }' \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/mars/settings.toml" 2>/dev/null)
+case $warn_at in '' | *[!0-9]* | ????*) warn_at=20 ;; esac
+[ "$warn_at" -ge 1 ] && [ "$warn_at" -le 100 ] || warn_at=20
 low() {
     for b in /sys/class/power_supply/BAT*; do
-        [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -lt 15 ] && return 0
+        [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -le "$warn_at" ] && return 0
     done
     return 1
 }

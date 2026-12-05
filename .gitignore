@@ -98,6 +98,8 @@ mars/.local/share/mars/plugins/mars-caret.so
 # (monitors.conf is from before Hyprland 0.57 moved to Lua)
 hypr/.config/hypr/monitors.conf
 hypr/.config/hypr/monitors.lua
+# per machine: mars-core writes hypridle's steps (Settings > Lock & Sleep); setup.sh creates a default
+hypr/.config/hypr/idle-steps.conf
 
 
 # Hyprland version stamps (src/*/Makefile)

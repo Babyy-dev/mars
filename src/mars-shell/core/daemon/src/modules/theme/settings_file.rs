@@ -79,6 +79,15 @@ pub(in crate::modules) const POINTER_COLOUR: &str = "colour";
 pub(in crate::modules) const POINTER_FILL: &str = "fill";
 pub(in crate::modules) const POINTER_OUTLINE: &str = "outline";
 pub(in crate::modules) const POINTER_SIZE: &str = "size";
+pub(in crate::modules) const IDLE: &str = "idle";
+pub(in crate::modules) const IDLE_DIM: &str = "dim";
+pub(in crate::modules) const IDLE_LOCK: &str = "lock";
+pub(in crate::modules) const IDLE_SCREEN_OFF: &str = "screen_off";
+pub(in crate::modules) const IDLE_SLEEP: &str = "sleep";
+pub(in crate::modules) const IDLE_LID: &str = "lid";
+pub(in crate::modules) const BATTERY: &str = "battery";
+pub(in crate::modules) const BATTERY_WARN_AT: &str = "warn_at";
+pub(in crate::modules) const BATTERY_SAVER_BELOW: &str = "saver_below";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -297,6 +306,21 @@ pub(in crate::modules) struct PointerSetting {
     pub size: Option<i64>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct IdleSetting {
+    pub dim: Option<i64>,
+    pub lock: Option<i64>,
+    pub screen_off: Option<i64>,
+    pub sleep: Option<i64>,
+    pub lid: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct BatterySetting {
+    pub warn_at: Option<i64>,
+    pub saver_below: Option<i64>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
@@ -311,6 +335,8 @@ pub(in crate::modules) struct Settings {
     pub terminal: TerminalSetting,
     pub corners: BTreeMap<String, i64>,
     pub pointer: PointerSetting,
+    pub idle: IdleSetting,
+    pub battery: BatterySetting,
 }
 
 #[must_use]
@@ -455,6 +481,25 @@ fn settings_in(document: &DocumentMut) -> Settings {
         },
         corners: integers_in(document.get(CORNERS).and_then(Item::as_table)),
         pointer: pointer_in(document.get(POINTER).and_then(Item::as_table)),
+        idle: idle_in(document.get(IDLE).and_then(Item::as_table)),
+        battery: battery_in(document.get(BATTERY).and_then(Item::as_table)),
+    }
+}
+
+fn idle_in(table: Option<&Table>) -> IdleSetting {
+    IdleSetting {
+        dim: integer_in(table, IDLE_DIM),
+        lock: integer_in(table, IDLE_LOCK),
+        screen_off: integer_in(table, IDLE_SCREEN_OFF),
+        sleep: integer_in(table, IDLE_SLEEP),
+        lid: text_in(table, IDLE_LID),
+    }
+}
+
+fn battery_in(table: Option<&Table>) -> BatterySetting {
+    BatterySetting {
+        warn_at: integer_in(table, BATTERY_WARN_AT),
+        saver_below: integer_in(table, BATTERY_SAVER_BELOW),
     }
 }
 

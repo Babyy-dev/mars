@@ -6,6 +6,8 @@ in `modules/`; this folder is the host around it. The hub has its own `hub/CONTE
 
 ## Start-up order (main.rs)
 
+- Two first arguments run something else and exit before the options: `helper` (the helper
+  child) and `--print-idle-steps` (hypridle's default steps, for setup.sh; idle/CONTEXT.md).
 - systemd's variables are read and removed, and the dev/test scratch dirs exported, before any
   thread exists: changing the environment is only sound then.
 - The blocking pool's threads go after 10 s idle, so an idle core has none (INTERFACE 5.1).

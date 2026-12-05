@@ -36,6 +36,7 @@ pub(super) mod py;
 pub(super) mod qr;
 pub(super) mod recently_used;
 pub(super) mod requester;
+pub(super) mod root_socket;
 pub(super) mod shell_words;
 pub(super) mod state_file_watch;
 pub(super) mod steam;

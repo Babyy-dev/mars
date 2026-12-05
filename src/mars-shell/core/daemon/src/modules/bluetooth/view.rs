@@ -209,7 +209,7 @@ fn mine(s: &Read) -> Vec<&Dev> {
     mine
 }
 
-pub(super) fn main(s: &Read, order: &mut Order) -> (Value, Vec<Value>) {
+pub(super) fn main(s: &Read, order: &mut Order, warn_at: i64) -> (Value, Vec<Value>) {
     let on = s.state == "on";
     let unavailable = match s.state.as_str() {
         "nobluez" => Some(UNAVAILABLE_NOBLUEZ),
@@ -233,8 +233,8 @@ pub(super) fn main(s: &Read, order: &mut Order) -> (Value, Vec<Value>) {
         let mine = mine(s);
         let others = order.others(s);
         mine_any = !mine.is_empty();
-        rows.extend(mine.iter().map(|d| device_row(d, "mine")));
-        rows.extend(others.iter().map(|d| device_row(d, "others")));
+        rows.extend(mine.iter().map(|d| device_row(d, "mine", warn_at)));
+        rows.extend(others.iter().map(|d| device_row(d, "others", warn_at)));
         if others.is_empty() {
             empty = if s.discovering {
                 "Looking for devices…"
@@ -259,7 +259,7 @@ pub(super) fn main(s: &Read, order: &mut Order) -> (Value, Vec<Value>) {
     (state, rows)
 }
 
-fn device_row(d: &Dev, group: &str) -> Value {
+fn device_row(d: &Dev, group: &str, warn_at: i64) -> Value {
     let (kind, glyph) = icon_info(d.icon.as_deref());
     let mut row = json!({
         "id": d.path, "group": group, "name": d.name, "glyph": glyph,
@@ -270,11 +270,16 @@ fn device_row(d: &Dev, group: &str) -> Value {
     let level = d.battery;
     if let (Some(row), Some(shown)) = (
         row.as_object_mut(),
-        charge::shown(level, false, None).as_object(),
+        charge::shown(level, false, None, warn_at).as_object(),
     ) {
         row.extend(shown.clone());
     }
     row
+}
+
+#[must_use]
+pub(super) fn any_battery(objs: Option<&Objects>) -> bool {
+    objs.is_some_and(|objs| objs.values().any(|ifaces| ifaces.contains_key(BATTERY)))
 }
 
 #[must_use]

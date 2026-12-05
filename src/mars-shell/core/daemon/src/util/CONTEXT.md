@@ -276,11 +276,11 @@ mars-link's pairing code all come from here.
 
 ## charge (charge.rs)
 
-The one home of "low" (20) and "critical" (10) for a battery level, and `shown()`, the fields every
-topic carrying a battery publishes: `battery` (0-100 or null), `charging`, `low`, `critical`
-(false while charging), `seconds` (to full, when known). Link devices and Bluetooth rows use it;
-power keeps its own names (`capacity`, `low`, `critical`) over the same thresholds; claude's
-keep-awake guard asks `is_low`. The ui words the rest (`Format.charge`) and colours it
+The one home of "critical" (10), the laptop's `Levels` (warn at, save power below; their lists
+and defaults, 20 and 20, for settings.toml `[battery]`; the idle topic publishes the lists for Settings), and `shown()`, the fields every topic carrying a battery publishes: `battery` (0-100
+or null), `charging`, `low` (at or under the `low_at` given), `critical` (false while charging),
+`seconds` (to full, when known). Power, link devices and Bluetooth rows pass the chosen
+`warn_at`; claude's keep-awake guard asks `Levels::is_low`. The ui words the rest (`Format.charge`) and colours it
 (`Tokens.batteryTone`).
 
 ## Fingerprints (fingerprint.rs)

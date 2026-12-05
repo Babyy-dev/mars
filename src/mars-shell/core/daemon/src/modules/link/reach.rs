@@ -20,6 +20,7 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
 use crate::modules::spawn;
 use crate::util::bus_call::CallError;
+use crate::util::charge::Levels;
 use crate::util::file_chooser::{self, Ask, AskingApp};
 use crate::util::{now_s, random_hex, send_if_listening, xdg};
 use mars_fetch::download;
@@ -62,6 +63,7 @@ pub(super) struct Reach {
     microphone: String,
     pointer_shared: BTreeSet<String>,
     used: HashMap<String, u64>,
+    warn_at: i64,
     shown: bool,
     present: bool,
 }
@@ -80,6 +82,7 @@ impl Reach {
             microphone: String::new(),
             pointer_shared: BTreeSet::new(),
             used: HashMap::new(),
+            warn_at: Levels::default().warn_at,
             shown: false,
             present: false,
         }
@@ -160,6 +163,16 @@ impl Reach {
 
     pub(super) fn arrangement_changed(&self) {
         self.publish();
+    }
+
+    pub(super) fn warn_level_changed(&mut self, warn_at: i64) {
+        if warn_at == self.warn_at {
+            return;
+        }
+        self.warn_at = warn_at;
+        if self.info.values().any(Info::has_battery) {
+            self.publish_panel();
+        }
     }
 
     pub(super) fn shown_changed(&mut self, shown: bool) {
@@ -299,6 +312,7 @@ impl Reach {
             microphone: &self.microphone,
             pointer_shared: &self.pointer_shared,
             used: &self.used,
+            warn_at: self.warn_at,
         });
         let device_name = |key: &str| {
             self.devices

@@ -25,6 +25,7 @@ mod gesture;
 mod handlers;
 pub(super) mod helper_ops;
 mod hypr;
+pub(super) mod idle;
 mod inbox;
 mod input;
 mod keyring;
@@ -123,6 +124,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(activity::Activity),
         Arc::new(windows::Windows),
         Arc::new(input::Input),
+        Arc::new(idle::Idle),
         Arc::new(session::Session),
         Arc::new(lock::Lock),
         Arc::new(launch::Launch),

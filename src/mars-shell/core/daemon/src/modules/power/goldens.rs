@@ -11,6 +11,7 @@ use super::info::{self, Eta, ReadTime};
 use super::sys::{Charger, SwitchState, Sys};
 use super::view;
 use super::{PanelMemory, Rendered, Want, read_all, render};
+use crate::util::charge::Levels;
 use crate::util::py;
 
 const GOLDENS: &str = include_str!("../../../../goldens/power.jsonl");
@@ -345,7 +346,7 @@ impl Scenario {
         );
         let has_limit = r.limit_supported;
         let switches = r.switches.clone();
-        let out = render(r, &mut self.memory, tz, at);
+        let out = render(r, &mut self.memory, tz, at, Levels::default());
         let battery = topic(&out, "power.battery").unwrap();
         let mut expected_bar = step["bar"].clone();
         if let Some(bar) = expected_bar.as_array_mut() {

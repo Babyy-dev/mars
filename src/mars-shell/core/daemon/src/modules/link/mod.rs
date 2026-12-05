@@ -25,6 +25,7 @@ use tokio::sync::mpsc;
 
 use crate::hub::Follower;
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use crate::modules::idle;
 use crate::modules::settings::SettingsWindow;
 use bar::BAR_TOPIC;
 use linking::{Linking, SOUND_TOPIC, TOPIC};
@@ -71,6 +72,8 @@ impl Module for Link {
             let mut shown = ctx.shown();
             let mut arrangement: Option<Follower> = None;
             let mut settings_window = SettingsWindow::followed(&ctx.hub);
+            let mut warn_level = idle::ChosenLevel::follow(&ctx, idle::warn_at).await;
+            linking.reach().warn_level_changed(warn_level.now());
             linking
                 .reach()
                 .shown_changed(Reach::surfaces_show_it(&shown.borrow()));
@@ -87,6 +90,7 @@ impl Module for Link {
                         linking.reach().shown_changed(showing);
                     }
                     () = arrangement_changed(arrangement.as_mut()) => linking.reach().arrangement_changed(),
+                    Some(warn_at) = warn_level.changed() => linking.reach().warn_level_changed(warn_at),
                 }
                 let wanted = linking.reach().wants_arrangement();
                 if wanted != arrangement.is_some() {

@@ -131,7 +131,8 @@ and the service's owner, and passes on the signals and verbs that are its.
   one keeps it live, so closing one doesn't starve the other. Becoming shown publishes at once
   from what is held, then sends `AskDeviceInfo` and reads `DeviceInfo`, `CameraSource`,
   `MicrophoneSource` and `PointerSharing`; while hidden their signals are dropped. The hot
-  battery line is `util::charge::HOT_AT_CELSIUS` (40 °C), beside the low and critical levels. The panel's
+  battery line is `util::charge::HOT_AT_CELSIUS` (40 °C), beside the low (Lock & Sleep's
+  `warn_at`, idle/CONTEXT.md) and critical levels. The panel's
   value stays as last built while hidden (no flash of empty rows on open).
 - Screen, face, kind and the Extend Display state come from the `arrangement` topic, which
   already reads `Pointers`, `Displays` and `Faces` (`modules/arrangement`): one reader of each.

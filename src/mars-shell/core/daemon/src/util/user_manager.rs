@@ -103,6 +103,13 @@ impl UserManager {
         }
     }
 
+    pub(crate) async fn try_restart(&self, unit: &str) -> zbus::Result<()> {
+        self.proxy
+            .call::<_, _, OwnedObjectPath>("TryRestartUnit", &(unit, REPLACE_QUEUED_JOBS))
+            .await
+            .map(drop)
+    }
+
     pub(crate) async fn set_properties(
         &self,
         unit: &str,

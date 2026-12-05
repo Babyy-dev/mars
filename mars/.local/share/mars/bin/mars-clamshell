@@ -7,12 +7,15 @@
 
 Lid closed + external monitor   laptop screen off, external made standalone (or, when
                                 Settings > Arrangement says a shut lid sleeps, as the next line)
-Lid closed, no external         suspend (hypridle locks first), unless kept awake
+Lid closed, no external         what Settings > Lock & Sleep says (settings.toml [idle] lid):
+                                suspend (hypridle locks first), or lock and screen off, or
+                                only screen off; suspend unless kept awake
 Lid closed, kept awake          the Claude panel's lid toggle is on and Claude works here:
                                 lock, screen off, sleep-due left for mars-shell, which
                                 sleeps once Claude is done (or too hot, battery low, 3 h)
 Lid open                        monitors.lua re-applied (laptop screen back,
-                                mirroring restored); the lid toggle goes off again. A laptop
+                                mirroring restored), the screen back on if the lid only
+                                turned it off; the lid toggle goes off again. A laptop
                                 screen turned off in Settings > Arrangement stays off
 External unplugged while shut   laptop screen back on, then suspend
 
@@ -46,6 +49,7 @@ from pathlib import Path
 
 MONITORS_LUA = Path.home() / ".config/hypr/monitors.lua"
 ARRANGEMENT = Path.home() / ".config/mars/arrangement.toml"
+SETTINGS = Path.home() / ".config/mars/settings.toml"
 LID = Path("/proc/acpi/button/lid")
 SETTLE = 2.0  # s: hotplug comes in bursts, and our own changes echo back as events
 SHELL = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-shell"
@@ -109,6 +113,16 @@ def arrangement() -> dict:
 
 def sleeps_when_shut() -> bool:
     return arrangement().get("choices", {}).get("lid") == "sleep"
+
+
+def shut_alone() -> str:
+    """What a lid shut with no other screen does: "sleep", "lock" or "nothing"."""
+    try:
+        with SETTINGS.open("rb") as file:
+            choice = tomllib.load(file).get("idle", {}).get("lid")
+    except (OSError, tomllib.TOMLDecodeError):
+        return "sleep"
+    return choice if choice in ("lock", "nothing") else "sleep"
 
 
 def laptop_screen_turned_off() -> bool:
@@ -213,15 +227,32 @@ def kept_awake() -> bool:
 def keep_awake() -> None:
     """Lid shut, Claude working: lock and go dark, and let mars-shell sleep when it's done."""
     subprocess.run(["loginctl", "lock-session"])
-    hyprctl("dispatch", 'hl.dsp.dpms({ action = "off" })')
+    screen_dark()
     SLEEP_DUE.touch()
 
 
+def shut(choice: str) -> None:
+    """The lid shut with no other screen and nobody keeping it awake."""
+    if choice == "sleep":
+        suspend()
+        return
+    if choice == "lock":
+        subprocess.run(["loginctl", "lock-session"])
+    screen_dark()
+
+
+def screen_dark() -> None:
+    hyprctl("dispatch", 'hl.dsp.dpms({ action = "off" })')
+
+
 def lid_opened() -> None:
-    """The toggle was for one close; a kept-awake screen comes back on."""
+    """The toggle was for one close; a kept-awake screen comes back on, and so
+    does one the lid only turned off."""
     if LID_ARMED.exists():
         LID_ARMED.unlink(missing_ok=True)
         SLEEP_DUE.unlink(missing_ok=True)
+        hyprctl("dispatch", 'hl.dsp.dpms({ action = "on" })')
+    elif shut_alone() != "sleep":
         hyprctl("dispatch", 'hl.dsp.dpms({ action = "on" })')
 
 
@@ -250,8 +281,14 @@ def settle(event: bool) -> None:
     else:
         if laptop_off:
             restore()  # so there's a screen when it wakes up
-        if event:
-            keep_awake() if kept_awake() else suspend()
+        if not event:
+            return
+        if kept_awake():
+            keep_awake()
+        elif externals:
+            suspend()  # Settings > Arrangement says a shut lid sleeps
+        else:
+            shut(shut_alone())
 
 
 def watch() -> int:

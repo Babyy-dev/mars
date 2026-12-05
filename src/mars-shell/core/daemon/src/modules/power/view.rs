@@ -29,7 +29,7 @@ pub(super) struct EnergyReading {
 }
 
 #[must_use]
-pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str) -> Value {
+pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str, low_at: i64) -> Value {
     let Some(i) = info else {
         return json!({"present": false});
     };
@@ -56,7 +56,7 @@ pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str) -> Value 
     .into_iter()
     .flatten()
     .collect();
-    let mut shown = charge::shown(Some(capacity), ac, i.seconds);
+    let mut shown = charge::shown(Some(capacity), ac, i.seconds, low_at);
     shown["charging"] = i.charging.into();
     let mut out = json!({
         "present": true,

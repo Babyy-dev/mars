@@ -15,6 +15,7 @@ mod util;
 
 use std::fs;
 use std::fs::Permissions;
+use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -44,6 +45,12 @@ fn main() {
     {
         util::helper_child::serve(modules::helper_ops::run);
     }
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == modules::idle::PRINT_DEFAULT_STEPS)
+    {
+        print_default_idle_steps();
+    }
     let systemd = Systemd::take_from_env();
     let opts = options_or_exit();
     env_logger::Builder::from_env(env_logger::Env::new().filter_or("MARS_CORE_LOG", "info"))
@@ -65,6 +72,16 @@ fn main() {
             log::error!("{error:#}");
             EXIT_FAILED
         }
+    };
+    std::process::exit(code);
+}
+
+fn print_default_idle_steps() -> ! {
+    let text = modules::idle::default_steps_text();
+    let mut out = std::io::stdout().lock();
+    let code = match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Ok(()) => 0,
+        Err(_) => EXIT_FAILED,
     };
     std::process::exit(code);
 }

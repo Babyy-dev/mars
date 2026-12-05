@@ -2433,7 +2433,7 @@ placeholder. Nothing runs while the list is empty.
   deadlines, sysfs reads off the loop (an EC read can take ~110 ms), writes through the udev-granted
   files (profile, EPP, charge limit, firmware attributes), the input boost (raw `/dev/input/event*`
   reads while resting, 1.5 s hold), RAPL watts and coretemp (only while `power` is shown), history
-  every 120 s, daily health, sleep reports, saver at 20 %, critical at 10 %, chargers, after-resume
+  every 120 s, daily health, sleep reports, low warning and saver at `[battery]`'s levels (3.14a), critical at 10 %, chargers, after-resume
   limit restore. Notifications through `notify.post`, OSD through `osd`.
 - State `power.battery {present: b, battery: i, charging: b, low: b, critical: b, seconds: i?
   (the shape of util/charge.rs `shown`; low 20 and critical 10, off AC only), status, ac: b,
@@ -2458,6 +2458,35 @@ placeholder. Nothing runs while the list is empty.
   (merged under power.lock's flock). **As built (acting):**
   `power.mode|limit|full_once|firmware` write sysfs and power.json, publish,
   then answer `{}` or `failed` with the panel's words.
+
+### 3.14a `idle` (Settings > Lock & Sleep)
+- Kept in settings.toml's `[idle]`: `dim`, `lock`, `screen_off`, `sleep` (whole seconds, 0 for
+  never; missing or out of range is the default 120, 210, 250, 300) and `lid` ("sleep", "lock" or
+  "nothing"; default "sleep").
+- Kept in settings.toml's `[battery]`: `warn_at` (15, 20, 25 or 30; default 20) and `saver_below`
+  (0 for off, 20 or 30; default 20). Critical stays at 10 %, so the warning and the saver are
+  always above it.
+- State `idle {dim: i, lock: i, screen_off: i, sleep: i, lid: s, battery?: {warn_at: i,
+  saver_below: i, choices: {warn_at: [i], saver_below: [i]}}}`, the values in effect and the
+  levels each may take (Settings offers these); `battery` only on a machine with one (a `BAT*`
+  power supply with a capacity).
+- Command `idle.set {dim?: i, lock?: i, screen_off?: i, sleep?: i, lid?: s, battery?: {warn_at?: i,
+  saver_below?: i}}` → `{}` (acting;
+  refused on the dev core). Seconds run 0 to 86400; the steps that aren't never must keep the
+  order dim ≤ lock ≤ screen_off ≤ sleep after the change, else `bad_request` (the page sends the
+  later steps along, raised to the new time); only the steps whose time changes are written. A
+  change of the steps rewrites
+  `~/.config/hypr/idle-steps.conf` (hypridle's listeners, sourced by the tracked hypridle.conf)
+  and try-restarts `hypridle.service`; core does the same once at start when the file doesn't
+  match the settings (setup.sh writes a new one with the default steps, from
+  `mars-core --print-idle-steps`). `lid` is read by
+  `mars-clamshell` at each lid event (a shut lid with no other screen: sleep, lock and screen
+  off, or screen off only). `battery` off the lists, or on a machine without one, is
+  `bad_request`. power, claude, bluetooth and link read `[battery]` from settings.toml until the
+  topic is up, then follow it at once: `power.battery`'s `low` is at or under `warn_at`, its watch
+  warns there and turns the saver on at or under `saver_below`; claude's keep-awake guard and
+  `mars-idle-sleep` use `warn_at` too, and so does `low` on `bluetooth.devices` and
+  `link.devices`.
 
 ### 3.15 `vpn`
 - Owns: `ip -o monitor link rule` (child), the SSID from `wifi` (in-process), its timers (tick 10 s

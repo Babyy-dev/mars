@@ -194,7 +194,7 @@ impl Watcher {
                     self.remote_changed(&effect);
                 }
                 () = sleep_until(self.awake.grace_at) => self.grace_over(),
-                () = sleep_until(self.awake.check_at) => self.awake.check_while_held(&self.ctx),
+                () = sleep_until(self.awake.check_at) => self.awake.check_while_held(&self.ctx).await,
                 () = sleep_until(self.step_at) => {
                     self.step_at = None;
                     self.publish().await;

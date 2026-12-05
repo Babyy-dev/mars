@@ -21,6 +21,7 @@ pub(super) struct Seen<'a> {
     pub microphone: &'a str,
     pub pointer_shared: &'a BTreeSet<String>,
     pub used: &'a HashMap<String, u64>,
+    pub warn_at: i64,
 }
 
 impl Seen<'_> {
@@ -49,7 +50,7 @@ pub(super) fn devices_json(seen: &Seen<'_>) -> Vec<Value> {
 fn pictured_json(seen: &Seen<'_>, device: &Device, info: &Info) -> Value {
     let drawn = device_kind::drawn(seen.arrangement, &device.key);
     let mut shown = device.json();
-    info.fill(&mut shown);
+    info.fill(&mut shown, seen.warn_at);
     shown["reachable"] = json!(device.is_linked());
     shown["seen"] = json!(seen.last_linked(device));
     shown["screen"] = drawn.map_or(Value::Null, |d| d["screen"].clone());
@@ -116,6 +117,7 @@ mod tests {
     use super::super::pairing::Asking;
     use super::*;
     use crate::modules::arrangement::device_screen::{ScreenRow, screen_json};
+    use crate::util::charge::Levels;
     use zbus::zvariant::OwnedValue;
 
     fn linked() -> Vec<Device> {
@@ -159,6 +161,7 @@ mod tests {
             microphone: "",
             pointer_shared: &BTreeSet::from(["phone".to_string()]),
             used,
+            warn_at: Levels::default().warn_at,
         })
     }
 

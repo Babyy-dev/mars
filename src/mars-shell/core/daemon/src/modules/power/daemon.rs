@@ -18,6 +18,7 @@ use super::view;
 use super::watch::{Daemon, Lights, Notice, PerformanceFlag, Woke, World, WriteError};
 use crate::hub::{Hub, Shown};
 use crate::modules::display;
+use crate::util::charge::Levels;
 use crate::util::{mono, now_s, sleep_until};
 
 const HISTORY: &str = "power-history.jsonl";
@@ -261,6 +262,7 @@ impl Background {
         sys: Arc<Sys>,
         effects: Effects,
         performance: PerformanceFlag,
+        levels: Levels,
         shown: watch::Receiver<Shown>,
     ) -> anyhow::Result<Background> {
         let boost = Boost::new(Arc::clone(&sys), &effects);
@@ -272,7 +274,7 @@ impl Background {
             shown,
         };
         let running = tokio::task::spawn_blocking(move || {
-            let mut daemon = Daemon::new(&mut machine, performance);
+            let mut daemon = Daemon::new(&mut machine, performance, levels);
             daemon.start(&mut machine);
             (daemon, machine)
         })
@@ -322,6 +324,14 @@ impl Background {
             daemon.follow_performance_flag(machine, flag);
         })
         .await
+    }
+
+    pub(super) fn follow_levels(&mut self, levels: Levels) {
+        self.running
+            .as_mut()
+            .expect("the daemon is only out on the pool inside turn()")
+            .0
+            .follow_levels(levels);
     }
 
     async fn on_pool<F>(&mut self, act: F) -> anyhow::Result<()>

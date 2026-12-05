@@ -30,6 +30,7 @@ AppWindow {
         { key: "input", name: "Keyboard & Mouse", glyph: Tokens.glyphMouse, heading: "Devices", page: keyboardPage },
         { key: "activity", name: "Activity", glyph: Tokens.glyphActivity, heading: "System", page: activityPage },
         { key: "game", name: "Play", glyph: Tokens.glyphGame, heading: "System", page: gamePage },
+        { key: "lock", name: "Lock & Sleep", glyph: Tokens.glyphLocked, heading: "System", page: lockPage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
@@ -147,6 +148,11 @@ AppWindow {
     Component {
         id: gamePage
         GamePage {}
+    }
+
+    Component {
+        id: lockPage
+        LockPage {}
     }
 
     Component {

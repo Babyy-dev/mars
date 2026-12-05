@@ -440,10 +440,10 @@ impl Arranging {
             (!self.monitors_lua_unreadable).then(|| monitors_lua::text_of(&self.saved));
         blocking(move || {
             files::written_if_changed(&files::layout_path(), &layout_text)?;
-            match monitors_text {
-                Some(text) => files::written_if_changed(&files::monitors_path(), &text),
-                None => Ok(()),
+            if let Some(text) = monitors_text {
+                files::written_if_changed(&files::monitors_path(), &text)?;
             }
+            Ok(())
         })
         .await
     }

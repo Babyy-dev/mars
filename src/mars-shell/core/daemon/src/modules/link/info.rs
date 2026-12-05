@@ -78,14 +78,20 @@ impl Info {
     }
 
     #[must_use]
+    pub(super) fn has_battery(&self) -> bool {
+        self.battery.is_some()
+    }
+
+    #[must_use]
     pub(super) fn app_cannot(&self, control: &str) -> bool {
         self.unable.iter().any(|unable| unable == control)
     }
 
-    pub(super) fn fill(&self, shown: &mut Value) {
+    pub(super) fn fill(&self, shown: &mut Value, warn_at: i64) {
         let seconds = self.full_in.filter(|m| *m >= 0).map(|m| i64::from(m) * 60);
         let level = self.battery.map(i64::from);
-        for (key, value) in charge::shown(level, self.charging.unwrap_or_default(), seconds)
+        let charging = self.charging.unwrap_or_default();
+        for (key, value) in charge::shown(level, charging, seconds, warn_at)
             .as_object()
             .into_iter()
             .flatten()
@@ -118,6 +124,9 @@ mod tests {
     use zbus::zvariant::{Str, Value as DbusValue};
 
     use super::*;
+    use crate::util::charge::Levels;
+
+    const WARN_AT: i64 = 20;
 
     fn owned(value: DbusValue<'_>) -> OwnedValue {
         OwnedValue::try_from(value).unwrap()
@@ -148,7 +157,7 @@ mod tests {
             ("playing".to_string(), owned(DbusValue::Bool(true))),
         ]);
         let mut shown = json!({});
-        Info::from_fields(&fields).fill(&mut shown);
+        Info::from_fields(&fields).fill(&mut shown, WARN_AT);
         assert_eq!(
             shown,
             json!({
@@ -176,7 +185,7 @@ mod tests {
         ]);
         let info = Info::from_fields(&fields);
         let mut shown = json!({});
-        info.fill(&mut shown);
+        info.fill(&mut shown, WARN_AT);
         assert_eq!(
             (&shown["temperature"], &shown["hot"]),
             (&json!(43.1), &json!(true))
@@ -189,9 +198,21 @@ mod tests {
     #[test]
     fn nothing_playing_is_null_and_a_device_never_told_shows_nothing() {
         let mut shown = json!({});
-        Info::default().fill(&mut shown);
+        Info::default().fill(&mut shown, WARN_AT);
         assert_eq!(shown["playing"], Value::Null);
         assert_eq!(shown["battery"], Value::Null);
         assert_eq!(shown["charging"], false);
+    }
+
+    #[test]
+    fn a_battery_at_the_chosen_warn_level_is_low_and_one_above_it_is_not() {
+        let warn_at = Levels::chosen(Some(30), None).warn_at;
+        let low = |percent: u32| {
+            let fields = HashMap::from([("battery".to_string(), owned(DbusValue::U32(percent)))]);
+            let mut shown = json!({});
+            Info::from_fields(&fields).fill(&mut shown, warn_at);
+            shown["low"].clone()
+        };
+        assert_eq!((low(30), low(31)), (json!(true), json!(false)));
     }
 }

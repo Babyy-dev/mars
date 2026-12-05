@@ -23,10 +23,10 @@ fn through_links(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-pub(super) fn written_if_changed(path: &Path, text: &str) -> io::Result<()> {
+pub(in crate::modules) fn written_if_changed(path: &Path, text: &str) -> io::Result<bool> {
     let path = through_links(path);
     if fs::read_to_string(&path).is_ok_and(|current| current == text) {
-        return Ok(());
+        return Ok(false);
     }
     let folder = path.parent().unwrap_or(Path::new("/"));
     fs::create_dir_all(folder)?;
@@ -42,7 +42,7 @@ pub(super) fn written_if_changed(path: &Path, text: &str) -> io::Result<()> {
     {
         log::debug!("{}: {cleanup}", temporary.display());
     }
-    renamed
+    renamed.map(|()| true)
 }
 
 #[cfg(test)]
@@ -59,7 +59,8 @@ mod tests {
         fs::create_dir_all(folder.join("repo")).unwrap();
         fs::write(folder.join("repo/monitors.lua"), "old").unwrap();
         symlink("repo/monitors.lua", folder.join("monitors.lua")).unwrap();
-        written_if_changed(&folder.join("monitors.lua"), "new").unwrap();
+        assert!(written_if_changed(&folder.join("monitors.lua"), "new").unwrap());
+        assert!(!written_if_changed(&folder.join("monitors.lua"), "new").unwrap());
         assert!(
             fs::symlink_metadata(folder.join("monitors.lua"))
                 .unwrap()

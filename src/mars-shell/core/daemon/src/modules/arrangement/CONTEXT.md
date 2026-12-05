@@ -102,6 +102,8 @@ a screen of its own (so `mirroring` is false: it comes from the rules in force),
 panel's saved `use` is published as it is. monitors.lua never
 turns the built-in panel off (a login without the other screens would have nothing lit); a
 panel turned off on purpose is turned off by core when it applies the layout at start.
+With no other screen, a shut lid does what `[idle] lid` in settings.toml says (Settings > Lock
+& Sleep, idle/CONTEXT.md); with one, this module's "a shut lid sleeps" choice decides.
 
 ## Trials
 

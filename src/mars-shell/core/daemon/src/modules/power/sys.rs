@@ -12,12 +12,12 @@ use super::info::{
     PoweredBy, SwitchFile,
 };
 use super::profile::ProfileWatch;
-use super::root_writer;
 use crate::util::cpu_sensor;
 use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
 
+pub(super) const ROOT_SOCKET: &str = "run/mars/power.sock";
 pub(super) const PROFILE: &str = "sys/firmware/acpi/platform_profile";
 const PROFILE_CHOICES: &str = "sys/firmware/acpi/platform_profile_choices";
 const CPU_MODE: &str = "power-mode";
@@ -334,7 +334,7 @@ impl Sys {
     pub(super) fn profile_writable(&self) -> bool {
         let asked = match &self.modes {
             ModeSource::Firmware => {
-                let socket = self.path(root_writer::SOCKET);
+                let socket = self.path(ROOT_SOCKET);
                 Some(if socket.exists() {
                     socket
                 } else {

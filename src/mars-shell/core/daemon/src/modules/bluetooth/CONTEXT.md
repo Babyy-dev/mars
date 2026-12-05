@@ -44,6 +44,7 @@ baseline.
 - The other devices keep their order until the set of them changes; then they are put in path
   order and sorted nearest first by RSSI with a stable sort.
 - A device's battery is a number (`battery`, as BlueZ last reported it) with the shared charge fields
-  (`util/charge.rs`); the ui draws the mark and the percent.
+  (`util/charge.rs`), `low` at Lock & Sleep's `warn_at` (idle/CONTEXT.md); the ui draws the mark
+  and the percent.
 - The details pages walk every paired device in path order; the rows put the connected ones
   first, so the goldens compare the pages by path.

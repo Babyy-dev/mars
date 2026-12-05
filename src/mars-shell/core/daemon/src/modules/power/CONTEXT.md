@@ -174,7 +174,7 @@ The mode, the charge limit and the firmware switches are root-only files, and th
 no event a permission rule could hang on: each laptop maker's driver adds its own, a battery's
 limit with no uevent at all, and the legacy profile file is made again (root-only) whenever a
 driver registers. So core asks root: one line "FILE VALUE" to `/run/mars/power.sock`
-(root_writer.rs), which systemd answers by running `/etc/mars/power` once per connection
+(`util/root_socket.rs`), which systemd answers by running `/etc/mars/power` once per connection
 (`mars-power.socket`, wheel may connect, about 40 ms). That script writes only the files
 its docstring lists and only a value the machine offers (a mode from
 `platform_profile_choices`, a limit of 50 to 100, a start level 10 under that range, a
@@ -238,14 +238,22 @@ It handles: the start (full-once cleared if unplugged, the limit kept, the mode 
 source, the history trimmed to two spans), the power source changing (performance on AC, the
 remembered battery mode, default balanced, back on battery; the limit restored on unplug after
 "100% once"), the profile changing (remembered only when chosen on battery and not forced by
-us; the OSD unless the panel shows), samples every 120 s and a health line once a day, the saver
-at 20 % (low-power mode, keyboard light off, screen down to 40 %) and the critical warning at
-10 %, both re-armed above 25 %, the slow-charger check 5 s after plugging, the keep-up warning
+us; the OSD unless the panel shows), samples every 120 s and a health line once a day, the low
+warning at `[battery] warn_at`, the saver at `saver_below` (low-power mode, keyboard light off,
+screen down to 40 %; 0 = never) and the critical warning at 10 %, all re-armed 5 % above the
+higher of the two levels (25 % by default), the slow-charger check 5 s after plugging, the keep-up warning
 after 60 s of really discharging on AC (not the firmware's drain to the limit), the sleep
 report 10 s after waking from a sleep over 15 min, and when the next read is due (+0.1 s).
 Sounds: `power-plug` / `power-unplug` on each change of the power source
-after the start, and `battery-low` with the saver and critical warnings, whose notes are then
-posted with `suppress_sound`.
+after the start, and `battery-low` with the low, saver and critical warnings, whose notes are then
+posted with `suppress_sound`. When the saver turns on at or under the warning level, its note is
+the warning (the defaults, 20 and 20, give one note, as before the levels were settings).
+The levels come from `idle::ChosenLevel` (settings.toml at start until the `idle` topic is up,
+then the topic; `changed()` yields only a real change): the module hands a change to
+the watch (`Background::follow_levels`) and the next bar read, no restart. The saver's `saver`
+flag and the low note's own `low_warned` in the state file outlive a core restart; the low
+warning also counts as given with `saver` when the saver's level is at or under the warning's.
+Plugging in clears both; a level back above the re-arm clears `low_warned`.
 
 How long it slept comes from two clocks: boot time (counts suspend) minus monotonic (doesn't);
 over 1 s means it just resumed, so it reads now and re-checks the limit, notifying when the

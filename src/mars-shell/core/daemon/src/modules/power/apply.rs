@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::Value;
 use thiserror::Error;
@@ -8,10 +9,11 @@ use thiserror::Error;
 use super::info::{
     self, CHARGE_TYPE_CUSTOM, CHARGE_TYPE_STANDARD, ChargeTypes, FULL, FirmwareSwitch, PoweredBy,
 };
-use super::root_writer::{self, WriteFailure};
-use super::sys::{self, CHARGE_START, CHARGE_TYPES, ModeSource, PROFILE, Sys};
+use super::sys::{self, CHARGE_START, CHARGE_TYPES, ModeSource, PROFILE, ROOT_SOCKET, Sys};
+use crate::util::root_socket::{self, RootFailure};
 use crate::util::sysfs;
 
+const ROOT_ANSWER_WITHIN: Duration = Duration::from_secs(5);
 const START_BELOW_LIMIT: i64 = 10;
 const START_UNDER_FULL: i64 = 99;
 pub(super) const NO_ACCESS: &str = "No write access: run setup.sh to set up power control.";
@@ -36,42 +38,43 @@ impl From<io::Error> for ApplyError {
     }
 }
 
-impl From<WriteFailure> for ApplyError {
-    fn from(failure: WriteFailure) -> ApplyError {
+impl From<RootFailure> for ApplyError {
+    fn from(failure: RootFailure) -> ApplyError {
         match failure {
-            WriteFailure::Io(error) => ApplyError::from(error),
-            WriteFailure::Refused(_) | WriteFailure::Unanswered => {
+            RootFailure::Io(error) => ApplyError::from(error),
+            RootFailure::Refused(_) | RootFailure::Unanswered => {
                 ApplyError::Failed(failure.to_string())
             }
         }
     }
 }
 
-fn not_a_mode(profile: &str) -> WriteFailure {
-    WriteFailure::Refused(format!("{profile} is not a mode of this machine"))
+fn not_a_mode(profile: &str) -> RootFailure {
+    RootFailure::Refused(format!("{profile} is not a mode of this machine"))
 }
 
-fn preference_write_failure(error: io::Error) -> WriteFailure {
+fn preference_write_failure(error: io::Error) -> RootFailure {
     if error.kind() == io::ErrorKind::ResourceBusy {
-        return WriteFailure::Refused(HELD_AT_FULL_SPEED.into());
+        return RootFailure::Refused(HELD_AT_FULL_SPEED.into());
     }
-    WriteFailure::Io(error)
+    RootFailure::Io(error)
 }
 
-fn no_limit_file() -> WriteFailure {
-    WriteFailure::Refused("no charge_control_end_threshold on this battery".into())
+fn no_limit_file() -> RootFailure {
+    RootFailure::Refused("no charge_control_end_threshold on this battery".into())
 }
 
 impl Sys {
-    pub(super) fn write(&self, file: &Path, value: &str) -> Result<(), WriteFailure> {
-        let socket = self.path(root_writer::SOCKET);
+    pub(super) fn write(&self, file: &Path, value: &str) -> Result<(), RootFailure> {
+        let socket = self.path(ROOT_SOCKET);
         if socket.exists() {
-            return root_writer::write(&socket, file, value);
+            let request = format!("{} {value}", file.display());
+            return root_socket::asked(&socket, &request, ROOT_ANSWER_WITHIN);
         }
         Ok(fs::write(file, value)?)
     }
 
-    pub(super) fn write_mode(&self, profile: &str) -> Result<(), WriteFailure> {
+    pub(super) fn write_mode(&self, profile: &str) -> Result<(), RootFailure> {
         match &self.modes {
             ModeSource::Firmware => self.write(&self.path(PROFILE), profile),
             ModeSource::CpuPreference(cpu) => {
@@ -120,7 +123,7 @@ impl Sys {
         self.rest_cpus_at(preference).ok();
     }
 
-    pub(super) fn write_limit(&self, level: i64) -> Result<(), WriteFailure> {
+    pub(super) fn write_limit(&self, level: i64) -> Result<(), RootFailure> {
         let limit = self.limit_path().ok_or_else(no_limit_file)?;
         let start = limit.with_file_name(CHARGE_START);
         let start_wanted = if level < FULL {
@@ -145,7 +148,7 @@ impl Sys {
         }
     }
 
-    fn use_charge_type_for(&self, charge_types: &Path, level: i64) -> Result<(), WriteFailure> {
+    fn use_charge_type_for(&self, charge_types: &Path, level: i64) -> Result<(), RootFailure> {
         let Some(content) = sysfs::text(charge_types) else {
             return Ok(());
         };

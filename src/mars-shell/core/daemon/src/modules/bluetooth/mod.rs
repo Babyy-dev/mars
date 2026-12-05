@@ -15,6 +15,8 @@ use zbus::Connection;
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
+use crate::modules::idle;
+use crate::util::charge::Levels;
 use crate::util::objmgr::{self, Objects};
 use crate::util::sleep_until;
 use actions::{Acting, Finished};
@@ -51,6 +53,7 @@ struct Watcher {
     objs: Option<Objects>,
     connected: Option<BTreeSet<String>>,
     order: view::Order,
+    warn_at: i64,
     shown: bool,
     acting: Acting,
     finished: UnboundedReceiver<Finished>,
@@ -75,6 +78,7 @@ impl Watcher {
             objs: None,
             connected: None,
             order: view::Order::default(),
+            warn_at: Levels::default().warn_at,
             shown: false,
             acting: Acting::new(finished_tx),
             finished,
@@ -86,6 +90,8 @@ impl Watcher {
         let mut updates = objmgr::mirror(self.conn.clone(), view::BLUEZ).await?;
         let mut shown_rx = self.ctx.shown();
         self.shown = shown_rx.borrow().contains(SURFACE);
+        let mut warn_level = idle::ChosenLevel::follow(&self.ctx, idle::warn_at).await;
+        self.warn_at = warn_level.now();
         loop {
             tokio::select! {
                 update = updates.recv() => {
@@ -99,6 +105,7 @@ impl Watcher {
                     let shown = shown_rx.borrow().contains(SURFACE);
                     self.shown_changed(shown);
                 }
+                Some(warn_at) = warn_level.changed() => self.warn_level_changed(warn_at),
                 cmd = self.ctx.cmd() => self.answer(cmd),
                 Some(done) = self.finished.recv() => self.finished(done),
                 Some(request) = self.agent_requests.recv() => self.agent_asks(request),
@@ -129,6 +136,13 @@ impl Watcher {
             .tell("sounds", "sounds.play", json!({"event": sound}))
         {
             log::debug!("bluetooth: no sounds module to play {sound}");
+        }
+    }
+
+    fn warn_level_changed(&mut self, warn_at: i64) {
+        self.warn_at = warn_at;
+        if view::any_battery(self.objs.as_ref()) {
+            self.publish();
         }
     }
 
@@ -165,7 +179,7 @@ impl Watcher {
     fn publish(&mut self) {
         let s = view::read(self.objs.as_ref());
         self.follow_discovery(&s);
-        let (mut main, mut rows) = view::main(&s, &mut self.order);
+        let (mut main, mut rows) = view::main(&s, &mut self.order, self.warn_at);
         self.acting.overlay(&mut main, &mut rows);
         self.ctx.state("bluetooth", main);
         self.ctx.list("bluetooth.devices", rows);

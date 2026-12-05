@@ -12,7 +12,7 @@ mod density;
 mod device_places;
 pub(in crate::modules) mod device_screen;
 mod devices;
-mod files;
+pub(super) mod files;
 mod geometry;
 mod identity;
 #[cfg(test)]

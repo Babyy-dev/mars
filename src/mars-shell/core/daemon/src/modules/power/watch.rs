@@ -7,11 +7,11 @@ use serde_json::{Map, Value, json};
 use thiserror::Error;
 
 use super::info::{self, AC_PROFILE, Info, PoweredBy, SAMPLE_EVERY, sleep_drained, sleep_rate};
-use super::root_writer::WriteFailure;
 use super::sys::Charger;
 use crate::util::age;
-use crate::util::charge::{self, LOW_AT};
+use crate::util::charge::{self, Levels};
 use crate::util::py;
+use crate::util::root_socket::RootFailure;
 
 #[derive(Debug, Error)]
 #[error("{reason}")]
@@ -30,10 +30,10 @@ impl WriteError {
         WriteError { reason }
     }
 
-    pub(super) fn from_failure(failure: &WriteFailure) -> WriteError {
+    pub(super) fn from_failure(failure: &RootFailure) -> WriteError {
         match failure {
-            WriteFailure::Io(error) => WriteError::from_io(error),
-            WriteFailure::Refused(_) | WriteFailure::Unanswered => WriteError {
+            RootFailure::Io(error) => WriteError::from_io(error),
+            RootFailure::Refused(_) | RootFailure::Unanswered => WriteError {
                 reason: failure.to_string(),
             },
         }
@@ -47,8 +47,8 @@ const RESUMED_AFTER_GAP: Duration = Duration::from_secs(1);
 const CHARGER_CHECK_AFTER: Duration = Duration::from_secs(5);
 const KEEPUP_WARN_AFTER: Duration = Duration::from_mins(1);
 const DUE_MARGIN: Duration = Duration::from_millis(100);
-const WARNINGS_REARM_ABOVE: i64 = LOW_AT + 5;
 const SAVER_SCREEN_PERCENT: i64 = 40;
+const LOW_WARNED: &str = "low_warned";
 const BRIGHTNESSCTL_PERCENT_FIELD: usize = 3;
 const BATTERY_MODE_DEFAULT: &str = "balanced";
 const GAME_PROFILE: &str = "performance";
@@ -183,9 +183,15 @@ struct PendingSleep {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each warning is armed and spent on its own"
+)]
 struct Warned {
+    pub low: bool,
     pub saver: bool,
     pub critical: bool,
+    pub low_kept: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -207,6 +213,7 @@ pub(super) struct Daemon {
     last_sample: Option<f64>,
     health_day: Option<Value>,
     warned: Warned,
+    levels: Levels,
     pub(super) due: f64,
     plugged: PluggedIn,
     pub(super) last_profile: String,
@@ -339,11 +346,13 @@ fn report_sleep(w: &mut dyn World, sleep: &PendingSleep, after: &Info, deep_afte
 }
 
 impl Daemon {
-    pub(super) fn new(w: &mut dyn World, performance: PerformanceFlag) -> Daemon {
+    pub(super) fn new(w: &mut dyn World, performance: PerformanceFlag, levels: Levels) -> Daemon {
         let ac = w.on_ac();
         let mono = w.mono();
         let health_day = w.health_last_day();
-        let saver = w.load_state().get("saver").is_some_and(py::truthy);
+        let state = w.load_state();
+        let saver = state.get("saver").is_some_and(py::truthy);
+        let low_kept = state.get(LOW_WARNED).is_some_and(py::truthy);
         Daemon {
             ac,
             forced: None,
@@ -358,9 +367,12 @@ impl Daemon {
             last_sample: None,
             health_day,
             warned: Warned {
+                low: low_kept || (saver && levels.saver_below <= levels.warn_at),
                 saver,
                 critical: false,
+                low_kept,
             },
+            levels,
             due: mono,
             plugged: PluggedIn {
                 at: mono,
@@ -450,11 +462,15 @@ impl Daemon {
                 at: w.mono(),
                 ..PluggedIn::default()
             };
-            if self.warned.saver || self.warned.critical {
+            if self.warned.low || self.warned.saver || self.warned.critical {
                 w.withdraw(TAG);
             }
+            let mut cleared = one("saver", Value::Null);
+            if self.warned.low_kept {
+                cleared.insert(LOW_WARNED.into(), Value::Null);
+            }
             self.warned = Warned::default();
-            w.save_state(one("saver", Value::Null));
+            w.save_state(cleared);
         } else {
             restore_limit_after_full_once(w);
         }
@@ -604,7 +620,10 @@ impl Daemon {
         if !self.ac && info.status == "Discharging" {
             self.warn_low(w, &info);
         }
-        if info.capacity > WARNINGS_REARM_ABOVE {
+        if info.capacity > self.levels.rearm_above() {
+            if self.warned.low_kept {
+                w.save_state(one(LOW_WARNED, Value::Null));
+            }
             self.warned = Warned::default();
         }
         if self.ac {
@@ -645,9 +664,24 @@ impl Daemon {
                 ..notice("Battery critical", &body, "battery-level-10-symbolic")
             });
         }
-        if charge::is_low(capacity) && !self.warned.saver {
+        let low = self.levels.is_low(capacity) && !self.warned.low;
+        if self.levels.saves_power(capacity) && !self.warned.saver {
             self.battery_saver(w, info);
+            self.warned.low |= low;
+        } else if low {
+            self.warned.low = true;
+            self.warned.low_kept = true;
+            w.save_state(one(LOW_WARNED, true.into()));
+            let body = format!("{capacity}% left · plug in soon");
+            w.notify(&Notice {
+                sound_instead: Some(LOW_BATTERY_SOUND),
+                ..notice("Battery low", &body, "battery-level-20-symbolic")
+            });
         }
+    }
+
+    pub(super) fn follow_levels(&mut self, levels: Levels) {
+        self.levels = levels;
     }
 
     fn check_charger(&mut self, w: &mut dyn World, mono: f64) {
@@ -981,7 +1015,7 @@ mod goldens {
             screen: case["screen"].as_str().unwrap().into(),
             panel_open: case["panel_open"].as_bool().unwrap(),
         };
-        let mut daemon = Daemon::new(&mut fake, PerformanceFlag::Down);
+        let mut daemon = Daemon::new(&mut fake, PerformanceFlag::Down, Levels::default());
         daemon.start(&mut fake);
         (fake, daemon)
     }
