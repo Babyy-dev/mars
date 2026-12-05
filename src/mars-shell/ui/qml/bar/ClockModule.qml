@@ -29,7 +29,7 @@ Item {
             height: parent.height
             size: Tokens.secondary
             num: true
-            text: Clock.format("%H:%M", Clock.minute)
+            text: Format.barClock(Clock.minute)
             opacity: Shell.shown.indexOf("lockveil") >= 0 ? 0 : 1
         }
     }

@@ -166,7 +166,7 @@ Item {
         opacity: Math.max(0, 1 - face.amount / face.copyFade)
         size: Tokens.secondary
         num: true
-        text: Clock.format("%H:%M", Clock.minute)
+        text: Format.barClock(Clock.minute)
     }
 
     GlassClock {

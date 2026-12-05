@@ -94,7 +94,8 @@ caption never moves the row.
   arriving on ENTER past their `from` going up, all leaving when the target drops.
 - GlassClock: a Nunito Black digit stencil (digits-only cut in `ui/fonts`, OFL), the backdrop's
   blurred texture through it with lens, white, sheen, rims (stencil minus a shifted copy) and a
-  shadow; a minute melts (`MELT`). `Lift`: a blurred black copy under white words. Field: shown
+  shadow; a minute melts (`MELT`). It draws all five cells into one fixed texture and slides it by
+  the lead (a 12-hour time's missing first digit), fading cell 0 with it. `Lift`: a blurred black copy under white words. Field: shown
   once typed in, refusals `WOBBLE`, dots a ListModel (a count Repeater rebuilds all per key).
 
 ## Settings parts
@@ -165,7 +166,10 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   `duration` ("30 min", "2 h 5 min", "7 days"), `ago`, `day` (Today / Tomorrow / Yesterday, else
   "ddd d MMM"), `timeOfDay`, `dateTime`. Time of day is 24-hour unless the `region` topic's
   `hours24` is off (`Format.hours24`, `timePattern`); the bar and lock clocks (`Clock.format`)
-  take `clockPattern`.
+  take `clockPattern`; the bar's own time is `barClock` (AM/PM in 12-hour, the lock never shows it:
+  the lock's copy of the bar text uses it, and the glass clock grows from the digits' centre). The
+  glass clock fills its five cells from the right and springs one cell over when the hour gains or
+  loses a digit, so 9:59 to 10:00 melts the 1 in and re-centres.
 - Raw codepoints live only in `Tokens` as `glyph*`; one codepoint has one name.
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
   `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside

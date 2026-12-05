@@ -87,8 +87,8 @@ QtObject {
         if (span.width === undefined)
             return Qt.rect(0, 0, 0, 0)
         const right = span.left + span.width - Tokens.barClockInset
-        return Qt.rect(right - barTime.advanceWidth, (Tokens.barHeight - Tokens.barModuleHeight) / 2,
-                       barTime.advanceWidth, Tokens.barModuleHeight)
+        return Qt.rect(right - barText.advanceWidth, (Tokens.barHeight - Tokens.barModuleHeight) / 2,
+                       barDigits.advanceWidth, Tokens.barModuleHeight)
     }
 
     function stretched(progress: real): real {
@@ -199,12 +199,16 @@ QtObject {
     onBarTimeAwayChanged: Shell.setShown("lockveil", barTimeAway)
     onCompositorLockedChanged: if (compositorLocked && !held) lockNow()
 
-    property TextMetrics barTime: TextMetrics {
+    property TextMetrics barDigits: TextMetrics {
         font.family: Tokens.fontText
         font.pixelSize: Tokens.secondary
         font.weight: Tokens.weight
         font.features: { "tnum": 1 }
-        text: Clock.format("%H:%M", Clock.minute)
+        text: Clock.format(Format.clockPattern, Clock.minute)
+    }
+    property TextMetrics barText: TextMetrics {
+        font: lock.barDigits.font
+        text: Format.barClock(Clock.minute)
     }
 
     property Connections stages: Connections {
