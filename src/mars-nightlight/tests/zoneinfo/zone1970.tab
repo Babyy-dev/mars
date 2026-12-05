@@ -1,0 +1,5 @@
+# tzdb timezone descriptions
+CI,BF,GH,GM,GN,IS,ML,MR,SH,SL,SN,TG	+0519-00402	Africa/Abidjan
+DE,DK,NO,SE,SJ	+5230+01322	Europe/Berlin	most of Germany
+IN	+2232+08822	Asia/Kolkata
+AQ	-7750+16636	Antarctica/McMurdo	New Zealand time

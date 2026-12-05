@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -7,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -17,39 +19,38 @@
 #include <wayland-client.h>
 
 #include "hyprland-ctm-control-v1-client-protocol.h"
+#include "schedule.h"
+#include "zone.h"
 
-#define NEUTRAL_KELVIN 6500.0
-#define WARMEST_KELVIN 1000.0
-#define FORCED_KELVIN 4500.0
-#define RAMP_SECONDS 1800
-#define RAMP_STEP_SECONDS 5
 #define FADE_NS 700000000LL
 #define FRAME_NS 8333333LL
 #define RETRY_SECONDS 2
-#define DAY_SECONDS 86400
-#define MAX_POINTS 32
 #define MAX_OUTPUTS 16
 #define NS_PER_SECOND 1000000000LL
 #define REDRAW_HOLD_NS 150000000LL
-
-struct shade {
-    double mired;
-    double brightness;
-};
-
-struct point {
-    int second_of_day;
-    struct shade shade;
-};
+#define PREVIEW_HOLD_NS 2000000000LL
+#define BARELY_MIRED 12.0
+#define ZONEINFO_DIR "/usr/share/zoneinfo"
+#define LOCALTIME_DIR "/etc"
+#define LOCALTIME_NAME "localtime"
 
 struct output {
     uint32_t name;
     struct wl_output *proxy;
 };
 
-enum override { FOLLOW, FORCE_ON, FORCE_OFF };
-
-enum fd_slot { FD_WAYLAND, FD_LISTEN, FD_SIGNAL, FD_FRAME, FD_SCHEDULE, FD_RETRY, FD_REDRAW, FD_COUNT };
+enum fd_slot {
+    FD_WAYLAND,
+    FD_LISTEN,
+    FD_SIGNAL,
+    FD_FRAME,
+    FD_SCHEDULE,
+    FD_RETRY,
+    FD_REDRAW,
+    FD_PREVIEW,
+    FD_ZONE,
+    FD_COUNT
+};
 
 struct nightlight {
     struct wl_display *display;
@@ -61,25 +62,27 @@ struct nightlight {
     struct output outputs[MAX_OUTPUTS];
     int output_count;
 
-    struct point points[MAX_POINTS];
-    int point_count;
+    struct config config;
+    struct place place;
     char config_path[512];
 
-    enum override override;
-    bool override_set_while_warm;
-    time_t override_set_at;
+    struct hold hold;
     char override_path[512];
 
-    struct shade shown;
-    struct shade fade_from;
-    struct shade fade_to;
+    double shown;
+    double fade_from;
+    double fade_to;
     long long fade_started;
     bool fading;
 
+    bool previewing;
+    double preview;
+
     wl_fixed_t sent[3];
     bool must_send;
-    int flag_on;
-    char flag_path[512];
+    int light_on;
+    char state_path[512];
+    char state_line[256];
     char hypr_socket[512];
     int restore_damage_tracking;
     bool redrawing;
@@ -88,36 +91,6 @@ struct nightlight {
     struct pollfd fds[FD_COUNT];
     bool quit;
 };
-
-static const struct point default_points[] = {
-    {10 * 3600, {1e6 / NEUTRAL_KELVIN, 1.0}},
-    {20 * 3600, {1e6 / 5500.0, 0.8}},
-    {30 * 60, {1e6 / 4000.0, 0.7}},
-};
-
-static struct shade neutral(void) {
-    return (struct shade){1e6 / NEUTRAL_KELVIN, 1.0};
-}
-
-static struct shade forced_warmth(void) {
-    return (struct shade){1e6 / FORCED_KELVIN, 1.0};
-}
-
-static bool is_warm(struct shade s) {
-    return s.mired > neutral().mired + 0.5 || s.brightness < 0.995;
-}
-
-static struct shade blend(struct shade a, struct shade b, double t) {
-    return (struct shade){a.mired + (b.mired - a.mired) * t, a.brightness + (b.brightness - a.brightness) * t};
-}
-
-static bool barely_differs(struct shade a, struct shade b) {
-    return fabs(a.mired - b.mired) < 12.0 && fabs(a.brightness - b.brightness) < 0.02;
-}
-
-static double smoothstep(double t) {
-    return t * t * (3.0 - 2.0 * t);
-}
 
 static double ease_out_cubic(double t) {
     double u = 1.0 - t;
@@ -128,40 +101,6 @@ static long long monotonic_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * NS_PER_SECOND + ts.tv_nsec;
-}
-
-static double clamp_unit(double v) {
-    return v < 0.0 ? 0.0 : v > 1.0 ? 1.0 : v;
-}
-
-static void blackbody(double kelvin, double rgb[3]) {
-    double t = kelvin / 100.0;
-    if (t <= 66.0) {
-        rgb[0] = 255.0;
-        rgb[1] = 99.4708025861 * log(t) - 161.1195681661;
-        rgb[2] = t <= 19.0 ? 0.0 : 138.5177312231 * log(t - 10.0) - 305.0447927307;
-    } else {
-        rgb[0] = 329.698727446 * pow(t - 60.0, -0.1332047592);
-        rgb[1] = 288.1221695283 * pow(t - 60.0, -0.0755148492);
-        rgb[2] = 255.0;
-    }
-    for (int i = 0; i < 3; i++)
-        rgb[i] = clamp_unit(rgb[i] / 255.0);
-}
-
-static void channel_gains(struct shade s, double gains[3]) {
-    double kelvin = 1e6 / s.mired;
-    if (kelvin >= NEUTRAL_KELVIN) {
-        gains[0] = gains[1] = gains[2] = s.brightness;
-        return;
-    }
-    if (kelvin < WARMEST_KELVIN)
-        kelvin = WARMEST_KELVIN;
-    double warm[3], white[3];
-    blackbody(kelvin, warm);
-    blackbody(NEUTRAL_KELVIN, white);
-    for (int i = 0; i < 3; i++)
-        gains[i] = clamp_unit(warm[i] / white[i]) * s.brightness;
 }
 
 static void arm_relative(int fd, long long first_ns, long long interval_ns) {
@@ -229,7 +168,7 @@ static void send_shade(struct nightlight *n) {
     if (!n->ctm || n->output_count == 0)
         return;
     double gains[3];
-    channel_gains(n->shown, gains);
+    shade_gains(n->shown, gains);
     wl_fixed_t fixed[3];
     bool same = !n->must_send;
     for (int i = 0; i < 3; i++) {
@@ -248,7 +187,11 @@ static void send_shade(struct nightlight *n) {
     n->must_send = false;
 }
 
-static void move_to(struct nightlight *n, struct shade target) {
+static bool barely_differs(double a, double b) {
+    return fabs(a - b) < BARELY_MIRED;
+}
+
+static void move_to(struct nightlight *n, double target) {
     if (n->fading && barely_differs(n->fade_to, target) && !barely_differs(n->fade_from, target)) {
         n->fade_to = target;
         return;
@@ -273,172 +216,198 @@ static void step_fade(struct nightlight *n) {
         n->fading = false;
         disarm(n->fds[FD_FRAME].fd);
     } else {
-        n->shown = blend(n->fade_from, n->fade_to, ease_out_cubic(progress));
+        n->shown = n->fade_from + (n->fade_to - n->fade_from) * ease_out_cubic(progress);
     }
     send_shade(n);
 }
 
-static int second_of_day(time_t now) {
-    struct tm local;
-    localtime_r(&now, &local);
-    return local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+static char *trimmed(char *text) {
+    text += strspn(text, " \t");
+    size_t len = strlen(text);
+    while (len > 0 && strchr(" \t\r\n", text[len - 1]))
+        text[--len] = '\0';
+    return text;
 }
 
-static struct shade scheduled(const struct nightlight *n, time_t now, time_t *next_check) {
-    if (n->point_count == 0) {
-        *next_check = now + 3600;
-        return neutral();
-    }
-    int today = second_of_day(now);
-    int current = n->point_count - 1;
-    for (int i = 0; i < n->point_count; i++)
-        if (n->points[i].second_of_day <= today)
-            current = i;
-    int since = (today - n->points[current].second_of_day + DAY_SECONDS) % DAY_SECONDS;
-    const struct point *previous = &n->points[(current + n->point_count - 1) % n->point_count];
-    const struct point *upcoming = &n->points[(current + 1) % n->point_count];
-    if (since < RAMP_SECONDS && n->point_count > 1) {
-        *next_check = now + RAMP_STEP_SECONDS;
-        return blend(previous->shade, n->points[current].shade, smoothstep((double)since / RAMP_SECONDS));
-    }
-    int until = (upcoming->second_of_day - today + DAY_SECONDS) % DAY_SECONDS;
-    *next_check = now + (until == 0 ? DAY_SECONDS : until);
-    return n->points[current].shade;
+static bool zone_place(struct place *place) {
+    char target[PATH_MAX], zone[256];
+    ssize_t len = readlink(LOCALTIME_DIR "/" LOCALTIME_NAME, target, sizeof target - 1);
+    if (len <= 0)
+        return false;
+    target[len] = '\0';
+    if (!zone_from_link(target, zone, sizeof zone) ||
+        !zone_point(ZONEINFO_DIR, zone, &place->latitude, &place->longitude))
+        return false;
+    place->known = true;
+    return true;
 }
 
-static int by_time(const void *a, const void *b) {
-    return ((const struct point *)a)->second_of_day - ((const struct point *)b)->second_of_day;
-}
-
-static void load_schedule(struct nightlight *n) {
+static void load_settings(struct nightlight *n) {
+    config_defaults(&n->config);
     FILE *f = fopen(n->config_path, "r");
-    if (!f) {
-        memcpy(n->points, default_points, sizeof default_points);
-        n->point_count = sizeof default_points / sizeof *default_points;
-    } else {
-        n->point_count = 0;
+    if (f) {
         char line[256];
         int number = 0;
         while (fgets(line, sizeof line, f)) {
             number++;
-            char *start = line + strspn(line, " \t");
-            if (*start == '#' || *start == '\n' || *start == '\0')
+            char *start = trimmed(line);
+            if (*start == '#' || *start == '\0')
                 continue;
-            int hour, minute;
-            double kelvin, percent;
-            if (sscanf(start, "%d:%d %lf %lf", &hour, &minute, &kelvin, &percent) != 4 || hour < 0 || hour > 23 ||
-                minute < 0 || minute > 59 || kelvin < WARMEST_KELVIN || kelvin > NEUTRAL_KELVIN || percent < 10 ||
-                percent > 100) {
-                fprintf(stderr, "mars-nightlight: %s:%d: want \"HH:MM kelvin(1000-6500) brightness%%(10-100)\"\n",
-                        n->config_path, number);
-                continue;
-            }
-            if (n->point_count == MAX_POINTS)
-                break;
-            n->points[n->point_count++] = (struct point){hour * 3600 + minute * 60, {1e6 / kelvin, percent / 100.0}};
+            char *equals = strchr(start, '=');
+            if (equals)
+                *equals = '\0';
+            if (!equals || !config_set(&n->config, trimmed(start), trimmed(equals + 1)))
+                fprintf(stderr, "mars-nightlight: %s:%d: bad line, using the default\n", n->config_path, number);
         }
         fclose(f);
     }
-    qsort(n->points, n->point_count, sizeof *n->points, by_time);
+    n->place = config_place(&n->config);
+    if (!n->place.known && !zone_place(&n->place))
+        n->place = (struct place){false, 0.0, 0.0};
 }
 
-static void write_flag(struct nightlight *n, bool on) {
-    if (n->flag_on == on)
-        return;
-    n->flag_on = on;
-    if (on) {
-        FILE *f = fopen(n->flag_path, "w");
-        if (f)
-            fclose(f);
-    } else {
-        unlink(n->flag_path);
-    }
-}
-
-static void save_override(const struct nightlight *n) {
-    if (n->override == FOLLOW) {
-        unlink(n->override_path);
-        return;
-    }
-    char dir[sizeof n->override_path];
-    snprintf(dir, sizeof dir, "%s", n->override_path);
+static void make_parent(const char *path) {
+    char dir[512];
+    snprintf(dir, sizeof dir, "%s", path);
     char *slash = strrchr(dir, '/');
     if (slash) {
         *slash = '\0';
         mkdir(dir, 0755);
     }
-    char partial[sizeof n->override_path + 8];
-    snprintf(partial, sizeof partial, "%s.new", n->override_path);
+}
+
+static bool write_atomically(const char *path, const char *text) {
+    char partial[600];
+    snprintf(partial, sizeof partial, "%s.new", path);
     FILE *f = fopen(partial, "w");
     if (!f)
+        return false;
+    fputs(text, f);
+    if (fclose(f) == 0 && rename(partial, path) == 0)
+        return true;
+    unlink(partial);
+    return false;
+}
+
+static void save_override(const struct nightlight *n) {
+    if (n->hold.kind == HOLD_NONE) {
+        unlink(n->override_path);
         return;
-    fprintf(f, "%s %d %lld\n", n->override == FORCE_ON ? "on" : "off", n->override_set_while_warm,
-            (long long)n->override_set_at);
-    if (fclose(f) == 0)
-        rename(partial, n->override_path);
-    else
-        unlink(partial);
+    }
+    make_parent(n->override_path);
+    char line[64];
+    snprintf(line, sizeof line, "%s %lld\n", n->hold.kind == HOLD_ON ? "on" : "off", (long long)n->hold.until);
+    write_atomically(n->override_path, line);
 }
 
 static void load_override(struct nightlight *n) {
+    n->hold = (struct hold){HOLD_NONE, 0};
     FILE *f = fopen(n->override_path, "r");
     if (!f)
         return;
-    char word[4] = {0};
-    int warm = 0;
-    long long set_at = 0;
-    bool kept = fscanf(f, "%3s %d %lld", word, &warm, &set_at) == 3 &&
+    char line[64] = {0}, word[4] = {0};
+    long long until = 0;
+    int used = 0;
+    bool kept = fgets(line, sizeof line, f) && sscanf(line, "%3s %lld%n", word, &until, &used) == 2 &&
+                *trimmed(line + used) == '\0' && until >= 0 &&
                 (strcmp(word, "on") == 0 || strcmp(word, "off") == 0);
     fclose(f);
-    time_t now = time(NULL), ignored;
-    kept = kept && set_at <= now && now - set_at < DAY_SECONDS;
-    for (time_t t = set_at; kept && t <= now; t += 60)
-        kept = is_warm(scheduled(n, t, &ignored)) == (warm != 0);
     if (!kept) {
         unlink(n->override_path);
         return;
     }
-    n->override = strcmp(word, "on") == 0 ? FORCE_ON : FORCE_OFF;
-    n->override_set_while_warm = warm != 0;
-    n->override_set_at = set_at;
+    n->hold = (struct hold){strcmp(word, "on") == 0 ? HOLD_ON : HOLD_OFF, (time_t)until};
 }
 
-static struct shade wanted_now(struct nightlight *n, time_t *next_check) {
-    struct shade planned = scheduled(n, time(NULL), next_check);
-    if (n->override != FOLLOW && is_warm(planned) != n->override_set_while_warm) {
-        n->override = FOLLOW;
-        save_override(n);
-    }
-    switch (n->override) {
-    case FORCE_OFF:
-        return neutral();
-    case FORCE_ON:
-        return is_warm(planned) ? planned : forced_warmth();
+static const char *until_word(const struct plan *p) {
+    if (p->until == 0)
+        return "none";
+    switch (p->until_is) {
+    case EDGE_SUNSET:
+        return "sunset";
+    case EDGE_SUNRISE:
+        return "sunrise";
     default:
-        return planned;
+        return "time";
     }
+}
+
+static void write_state(struct nightlight *n, const struct plan *p) {
+    char line[sizeof n->state_line];
+    snprintf(line, sizeof line,
+             "on=%d until=%lld until_is=%s until_sun=%lld held=%d sunset=%lld sunrise=%lld place=%d\n", p->on,
+             (long long)p->until, until_word(p), (long long)p->until_sun, p->held, (long long)p->sunset,
+             (long long)p->sunrise, n->place.known);
+    if (strcmp(line, n->state_line) == 0)
+        return;
+    if (write_atomically(n->state_path, line))
+        snprintf(n->state_line, sizeof n->state_line, "%s", line);
 }
 
 static void refresh(struct nightlight *n) {
-    time_t next_check;
-    struct shade target = wanted_now(n, &next_check);
-    move_to(n, target);
-    write_flag(n, is_warm(target));
-    struct itimerspec at = {.it_value = {next_check, 0}};
+    struct plan p = shade_at(&n->config, &n->place, n->hold, time(NULL));
+    if (p.hold.kind != n->hold.kind || p.hold.until != n->hold.until) {
+        n->hold = p.hold;
+        save_override(n);
+    }
+    move_to(n, n->previewing ? n->preview : p.mired);
+    n->light_on = p.on;
+    write_state(n, &p);
+    struct itimerspec at = {.it_value = {p.next_wake, 0}};
     timerfd_settime(n->fds[FD_SCHEDULE].fd, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &at, NULL);
 }
 
-static void set_wanted(struct nightlight *n, bool on) {
-    time_t ignored;
-    n->override = FOLLOW;
-    bool planned_warm = is_warm(wanted_now(n, &ignored));
-    if (planned_warm != on) {
-        n->override = on ? FORCE_ON : FORCE_OFF;
-        n->override_set_while_warm = planned_warm;
-        n->override_set_at = time(NULL);
-    }
+static void reload(struct nightlight *n) {
+    tzset();
+    load_settings(n);
+    n->hold = hold_again(&n->config, &n->place, n->hold, time(NULL));
     save_override(n);
     refresh(n);
+}
+
+static void set_wanted(struct nightlight *n, bool on) {
+    n->hold = hold_for(&n->config, &n->place, on, time(NULL));
+    save_override(n);
+    refresh(n);
+}
+
+static void show_preview(struct nightlight *n, double kelvin) {
+    if (!(kelvin >= WARMEST_KELVIN))
+        kelvin = WARMEST_KELVIN;
+    if (kelvin > NEUTRAL_KELVIN)
+        kelvin = NEUTRAL_KELVIN;
+    n->previewing = true;
+    n->preview = 1e6 / kelvin;
+    arm_relative(n->fds[FD_PREVIEW].fd, PREVIEW_HOLD_NS, 0);
+    move_to(n, n->preview);
+}
+
+static void end_preview(struct nightlight *n) {
+    n->previewing = false;
+    refresh(n);
+}
+
+static bool zone_changed(int fd) {
+    char buffer[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+    bool changed = false;
+    ssize_t got;
+    while ((got = read(fd, buffer, sizeof buffer)) > 0) {
+        for (char *at = buffer; at < buffer + got;) {
+            const struct inotify_event *event = (const struct inotify_event *)at;
+            changed = changed || (event->len && strcmp(event->name, LOCALTIME_NAME) == 0);
+            at += sizeof *event + event->len;
+        }
+    }
+    return changed;
+}
+
+static int zone_watch(void) {
+    int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (fd >= 0 && inotify_add_watch(fd, LOCALTIME_DIR, IN_CREATE | IN_MOVED_TO | IN_DELETE | IN_CLOSE_WRITE) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
 }
 
 static void ctm_blocked(void *data, struct hyprland_ctm_control_manager_v1 *ctm) {
@@ -521,17 +490,27 @@ static void answer(struct nightlight *n) {
         return;
     struct timeval wait = {0, 200000};
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
-    char word[32] = {0};
-    ssize_t got = read(client, word, sizeof word - 1);
+    char line[64] = {0};
+    ssize_t got = read(client, line, sizeof line - 1);
     if (got > 0) {
-        word[strcspn(word, " \t\r\n")] = '\0';
-        if (strcmp(word, "on") == 0)
+        line[strcspn(line, "\r\n")] = '\0';
+        char *argument = line + strcspn(line, " \t");
+        if (*argument)
+            *argument++ = '\0';
+        argument = trimmed(argument);
+        char *end = NULL;
+        double kelvin = strtod(argument, &end);
+        if (strcmp(line, "on") == 0)
             set_wanted(n, true);
-        else if (strcmp(word, "off") == 0)
+        else if (strcmp(line, "off") == 0)
             set_wanted(n, false);
-        else if (strcmp(word, "toggle") == 0)
-            set_wanted(n, !n->flag_on);
-        const char *reply = n->flag_on ? "on\n" : "off\n";
+        else if (strcmp(line, "toggle") == 0)
+            set_wanted(n, n->light_on != 1);
+        else if (strcmp(line, "reload") == 0)
+            reload(n);
+        else if (strcmp(line, "preview") == 0 && end != argument && *end == '\0')
+            show_preview(n, kelvin);
+        const char *reply = n->light_on == 1 ? "on\n" : "off\n";
         if (write(client, reply, strlen(reply)) < 0)
             fprintf(stderr, "mars-nightlight: reply: %s\n", strerror(errno));
     }
@@ -566,12 +545,10 @@ static int signal_fd(void) {
 static void on_signal(struct nightlight *n) {
     struct signalfd_siginfo info;
     while (read(n->fds[FD_SIGNAL].fd, &info, sizeof info) == sizeof info) {
-        if (info.ssi_signo == SIGHUP) {
-            load_schedule(n);
-            refresh(n);
-        } else {
+        if (info.ssi_signo == SIGHUP)
+            reload(n);
+        else
             n->quit = true;
-        }
     }
 }
 
@@ -620,6 +597,8 @@ static int run_daemon(struct nightlight *n) {
     n->fds[FD_SCHEDULE] = (struct pollfd){timerfd_create(CLOCK_REALTIME, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
     n->fds[FD_RETRY] = (struct pollfd){timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
     n->fds[FD_REDRAW] = (struct pollfd){timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
+    n->fds[FD_PREVIEW] = (struct pollfd){timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
+    n->fds[FD_ZONE] = (struct pollfd){zone_watch(), POLLIN, 0};
     for (int i = 0; i < FD_COUNT; i++) {
         if (n->fds[i].fd < 0) {
             fprintf(stderr, "mars-nightlight: setup failed: %s\n", strerror(errno));
@@ -627,11 +606,13 @@ static int run_daemon(struct nightlight *n) {
         }
     }
 
-    n->shown = neutral();
+    n->shown = neutral_mired();
     n->must_send = true;
-    n->flag_on = -1;
-    load_schedule(n);
+    n->light_on = -1;
+    load_settings(n);
     load_override(n);
+    n->hold = hold_again(&n->config, &n->place, n->hold, time(NULL));
+    save_override(n);
     n->registry = wl_display_get_registry(n->display);
     wl_registry_add_listener(n->registry, &registry_listener, n);
     wl_display_roundtrip(n->display);
@@ -664,10 +645,16 @@ static int run_daemon(struct nightlight *n) {
             drain(n->fds[FD_REDRAW].fd);
             end_full_redraws(n);
         }
+        if (n->fds[FD_PREVIEW].revents & POLLIN) {
+            drain(n->fds[FD_PREVIEW].fd);
+            end_preview(n);
+        }
+        if ((n->fds[FD_ZONE].revents & POLLIN) && zone_changed(n->fds[FD_ZONE].fd))
+            reload(n);
     }
 
     unlink(n->socket_path);
-    unlink(n->flag_path);
+    unlink(n->state_path);
     if (n->ctm) {
         begin_full_redraws(n);
         hyprland_ctm_control_manager_v1_destroy(n->ctm);
@@ -679,16 +666,16 @@ static int run_daemon(struct nightlight *n) {
     return 0;
 }
 
-static int run_command(struct nightlight *n, const char *word) {
+static int run_command(struct nightlight *n, const char *request) {
     int fd = connect_to(n->socket_path);
     if (fd < 0) {
         fprintf(stderr, "mars-nightlight: not running (start it with --daemon)\n");
         return 1;
     }
-    char line[32];
-    int len = snprintf(line, sizeof line, "%s\n", word);
+    char line[64];
+    int len = snprintf(line, sizeof line, "%s\n", request);
     char reply[16] = {0};
-    bool ok = write(fd, line, len) == len && read(fd, reply, sizeof reply - 1) > 0;
+    bool ok = len < (int)sizeof line && write(fd, line, len) == len && read(fd, reply, sizeof reply - 1) > 0;
     close(fd);
     if (!ok) {
         fprintf(stderr, "mars-nightlight: no answer\n");
@@ -699,11 +686,19 @@ static int run_command(struct nightlight *n, const char *word) {
 }
 
 static void usage(void) {
-    fputs("usage: mars-nightlight --daemon | on | off | toggle | status\n", stderr);
+    fputs("usage: mars-nightlight --daemon | on | off | toggle | status | reload | preview KELVIN\n", stderr);
+}
+
+static void state_file(char *path, size_t size, const char *variable, const char *fallback, const char *name) {
+    const char *base = getenv(variable);
+    if (base && *base)
+        snprintf(path, size, "%s/mars/%s", base, name);
+    else
+        snprintf(path, size, "%s/%s/mars/%s", getenv("HOME"), fallback, name);
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
+    if (argc < 2 || argc > 3) {
         usage();
         return 2;
     }
@@ -714,25 +709,22 @@ int main(int argc, char **argv) {
     }
     static struct nightlight n;
     snprintf(n.socket_path, sizeof n.socket_path, "%s/mars-nightlight.sock", runtime);
-    snprintf(n.flag_path, sizeof n.flag_path, "%s/mars-nightlight-on", runtime);
+    snprintf(n.state_path, sizeof n.state_path, "%s/mars-nightlight.state", runtime);
     const char *instance = getenv("HYPRLAND_INSTANCE_SIGNATURE");
     if (instance && *instance)
         snprintf(n.hypr_socket, sizeof n.hypr_socket, "%s/hypr/%s/.socket.sock", runtime, instance);
-    const char *config_home = getenv("XDG_CONFIG_HOME");
-    if (config_home && *config_home)
-        snprintf(n.config_path, sizeof n.config_path, "%s/mars/nightlight.conf", config_home);
-    else
-        snprintf(n.config_path, sizeof n.config_path, "%s/.config/mars/nightlight.conf", getenv("HOME"));
-    const char *state_home = getenv("XDG_STATE_HOME");
-    if (state_home && *state_home)
-        snprintf(n.override_path, sizeof n.override_path, "%s/mars/nightlight-override", state_home);
-    else
-        snprintf(n.override_path, sizeof n.override_path, "%s/.local/state/mars/nightlight-override", getenv("HOME"));
+    state_file(n.config_path, sizeof n.config_path, "XDG_STATE_HOME", ".local/state", "nightlight.conf");
+    state_file(n.override_path, sizeof n.override_path, "XDG_STATE_HOME", ".local/state", "nightlight-override");
 
-    if (strcmp(argv[1], "--daemon") == 0)
+    if (argc == 2 && strcmp(argv[1], "--daemon") == 0)
         return run_daemon(&n);
-    const char *words[] = {"on", "off", "toggle", "status"};
-    for (size_t i = 0; i < sizeof words / sizeof *words; i++)
+    if (argc == 3 && strcmp(argv[1], "preview") == 0) {
+        char request[48];
+        snprintf(request, sizeof request, "preview %.15s", argv[2]);
+        return run_command(&n, request);
+    }
+    const char *words[] = {"on", "off", "toggle", "status", "reload"};
+    for (size_t i = 0; argc == 2 && i < sizeof words / sizeof *words; i++)
         if (strcmp(argv[1], words[i]) == 0)
             return run_command(&n, words[i]);
     usage();

@@ -79,6 +79,7 @@ mars/.local/share/mars/link/
 
 # built by src/mars-nightlight/Makefile
 src/mars-nightlight/mars-nightlight
+src/mars-nightlight/mars-nightlight-test
 src/mars-nightlight/hyprland-ctm-control-v1-client-protocol.h
 src/mars-nightlight/hyprland-ctm-control-v1-protocol.c
 

@@ -1,7 +1,9 @@
-# mars-nightlight: the night light (main.c). Fades the screen warmer through Hyprland's CTM
-# protocol, one whole-screen step per frame, on the schedule in ~/.config/mars/nightlight.conf.
-#   mars-nightlight --daemon             holds the screen's colour (hypr autostart.lua)
-#   mars-nightlight on|off|toggle|status prints "on" or "off"
+# mars-nightlight: the night light. Fades the screen warmer through Hyprland's CTM protocol on
+# the schedule in $XDG_STATE_HOME/mars/nightlight.conf (written by mars-core; see CONTEXT.md).
+#   mars-nightlight --daemon             holds the screen's colour (mars-nightlight.service)
+#   mars-nightlight on|off|toggle|status|reload|preview KELVIN   prints "on" or "off"
+# sun.c, zone.c and schedule.c hold the timing with no Wayland; `make check` tests them with fixed
+# dates, TZ and the zone files in tests/zoneinfo.
 # hyprland-ctm-control-v1.xml is vendored from hyprland-protocols (only a build dependency of
 # Hyprland, so not installed).
 # setup.sh runs `make install`; install -C keeps an unchanged binary, so the running daemon
@@ -11,6 +13,8 @@ CFLAGS ?= -O2
 CFLAGS += -std=c11 -Wall -Wextra -D_GNU_SOURCE
 BIN     = $(HOME)/.local/bin
 PROTO   = hyprland-ctm-control-v1
+CORE    = sun.c zone.c schedule.c
+HEADERS = sun.h zone.h schedule.h
 
 all: mars-nightlight
 
@@ -20,13 +24,19 @@ $(PROTO)-client-protocol.h: $(PROTO).xml
 $(PROTO)-protocol.c: $(PROTO).xml
 	wayland-scanner private-code $< $@
 
-mars-nightlight: main.c $(PROTO)-protocol.c $(PROTO)-client-protocol.h Makefile
-	$(CC) $(CFLAGS) -s -I. main.c $(PROTO)-protocol.c -o $@ `pkg-config --cflags --libs wayland-client` -lm
+mars-nightlight: main.c $(CORE) $(HEADERS) $(PROTO)-protocol.c $(PROTO)-client-protocol.h Makefile
+	$(CC) $(CFLAGS) -s -I. main.c $(CORE) $(PROTO)-protocol.c -o $@ `pkg-config --cflags --libs wayland-client` -lm
+
+mars-nightlight-test: tests/test.c $(CORE) $(HEADERS) Makefile
+	$(CC) $(CFLAGS) -I. tests/test.c $(CORE) -o $@ -lm
+
+check: mars-nightlight-test
+	./mars-nightlight-test tests/zoneinfo
 
 install: mars-nightlight
 	install -C -Dm755 mars-nightlight $(BIN)/mars-nightlight
 
 clean:
-	rm -f mars-nightlight $(PROTO)-client-protocol.h $(PROTO)-protocol.c
+	rm -f mars-nightlight mars-nightlight-test $(PROTO)-client-protocol.h $(PROTO)-protocol.c
 
-.PHONY: all install clean
+.PHONY: all check install clean
