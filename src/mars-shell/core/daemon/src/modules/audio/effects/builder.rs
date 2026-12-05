@@ -1,3 +1,5 @@
+use std::mem;
+
 use super::graph::{Graph, Link, Plugin, Port, Source};
 use super::rack::{Band, BandDynamics, BandShape, Dynamics, Effect};
 
@@ -238,12 +240,14 @@ impl Builder {
         ports: &[(&'static str, &'static str)],
     ) {
         let node = self.add(name, source, controls);
-        for (tap, (port, _)) in self.taps.clone().into_iter().zip(ports) {
+        let taps = mem::take(&mut self.taps);
+        let kept = taps.len();
+        for (tap, (port, _)) in taps.into_iter().zip(ports) {
             self.link(tap, Port::of(&node, port));
         }
         self.taps = ports
             .iter()
-            .take(self.taps.len())
+            .take(kept)
             .map(|(_, port)| Port::of(&node, port))
             .collect();
     }
@@ -355,7 +359,7 @@ impl Builder {
         let side = from_db(side_db);
         let own = f64::midpoint(1.0, side);
         let other = (1.0 - side) / 2.0;
-        let taps = self.taps.clone();
+        let taps = mem::take(&mut self.taps);
         let mut outs = Vec::new();
         for (index, suffix) in self.channels.suffixes().iter().enumerate() {
             let gains = if index == 0 {
@@ -463,7 +467,7 @@ impl Builder {
     ) -> Vec<Port> {
         self.taps = taps;
         self.linked_dynamics(name, controls);
-        self.taps.clone()
+        mem::take(&mut self.taps)
     }
 
     fn multiband(

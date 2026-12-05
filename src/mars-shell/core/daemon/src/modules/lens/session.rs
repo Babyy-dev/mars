@@ -419,9 +419,9 @@ impl Lens {
     }
 
     fn publish_words(&self) {
-        let words = match self.opened.as_ref().map(|o| &o.screen) {
-            Some(Screen::Read { moves, .. }) => moves.clone(),
-            _ => Vec::new(),
+        let words: &[Value] = match self.opened.as_ref().map(|o| &o.screen) {
+            Some(Screen::Read { moves, .. }) => moves.as_slice(),
+            _ => &[],
         };
         self.ctx.state(WORDS_TOPIC, json!({ "words": words }));
         self.publish();
@@ -439,10 +439,10 @@ impl Lens {
 
     pub(super) fn publish_overlay(&self) {
         let (state, items) = match self.opened.as_ref().map(|o| &o.overlay) {
-            None | Some(Overlay::Off) => ("off", Vec::new()),
-            Some(Overlay::Waiting(_)) => ("waiting", Vec::new()),
-            Some(Overlay::Working) => ("working", Vec::new()),
-            Some(Overlay::Shown(items)) => ("shown", items.clone()),
+            None | Some(Overlay::Off) => ("off", &[][..]),
+            Some(Overlay::Waiting(_)) => ("waiting", &[][..]),
+            Some(Overlay::Working) => ("working", &[][..]),
+            Some(Overlay::Shown(items)) => ("shown", items.as_slice()),
         };
         self.ctx
             .state(OVERLAY_TOPIC, json!({"state": state, "items": items}));

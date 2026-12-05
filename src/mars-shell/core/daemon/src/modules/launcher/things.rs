@@ -230,20 +230,22 @@ fn percent(n: i64) -> u8 {
 }
 
 fn row(thing: &Thing, score: f64, number: Option<i64>) -> Row {
-    let mut title = thing.title.clone();
-    let mut act = thing.act.clone();
+    let mut leveled_title = None;
+    let mut leveled_act = None;
     if thing.takes_level {
         let asked = number.map(|n| n.clamp(0, MAX_PERCENT));
-        match (asked, thing.level) {
-            (Some(asked), Some(now)) => title = format!("{} {now}% → {asked}%", thing.title),
-            (Some(asked), None) => title = format!("{} → {asked}%", thing.title),
-            (None, Some(now)) => title = format!("{} · {now}%", thing.title),
-            (None, None) => {}
-        }
+        leveled_title = match (asked, thing.level) {
+            (Some(asked), Some(now)) => Some(format!("{} {now}% → {asked}%", thing.title)),
+            (Some(asked), None) => Some(format!("{} → {asked}%", thing.title)),
+            (None, Some(now)) => Some(format!("{} · {now}%", thing.title)),
+            (None, None) => None,
+        };
         if let (Some(n), Some(sets)) = (number, thing.level_act) {
-            act = sets.to_percent(percent(n));
+            leveled_act = Some(sets.to_percent(percent(n)));
         }
     }
+    let title = leveled_title.unwrap_or_else(|| thing.title.clone());
+    let act = leveled_act.unwrap_or_else(|| thing.act.clone());
     let key = if thing.key.is_empty() {
         &thing.title
     } else {

@@ -320,16 +320,18 @@ pub(super) fn word_rows(timed: &[TimedLine], duration: f64, lrc: &[Line], timing
     let mut synced = Vec::new();
     let mut words = Vec::new();
     for (n, line) in timed.iter().enumerate() {
-        let mut line_words = line.words.clone();
-        let mut text = line_text(&line_words);
+        let mut line_words = &line.words;
+        let respaced;
+        let mut text = line_text(line_words);
         if let Some(same) = lrc.iter().find(|l| squash(&l.text) == squash(&text)) {
             let spaced = py::strip(&same.text).to_string();
-            line_words = respace(&line_words, &spaced);
+            respaced = respace(line_words, &spaced);
+            line_words = &respaced;
             text = spaced;
         }
         synced.push(json!([line.start, text]));
-        words.push(if timing == Timing::Words && !spread_evenly(&line_words) {
-            words_json(&line_words)
+        words.push(if timing == Timing::Words && !spread_evenly(line_words) {
+            words_json(line_words)
         } else {
             Value::Null
         });
