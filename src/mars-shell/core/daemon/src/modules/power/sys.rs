@@ -15,6 +15,7 @@ use super::profile::ProfileWatch;
 use crate::util::cpu_sensor;
 use crate::util::package_energy;
 use crate::util::package_energy::PackageReading;
+use crate::util::process_name;
 use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
@@ -33,8 +34,16 @@ pub(super) const CHARGE_TYPES: &str = "charge_types";
 const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
 const TYPEC: &str = "sys/class/typec";
 const LOADAVG: &str = "proc/loadavg";
-const DEEP_SLEEP_MICROSECONDS: &str =
+const INTEL_DEEP_SLEEP_MICROSECONDS: &str =
     "sys/devices/system/cpu/cpuidle/low_power_idle_system_residency_us";
+const AMD_DEEP_SLEEP_MICROSECONDS: &str = "sys/power/suspend_stats/total_hw_sleep";
+const AMD_SLEEP_DRIVER: &str = "sys/bus/platform/drivers/amd_pmc";
+const DRIVER_MODULE_LINK: &str = "module";
+const SLEEP_STATES: &str = "sys/power/mem_sleep";
+const SUSPEND_TO_RAM_CHOSEN: &str = "[deep]";
+const PROCESSES: &str = "proc";
+pub(super) const SLEEP_LOG_FOLDER: &str = "run/mars";
+pub(super) const SLEEP_LOG_FILE: &str = "sleep-kernel-log";
 const MICROSECONDS_PER_SECOND: f64 = 1e6;
 const PYTHON_INDENT: &[u8] = b"  ";
 
@@ -438,8 +447,43 @@ impl Sys {
 
     #[must_use]
     pub(super) fn deep_sleep_seconds(&self) -> Option<f64> {
-        let microseconds = num(&self.path(DEEP_SLEEP_MICROSECONDS), -1);
-        (microseconds >= 0).then(|| microseconds as f64 / MICROSECONDS_PER_SECOND)
+        let suspends_to_ram = sysfs::text(&self.path(SLEEP_STATES))
+            .is_some_and(|states| states.contains(SUSPEND_TO_RAM_CHOSEN));
+        if suspends_to_ram {
+            return None;
+        }
+        let intel = self.path(INTEL_DEEP_SLEEP_MICROSECONDS);
+        let counter = if intel.exists() {
+            intel
+        } else if self.amd_sleep_driver_runs() {
+            self.path(AMD_DEEP_SLEEP_MICROSECONDS)
+        } else {
+            return None;
+        };
+        sysfs::int(&counter)
+            .filter(|microseconds| *microseconds >= 0)
+            .map(|microseconds| microseconds as f64 / MICROSECONDS_PER_SECOND)
+    }
+
+    fn amd_sleep_driver_runs(&self) -> bool {
+        let Ok(bound) = fs::read_dir(self.path(AMD_SLEEP_DRIVER)) else {
+            return false;
+        };
+        bound.flatten().any(|entry| {
+            entry.file_name() != DRIVER_MODULE_LINK
+                && entry.file_type().is_ok_and(|kind| kind.is_symlink())
+        })
+    }
+
+    #[must_use]
+    pub(super) fn process_name(&self, process: u32) -> Option<String> {
+        Some(process_name::process_name(&self.path(PROCESSES), process))
+            .filter(|name| !name.is_empty())
+    }
+
+    #[must_use]
+    pub(super) fn sleep_kernel_log(&self) -> Option<String> {
+        fs::read_to_string(self.path(SLEEP_LOG_FOLDER).join(SLEEP_LOG_FILE)).ok()
     }
 
     #[must_use]
@@ -515,5 +559,98 @@ impl Sys {
             0 => Limit::Int(FULL),
             firmware_limit => Limit::Int(firmware_limit),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    const HOUR_OF_DEEP_SLEEP: &str = "3600000000\n";
+
+    struct Tree(PathBuf);
+
+    impl Tree {
+        fn new(tag: &str) -> Tree {
+            let root = env::temp_dir().join(format!("mars-core-deep-{tag}-{}", process::id()));
+            fs::remove_dir_all(&root).unwrap_or_default();
+            Tree(root)
+        }
+
+        fn with(self, file: &str, text: &str) -> Tree {
+            let path = self.0.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+            self
+        }
+
+        fn with_link(self, link: &str, target: &str) -> Tree {
+            let path = self.0.join(link);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            symlink(target, path).unwrap();
+            self
+        }
+
+        fn with_amd_sleep_driver_running(self) -> Tree {
+            let driver = self.0.join(AMD_SLEEP_DRIVER);
+            fs::create_dir_all(&driver).unwrap();
+            symlink(
+                "../../../../devices/platform/AMDI0005:00",
+                driver.join("AMDI0005:00"),
+            )
+            .unwrap();
+            self
+        }
+
+        fn deep_sleep_seconds(&self) -> Option<f64> {
+            Sys::new(self.0.clone(), self.0.clone(), self.0.clone()).deep_sleep_seconds()
+        }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap_or_default();
+        }
+    }
+
+    #[test]
+    fn the_kernels_sleep_total_counts_only_while_amds_driver_feeds_it() {
+        let unfed = Tree::new("unfed").with(AMD_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP);
+        assert_eq!(unfed.deep_sleep_seconds(), None);
+        let loaded_but_unbound = Tree::new("unbound")
+            .with(AMD_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP)
+            .with("sys/bus/platform/drivers/amd_pmc/bind", "")
+            .with_link(
+                "sys/bus/platform/drivers/amd_pmc/module",
+                "../../../../module/amd_pmc",
+            );
+        assert_eq!(loaded_but_unbound.deep_sleep_seconds(), None);
+        let fed = Tree::new("fed")
+            .with(AMD_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP)
+            .with_amd_sleep_driver_running();
+        assert_eq!(fed.deep_sleep_seconds(), Some(3600.0));
+    }
+
+    #[test]
+    fn intels_counter_wins_over_the_kernels_sleep_total() {
+        let both = Tree::new("both")
+            .with(INTEL_DEEP_SLEEP_MICROSECONDS, "7200000000\n")
+            .with(AMD_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP)
+            .with_amd_sleep_driver_running();
+        assert_eq!(both.deep_sleep_seconds(), Some(7200.0));
+    }
+
+    #[test]
+    fn a_machine_that_suspends_to_ram_has_no_deep_sleep_counter() {
+        let suspends_to_ram = Tree::new("s3")
+            .with(INTEL_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP)
+            .with(SLEEP_STATES, "s2idle [deep]\n");
+        assert_eq!(suspends_to_ram.deep_sleep_seconds(), None);
+        let idles = Tree::new("s2idle")
+            .with(INTEL_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP)
+            .with(SLEEP_STATES, "[s2idle] deep\n");
+        assert_eq!(idles.deep_sleep_seconds(), Some(3600.0));
     }
 }

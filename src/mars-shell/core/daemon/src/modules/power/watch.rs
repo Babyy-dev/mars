@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 use thiserror::Error;
 
 use super::info::{self, AC_PROFILE, Info, PoweredBy, SAMPLE_EVERY, sleep_drained, sleep_rate};
+use super::sleep_culprit::{self, Device, SleepCulprit};
 use super::sys::Charger;
 use crate::util::age;
 use crate::util::charge::{self, Levels};
@@ -54,6 +55,8 @@ const BATTERY_MODE_DEFAULT: &str = "balanced";
 const GAME_PROFILE: &str = "performance";
 const TAG: &str = "mars-power";
 const SLEEP_TAG: &str = "mars-power-sleep";
+const SLEEP_CULPRIT_TAG: &str = "mars-power-sleep-culprit";
+const SLEEP_ICON: &str = "weather-clear-night-symbolic";
 const LOW_BATTERY_SOUND: &str = "battery-low";
 const PLUGGED_SOUND: &str = "power-plug";
 const UNPLUGGED_SOUND: &str = "power-unplug";
@@ -82,6 +85,8 @@ pub(super) trait World {
     fn profile_choices(&mut self) -> Vec<String>;
     fn charger(&mut self) -> Option<Charger>;
     fn deep_sleep_seconds(&mut self) -> Option<f64>;
+    fn sleep_kernel_log(&mut self) -> Option<String>;
+    fn process_name(&mut self, process: u32) -> Option<String>;
     fn panel_open(&mut self) -> bool;
     fn write_limit(&mut self, level: i64) -> Result<(), WriteError>;
     fn write_profile(&mut self, profile: &str) -> Result<(), WriteError>;
@@ -125,6 +130,7 @@ enum Sample {
 pub(super) struct Woke {
     pub power_supply_event: bool,
     pub profile_notified: bool,
+    pub sleep_logged: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,6 +215,7 @@ pub(super) struct Daemon {
     clocks: Clocks,
     before_sleep: Option<BeforeSleep>,
     pending_sleep: Option<PendingSleep>,
+    slow_to_wake_told: Vec<Device>,
     resumed: bool,
     last_sample: Option<f64>,
     health_day: Option<Value>,
@@ -322,7 +329,10 @@ fn report_sleep(w: &mut dyn World, sleep: &PendingSleep, after: &Info, deep_afte
     }
     let mut title = sleep_report_title(lost, hours);
     if let (Some(deep_before), Some(deep_after)) = (sleep.deep_seconds, deep_after) {
-        let hibernated = deep_after < deep_before;
+        let hibernated = deep_after < deep_before
+            || w.sleep_kernel_log()
+                .as_deref()
+                .is_some_and(sleep_culprit::followed_hibernation);
         if hibernated {
             last.insert("hibernated".into(), true.into());
             body.push_str(" · hibernated");
@@ -341,7 +351,7 @@ fn report_sleep(w: &mut dyn World, sleep: &PendingSleep, after: &Info, deep_afte
         title: &title,
         body: &body,
         tag: SLEEP_TAG,
-        ..notice(&title, &body, "weather-clear-night-symbolic")
+        ..notice(&title, &body, SLEEP_ICON)
     });
 }
 
@@ -363,6 +373,7 @@ impl Daemon {
             },
             before_sleep: None,
             pending_sleep: None,
+            slow_to_wake_told: Vec::new(),
             resumed: false,
             last_sample: None,
             health_day,
@@ -575,6 +586,27 @@ impl Daemon {
         }
     }
 
+    fn tell_sleep_culprit(&mut self, w: &mut dyn World) {
+        let Some(kernel_log) = w.sleep_kernel_log() else {
+            return;
+        };
+        let Some(culprit) = SleepCulprit::named_in(&kernel_log) else {
+            self.slow_to_wake_told.clear();
+            return;
+        };
+        if let Some(slow) = culprit.slow_device() {
+            if self.slow_to_wake_told.contains(slow) {
+                return;
+            }
+            self.slow_to_wake_told.push(slow.clone());
+        }
+        let culprit = culprit.with_processes_named(|process| w.process_name(process));
+        w.notify(&Notice {
+            tag: SLEEP_CULPRIT_TAG,
+            ..notice(culprit.title(), &culprit.told(), SLEEP_ICON)
+        });
+    }
+
     fn schedule(&mut self, mono: f64) {
         let mut soon = vec![
             mono + TICK_EVERY.as_secs_f64(),
@@ -729,6 +761,9 @@ impl Daemon {
 
     pub(super) fn turn(&mut self, w: &mut dyn World, woke: Woke) {
         self.woke(w);
+        if woke.sleep_logged {
+            self.tell_sleep_culprit(w);
+        }
         let ticked = woke.power_supply_event || w.mono() >= self.due;
         if ticked {
             self.tick(w);
@@ -883,6 +918,12 @@ mod goldens {
         fn deep_sleep_seconds(&mut self) -> Option<f64> {
             self.sys.deep_sleep_seconds()
         }
+        fn sleep_kernel_log(&mut self) -> Option<String> {
+            self.sys.sleep_kernel_log()
+        }
+        fn process_name(&mut self, process: u32) -> Option<String> {
+            self.sys.process_name(process)
+        }
         fn panel_open(&mut self) -> bool {
             self.panel_open
         }
@@ -1029,6 +1070,7 @@ mod goldens {
         let woke = Woke {
             power_supply_event: case["power"].as_bool().unwrap(),
             profile_notified: case["notified"].as_bool().unwrap(),
+            sleep_logged: false,
         };
         daemon.turn(fake, woke);
     }
@@ -1102,7 +1144,64 @@ mod goldens {
     const PROFILE_NOTIFIED: Woke = Woke {
         power_supply_event: false,
         profile_notified: true,
+        sleep_logged: false,
     };
+
+    const SLEEP_LOGGED: Woke = Woke {
+        power_supply_event: false,
+        profile_notified: false,
+        sleep_logged: true,
+    };
+
+    fn culprit_notices_after_a_sleep_logged(
+        fake: &mut Fake,
+        daemon: &mut Daemon,
+        kernel_log: &str,
+    ) -> Vec<Value> {
+        fake.effects.clear();
+        let folder = fake.sys.path(sys::SLEEP_LOG_FOLDER);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(sys::SLEEP_LOG_FILE), kernel_log).unwrap();
+        daemon.turn(fake, SLEEP_LOGGED);
+        fake.effects
+            .iter()
+            .filter(|effect| effect[0] == "notify" && effect[5] == SLEEP_CULPRIT_TAG)
+            .cloned()
+            .collect()
+    }
+
+    const SLOW_WIFI: &str = "mars-sleep: suspend
+[9.1] iwlwifi 0000:00:14.3: PM: pci_pm_resume returned 0 after 52100000 usecs\n";
+    const SLOW_DISK: &str = "mars-sleep: suspend
+[9.1] nvme 0000:03:00.0: PM: pci_pm_resume returned 0 after 3000000 usecs\n";
+    const REFUSING_USB: &str = "mars-sleep: suspend
+[9.1] xhci_hcd 0000:00:14.0: PM: failed to suspend async: error -16\n";
+    const CLEAN: &str = "mars-sleep: suspend\n[9.1] PM: suspend exit\n";
+
+    #[test]
+    fn a_slow_wake_is_told_once_per_device_until_a_clean_sleep_and_a_failed_sleep_every_time() {
+        let base =
+            std::env::temp_dir().join(format!("mars-core-power-culprit-{}", std::process::id()));
+        let _removed = RemovedOnDrop(base.clone());
+        let (mut fake, mut daemon) = on_battery_in_balanced(&base);
+        let slow_wifi = json!([
+            "notify",
+            "Slow to wake",
+            "iwlwifi (0000:00:14.3) took 52 s to wake",
+            SLEEP_ICON,
+            "normal",
+            SLEEP_CULPRIT_TAG
+        ]);
+        let mut told = |log| culprit_notices_after_a_sleep_logged(&mut fake, &mut daemon, log);
+        assert_eq!(told(SLOW_WIFI), [slow_wifi]);
+        assert_eq!(told(SLOW_WIFI), [] as [Value; 0]);
+        assert_eq!(told(SLOW_DISK).len(), 1);
+        assert_eq!(told(SLOW_WIFI), [] as [Value; 0]);
+        assert_eq!(told(REFUSING_USB).len(), 1);
+        assert_eq!(told(REFUSING_USB).len(), 1);
+        assert_eq!(told(CLEAN), [] as [Value; 0]);
+        assert_eq!(told(SLOW_WIFI).len(), 1);
+    }
 
     #[test]
     fn a_mode_set_outside_pops_up_after_a_game_hold_that_changed_nothing() {

@@ -132,6 +132,12 @@ impl World for Machine {
     fn deep_sleep_seconds(&mut self) -> Option<f64> {
         self.sys.deep_sleep_seconds()
     }
+    fn sleep_kernel_log(&mut self) -> Option<String> {
+        self.sys.sleep_kernel_log()
+    }
+    fn process_name(&mut self, process: u32) -> Option<String> {
+        self.sys.process_name(process)
+    }
     fn panel_open(&mut self) -> bool {
         self.shown.borrow().contains(super::PANEL)
     }

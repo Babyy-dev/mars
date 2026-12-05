@@ -6,6 +6,7 @@ mod daemon;
 mod goldens;
 mod info;
 mod profile;
+mod sleep_culprit;
 mod sys;
 mod view;
 mod watch;
@@ -27,6 +28,7 @@ use crate::module::{BoxFuture, Ctx, Module};
 use crate::modules::idle;
 use crate::util::charge::Levels;
 use crate::util::py;
+use crate::util::state_file_watch::StateFileWatch;
 use crate::util::uevent::Uevents;
 use crate::util::{mono, now_s, now_whole_s, sleep_until};
 use apply::ApplyError;
@@ -290,12 +292,7 @@ impl Watcher {
 
     async fn run(mut self) -> anyhow::Result<()> {
         let uevents = open_uevents();
-        let mut profile = self
-            .sys
-            .mode_watch()
-            .map_err(|e| log::info!("power mode: {e}"))
-            .ok()
-            .flatten();
+        let mut profile = self.mode_watch();
         let mut shown_rx = self.ctx.shown();
         self.shown = shown_rx.borrow().contains(PANEL);
         let mut chosen_levels = idle::ChosenLevel::follow(&self.ctx, |levels| levels).await;
@@ -304,6 +301,7 @@ impl Watcher {
         self.restore_awake().await;
         let mut game_mode = self.ctx.hub.follow(&[GAME_MODE_TOPIC]);
         let mut background = self.start_background().await?;
+        let mut sleep_log = self.sleep_log_watch();
         let mut next = Some(Instant::now() + BAR_READ_EVERY);
         let mut panel_at = self.shown.then(|| Instant::now() + PANEL_FIRST_WATTS_AFTER);
         loop {
@@ -341,12 +339,30 @@ impl Watcher {
                     background.turn(woke).await?;
                     self.publish_mode().await;
                 }
+                () = sleep_logged(&mut sleep_log) => {
+                    let woke = Woke { sleep_logged: true, ..Woke::default() };
+                    background.turn(woke).await?;
+                }
                 () = sleep_until(self.awake.next_check(now_whole_s())) => self.end_awake_if_due().await,
                 _ = game_mode.changed_topics() => self.follow_game_mode(&mut background).await?,
                 Some(levels) = chosen_levels.changed() => self.follow_levels(&mut background, levels).await,
                 cmd = self.ctx.cmd() => self.command(cmd).await,
             }
         }
+    }
+
+    fn mode_watch(&self) -> Option<profile::ProfileWatch> {
+        self.sys
+            .mode_watch()
+            .map_err(|e| log::info!("power mode: {e}"))
+            .ok()
+            .flatten()
+    }
+
+    fn sleep_log_watch(&self) -> Option<StateFileWatch> {
+        StateFileWatch::new(self.sys.path(sys::SLEEP_LOG_FOLDER), sys::SLEEP_LOG_FILE)
+            .map_err(|e| log::warn!("power: the sleep log's watch: {e}"))
+            .ok()
     }
 
     async fn start_background(&self) -> anyhow::Result<Background> {
@@ -624,6 +640,19 @@ async fn power_event(u: Option<&Uevents>) -> io::Result<()> {
         Some(u) => u.event(POWER_SUPPLY_EVENT, POWER_BURST_SETTLE).await,
         None => future::pending().await,
     }
+}
+
+async fn sleep_logged(watch: &mut Option<StateFileWatch>) {
+    if let Some(following) = watch {
+        match Box::pin(following.changed()).await {
+            Ok(()) => return,
+            Err(e) => {
+                log::warn!("power: the sleep log's watch ended: {e}");
+                *watch = None;
+            }
+        }
+    }
+    future::pending::<()>().await;
 }
 
 async fn profile_changed(p: Option<&mut profile::ProfileWatch>) -> io::Result<()> {

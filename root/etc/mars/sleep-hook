@@ -6,8 +6,7 @@
 
 # The sleep log (/var/lib/mars/sleep.jsonl, read by mars-sleep-log): the battery's charge in
 # µAh at both ends of every phase, so the drain of a sleep reads in milliwatts, not in whole
-# percent. Also the platform's deep-sleep counter (LPIT, µs; restarts at 0 after a hibernate,
-# with the boot) and whether the charger was in.
+# percent. Also the platform's deep-sleep counter (µs) and whether the charger was in.
 log_sleep() {
   log=/var/lib/mars/sleep.jsonl
   bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
@@ -18,7 +17,7 @@ log_sleep() {
   mkdir -p /var/lib/mars
   printf '{"t": %s, "event": "%s", "action": "%s", "charge_uah": %s, "voltage_uv": %s, "ac": %s, "deep_us": %s}\n' \
     "$(date +%s)" "$1" "${SYSTEMD_SLEEP_ACTION:-$2}" "$(rd "$bat/charge_now")" "$(rd "$bat/voltage_now")" \
-    "$ac" "$(rd /sys/devices/system/cpu/cpuidle/low_power_idle_system_residency_us)" >> $log
+    "$ac" "$(rd "$(deep_sleep_counter)")" >> $log
   # keep the last 1000 lines (a few months of sleeps)
   if [ "$(wc -l < $log)" -gt 1200 ]; then
     tail -n 1000 $log > $log.new && mv $log.new $log
@@ -26,6 +25,21 @@ log_sleep() {
   chmod 644 $log
 }
 rd() { v=$(cat "$1" 2>/dev/null); echo "${v:-null}"; }
+# The counter of time in the platform's deepest idle state, by the rule mars-core's power
+# module uses for its sleep report: Intel's LPIT one where there is one; else the kernel's
+# total_hw_sleep, only while AMD's amd_pmc feeds it (the kernel shows it unfed too, and
+# Intel's driver fills it wrongly on some laptops); none on a machine that suspends to RAM
+# (S3), where neither moves.
+deep_sleep_counter() {
+  grep -q '\[deep\]' /sys/power/mem_sleep 2>/dev/null && return
+  lpit=/sys/devices/system/cpu/cpuidle/low_power_idle_system_residency_us
+  [ -e $lpit ] && { echo $lpit; return; }
+  for bound in /sys/bus/platform/drivers/amd_pmc/*; do
+    [ -L "$bound" ] && [ "${bound##*/}" != module ] || continue
+    echo /sys/power/suspend_stats/total_hw_sleep
+    return
+  done
+}
 
 # Off while asleep, back on waking (each is back within a second or two): Bluetooth, and the
 # built-in card reader's USB port (Genesys 05e3:0747), unpowered. Asleep they'd idle at a few
@@ -78,6 +92,37 @@ radios_back() {
   rm -rf $state
 }
 
+# The kernel's own log of this sleep, for the notice that names what kept the laptop from
+# sleeping or was slow to wake (mars-core's power module reads it and decides): every line since
+# the mark this leaves in it before the sleep (so a sleep that never reached the kernel doesn't
+# show the one before it) or, where the kernel takes no marks (printk.devkmsg=off), since its
+# own "entry" line, or all there is when a long log pushed both out; under a first line
+# saying which sleep it was. Before the sleep the kernel is also told to time each
+# device's suspend and resume (pm_print_times, two log lines a device: without them a slow
+# wake names nobody). Never readable by more than root and wheel, who read the journal too.
+# Kept first on waking: the radios' step can wait on BlueZ, and mars-core reads this within
+# seconds of the wake.
+mark_kernel_log() {
+  [ -w /sys/power/pm_print_times ] && echo 1 > /sys/power/pm_print_times
+  echo "<6>mars-sleep: pre" 2>/dev/null > /dev/kmsg
+}
+keep_kernel_log() {
+  kept=/run/mars/sleep-kernel-log
+  mkdir -p /run/mars
+  (
+    umask 027
+    {
+      echo "mars-sleep: ${SYSTEMD_SLEEP_ACTION:-$1}"
+      dmesg | awk '
+        /mars-sleep: pre|PM: (suspend|hibernation: hibernation) entry/ { n = 0 }
+        { line[n++] = $0 }
+        END { for (i = 0; i < n; i++) print line[i] }'
+    } > $kept.new
+  ) 2>/dev/null || { rm -f $kept; return; }
+  chgrp wheel $kept.new 2>/dev/null
+  mv $kept.new $kept
+}
+
 # TEMPORARY (wifi-region analysis, remove with the region log): the Wi-Fi region, global and per
 # phy, before sleep and after resume, one line each in /var/lib/mars/wifi-region.log
 log_region() {
@@ -100,7 +145,7 @@ nudge_wifi() {
 }
 
 case $1 in
-  pre) log_region "$1"; log_sleep "$@"; radios_off ;;
-  post) radios_back; log_sleep "$@"; log_region "$1"; nudge_wifi ;;
+  pre) log_region "$1"; log_sleep "$@"; mark_kernel_log; radios_off ;;
+  post) keep_kernel_log "$2"; radios_back; log_sleep "$@"; log_region "$1"; nudge_wifi ;;
 esac
 exit 0

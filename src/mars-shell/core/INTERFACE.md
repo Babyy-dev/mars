@@ -2456,7 +2456,7 @@ placeholder. Nothing runs while the list is empty.
   deadlines, sysfs reads off the loop (an EC read can take ~110 ms), writes through the udev-granted
   files (profile, EPP, charge limit, firmware attributes), the input boost (raw `/dev/input/event*`
   reads while resting, 1.5 s hold), RAPL watts and coretemp (only while `power` is shown), history
-  every 120 s, daily health, sleep reports, low warning and saver at `[battery]`'s levels (3.14a), critical at 10 %, chargers, after-resume
+  every 120 s, daily health, sleep reports, the sleep culprit (the kernel's log of each sleep, from `/run/mars/sleep-kernel-log`), low warning and saver at `[battery]`'s levels (3.14a), critical at 10 %, chargers, after-resume
   limit restore. Notifications through `notify.post`, OSD through `osd`.
 - State `power.battery {present: b, battery: i, charging: b, low: b, critical: b, seconds: i?
   (the shape of util/charge.rs `shown`; low 20 and critical 10, off AC only), status, ac: b,

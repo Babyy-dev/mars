@@ -85,8 +85,20 @@ read runs on the blocking pool.
   come from the counters' growth since the panel's last reading, only once readings are over
   0.3 s apart; a smaller counter means it wrapped at `max_energy_range_uj`.
 - The 1-minute load is the first number of `/proc/loadavg`.
-- The deep-sleep counter (`low_power_idle_system_residency_us`) is µs in S0ix since power-on,
-  the sleep report's "deep" share; going backwards across a sleep means a hibernate.
+- The deep-sleep counter is µs in the platform's deepest idle state since power-on, the sleep
+  report's "deep" share; going backwards across a sleep means a hibernate. It is Intel's
+  `low_power_idle_system_residency_us` (LPIT) where that file exists, else the kernel's
+  `suspend_stats/total_hw_sleep`, and that one only while a device is bound to `amd_pmc`
+  (AMD has no LPIT; amd_pmc fills the kernel's counter, right to the second on a Ryzen
+  5800U). The kernel shows `total_hw_sleep` on any machine with low-power S0, fed or not, so
+  without the driver it stays 0; and on Intel it is intel_pmc_core's, wrong on Lunar Lake
+  (541 s for an 80 min sleep), so an Intel machine without LPIT gets no share, not a wrong
+  one. No counter while `mem_sleep` has `[deep]` chosen: in an S3 sleep neither counter
+  moves, and 0 % would read as "not deep". `total_hw_sleep` is kernel memory, so a resume
+  from hibernation brings it back as it was (LPIT restarts): a hibernation is also known
+  from the sleep hook's log saying so (below), not only from the counter going backwards.
+  The hook picks the counter it logs for `mars-sleep-log` by this same rule
+  (`deep_sleep_counter` there): change both together.
 - power.json: a missing, broken or non-object file is {}; a file with NaN or Infinity reads as {}. It is
   written with 2-space indent (non-ASCII escaped), under `power.lock`, through a temp file.
 - JSON-lines files keep the lines that parse (`load_jsonl`). History is the samples of the
@@ -215,7 +227,7 @@ blocking pool, in the module's own loop: a power_supply uevent, the profile's PO
 daemon's own due time each turn it. Its effects act in a core
 that may act for power, and are only logged in one that observes (no writes, no
 notifications, no OSD, no boost). Notifications go to `notify.post` with the tags as
-keys ("mars-power", "mars-power-sleep"), and plugging in after a low-battery warning takes
+keys ("mars-power", "mars-power-sleep", "mars-power-sleep-culprit"), and plugging in after a low-battery warning takes
 the "mars-power" note back with `notify.withdraw` (the goldens' world
 ignores it); the mode's OSD goes to `osd.show` unless `ui.shown`
 has `power` . The daemon reads `ui.shown`'s
@@ -246,7 +258,8 @@ warning at `[battery] warn_at`, the saver at `saver_below` (low-power mode, keyb
 screen down to 40 %; 0 = never) and the critical warning at 10 %, all re-armed 5 % above the
 higher of the two levels (25 % by default), the slow-charger check 5 s after plugging, the keep-up warning
 after 60 s of really discharging on AC (not the firmware's drain to the limit), the sleep
-report 10 s after waking from a sleep over 15 min, and when the next read is due (+0.1 s).
+report 10 s after waking from a sleep over 15 min, the sleep culprit (below), and when the
+next read is due (+0.1 s).
 Sounds: `power-plug` / `power-unplug` on each change of the power source
 after the start, and `battery-low` with the low, saver and critical warnings, whose notes are then
 posted with `suppress_sound`. When the saver turns on at or under the warning level, its note is
@@ -262,6 +275,60 @@ How long it slept comes from two clocks: boot time (counts suspend) minus monoto
 over 1 s means it just resumed, so it reads now and re-checks the limit, notifying when the
 firmware doesn't answer after the sleep. A profile that isn't a string in power.json is never
 one of the choices.
+
+## The sleep culprit (sleep_culprit.rs)
+
+What kept a sleep from happening or made the wake slow, named from the kernel's own log of
+that sleep. `/etc/mars/sleep-hook` (root, run by systemd-sleep) turns on `pm_print_times`
+and writes a mark into the kernel's log before each sleep, and afterwards replaces
+`/run/mars/sleep-kernel-log` (root:wheel 0640, by rename) with one line of its own,
+`mars-sleep: ACTION` (systemd's `SYSTEMD_SLEEP_ACTION`: `suspend`, `hibernate`, ...), then
+every `dmesg` line since its mark (or since the kernel's own "entry" line, where
+`printk.devkmsg=off` keeps the mark out). systemd-sleep runs its post hooks after a failed attempt
+too, so the file's arrival is the one event for both a wake and a sleep that never happened
+(which leaves no gap between the two clocks). An attempt the kernel turned down before
+logging anything leaves only the mark, never the sleep before it. The watch needs `/run` to
+exist when core starts; `/run/mars` may come later. A machine without the hook has no file
+and no notice.
+
+The lines read, as the kernel prints them (`drivers/base/power/main.c`,
+`kernel/power/process.c`):
+
+- `DRIVER DEVICE: PM: failed to VERB[ async| late| noirq]: error N`. `suspend`, `freeze` and
+  `hibernate` are a device that stopped the sleep (also with -16, "busy": a pending wake
+  event on that device, which is still why the laptop stayed on); `resume` and `restore` a
+  device that didn't come back. `recover` and `thaw` are the kernel undoing a sleep that
+  already failed, never the cause.
+- `Freezing user space processes failed after N seconds (M tasks refusing to freeze, ...)`,
+  then one `task:NAME state:... tgid:PID ...` line per thread, up to "Restarting tasks". The
+  name is the thread's (a browser's "IPC I/O Child"), so each is shown by its process's name
+  (`util::process_name`, as Activity shows it) while that process lives. The same message with "remaining
+  freezable tasks" lists kernel threads; they are named too (`nfsd`, `cifsd`: what to search
+  for). "aborted" in place of "failed" is a wake event cutting the freeze short, with every
+  task not yet frozen listed: not a culprit. Hung-task reports print the same `task:` lines
+  elsewhere in the log.
+- `DRIVER DEVICE: PM: CALLBACK returned N after M usecs` (only with `pm_print_times`). Only
+  callbacks with "resume" in their name count, added up per device: a device's noirq, early
+  and resume phases run one after another, while different devices resume in parallel, so
+  the slowest device is the wake's length and a sum across devices would be wrong. Only a
+  log the hook marked `suspend` names a slow device: a hibernation thaws and restores
+  through the same callbacks, and that isn't a wake someone waits on.
+
+One culprit per sleep, the worst first: a device that stopped the sleep, tasks that wouldn't
+freeze, a device that didn't come back, then the slowest device if it took 2 s or more. A
+slow device is told once, until a sleep with no culprit or a restart of core (the same one
+would be told at every wake); failures are told each time. The notice has its own key,
+apart from the battery's sleep report: that one waits 10 s for the gauge and only follows a
+sleep over 15 min on battery, this one follows any sleep attempt at once.
+
+The kernel's log buffer (128 KiB by default) holds about one sleep with the timing lines
+on. A longer one loses its oldest lines, the mark and the start of going to sleep; then the
+hook keeps the whole buffer, all of it this sleep's, and the wake's lines, the newest, are
+there.
+
+A sleep that logind refuses because an app holds a sleep lock never reaches the kernel:
+`mars-sleep` names the holders itself (logind's `ListInhibitors`, mode `block` or
+`block-weak` on `sleep`), under the culprit notice's key, so the two replace each other.
 
 ## Game mode's hold
 

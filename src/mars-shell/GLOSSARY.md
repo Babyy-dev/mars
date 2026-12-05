@@ -275,3 +275,15 @@ A page plus a row's title as shown (`settings.open {page, row}`): Settings opens
 scrolls the row into view and flashes it once.
 _Avoid_: deep link, anchor, URL
 
+
+## Power
+
+**Sleep culprit**:
+The one device, driver or process the kernel names as the reason a sleep failed or a wake was
+slow. Mars shows it; it never guesses one from the hardware.
+_Avoid_: blocker, offender, blame
+
+**Sleep lock**:
+An app's request to the system not to sleep, held until the app lets go (systemd's block
+inhibitor on sleep). Mars names who holds one when it stops a sleep.
+_Avoid_: wake lock, inhibitor (in UI text)
