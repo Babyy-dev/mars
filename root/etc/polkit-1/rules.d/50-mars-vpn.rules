@@ -1,9 +1,11 @@
-// mars-vpn: admins (wheel) connect and disconnect WireGuard profiles (wg-quick@NAME) and turn the
-// kill switch (mars-vpn-killswitch@NAME) and Local Network (mars-vpn-lan) on and off without a
-// password. Another user at the seat may do only what keeps or adds protection: connect, turn
-// the kill switch on, turn Local Network off; what weakens it for the whole machine asks an
-// admin. Only profiles already in /etc/wireguard can be started; adding one
-// (/etc/mars/vpn-helper through pkexec) still asks, since a config can run commands as root.
+// mars-vpn: at the seat (the active local session), an admin (wheel) connects and disconnects
+// WireGuard profiles (wg-quick@NAME) and turns the kill switch (mars-vpn-killswitch@NAME) and
+// Local Network (mars-vpn-lan) on and off without a password. Another user at the seat may do
+// only what keeps or adds protection: connect, turn the kill switch on, turn Local Network off;
+// what weakens it for the whole machine asks an admin. A session not in front (SSH, after a VT
+// switch), wheel included, gets systemd's admin prompt. Only profiles already in
+// /etc/wireguard can be started; adding one (/etc/mars/vpn-helper through pkexec) still asks,
+// since a config can run commands as root.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
     var unit = action.lookup("unit") || "";
@@ -15,8 +17,8 @@ polkit.addRule(function (action, subject) {
          "reload-or-restart", "reload-or-try-restart"].indexOf(verb) < 0) {
         return polkit.Result.NOT_HANDLED;
     }
-    if (subject.isInGroup("wheel")) return polkit.Result.YES;
     if (!(subject.local && subject.active)) return polkit.Result.NOT_HANDLED;
+    if (subject.isInGroup("wheel")) return polkit.Result.YES;
     // what keeps protection: restart takes the kill switch's table down for a moment, and any
     // verb but these may turn Local Network on. The rest falls to systemd's admin prompt.
     var switchOn = ["start", "reload", "reload-or-restart", "reload-or-try-restart"];

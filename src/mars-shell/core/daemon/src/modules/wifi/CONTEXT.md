@@ -88,7 +88,7 @@ recording answers "offline", so it never shows a portal.
 
 The hub routes `hotspot.*` here. Topic `hotspot` is the page as the panel shows it, with
 the password (5.4). `hotspot.power` runs `systemctl start|stop --no-block
-mars-hotspot@USER.service` (the polkit rule allows it for wheel or the user at the seat) and answers once
+mars-hotspot@USER.service` (the polkit rule allows it for the user at the seat) and answers once
 state.json agrees, or after 8 s: `failed` "Couldn't start" for a start, `{}` for a stop;
 meanwhile `running` and the subtitle follow the ask. Settings edits re-read
 `~/.config/mars/hotspot.json` first (the doorbell writes it too), made with the machine's

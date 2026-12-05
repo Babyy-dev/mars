@@ -31,8 +31,8 @@ use zbus::zvariant::OwnedValue;
 const USER: &str = "tester";
 const PHONE: &str = "aa:bb:cc:00:00:01";
 const TABLET: &str = "aa:bb:cc:00:00:02";
-const START: &str = "systemctl start --no-block mars-hotspot@tester.service";
-const STOP: &str = "systemctl stop --no-block mars-hotspot@tester.service";
+const START: &str = "systemctl start --no-block --no-ask-password mars-hotspot@tester.service";
+const STOP: &str = "systemctl stop --no-block --no-ask-password mars-hotspot@tester.service";
 const NOT_INSTALLED: &str = "The hotspot isn't installed yet: run setup (Super+Shift+R).";
 const STATION_DUMP: &str = "Station aa:bb:cc:00:00:01 (on ap0)
 \tinactive time:\t100 ms

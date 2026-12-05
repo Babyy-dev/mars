@@ -494,7 +494,7 @@ fn failed(error: &io::Error) -> CmdError {
 async fn systemctl(power: Power) -> Result<(), String> {
     let verb = power.verb();
     let out = tokio::process::Command::new("systemctl")
-        .args([verb, "--no-block", &unit()])
+        .args([verb, "--no-block", "--no-ask-password", &unit()])
         .output()
         .await
         .map_err(|e| e.to_string())?;
