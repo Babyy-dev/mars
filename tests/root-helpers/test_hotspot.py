@@ -373,7 +373,13 @@ class Firewall(HomeCase):
     def test_without_the_gate_there_is_no_drop_rule(self):
         rules = self.nft(False, ())
         self.assertIn("set allowed { type ether_addr;  }", rules)
-        self.assertNotIn("drop", rules)
+        self.assertNotIn("@allowed drop", rules)
+
+    def test_nothing_from_elsewhere_starts_a_connection_to_a_client(self):
+        for approve in (False, True):
+            with self.subTest(approve=approve):
+                self.assertIn('\n    iifname != "ap0" oifname "ap0" ct state != { established, related } drop\n',
+                              self.nft(approve, ()))
 
     def test_hostile_allowed_entries_in_the_users_file_never_reach_the_ruleset(self):
         s, _ = self.settings({"name": "Alice", "password": PASSWORD, "approve": True,
@@ -648,7 +654,7 @@ class TheGateAndTheTunnel(DaemonCase):
         spot.tick()
         rules = self.nft()
         self.assertEqual(len(rules), 2)
-        self.assertNotIn("drop", rules[1])
+        self.assertNotIn("@allowed drop", rules[1])
         self.settings_file(allowed=[PHONE, LAPTOP])
         spot.tick()
         self.assertIn(f"elements = {{ {PHONE}, {LAPTOP} }}", self.nft()[-1])

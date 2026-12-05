@@ -20,7 +20,11 @@ the kill switch is up (root/etc/mars/vpn-killswitch): then nothing leaves outsid
 theirs included, so they go the laptop's way. wg-quick adds its rules with no priority, which
 the kernel places just ahead of the first rule there is (ours), so the helper follows rule
 changes (ip monitor) and puts its own back in front each time. Docker's FORWARD drop gets a
-hole for ap0 while it runs. Stopped, nothing is left: no ap0, no rules, no processes.
+hole for ap0 while it runs. ufw's lasting rules on ap0 let dnsmasq's DHCP and DNS through and
+route what goes in and out of ap0 (/etc/mars/firewall); everything else routed it drops. What
+each kind may forward on ap0 is this table's alone. The hotspot's clients reach out and get
+their replies; nothing from elsewhere starts a connection to them. Stopped, nothing is left: no
+ap0, no rules, no processes.
 
 Settings are the user's ~/.config/mars/hotspot.json (the Wi-Fi panel writes it):
   {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...], "vpn": bool,
@@ -459,8 +463,8 @@ def make_ap(phy: str) -> None:
 
 
 def firewall(approve: bool, allowed: tuple) -> None:
-    """The table, replaced in one go: MSS clamping, NAT, and with approve no way out for a
-    device not in allowed."""
+    """The table, replaced in one go: MSS clamping, NAT, no connection started from elsewhere
+    to a client, and with approve no way out for a device not in allowed."""
     elements = f"elements = {{ {', '.join(allowed)} }}" if allowed else ""
     gate = f'iifname "{AP}" ether saddr != @allowed drop' if approve else ""
     rules = f"""
@@ -471,6 +475,7 @@ table inet {TABLE} {{
   chain forward {{
     type filter hook forward priority filter - 5; policy accept;
     {gate}
+    iifname != "{AP}" oifname "{AP}" ct state != {{ established, related }} drop
     iifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
     oifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
   }}
