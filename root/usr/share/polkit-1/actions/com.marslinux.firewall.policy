@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!-- Settings > Firewall's changes, which /etc/mars/firewall (mars-firewall.socket) checks with
+     pkcheck for the process that asked. Opening the machine asks an admin, except wheel at the
+     seat (root/etc/polkit-1/rules.d/50-mars-firewall.rules); protecting it needs only the seat. -->
+<policyconfig>
+  <action id="com.marslinux.firewall.protect">
+    <description>Turn the firewall on or block incoming connections</description>
+    <message>Settings needs your password to change the firewall.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="com.marslinux.firewall.open">
+    <description>Turn the firewall off or allow incoming connections</description>
+    <message>Settings needs an administrator's password to let connections in.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

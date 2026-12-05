@@ -108,6 +108,8 @@ bluez
 # VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS
 # through systemd-resolved (replaces openresolv: root/apply.sh swaps them)
 wireguard-tools nftables systemd-resolvconf wgcf
+# the firewall: nothing comes in but what Mars allows (root/etc/mars/firewall, Settings > Firewall)
+ufw
 # building src/* (mars-press, mars-caret)
 base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # Rust builds (uwsm/env turns them on): sccache shares compiled crates between build

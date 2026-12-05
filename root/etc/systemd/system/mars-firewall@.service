@@ -1,0 +1,43 @@
+[Unit]
+Description=mars firewall: one request
+Documentation=file:///etc/mars/firewall
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/etc/mars/firewall serve
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# a change may wait on a person typing an admin's password (polkit's ask); mars-core's firewall
+# module (root_half.rs, SERVICE_TIMEOUT_START_SEC) waits a little past this
+TimeoutStartSec=6min
+# ufw writes its rules and ufw.conf under /etc/ufw (by way of a temp file in /tmp), takes
+# /run/ufw.lock (and iptables-legacy /run/xtables.lock: both made at boot by
+# tmpfiles.d/mars-firewall.conf, since /run is read-only here; one missing still serves the
+# request, ufw then says what failed), this its own lock in /run/lock, and turning on sets
+# /etc/ufw/sysctl.conf's sysctls (the first time also the default policies in /etc/default/ufw
+# and /var/lib/mars/firewall-on, the state folder; ufw.service is enabled by systemd itself,
+# over the bus); netfilter is the host's (no network namespace of its own); pkcheck reads the
+# caller's /proc entry (no ProtectProc) and asks polkit over the system bus
+ProtectSystem=strict
+StateDirectory=mars
+ReadWritePaths=/etc/ufw -/etc/default/ufw /run/lock -/run/ufw.lock -/run/xtables.lock
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

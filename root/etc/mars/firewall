@@ -1,0 +1,740 @@
+#!/usr/bin/python3 -I
+"""The firewall (ufw): Settings > Firewall's root half, and the allowances Mars keeps in it.
+
+  firewall serve   mars-firewall.socket runs this once per connection; anyone may connect.
+                   It reads one line, a verb, and answers one line:
+                     status          "ok " and the state as JSON (below), for anyone
+                     on | block      ufw on / every incoming connection blocked: polkit's
+                                     com.marslinux.firewall.protect decides (the seat: yes)
+                     off | unblock   ufw off / the allowances back: com.marslinux.firewall.open
+                                     decides (wheel at the seat: yes; anyone else: an admin's
+                                     password, root/etc/polkit-1/rules.d/50-mars-firewall.rules)
+                   A change answers "ok", "denied" (polkit said no, the ask was dismissed, or
+                   the caller couldn't be named for certain) or why not. One already in effect
+                   is "ok" at once, with no ask.
+  firewall check   as any user (root/apply.sh check): one line for each change apply would make
+  firewall apply   as root (root/apply.sh): Mars's allowances in place, then what is still to
+                   do: ufw turned on the first time (TURNED_ON notes it, so turning it off in
+                   Settings stays), the rules that name Mars's profiles updated when the
+                   profiles changed (`ufw app update`), ufw.service enabled. While an allowance
+                   failed, ufw isn't turned on and the profiles aren't updated (nothing Mars
+                   uses is cut off), and apply fails.
+  firewall apply --hook
+                   from mars-firewall-apps.hook, quiet and fine without ufw installed: only
+                   Mars's allowances and the profile update. The rest (turning ufw on, routed
+                   denied, ufw.service, Block all's other family) waits for a plain apply, so
+                   installing a package never turns the firewall on.
+
+The state: {"on": ufw is running, "blocked": Block all is on, "allowed": [allowance]},
+allowance {"id": "app:PROFILE", "comment:COMMENT" or "port:PORT", "name": the app profile's
+title or the rule's comment, null for neither, "about": the profile's description or "",
+"ports": ["41000:41255/tcp", "53", ...], "from": its sources but anywhere, "place": the one
+interface all its rules are on in words ("On the hotspot" for ap0, "On wg0"), "" for every
+network, or every place its rules are on when they differ ("On the hotspot and every
+network")}. These are the incoming allow and limit rules (route rules forward, they
+let nothing in), grouped by app profile, else by comment, else by port, IPv4 and IPv6
+together, in ufw's order.
+
+Block all is `deny in on + from any` as the first of ufw's rules (IPv4, and IPv6 unless
+/etc/default/ufw turns it off): it shadows every allowance below it without removing one, so
+unblocking is deleting that one rule. It is on only while it is first in each family ufw uses,
+and unblocking deletes it while it is first in any: set while IPv6 was off, it shuts out IPv4
+alone, the state reads off, and apply puts it first in the families it is missing from. `+` is
+iptables' wildcard for every interface, so it denies what a plain `deny from any` does, while
+ufw tells the two apart (a rule's interface is part of its match): unblocking never deletes a
+deny the person wrote, and theirs is never read as Block all. Only first is it Block all: lower
+down it shuts out just what comes after it. Blocking puts it first in each family that lacks it
+there, one family at a time (`from 0.0.0.0/0`, `from ::/0`), so a family already blocked never
+opens meanwhile; one lower down is deleted first (ufw won't insert a rule it already holds
+elsewhere). What ufw's before.rules accept still comes in (loopback, replies, ICMP, the DHCP
+client, mDNS).
+
+The first turning on, by apply or by "on" while TURNED_ON is missing, puts Mars's allowances
+in place first and turns nothing on while one fails ("on" answers which, apply reports it), so
+nothing Mars uses is cut off; then it sets incoming denied, outgoing allowed and routed denied,
+enables ufw.service and notes TURNED_ON and ROUTED_DENIED (in the unit's StateDirectory). Later
+ones only turn ufw on.
+
+Routed is denied: nothing is forwarded but what a route rule allows. ufw's FORWARD drop beats an
+accept in another nft table (a drop in any base chain at a hook wins), so a tool that keeps its
+forward accepts only in its own table (the hotspot, libvirt, podman, waydroid) needs its own
+route allow. Mars keeps the hotspot's: forwarded in and out on ap0, in every family ufw uses; what
+each kind of run forwards is still its own nft table's to decide. Docker inserts its own FORWARD
+accepts ahead of ufw's chains, so its containers are reached either way. Machines turned on
+before routed was denied (TURNED_ON there, ROUTED_DENIED not, routed ACCEPT in /etc/default/ufw)
+get routed denied by apply once, after the hotspot's route rules are held, so the hotspot never
+loses its forwarding; a later allow of the person's own stays.
+
+Mars's allowances use the app profiles in /etc/ufw/applications.d/mars (root/apply.sh):
+  Mars Link     from private addresses (PRIVATE: IPv4's, and IPv6's unique local and link
+                local ones while ufw does IPv6) on every network: paired phones and tablets.
+                Its beacons are encrypted and nothing answers a stranger.
+  Mars Hotspot  on ap0 only: the DHCP and DNS of /etc/mars/hotspot's dnsmasq for every kind of
+                run (hotspot, mars-link's group and setup network), and two route rules (comment
+                Mars Hotspot) that forward what comes in or goes out on ap0.
+  LocalSend     from private addresses, while one of its packages (PRIVATE_APPS) is installed.
+  SSH           ufw's own profile, from anywhere while openssh is installed: sshd answers only
+                if it was turned on, and authenticates every caller itself, and a machine
+                reached over IPv6, a VPN's addresses or a public one keeps being reachable.
+An allowance is in place once it is held in each family ufw uses that its source belongs to
+(IPv6 only while /etc/default/ufw turns it on), so turning IPv6 on later adds its IPv6 rules at
+the next apply. Rules on ap0 or on private sources match nothing while nothing uses them.
+Rules from before are replaced: Mars Link's port rules (comment mars-link). A dropped app's
+IPv6 rules stay while ufw doesn't do IPv6 (ufw refuses to delete an IPv6 rule then; they do
+nothing meanwhile) and go at the first apply after it does again.
+
+The caller is the process at the socket's other end. SO_PEERCRED names its pid and uid and
+SO_PEERPIDFD (Linux 6.5+) hands over a pidfd for it. Its start time and real uid (/proc/PID/
+status, not the entry's owner: a process that isn't dumpable shows root as that) are read by
+pid, then the pidfd is checked to still be the same pid and alive: a pid can't be reused while
+its process lives, so what was read was the caller's. pkcheck asks polkit about
+it by pid, start time and uid, and polkit's ask goes to the caller's session agent (mars-core's
+own). A caller that can't be named so is denied.
+"""
+
+import configparser
+import contextlib
+import fcntl
+import json
+import os
+import select
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
+from typing import NamedTuple
+
+UFW_DIR = "/etc/ufw"
+IPV4, IPV6 = "IPv4", "IPv6"
+RULES = {IPV4: f"{UFW_DIR}/user.rules", IPV6: f"{UFW_DIR}/user6.rules"}
+DEFAULTS = "/etc/default/ufw"
+PROFILES = f"{UFW_DIR}/applications.d"
+MARS_PROFILES = f"{PROFILES}/mars"
+TURNED_ON = "/var/lib/mars/firewall-on"
+ROUTED_DENIED = "/var/lib/mars/firewall-routed-denied"
+PROFILES_UPDATED = "/var/lib/mars/firewall-profiles"   # Mars's profiles as `app update` last saw them
+LOCK = "/run/lock/mars-firewall"
+TUPLE = "### tuple ### "
+ANYWHERE_IN = {IPV4: "0.0.0.0/0", IPV6: "::/0"}
+ANYWHERE = tuple(ANYWHERE_IN.values())
+PRIVATE4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+PRIVATE6 = ("fc00::/7", "fe80::/10")
+AP = "ap0"                      # /etc/mars/hotspot's access point
+LINK, HOTSPOT, SSH = "Mars Link", "Mars Hotspot", "SSH"
+PRIVATE_APPS = {"LocalSend": ("localsend", "localsend-bin", "localsend-git")}  # the hook's targets
+SSH_PACKAGES = ("openssh",)                                                     # and this one
+OLD_LINK_COMMENT = "mars-link"
+PROTECT, OPEN = "com.marslinux.firewall.protect", "com.marslinux.firewall.open"
+BLOCK_COMMENT = "Mars: block all incoming"
+EVERY_INTERFACE = "+"
+BLOCK_ALL_FROM = ["deny", "in", "on", EVERY_INTERFACE, "from"]
+UNBLOCK = ["delete", *BLOCK_ALL_FROM, "any"]
+DENY_ROUTED = ["default", "deny", "routed"]
+TURN_ON = (["default", "deny", "incoming"], ["default", "allow", "outgoing"], DENY_ROUTED,
+           ["--force", "enable"])
+DENIED = "denied"
+NOT_INSTALLED = "ufw is not installed"
+REQUEST_BYTES = 64
+REQUEST_WITHIN_SECONDS = 5
+STARTTIME_FIELD = 19            # /proc/PID/stat's 22nd field, counted after the ") "
+SO_PEERPIDFD = getattr(socket, "SO_PEERPIDFD", 77)
+os.environ.update(PATH="/usr/bin", LC_ALL="C")
+
+
+class Rule(NamedTuple):
+    """One rule of ufw's, as its rules files keep it."""
+    action: str                 # allow, deny, reject, limit
+    route: bool
+    protocol: str               # tcp, udp, any
+    port: str                   # 53, 41000:41255, any
+    destination: str
+    source: str
+    app: str
+    interface: str              # the one it comes in on, or ""
+    incoming: bool
+    comment: str
+    family: str                 # IPV4 or IPV6: the rules file it is kept in
+
+
+class Wanted(NamedTuple):
+    """An allowance Mars keeps: an app profile's rule (a route rule's comment) from source, on
+    interface as traffic comes in on it (or, for a route rule, goes out on it)."""
+    app: str
+    source: str = ANYWHERE[0]
+    interface: str = ""
+    route: bool = False
+    incoming: bool = True
+
+    def held_by(self, rule: Rule) -> bool:
+        source = rule.source in ANYWHERE if self.source in ANYWHERE else rule.source == self.source
+        named = rule.comment if self.route else rule.app
+        return (rule.action == "allow" and rule.incoming == self.incoming
+                and rule.route == self.route and named == self.app and source
+                and rule.destination in ANYWHERE and rule.interface == self.interface)
+
+    def families(self, used: tuple[str, ...]) -> tuple[str, ...]:
+        """The families of used its rules go in: those of its source, every one for anywhere."""
+        if self.source in ANYWHERE:
+            return used
+        return (IPV6 if ":" in self.source else IPV4,)
+
+    def held(self, rules: list[Rule], used: tuple[str, ...]) -> bool:
+        """In place in each of its families."""
+        return all(any(self.held_by(rule) for rule in rules if rule.family == family)
+                   for family in self.families(used))
+
+    def held_in_any(self, rules: list[Rule], used: tuple[str, ...]) -> bool:
+        """Something to delete: ufw deletes only in the families it uses."""
+        return any(self.held_by(rule) for rule in rules if rule.family in used)
+
+    def ufw(self) -> list[str]:
+        on = [self.direction(), "on", self.interface] if self.interface else []
+        source = "any" if self.source in ANYWHERE else self.source
+        if self.route:
+            return ["route", "allow", *on, "from", source, "to", "any", "comment", self.app]
+        return ["allow", *on, "from", source, "to", "any", "app", self.app]
+
+    def direction(self) -> str:
+        return "in" if self.incoming else "out"
+
+    def text(self) -> str:
+        where = (f"on {self.interface}" if self.interface
+                 else "from anywhere" if self.source in ANYWHERE else f"from {self.source}")
+        return f"{self.app}{f' forwarded {self.direction()}' if self.route else ''} {where}"
+
+
+HOTSPOT_ROUTES = (Wanted(HOTSPOT, interface=AP, route=True),
+                  Wanted(HOTSPOT, interface=AP, route=True, incoming=False))
+
+
+def parsed(line: str, family: str) -> Rule | None:
+    """A "### tuple ###" line of family's rules file, as ufw writes it: ACTION PROTO DPORT DST
+    SPORT SRC [DAPP SAPP] DIRECTION[_IFACE[!out_IFACE]], then " comment=HEX". ACTION may be
+    route:ACTION, and _log."""
+    if not line.startswith(TUPLE):
+        return None
+    body, _, comment = line.removeprefix(TUPLE).partition(" comment=")
+    fields = body.split()
+    if len(fields) not in (7, 9):
+        return None
+    action, protocol, port, destination, _, source = fields[:6]
+    app = fields[6].replace("%20", " ") if len(fields) == 9 and fields[6] != "-" else ""
+    direction, _, interface = fields[-1].partition("_")
+    try:
+        comment = bytes.fromhex(comment.strip()).decode()
+    except ValueError:
+        comment = ""
+    return Rule(action.removeprefix("route:").partition("_")[0], action.startswith("route:"),
+                protocol, port, destination, source, app, interface.partition("!")[0],
+                direction == "in", comment, family)
+
+
+def rules_of(family: str) -> list[Rule]:
+    try:
+        with open(RULES[family], encoding="utf-8") as kept:
+            return [rule for rule in (parsed(line, family) for line in kept) if rule]
+    except FileNotFoundError:
+        return []
+
+
+def user_rules() -> list[Rule]:
+    return [rule for family in RULES for rule in rules_of(family)]
+
+
+def defaults() -> dict[str, str]:
+    """/etc/default/ufw's KEY=value lines."""
+    found = {}
+    with contextlib.suppress(OSError):
+        with open(DEFAULTS, encoding="utf-8") as listed:
+            for line in listed:
+                key, is_set, value = line.strip().partition("=")
+                if is_set and not key.startswith("#"):
+                    found[key] = value.strip().strip('"')
+    return found
+
+
+def families() -> tuple[str, ...]:
+    """The families ufw uses: IPv6 only while /etc/default/ufw turns it on."""
+    return (IPV4, IPV6) if defaults().get("IPV6") == "yes" else (IPV4,)
+
+
+def private(used: tuple[str, ...]) -> tuple[str, ...]:
+    """The private sources ufw takes: IPv6's only while it does IPv6."""
+    return PRIVATE4 + PRIVATE6 if IPV6 in used else PRIVATE4
+
+
+def blocks_all(rule: Rule) -> bool:
+    """Mars's Block all rule, by its shape."""
+    return (rule.action == "deny" and rule.incoming and not rule.route and not rule.app
+            and rule.interface == EVERY_INTERFACE and rule.protocol == "any"
+            and rule.port == "any" and rule.source in ANYWHERE
+            and rule.destination in ANYWHERE)
+
+
+def blocking_families(rules: list[Rule]) -> set[str]:
+    """The families whose first rule is Mars's Block all."""
+    firsts: dict[str, Rule] = {}
+    for rule in rules:
+        firsts.setdefault(rule.family, rule)
+    return {family for family, first in firsts.items() if blocks_all(first)}
+
+
+def blocked() -> bool:
+    """Block all is on: Mars's rule is the first of each rules file ufw uses."""
+    return set(families()) <= blocking_families(user_rules())
+
+
+def blocking_any() -> bool:
+    """Mars's rule is the first of a rules file ufw uses: something for unblocking to delete."""
+    return bool(set(families()) & blocking_families(user_rules()))
+
+
+def profiles() -> dict[str, tuple[str, str]]:
+    """Each app profile's (title, description)."""
+    found = {}
+    for path in sorted(Path(PROFILES).glob("*")):
+        listed = configparser.RawConfigParser(strict=False)
+        try:
+            listed.read(path, encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError):
+            continue
+        for name in listed.sections():
+            found[name] = (listed[name].get("title", name), listed[name].get("description", ""))
+    return found
+
+
+def place(interfaces: list[str]) -> str:
+    """Where a row's rules are, in words: "" for every network alone."""
+    if interfaces == [""]:
+        return ""
+    named = ["every network" if not interface else "the hotspot" if interface == AP else interface
+             for interface in interfaces]
+    return f"On {', '.join(named[:-1])} and {named[-1]}" if len(named) > 1 else f"On {named[0]}"
+
+
+def allowances(rules: list[Rule], named: dict[str, tuple[str, str]]) -> list[dict]:
+    groups: dict[str, dict] = {}
+    for rule in rules:
+        if rule.action not in ("allow", "limit") or not rule.incoming or rule.route:
+            continue
+        key = (f"app:{rule.app}" if rule.app else f"comment:{rule.comment}" if rule.comment
+               else f"port:{rule.port}")
+        title, about = named.get(rule.app, (rule.app, "")) if rule.app else (rule.comment or None, "")
+        group = groups.setdefault(key, {"id": key, "name": title, "about": about, "ports": [],
+                                        "from": [], "interfaces": []})
+        port = rule.port if rule.protocol == "any" else f"{rule.port}/{rule.protocol}"
+        for field, value, kept in (("ports", port, rule.port != "any"),
+                                   ("from", rule.source, rule.source not in ANYWHERE),
+                                   ("interfaces", rule.interface, True)):
+            if kept and value not in group[field]:
+                group[field].append(value)
+    for group in groups.values():
+        group["place"] = place(group.pop("interfaces"))
+    return list(groups.values())
+
+
+def running() -> bool:
+    status = subprocess.run(["ufw", "status"], capture_output=True, text=True, check=False)
+    return status.stdout.startswith("Status: active")
+
+
+def state() -> dict:
+    return {"on": running(), "blocked": blocked(), "allowed": allowances(user_rules(), profiles())}
+
+
+def installed(packages: tuple[str, ...]) -> bool:
+    found = subprocess.run(["pacman", "-Qq", *packages], capture_output=True, text=True, check=False)
+    return bool(found.stdout.split())
+
+
+def wanted(used: tuple[str, ...]) -> tuple[list[Wanted], list[Wanted]]:
+    """Mars's allowances: those to keep, and those of apps that aren't installed."""
+    sources = private(used)
+    keep = [*(Wanted(LINK, source) for source in sources), Wanted(HOTSPOT, interface=AP),
+            *HOTSPOT_ROUTES]
+    drop = []
+    for app, packages in PRIVATE_APPS.items():
+        (keep if installed(packages) else drop).extend(Wanted(app, source) for source in sources)
+    (keep if installed(SSH_PACKAGES) else drop).append(Wanted(SSH))
+    return keep, drop
+
+
+class Step(NamedTuple):
+    text: str
+    run: Callable[[], str]      # "ok", or what went wrong
+    needs_allowances: bool = False
+
+
+def ufw(args: list[str]) -> str:
+    """ "ok", or what ufw said went wrong."""
+    run = subprocess.run(["ufw", *args], capture_output=True, text=True, check=False)
+    if run.returncode == 0:
+        return "ok"
+    said = [line for line in (run.stderr + run.stdout).splitlines() if line.strip()]
+    return said[-1].removeprefix("ERROR: ") if said else f"ufw {args[0]} failed"
+
+
+def ufw_until_one_fails(runs: list[list[str]]) -> str:
+    """Each in turn, stopping at the first that fails: "ok", or what that one said."""
+    for args in runs:
+        said = ufw(args)
+        if said != "ok":
+            return said
+    return "ok"
+
+
+def replaced(rules: list[Rule]) -> list[Step]:
+    """Mars's rules from before: Mars Link's port rules."""
+    return [Step(f"firewall: replace the old {rule.port}/{rule.protocol} rule from "
+                 f"{rule.source} with the {LINK} profile",
+                 partial(ufw, ["delete", "allow", "proto", rule.protocol, "from", rule.source,
+                               "to", "any", "port", rule.port]))
+            for rule in rules if rule.comment == OLD_LINK_COMMENT and not rule.app]
+
+
+def changes(rules: list[Rule]) -> list[Step]:
+    """Mars's allowances: what apply runs, each step one rule."""
+    used = families()
+    keep, drop = wanted(used)
+    steps = replaced(rules)
+    steps += [Step(f"firewall: allow {allowance.text()}", partial(ufw, allowance.ufw()))
+              for allowance in keep if not allowance.held(rules, used)]
+    steps += [Step(f"firewall: stop allowing {allowance.text()} (not installed)",
+                   partial(ufw, ["delete", *allowance.ufw()]))
+              for allowance in drop if allowance.held_in_any(rules, used)]
+    return steps
+
+
+def turn_on() -> str:
+    """The first turning on, once Mars's allowances are in place: Mars's defaults, ufw on,
+    ufw.service enabled, then ROUTED_DENIED and TURNED_ON."""
+    said = ufw_until_one_fails(list(TURN_ON))
+    if said == "ok" and not service_enabled():
+        said = enable_service()
+    if said == "ok":
+        said = marked(ROUTED_DENIED)
+    if said == "ok":
+        said = marked(TURNED_ON)
+    return said
+
+
+def routed_allowed_from_before() -> bool:
+    """Turned on by Mars while routed was allowed, and not yet denied since."""
+    return (os.path.exists(TURNED_ON) and not os.path.exists(ROUTED_DENIED)
+            and defaults().get("DEFAULT_FORWARD_POLICY") == "ACCEPT")
+
+
+def deny_routed() -> str:
+    """Routed denied, then ROUTED_DENIED, so a later allow of the person's own stays."""
+    said = ufw(DENY_ROUTED)
+    return marked(ROUTED_DENIED) if said == "ok" else said
+
+
+def written(path: str, write: Callable[[], object]) -> str:
+    """path under /var/lib/mars written by write: "ok", or why not."""
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        write()
+    except OSError as error:
+        return f"{path} not written: {error.strerror}"
+    return "ok"
+
+
+def marked(path: str) -> str:
+    """An empty file at path: "ok", or why not."""
+    return written(path, Path(path).touch)
+
+
+def copied(source: str, path: str) -> str:
+    """source's bytes at path: "ok", or why not."""
+    return written(path, partial(shutil.copyfile, source, path))
+
+
+def allowances_put_in_place() -> list[str]:
+    """Mars's allowances made so, by apply and before the first turning on alike: what went
+    wrong, one line for each."""
+    return failures_running_all(changes(user_rules()))
+
+
+def turned_on_after_allowances() -> str:
+    """The first turning on from the socket, by apply's rule: Mars's allowances first, and ufw
+    turned on only once every one is in place."""
+    failed = allowances_put_in_place()
+    if failed:
+        return f"not turned on, an allowance failed: {failed[0].removeprefix('firewall: ')}"
+    return turn_on()
+
+
+def switch_on() -> str:
+    if os.path.exists(TURNED_ON):
+        return ufw(["--force", "enable"])
+    return turned_on_after_allowances()
+
+
+def profiles_changed() -> bool:
+    try:
+        now = Path(MARS_PROFILES).read_bytes()
+    except OSError:
+        return False
+    try:
+        return Path(PROFILES_UPDATED).read_bytes() != now
+    except OSError:
+        return True
+
+
+def update_apps() -> str:
+    """`ufw app update all`: a rule naming a profile takes the profile's new ports only so."""
+    said = ufw(["app", "update", "all"])
+    return copied(MARS_PROFILES, PROFILES_UPDATED) if said == "ok" else said
+
+
+def service_enabled() -> bool:
+    enabled = subprocess.run(["systemctl", "is-enabled", "-q", "ufw.service"],
+                             capture_output=True, check=False)
+    return enabled.returncode == 0
+
+
+def enable_service() -> str:
+    enabled = subprocess.run(["systemctl", "enable", "-q", "ufw.service"],
+                             capture_output=True, text=True, check=False)
+    return "ok" if enabled.returncode == 0 else enabled.stderr.strip() or "systemctl enable failed"
+
+
+def block_all_missing_from(rules: list[Rule]) -> list[str]:
+    """The families ufw uses that Block all isn't first in, while it is first in another one
+    (it was set before IPv6 was turned on)."""
+    used = families()
+    first = blocking_families(rules)
+    if not first & set(used):
+        return []
+    return [family for family in used if family not in first]
+
+
+def after_allowances(rules: list[Rule]) -> list[Step]:
+    """What apply does once the allowances are in place, so nothing Mars uses is cut off."""
+    steps = []
+    missing = block_all_missing_from(rules)
+    if missing:
+        steps.append(Step(f"firewall: block all incoming over {' and '.join(missing)} too "
+                          "(Block all is on)", block))
+    if routed_allowed_from_before():
+        steps.append(Step("firewall: forward only what a route rule allows (the hotspot's)",
+                          deny_routed, needs_allowances=True))
+    if not os.path.exists(TURNED_ON):
+        steps.append(Step("firewall: turn on (nothing comes in but what Mars allows)", turn_on,
+                          needs_allowances=True))
+    elif not service_enabled():
+        steps.append(Step("firewall: enable ufw.service (its rules at every boot)", enable_service))
+    return steps + profiles_update()
+
+
+def profiles_update() -> list[Step]:
+    """The rules that name Mars's profiles, updated when the profiles changed."""
+    if not profiles_changed():
+        return []
+    return [Step("firewall: update the rules of Mars's changed app profiles", update_apps,
+                 needs_allowances=True)]
+
+
+def pending(rules: list[Rule]) -> list[Step]:
+    """Everything apply does, in order."""
+    return changes(rules) + after_allowances(rules)
+
+
+class Change(NamedTuple):
+    action: str                 # the polkit action that decides
+    reads: Callable[[], bool]   # the state it sets
+    value: bool
+    run: Callable[[], str]      # "ok", or what went wrong
+
+
+def block_all_from(family: str) -> list[str]:
+    return [*BLOCK_ALL_FROM, ANYWHERE_IN[family]]
+
+
+def block() -> str:
+    """Mars's rule first in each family ufw uses that lacks it there, one family at a time; one
+    lower down goes first, since ufw won't prepend a rule it already holds."""
+    rules = user_rules()
+    first = blocking_families(rules)
+    runs = []
+    for family in families():
+        if family in first:
+            continue
+        if any(blocks_all(rule) for rule in rules if rule.family == family):
+            runs.append(["delete", *block_all_from(family)])
+        runs.append(["prepend", *block_all_from(family), "comment", BLOCK_COMMENT])
+    return ufw_until_one_fails(runs)
+
+
+CHANGES = {
+    "on": Change(PROTECT, running, True, switch_on),
+    "block": Change(PROTECT, blocked, True, block),
+    "off": Change(OPEN, running, False, partial(ufw, ["disable"])),
+    "unblock": Change(OPEN, blocking_any, False, partial(ufw, UNBLOCK)),
+}
+
+
+class Caller(NamedTuple):
+    pid: int
+    uid: int
+    pidfd: int
+
+
+def start_time(pid: int) -> str:
+    with open(f"/proc/{pid}/stat", encoding="ascii") as stat:
+        return stat.read().rpartition(")")[2].split()[STARTTIME_FIELD]
+
+
+def proc_field(path: str, wanted: str) -> str:
+    """The value of a "Key:\tvalue" line of a /proc file, or ""."""
+    with open(path, encoding="utf-8", errors="replace") as listed:
+        for line in listed:
+            key, _, value = line.partition(":")
+            if key == wanted:
+                return value.strip()
+    return ""
+
+
+def pid_of(pidfd: int) -> int:
+    return int(proc_field(f"/proc/self/fdinfo/{pidfd}", "Pid") or -1)
+
+
+def real_uid(pid: int) -> int:
+    """Uid: lists the real, effective, saved and filesystem uids."""
+    return int(proc_field(f"/proc/{pid}/status", "Uid").split()[0])
+
+
+def alive(pidfd: int) -> bool:
+    """A pidfd polls readable once its process has exited."""
+    poller = select.poll()
+    poller.register(pidfd, select.POLLIN)
+    return not poller.poll(0)
+
+
+def subject(caller: Caller) -> str | None:
+    """pkcheck's PID,START,UID for the caller, or None when what /proc says may not be its."""
+    try:
+        if pid_of(caller.pidfd) != caller.pid:
+            return None
+        start = start_time(caller.pid)
+        uid = real_uid(caller.pid)
+    except (OSError, IndexError, ValueError):
+        return None
+    if uid != caller.uid or not alive(caller.pidfd):
+        return None
+    return f"{caller.pid},{start},{caller.uid}"
+
+
+def authorized(action: str, caller: Caller) -> bool:
+    named = subject(caller)
+    if named is None:
+        return False
+    check = subprocess.run(["pkcheck", "--action-id", action, "--process", named,
+                            "--allow-user-interaction"], capture_output=True, check=False)
+    return check.returncode == 0
+
+
+def answer(request: str, caller: Callable[[], Caller]) -> str:
+    if not shutil.which("ufw"):
+        return NOT_INSTALLED
+    verb = request.strip()
+    if verb == "status":
+        with locked(fcntl.LOCK_SH):
+            read = state()
+        return "ok " + json.dumps(read, separators=(",", ":"))
+    change = CHANGES.get(verb)
+    if change is None:
+        return "refused: not a firewall request"
+    if change.reads() == change.value:
+        return "ok"
+    try:
+        allowed = authorized(change.action, caller())
+    except OSError:
+        allowed = False
+    if not allowed:
+        return DENIED
+    with locked():
+        if change.reads() == change.value:
+            return "ok"
+        return change.run()
+
+
+def peer() -> Caller:
+    """The process at the other end of stdin, the connection systemd handed over."""
+    with socket.socket(fileno=os.dup(sys.stdin.fileno())) as connection:
+        creds = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        pidfd = connection.getsockopt(socket.SOL_SOCKET, SO_PEERPIDFD)
+    pid, uid, _ = struct.unpack("3i", creds)
+    return Caller(pid, uid, pidfd)
+
+
+def request() -> str:
+    signal.alarm(REQUEST_WITHIN_SECONDS)
+    line = sys.stdin.buffer.readline(REQUEST_BYTES)
+    signal.alarm(0)
+    return line.decode("ascii", "replace")
+
+
+@contextlib.contextmanager
+def locked(mode: int = fcntl.LOCK_EX):
+    """One ufw change at a time, from the socket, root/apply.sh and the pacman hook alike;
+    LOCK_SH for a read, which ufw's rewrite of its rules files mid-change would garble."""
+    with open(LOCK, "w", encoding="ascii") as held:
+        fcntl.flock(held, mode)
+        yield
+
+
+def failures_running_all(steps: list[Step]) -> list[str]:
+    """Every step run, whatever fails: what went wrong, one line for each that did."""
+    failed = []
+    for step in steps:
+        said = step.run()
+        if said != "ok":
+            failed.append(f"{step.text}: {said}")
+    return failed
+
+
+def apply(then: Callable[[], list[Step]]) -> int:
+    """Mars's allowances in place, then what then lists once they are."""
+    if not shutil.which("ufw"):
+        print(f"firewall: {NOT_INSTALLED}", file=sys.stderr)
+        return 1
+    with locked():
+        failed = allowances_put_in_place()
+        later = then()
+        if failed:
+            failed += [f"{step.text}: not done, an allowance above failed"
+                       for step in later if step.needs_allowances]
+            later = [step for step in later if not step.needs_allowances]
+        failed += failures_running_all(later)
+    print("".join(f"{line}\n" for line in failed), end="", file=sys.stderr)
+    return 1 if failed else 0
+
+
+def main(args: list[str]) -> int:
+    if args == ["serve"]:
+        print(answer(request(), peer))
+        return 0
+    if args == ["check"]:
+        try:
+            rules = user_rules()
+        except OSError:
+            rules = []
+        print("".join(f"{step.text}\n" for step in pending(rules)), end="")
+        return 0
+    if args == ["apply"]:
+        return apply(lambda: after_allowances(user_rules()))
+    if args == ["apply", "--hook"]:
+        return apply(profiles_update) if shutil.which("ufw") else 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

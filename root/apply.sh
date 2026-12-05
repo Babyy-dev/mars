@@ -160,21 +160,11 @@ tmp_units=(mars-tmp.service mars-tmp-old.timer)
 # (drop-ins for the installer's .network files, only where those files are). Networks saved
 # before this keep seeing the real address: /etc/mars/wifi-address keep-saved pins them
 # once, noted in $address_kept, and main.conf goes in only after that.
-# mars-link: paired phones and tablets reach the laptop on ports 41000-41255 (beacons over
-# UDP, the link over TCP), and only from private addresses (home Wi-Fi, the hotspot, the VPN).
-# Only where ufw is installed: without it nothing is blocked.
-link_ports=41000:41255
-link_sources="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
-link_rule_missing() {
-  command -v ufw >/dev/null || return 1
-  local source proto
-  for source in $link_sources; do
-    for proto in udp tcp; do
-      grep -q "^### tuple ### allow $proto $link_ports 0.0.0.0/0 any $source in" /etc/ufw/user.rules 2>/dev/null || return 0
-    done
-  done
-  return 1
-}
+# The firewall (ufw): nothing comes in but what Mars allows, and everything goes out. Every
+# change to it goes through /etc/mars/firewall, under its lock: Mars's allowances (the profiles
+# in root/etc/ufw/applications.d/mars), ufw turned on the first time only, the rules naming a
+# changed profile updated, and ufw.service enabled so its rules come back at every boot.
+ufw_profiles=root/etc/ufw/applications.d/mars
 address_kept=/var/lib/mars/wifi-address-kept
 network_dropins() {
   local f base
@@ -263,9 +253,11 @@ if [ "$mode" = check ]; then
     [ -d "$f" ] && continue
     changed "$f" && pending+=("${f#root}")
   done
+  changed $ufw_profiles && pending+=("/${ufw_profiles#root/} (the firewall's allowances for Mars Link, the hotspot and LocalSend)")
   changed root/etc/xdg/xdg-terminals.list && pending+=("/etc/xdg/xdg-terminals.list (Ghostty is the terminal until one is chosen)")
   mimeapps_changed && pending+=("$mimeapps_dest (Files opens folders and archives, mpv video and music, until other apps are chosen)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
+  [ -e /run/ufw.lock ] && [ -e /run/xtables.lock ] || pending+=("/run/ufw.lock, /run/xtables.lock (the firewall's locks, for Settings > Firewall)")
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
     pending+=("enable linux-modules-cleanup (the old kernel's modules go after the restart)")
@@ -300,7 +292,7 @@ if [ "$mode" = check ]; then
     systemctl is-enabled -q $unit 2>/dev/null || pending+=("enable $unit (the last boot's /tmp is deleted after the boot, not during it)")
   done
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
-  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)"; do
+  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)" "mars-firewall.socket (Settings > Firewall)"; do
     systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
     systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
   done
@@ -337,7 +329,7 @@ if [ "$mode" = check ]; then
     changed "$f" && pending+=("${f#root} (the hostname stays off the network)")
   done
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
-  link_rule_missing && pending+=("firewall: phones and tablets reach mars-link on $link_ports")
+  mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/firewall check)
   if [ -d $zen ]; then
     for f in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
       changed "$f" && pending+=("${f#root} (Zen follows the theme)")
@@ -352,13 +344,15 @@ fi
 set -e
 
 # pacman hooks and the scripts they run (root/etc/pacman.d/hooks, root/etc/mars), in place
-# before the installs below so their hooks fire
+# before the installs below so their hooks fire, with the app profiles the firewall's hook
+# allows by name
 for src in root/etc/mars/*; do
   changed "$src" && install -Dm755 "$src" "/${src#root/}"
 done
 for src in root/etc/pacman.d/hooks/*.hook; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
+changed $ufw_profiles && install -Dm644 $ufw_profiles "/${ufw_profiles#root/}"
 
 # Packages can fail for reasons outside this repo (a mirror mid-sync 404s): note it, apply
 # everything else anyway, and exit 1 at the end so setup.sh reports it.
@@ -565,7 +559,7 @@ changed_sockets=" "
 for f in "${old_oomd_files[@]}"; do
   [ -e "$f" ] && rm -f "$f" && units=1
 done
-for socket in mars-energy.socket mars-power.socket mars-locale.socket; do
+for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket; do
   changed root/etc/systemd/system/$socket && changed_sockets+="$socket "
 done
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
@@ -591,8 +585,10 @@ fi
 # firmware switches, written for wheel (/etc/mars/power checks each against what the machine
 # offers), for the power panel. mars-locale.socket: the language and formats, generated and set
 # for wheel (/etc/mars/locale takes only a UTF-8 locale glibc lists), for Settings > Date &
-# Language. A changed socket file takes effect once the socket restarts.
-for socket in mars-energy.socket mars-power.socket mars-locale.socket; do
+# Language. mars-firewall.socket: the firewall's state for anyone, and its switches as polkit
+# allows the caller (/etc/mars/firewall), for Settings > Firewall. A changed socket file takes
+# effect once the socket restarts.
+for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket; do
   systemctl is-enabled -q $socket || systemctl enable -q $socket
   if [[ $changed_sockets == *" $socket "* ]] || ! systemctl is-active -q $socket; then
     systemctl restart $socket || pkg_failed=1
@@ -612,6 +608,11 @@ done
 # next boot; only that file is applied, so /tmp above still waits for the boot
 if [ $store_dirs = 1 ] || [ ! -e /run/mars-store/lock ]; then
   systemd-tmpfiles --create /etc/tmpfiles.d/mars-store.conf || pkg_failed=1
+fi
+# The firewall's locks (root/etc/tmpfiles.d/mars-firewall.conf): mars-firewall@.service binds
+# them writable, so they are needed now, not at the next boot
+if [ ! -e /run/ufw.lock ] || [ ! -e /run/xtables.lock ]; then
+  systemd-tmpfiles --create /etc/tmpfiles.d/mars-firewall.conf || pkg_failed=1
 fi
 # kernel-modules-hook keeps the running kernel's modules after a kernel update until the
 # restart, so a USB stick or a new device still works; this unit clears the old ones at boot
@@ -709,12 +710,6 @@ systemctl restart mars-memory.service || pkg_failed=1
 src=root/etc/systemd/zram-generator.conf
 [ -e $swapfile ] && changed $src && install -Dm644 $src "/${src#root/}"
 stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-if link_rule_missing; then
-  for source in $link_sources; do
-    for proto in udp tcp; do
-      ufw allow proto $proto from $source to any port $link_ports comment mars-link >/dev/null || pkg_failed=1
-    done
-  done
-fi
+/etc/mars/firewall apply || pkg_failed=1
 /etc/mars/vpn-helper index
 exit $pkg_failed

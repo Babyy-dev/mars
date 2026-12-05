@@ -1,0 +1,12 @@
+// mars-firewall: Settings > Firewall's switches (/etc/mars/firewall asks about the process that
+// asked it). What opens the machine (the firewall off, incoming connections allowed again)
+// goes as mars-vpn's Local Network does: an admin (wheel) at the seat (the active local
+// session) without a password; anyone else is asked for an admin's
+// (com.marslinux.firewall.policy). What protects it (on, block all) needs only the seat.
+polkit.addRule(function (action, subject) {
+    if (action.id === "com.marslinux.firewall.open" &&
+        subject.local && subject.active && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});
