@@ -1,5 +1,6 @@
 mod choices;
 mod commands;
+mod defaults_watch;
 mod mime_apps_list;
 mod opening;
 mod roles;
@@ -9,7 +10,15 @@ mod terminals;
 mod tests;
 mod uri_opener;
 
+use std::future;
+use std::io;
+use std::sync::{Arc, Mutex as StdMutex};
+
+use mars_core_proto::Kind;
 use serde_json::{Value, json};
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
+use tokio::task::{JoinError, JoinHandle};
+use tokio::time::Instant;
 
 use super::files::mime::MimeDb;
 use super::spawn;
@@ -18,11 +27,15 @@ use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::desktop;
+use crate::util::sleep_until;
 use commands::Read;
+use defaults_watch::{DefaultsWatch, Settling};
 use opening::{Launch, NO_APP, OpenRequest};
 use search_path::SearchPath;
 pub(super) use terminals::ChosenTerminal;
 pub(super) use uri_opener::{AppOpening, Opening, no_app_or_file_manager};
+
+const DEFAULTS: &str = "handlers.defaults";
 
 pub(super) struct Handlers;
 
@@ -31,13 +44,102 @@ impl Module for Handlers {
         "handlers"
     }
 
+    fn topics(&self) -> Vec<(String, Kind)> {
+        vec![(DEFAULTS.into(), Kind::State)]
+    }
+
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
+            let writes = Arc::new(Mutex::new(()));
+            let wrote = Arc::new(Notify::new());
+            let terminal = Arc::new(StdMutex::new(ChosenTerminal::default()));
+            let mut followed = ctx
+                .hub
+                .subscribed(DEFAULTS)
+                .expect("the module declares its topic before it runs");
+            let mut watch = None;
+            let mut settling = Settling::default();
+            let mut reading: Option<JoinHandle<Result<Value, CmdError>>> = None;
+            if *followed.borrow_and_update() {
+                watch = start_watching();
+                settling.at_once(Instant::now());
+            }
             loop {
-                let cmd = ctx.cmd().await;
-                start_answering(&ctx, cmd);
+                tokio::select! {
+                    changed = followed.changed() => {
+                        changed?;
+                        settling = Settling::default();
+                        watch = None;
+                        if *followed.borrow_and_update() {
+                            watch = start_watching();
+                            settling.at_once(Instant::now());
+                        }
+                    }
+                    changed = next_change(watch.as_mut()) => {
+                        if let Err(error) = changed {
+                            log::warn!("handlers: watching the default apps: {error}");
+                            watch = None;
+                        }
+                        settling.changed(Instant::now());
+                    }
+                    () = wrote.notified() => {
+                        if *followed.borrow() {
+                            if watch.is_none() {
+                                watch = start_watching();
+                            }
+                            settling.at_once(Instant::now());
+                        }
+                    }
+                    () = sleep_until(settling.due()), if reading.is_none() => {
+                        settling = Settling::default();
+                        let terminal = Arc::clone(&terminal);
+                        let read = move || read_defaults(&terminal);
+                        reading = Some(tokio::task::spawn_blocking(read));
+                    }
+                    read = finished(reading.as_mut()) => {
+                        reading = None;
+                        publish(&ctx, read);
+                    }
+                    cmd = ctx.cmd() => start_answering(&ctx, cmd, &writes, &wrote),
+                }
             }
         })
+    }
+}
+
+fn start_watching() -> Option<DefaultsWatch> {
+    DefaultsWatch::start()
+        .inspect_err(|error| log::warn!("handlers: watching the default apps: {error}"))
+        .ok()
+}
+
+async fn next_change(watch: Option<&mut DefaultsWatch>) -> io::Result<()> {
+    match watch {
+        Some(watch) => watch.changed().await,
+        None => future::pending().await,
+    }
+}
+
+async fn finished<T>(reading: Option<&mut JoinHandle<T>>) -> Result<T, JoinError> {
+    match reading {
+        Some(reading) => reading.await,
+        None => future::pending().await,
+    }
+}
+
+fn read_defaults(terminal: &StdMutex<ChosenTerminal>) -> Result<Value, CmdError> {
+    let read = read_now()?;
+    let chosen = terminal
+        .lock()
+        .map_or_else(|_| terminals::chosen_entry(), |mut kept| kept.entry());
+    Ok(read.defaults(chosen.map(|(id, _)| id).as_deref()))
+}
+
+fn publish(ctx: &Ctx, read: Result<Result<Value, CmdError>, JoinError>) {
+    match read {
+        Ok(Ok(defaults)) => ctx.state(DEFAULTS, defaults),
+        Ok(Err(error)) => log::warn!("handlers: reading the default apps: {}", error.msg),
+        Err(error) => log::warn!("handlers: reading the default apps: {error}"),
     }
 }
 
@@ -48,7 +150,6 @@ enum Verb {
     Open,
     NewWindow,
     SetDefault,
-    Roles,
     SetRole,
 }
 
@@ -60,7 +161,6 @@ impl Verb {
             "handlers.open" => Some(Verb::Open),
             "handlers.new_window" => Some(Verb::NewWindow),
             "handlers.set_default" => Some(Verb::SetDefault),
-            "handlers.roles" => Some(Verb::Roles),
             "handlers.set_role" => Some(Verb::SetRole),
             _ => None,
         }
@@ -72,9 +172,13 @@ impl Verb {
             Verb::Open | Verb::NewWindow | Verb::SetDefault | Verb::SetRole
         )
     }
+
+    fn writes(self) -> bool {
+        matches!(self, Verb::Open | Verb::SetDefault | Verb::SetRole)
+    }
 }
 
-fn start_answering(ctx: &Ctx, cmd: Cmd) {
+fn start_answering(ctx: &Ctx, cmd: Cmd, writes: &Arc<Mutex<()>>, wrote: &Arc<Notify>) {
     let Some(verb) = Verb::of(&cmd.verb) else {
         let error = CmdError::unknown(format!("no command {}", cmd.verb));
         return cmd.reply.err(error);
@@ -86,10 +190,19 @@ fn start_answering(ctx: &Ctx, cmd: Cmd) {
     }
     let Cmd { args, reply, .. } = cmd;
     let hub = ctx.hub.clone();
+    let writes = verb.writes().then(|| Arc::clone(writes));
+    let wrote = Arc::clone(wrote);
     ctx.spawn(async move {
-        let answer = tokio::task::spawn_blocking(move || answer(verb, &args))
+        let held = match &writes {
+            Some(writes) => Some(Arc::clone(writes).lock_owned().await),
+            None => None,
+        };
+        let answer = tokio::task::spawn_blocking(move || answered_holding(held, verb, &args))
             .await
             .unwrap_or_else(|error| Err(CmdError::new("failed", error.to_string())));
+        if writes.is_some() && answer.is_ok() {
+            wrote.notify_one();
+        }
         let finished = match answer {
             Ok(Answer::Done(value)) => Ok(value),
             Ok(Answer::Opening { launches, token }) => {
@@ -117,6 +230,16 @@ enum Answer {
         action: Option<String>,
         token: Option<String>,
     },
+}
+
+fn answered_holding(
+    held: Option<OwnedMutexGuard<()>>,
+    verb: Verb,
+    request: &Value,
+) -> Result<Answer, CmdError> {
+    let answered = answer(verb, request);
+    drop(held);
+    answered
 }
 
 fn read_now() -> Result<Read, CmdError> {
@@ -169,7 +292,6 @@ fn answer(verb: Verb, request: &Value) -> Result<Answer, CmdError> {
             read.set_default(mime, args::filled_text(request, "app")?)?;
             Ok(Answer::Done(json!({})))
         }
-        Verb::Roles => Ok(Answer::Done(read.roles())),
         Verb::SetRole => {
             let role = args::filled_text(request, "role")?;
             read.set_role(role, args::filled_text(request, "app")?)?;

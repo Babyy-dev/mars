@@ -4,16 +4,21 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::commands::Read;
+use super::defaults_watch::{Changes, LONGEST_WAIT, QUIET, Settling};
 use super::opening::{Launch, OpenRequest, launches};
 use super::search_path::SearchPath;
+use super::terminals;
 use super::uri_opener::{AppOpening, Opened, Opening, default_opening};
 use crate::modules::files::mime::MimeDb;
 use crate::util::desktop;
 use crate::util::desktop::AppIndex;
+use crate::util::inotify::{Event, Happened};
 
 struct World {
     root: PathBuf,
@@ -42,7 +47,11 @@ impl World {
     }
 
     fn app(&self, id: &str, extra: &str) {
-        let text = format!("[Desktop Entry]\nType=Application\nName={id}\nExec=true %U\n{extra}\n");
+        self.app_running(id, "true %U", extra);
+    }
+
+    fn app_running(&self, id: &str, exec: &str, extra: &str) {
+        let text = format!("[Desktop Entry]\nType=Application\nName={id}\nExec={exec}\n{extra}\n");
         let path = self.search.data_dirs[1].join("applications").join(id);
         fs::write(path, text).unwrap();
     }
@@ -595,4 +604,375 @@ fn the_apps_stamp_changes_only_with_the_offered_apps() {
     let after = world.read();
     assert_ne!(after.all()["stamp"], stamp);
     assert_eq!(after.list("text/plain")["apps_stamp"], after.all()["stamp"]);
+}
+
+const BROWSER_TYPES: [&str; 4] = [
+    "x-scheme-handler/http",
+    "x-scheme-handler/https",
+    "text/html",
+    "application/xhtml+xml",
+];
+
+fn role<'defaults>(defaults: &'defaults Value, key: &str) -> &'defaults Value {
+    defaults["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|role| role["role"] == key)
+        .unwrap()
+}
+
+fn elsewhere(role: &Value) -> Vec<(String, u64)> {
+    role["elsewhere"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|other| {
+            (
+                other["app"]["id"].as_str().unwrap().to_string(),
+                other["count"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn user_list(world: &World) -> String {
+    fs::read_to_string(world.config_list("mimeapps.list")).unwrap_or_default()
+}
+
+#[test]
+fn a_browser_takes_the_links_and_pages_it_declares_and_leaves_the_rest() {
+    let world = World::new("role-browser");
+    let every_type =
+        "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;application/xhtml+xml;";
+    world.app("zen.desktop", every_type);
+    world.app(
+        "lynx.desktop",
+        "MimeType=x-scheme-handler/http;x-scheme-handler/https;",
+    );
+    world.read().set_role("browser", "zen.desktop").unwrap();
+    let read = world.read();
+    for mime in BROWSER_TYPES {
+        assert_eq!(
+            default_id(&read, mime).as_deref(),
+            Some("zen.desktop"),
+            "{mime}"
+        );
+    }
+    read.set_role("browser", "lynx.desktop").unwrap();
+    let read = world.read();
+    for (mime, app) in BROWSER_TYPES.into_iter().zip([
+        "lynx.desktop",
+        "lynx.desktop",
+        "zen.desktop",
+        "zen.desktop",
+    ]) {
+        assert_eq!(default_id(&read, mime).as_deref(), Some(app), "{mime}");
+    }
+    let defaults = read.defaults(None);
+    let browser = role(&defaults, "browser");
+    assert_eq!(browser["app"]["id"], "lynx.desktop");
+    assert!(elsewhere(browser).is_empty());
+}
+
+#[test]
+fn a_role_shows_its_main_type_and_names_the_apps_holding_the_rest() {
+    let world = World::new("role-mixed");
+    let both = "MimeType=x-scheme-handler/http;x-scheme-handler/https;";
+    world.app("a.desktop", both);
+    world.app("b.desktop", both);
+    write(
+        &world.config_list("mimeapps.list"),
+        "[Default Applications]\nx-scheme-handler/http=a.desktop;\nx-scheme-handler/https=b.desktop;\n",
+    );
+    let defaults = world.read().defaults(None);
+    let browser = role(&defaults, "browser");
+    assert_eq!(browser["app"]["id"], "a.desktop");
+    assert_eq!(browser["app"]["name"], "a.desktop");
+    assert_eq!(elsewhere(browser), vec![("b.desktop".to_string(), 1)]);
+}
+
+#[test]
+fn a_family_shows_its_main_types_default_not_the_most_common_one() {
+    let world = World::new("role-family-shown");
+    world.app("viewer.desktop", "MimeType=image/png;");
+    world.app(
+        "browser.desktop",
+        "MimeType=image/jpeg;image/gif;image/webp;",
+    );
+    let defaults = world.read().defaults(None);
+    let images = role(&defaults, "images");
+    assert_eq!(images["app"]["id"], "viewer.desktop");
+    assert_eq!(ids(&images["choices"]), vec!["viewer.desktop"]);
+}
+
+#[test]
+fn a_text_editor_takes_the_old_editors_types_but_not_a_third_apps_or_another_roles() {
+    let world = World::new("role-text");
+    world.app(
+        "vim.desktop",
+        "MimeType=text/plain;text/x-c;\nCategories=TextEditor;",
+    );
+    world.app("code.desktop", "Categories=Development;TextEditor;");
+    world.app(
+        "geany.desktop",
+        "MimeType=text/x-python;text/html;application/xml;image/svg+xml;",
+    );
+    write(
+        &world.config_list("mimeapps.list"),
+        "[Default Applications]\ntext/x-python=geany.desktop;\n",
+    );
+    let read = world.read();
+    assert_eq!(
+        default_id(&read, "text/x-c").as_deref(),
+        Some("vim.desktop")
+    );
+    let defaults = read.defaults(None);
+    assert_eq!(
+        ids(&role(&defaults, "text")["choices"]),
+        vec!["code.desktop", "vim.desktop"]
+    );
+    read.set_role("text", "code.desktop").unwrap();
+    let read = world.read();
+    for (mime, app) in [
+        ("text/plain", "code.desktop"),
+        ("text/x-c", "code.desktop"),
+        ("text/x-python", "geany.desktop"),
+        ("text/html", "geany.desktop"),
+        ("image/svg+xml", "geany.desktop"),
+    ] {
+        assert_eq!(default_id(&read, mime).as_deref(), Some(app), "{mime}");
+    }
+    let list = user_list(&world);
+    assert!(!list.contains("text/html"), "{list}");
+    assert!(!list.contains("image/svg+xml"), "{list}");
+    let defaults = read.defaults(None);
+    let text = role(&defaults, "text");
+    assert_eq!(text["app"]["id"], "code.desktop");
+    assert_eq!(elsewhere(text), vec![("geany.desktop".to_string(), 2)]);
+    let refused = read.set_role("text", "geany.desktop");
+    assert_eq!(refused.unwrap_err().code, "bad_request");
+}
+
+#[test]
+fn a_family_pick_leaves_a_type_given_to_a_third_app_until_used_for_all() {
+    let world = World::new("role-family-third");
+    world.app("old.desktop", "MimeType=image/png;image/jpeg;");
+    world.app("new.desktop", "MimeType=image/png;image/gif;image/tiff;");
+    world.app("gifview.desktop", "MimeType=image/gif;");
+    world.app("tiffy.desktop", "MimeType=image/tiff;");
+    write(
+        &world.config_list("mimeapps.list"),
+        "[Default Applications]\nimage/png=old.desktop;\nimage/gif=gifview.desktop;\n",
+    );
+    write(
+        &world.search.config_dirs[0].join("mimeapps.list"),
+        "[Added Associations]\nimage/tiff=tiffy.desktop;\n",
+    );
+    world.read().set_role("images", "new.desktop").unwrap();
+    let read = world.read();
+    for (mime, app) in [
+        ("image/png", "new.desktop"),
+        ("image/jpeg", "old.desktop"),
+        ("image/gif", "gifview.desktop"),
+        ("image/tiff", "new.desktop"),
+    ] {
+        assert_eq!(default_id(&read, mime).as_deref(), Some(app), "{mime}");
+    }
+    let defaults = read.defaults(None);
+    assert_eq!(
+        elsewhere(role(&defaults, "images")),
+        vec![("gifview.desktop".to_string(), 1)]
+    );
+    read.set_role("images", "new.desktop").unwrap();
+    let read = world.read();
+    assert_eq!(
+        default_id(&read, "image/gif").as_deref(),
+        Some("new.desktop")
+    );
+    assert_eq!(
+        default_id(&read, "image/jpeg").as_deref(),
+        Some("old.desktop")
+    );
+    assert!(elsewhere(role(&read.defaults(None), "images")).is_empty());
+}
+
+#[test]
+fn a_pick_pins_the_types_it_already_opened_without_being_named() {
+    let world = World::new("role-pin");
+    world.app("vlc.desktop", "MimeType=video/mp4;video/x-matroska;");
+    world.read().set_role("video", "vlc.desktop").unwrap();
+    let list = user_list(&world);
+    assert!(list.contains("video/matroska=vlc.desktop;"), "{list}");
+    world.app("celluloid.desktop", "MimeType=video/x-matroska;");
+    let read = world.read();
+    assert_eq!(
+        default_id(&read, "video/x-matroska").as_deref(),
+        Some("vlc.desktop")
+    );
+    assert!(elsewhere(role(&read.defaults(None), "video")).is_empty());
+}
+
+#[test]
+fn only_the_users_own_lists_keep_a_type_on_a_third_app() {
+    let world = World::new("role-system-third");
+    let video = "MimeType=video/mp4;video/webm;";
+    world.app("mpv.desktop", video);
+    world.app("vlc.desktop", video);
+    world.app("celluloid.desktop", video);
+    write(
+        &world.search.config_dirs[0].join("mimeapps.list"),
+        "[Default Applications]\nvideo/mp4=mpv.desktop;\nvideo/webm=mpv.desktop;\n",
+    );
+    write(
+        &world.config_list("mimeapps.list"),
+        "[Default Applications]\nvideo/mp4=vlc.desktop;\n",
+    );
+    let read = world.read();
+    let defaults = read.defaults(None);
+    let shown = role(&defaults, "video");
+    assert_eq!(shown["app"]["id"], "vlc.desktop");
+    assert!(elsewhere(shown).is_empty());
+    read.set_role("video", "celluloid.desktop").unwrap();
+    let read = world.read();
+    for mime in ["video/mp4", "video/webm"] {
+        assert_eq!(
+            default_id(&read, mime).as_deref(),
+            Some("celluloid.desktop"),
+            "{mime}"
+        );
+    }
+    assert!(elsewhere(role(&read.defaults(None), "video")).is_empty());
+}
+
+#[test]
+fn category_apps_are_offered_and_a_hidden_one_only_while_it_is_the_default() {
+    let world = World::new("role-category");
+    world.app("mailer.desktop", "Categories=Network;Email;");
+    world.app("hidden.desktop", "Categories=Email;\nNoDisplay=true");
+    world.app_running("files-only.desktop", "true %F", "Categories=Email;");
+    let defaults = world.read().defaults(None);
+    let mail = role(&defaults, "mail");
+    assert_eq!(ids(&mail["choices"]), vec!["mailer.desktop"]);
+    assert!(mail["app"].is_null());
+    write(
+        &world.config_list("mimeapps.list"),
+        "[Default Applications]\nx-scheme-handler/mailto=hidden.desktop;\n",
+    );
+    let defaults = world.read().defaults(None);
+    let mail = role(&defaults, "mail");
+    assert_eq!(mail["app"]["id"], "hidden.desktop");
+    assert_eq!(
+        ids(&mail["choices"]),
+        vec!["hidden.desktop", "mailer.desktop"]
+    );
+}
+
+#[test]
+fn a_written_type_replaces_its_aliases_and_duplicates_in_one_line() {
+    let world = World::new("alias-keys");
+    world.app("player.desktop", "MimeType=audio/flac;");
+    write(
+        &world.config_list("mimeapps.list"),
+        "[Default Applications]\n# kept\naudio/x-flac=old.desktop;\naudio/flac=older.desktop;\naudio/flac=oldest.desktop;\n",
+    );
+    world
+        .read()
+        .set_default("audio/flac", "player.desktop")
+        .unwrap();
+    assert_eq!(
+        user_list(&world),
+        "[Default Applications]\n# kept\naudio/flac=player.desktop;\n\n[Added Associations]\naudio/flac=player.desktop;\n"
+    );
+}
+
+#[test]
+fn a_chosen_terminal_goes_first_and_the_other_lines_stay() {
+    let world = World::new("terminal-choose");
+    world.app(
+        "ghostty.desktop",
+        "Categories=TerminalEmulator;\nActions=new-window;\n\n[Desktop Action new-window]\nName=New window\nExec=true",
+    );
+    let list = world.config_list("xdg-terminals.list");
+    write(
+        &list,
+        "foot.desktop\n-xterm.desktop\n/execarg_default:-e\nghostty.desktop\n",
+    );
+    world
+        .read()
+        .set_role("terminal", "ghostty.desktop")
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(&list).unwrap(),
+        "ghostty.desktop:new-window\nfoot.desktop\n-xterm.desktop\n/execarg_default:-e\n"
+    );
+    let read = world.read();
+    let defaults = read.defaults(Some("gone.desktop"));
+    let terminal = role(&defaults, "terminal");
+    assert_eq!(terminal["app"]["id"], "gone.desktop");
+    assert_eq!(terminal["app"]["installed"], false);
+    assert_eq!(ids(&terminal["choices"]), vec!["ghostty.desktop"]);
+    assert!(terminals::is_terminal(
+        read.apps.entry("ghostty.desktop").unwrap()
+    ));
+}
+
+#[test]
+fn a_burst_of_changes_publishes_once_it_is_quiet_or_has_waited_the_longest() {
+    let start = Instant::now();
+    let mut settling = Settling::default();
+    assert_eq!(settling.due(), None);
+    settling.changed(start);
+    assert_eq!(settling.due(), Some(start + QUIET));
+    let later = start + Duration::from_millis(100);
+    settling.changed(later);
+    assert_eq!(settling.due(), Some(later + QUIET));
+    let last = start + LONGEST_WAIT - Duration::from_millis(10);
+    settling.changed(last);
+    assert_eq!(settling.due(), Some(start + LONGEST_WAIT));
+}
+
+#[test]
+fn an_own_write_publishes_at_once_and_later_changes_do_not_delay_it() {
+    let start = Instant::now();
+    let mut settling = Settling::default();
+    settling.changed(start);
+    settling.at_once(start + Duration::from_millis(50));
+    assert_eq!(settling.due(), Some(start));
+    settling.changed(start + Duration::from_millis(60));
+    assert_eq!(settling.due(), Some(start));
+    let mut fresh = Settling::default();
+    fresh.at_once(start);
+    fresh.changed(start + Duration::from_millis(10));
+    assert_eq!(fresh.due(), Some(start));
+}
+
+fn event(wd: i32, name: Option<&str>, flags: Happened) -> Event {
+    Event {
+        wd,
+        name: name.map(Into::into),
+        flags,
+    }
+}
+
+#[test]
+fn an_overflowed_queue_counts_as_everything_changed() {
+    let config = Some(1);
+    let apps = [2, 3];
+    let quiet = [event(2, Some("notes.txt"), Happened::CLOSE_WRITE)];
+    assert_eq!(Changes::of(&quiet, config, &apps), Changes::default());
+    let list = [event(1, Some("mimeapps.list"), Happened::MOVED_TO)];
+    assert!(Changes::of(&list, config, &apps).lists);
+    let entry = [event(3, Some("zed.desktop"), Happened::CLOSE_WRITE)];
+    let entry_changes = Changes::of(&entry, config, &apps);
+    assert!(entry_changes.apps && !entry_changes.folders);
+    let overflow = [event(-1, None, Happened::QUEUE_OVERFLOW)];
+    assert_eq!(
+        Changes::of(&overflow, config, &apps),
+        Changes {
+            apps: true,
+            folders: true,
+            lists: true,
+        }
+    );
 }

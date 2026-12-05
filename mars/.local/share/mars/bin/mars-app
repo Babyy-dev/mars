@@ -5,7 +5,7 @@
 #   mars-app -t                                a new window of the terminal chosen in Settings >
 #                                              Apps (xdg-terminal-exec's pick)
 #   mars-app -m TYPE                           a new window of the default app for TYPE
-#                                              (x-scheme-handler/https: the web browser)
+#                                              (x-scheme-handler/http: the web browser)
 #   mars-app -q TYPE                           print the default app's ID for TYPE
 #   mars-app [-s SLICE] -- COMMAND ARGS...     any command, as an app, in SLICE (default
 #                                              app-graphical.slice; a name ending .slice)
@@ -66,11 +66,22 @@ in_scope() {
     --unit="$(unit_for "$app")" "${properties[@]}" -- "$@"
 }
 
+file_for_id() {
+  local folder=$1 rest=$2 before=
+  [ -f "$folder/$rest" ] && { printf '%s\n' "$folder/$rest"; return; }
+  while [[ $rest == *-* ]]; do
+    before=${before:+$before-}${rest%%-*}
+    rest=${rest#*-}
+    [ -d "$folder/$before" ] && file_for_id "$folder/$before" "$rest" && return
+  done
+  return 1
+}
+
 entry_file() {
   local dir
   local IFS=:
   for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
-    [ -f "$dir/applications/$1" ] && { printf '%s\n' "$dir/applications/$1"; return; }
+    file_for_id "$dir/applications" "$1" && return
   done
   return 1
 }

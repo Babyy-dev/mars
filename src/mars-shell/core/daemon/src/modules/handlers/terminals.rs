@@ -1,15 +1,16 @@
 use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::SystemTime;
 
 use super::commands::list_failed;
-use super::mime_apps_list;
 use super::search_path::SearchPath;
 use crate::mailbox::CmdError;
 use crate::modules::spawn;
+use crate::util::atomic_file::{Link, write_atomically};
+use crate::util::desktop;
 use crate::util::desktop::Entry;
+use crate::util::kept_lines::KeptLines;
 
 const LIST_NAME: &str = "xdg-terminals.list";
 const CHOOSER: &str = "xdg-terminal-exec";
@@ -24,62 +25,50 @@ pub(crate) struct ChosenTerminal {
 }
 
 struct LastChoice {
-    lists_changed_at: Vec<Option<SystemTime>>,
+    changed_at: Vec<Option<SystemTime>>,
     entry: Option<(String, Option<String>)>,
 }
 
 impl ChosenTerminal {
     #[must_use]
     pub(crate) fn entry(&mut self) -> Option<(String, Option<String>)> {
-        let lists_changed_at = lists_changed_at(&SearchPath::from_env());
+        let changed_at = choice_changed_at(&SearchPath::from_env());
         if let Some(last) = self
             .last
             .as_ref()
-            .filter(|last| last.lists_changed_at == lists_changed_at)
+            .filter(|last| last.changed_at == changed_at)
         {
             return last.entry.clone();
         }
         let entry = chosen_entry();
         self.last = Some(LastChoice {
-            lists_changed_at,
+            changed_at,
             entry: entry.clone(),
         });
         entry
     }
 }
 
-fn lists_changed_at(search: &SearchPath) -> Vec<Option<SystemTime>> {
+fn choice_changed_at(search: &SearchPath) -> Vec<Option<SystemTime>> {
     let config_dirs = [&search.config_home].into_iter().chain(&search.config_dirs);
     let data_dirs = search.data_dirs.iter().map(|dir| dir.join(DATA_FOLDER));
-    config_dirs
+    let lists_changed_at = config_dirs
         .cloned()
         .chain(data_dirs)
-        .flat_map(|dir| lists_in(search, &dir))
+        .flat_map(|dir| search.lists_in(&dir, LIST_NAME))
         .map(|list| {
             fs::metadata(list)
                 .and_then(|metadata| metadata.modified())
                 .ok()
-        })
-        .collect()
-}
-
-fn lists_in(search: &SearchPath, dir: &Path) -> Vec<PathBuf> {
-    search
-        .desktops
-        .iter()
-        .map(|desktop| dir.join(format!("{}-{LIST_NAME}", desktop.to_lowercase())))
-        .chain([dir.join(LIST_NAME)])
+        });
+    lists_changed_at
+        .chain(desktop::application_folders_changed_at(&search.data_dirs))
         .collect()
 }
 
 #[must_use]
 pub(super) fn is_terminal(entry: &Entry) -> bool {
     entry.categories.iter().any(|category| category == CATEGORY)
-}
-
-#[must_use]
-pub(super) fn chosen() -> Option<String> {
-    chosen_entry().map(|(id, _)| id)
 }
 
 #[must_use]
@@ -111,13 +100,16 @@ pub(super) fn choose(search: &SearchPath, entry: &Entry) -> Result<(), CmdError>
         None => entry.id.clone(),
     };
     for path in lists_to_write(search) {
-        let kept = read_lines(&path)?;
+        let kept = KeptLines::read(&path)
+            .map_err(|error| list_failed(&path, &error))?
+            .unwrap_or_default();
         let mut text = format!("{line}\n");
-        for kept_line in kept.iter().filter(|old| !names(old, &entry.id)) {
+        for kept_line in kept.lines().iter().filter(|old| !names(old, &entry.id)) {
             text.push_str(kept_line);
             text.push('\n');
         }
-        mime_apps_list::write_text(&text, &path).map_err(|error| list_failed(&path, &error))?;
+        write_atomically(&path, text.as_bytes(), Link::WriteTarget)
+            .map_err(|error| list_failed(&path, &error))?;
     }
     Ok(())
 }
@@ -131,21 +123,9 @@ fn names(line: &str, id: &str) -> bool {
 }
 
 fn lists_to_write(search: &SearchPath) -> Vec<PathBuf> {
-    let shadowing = search.desktops.iter().map(|desktop| {
-        search
-            .config_home
-            .join(format!("{}-{LIST_NAME}", desktop.to_lowercase()))
-    });
+    let shadowing = search.user_desktop_lists(LIST_NAME);
     [search.config_home.join(LIST_NAME)]
         .into_iter()
-        .chain(shadowing.filter(|path| path.exists()))
+        .chain(shadowing.into_iter().filter(|path| path.exists()))
         .collect()
-}
-
-fn read_lines(path: &Path) -> Result<Vec<String>, CmdError> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(text.lines().map(String::from).collect()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(list_failed(path, &error)),
-    }
 }

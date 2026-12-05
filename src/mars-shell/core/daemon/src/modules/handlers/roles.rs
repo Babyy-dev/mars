@@ -1,88 +1,142 @@
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
+use super::choices::{takes_files, takes_uris};
 use super::commands::{Read, app_json};
 use super::terminals;
 use crate::mailbox::CmdError;
 use crate::util::desktop::Entry;
 
+const SCHEME_HANDLER: &str = "x-scheme-handler/";
+const TEXT: &str = "text/plain";
+const TEXT_FAMILY: &str = "text/";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Main,
+    Types(&'static [&'static str]),
+    Family(&'static str),
+    Descends,
+}
+
 #[derive(Clone, Copy)]
-enum Types {
-    Listed(&'static [&'static str]),
-    Family {
-        prefix: &'static str,
-        shown_by: &'static str,
-    },
+struct MimeRole {
+    main: &'static str,
+    scope: Scope,
+    category: Option<&'static str>,
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Mime(MimeRole),
     Terminal,
 }
 
 struct Role {
     key: &'static str,
-    types: Types,
+    target: Target,
 }
 
 const ROLES: [Role; 9] = [
     Role {
         key: "browser",
-        types: Types::Listed(&[
-            "x-scheme-handler/http",
-            "x-scheme-handler/https",
-            "text/html",
-        ]),
+        target: Target::Mime(MimeRole {
+            main: "x-scheme-handler/http",
+            scope: Scope::Types(&[
+                "x-scheme-handler/https",
+                "text/html",
+                "application/xhtml+xml",
+            ]),
+            category: Some("WebBrowser"),
+        }),
     },
     Role {
         key: "mail",
-        types: Types::Listed(&["x-scheme-handler/mailto"]),
+        target: Target::Mime(MimeRole {
+            main: "x-scheme-handler/mailto",
+            scope: Scope::Main,
+            category: Some("Email"),
+        }),
     },
     Role {
         key: "files",
-        types: Types::Listed(&["inode/directory"]),
+        target: Target::Mime(MimeRole {
+            main: "inode/directory",
+            scope: Scope::Main,
+            category: Some("FileManager"),
+        }),
     },
     Role {
         key: "terminal",
-        types: Types::Terminal,
+        target: Target::Terminal,
     },
     Role {
         key: "text",
-        types: Types::Listed(&["text/plain"]),
+        target: Target::Mime(MimeRole {
+            main: TEXT,
+            scope: Scope::Descends,
+            category: Some("TextEditor"),
+        }),
     },
     Role {
         key: "images",
-        types: Types::Family {
-            prefix: "image/",
-            shown_by: "image/png",
-        },
+        target: Target::Mime(MimeRole {
+            main: "image/png",
+            scope: Scope::Family("image/"),
+            category: None,
+        }),
     },
     Role {
         key: "video",
-        types: Types::Family {
-            prefix: "video/",
-            shown_by: "video/mp4",
-        },
+        target: Target::Mime(MimeRole {
+            main: "video/mp4",
+            scope: Scope::Family("video/"),
+            category: None,
+        }),
     },
     Role {
         key: "music",
-        types: Types::Family {
-            prefix: "audio/",
-            shown_by: "audio/mpeg",
-        },
+        target: Target::Mime(MimeRole {
+            main: "audio/mpeg",
+            scope: Scope::Family("audio/"),
+            category: None,
+        }),
     },
     Role {
         key: "pdf",
-        types: Types::Listed(&["application/pdf"]),
+        target: Target::Mime(MimeRole {
+            main: "application/pdf",
+            scope: Scope::Main,
+            category: None,
+        }),
     },
 ];
 
+impl MimeRole {
+    fn accepts(self, entry: &Entry) -> bool {
+        if self.main.starts_with(SCHEME_HANDLER) {
+            takes_uris(entry)
+        } else {
+            takes_files(entry)
+        }
+    }
+
+    fn carries_category(self, entry: &Entry) -> bool {
+        self.category
+            .is_some_and(|category| entry.categories.iter().any(|known| known == category))
+    }
+}
+
 impl Read {
     #[must_use]
-    pub(super) fn roles(&self) -> Value {
+    pub(super) fn defaults(&self, chosen_terminal: Option<&str>) -> Value {
         let roles: Vec<Value> = ROLES
             .iter()
-            .map(|role| {
-                let (current, apps) = self.role_apps(role.types);
-                let choices: Vec<Value> = apps.into_iter().map(app_json).collect();
-                json!({"role": role.key, "current": current, "choices": choices})
+            .map(|role| match role.target {
+                Target::Mime(mime_role) => self.mime_role_json(role.key, mime_role),
+                Target::Terminal => self.terminal_role_json(role.key, chosen_terminal),
             })
             .collect();
         json!({ "roles": roles })
@@ -93,19 +147,21 @@ impl Read {
             .iter()
             .find(|role| role.key == key)
             .ok_or_else(|| CmdError::bad_request(format!("role: no role {key}")))?;
-        match role.types {
-            Types::Listed(types) => self.set_defaults(types, app),
-            Types::Family { prefix, .. } => {
+        match role.target {
+            Target::Mime(mime_role) => {
                 let entry = self.app_opening_files(app)?;
-                let types = self.family_types(entry, prefix);
-                if types.is_empty() {
-                    return Err(CmdError::bad_request(format!(
-                        "{app} opens no {prefix} files"
-                    )));
+                let holder = self.holder(mime_role);
+                if !self
+                    .role_choices(mime_role, holder)
+                    .iter()
+                    .any(|choice| choice.id == entry.id)
+                {
+                    return Err(CmdError::bad_request(format!("{app} is no {key} app")));
                 }
+                let types = self.types_to_write(mime_role, entry, holder);
                 self.set_defaults(&types, app)
             }
-            Types::Terminal => {
+            Target::Terminal => {
                 let entry = self
                     .apps
                     .entry(app)
@@ -116,88 +172,206 @@ impl Read {
         }
     }
 
-    fn role_apps(&self, types: Types) -> (Option<String>, Vec<&Entry>) {
-        match types {
-            Types::Listed(types) => self.typed_apps(types[0]),
-            Types::Family { prefix, shown_by } => {
-                let (shown, mut apps) = self.typed_apps(shown_by);
-                let nobody_named = HashSet::new();
-                let mut types: HashSet<&str> = HashSet::new();
-                for entry in self.apps.entries() {
-                    let declared = self.family_types(entry, prefix);
-                    if declared.is_empty() {
-                        continue;
-                    }
-                    if self.offered(entry, &nobody_named)
-                        && !apps.iter().any(|app| app.id == entry.id)
-                    {
-                        apps.push(entry);
-                    }
-                    types.extend(declared);
-                }
-                let current = self.most_common_default(types, shown);
-                by_name(&mut apps);
-                (current, apps)
-            }
-            Types::Terminal => {
-                let mut apps: Vec<&Entry> = self
-                    .apps
-                    .entries()
-                    .iter()
-                    .filter(|entry| {
-                        terminals::is_terminal(entry) && entry.should_show(&self.search.desktops)
-                    })
-                    .collect();
-                by_name(&mut apps);
-                (terminals::chosen(), apps)
-            }
-        }
+    fn holder(&self, role: MimeRole) -> Option<&Entry> {
+        let id = self.choices(role.main).default?;
+        self.apps.entry(&id)
     }
 
-    fn typed_apps(&self, mime: &str) -> (Option<String>, Vec<&Entry>) {
-        let choices = self.choices(mime);
+    fn mime_role_json(&self, key: &str, role: MimeRole) -> Value {
+        let holder = self.holder(role);
+        let choices: Vec<Value> = self
+            .role_choices(role, holder)
+            .into_iter()
+            .map(app_json)
+            .collect();
+        let elsewhere = holder.map_or_else(Vec::new, |holder| self.elsewhere(role, holder));
+        json!({
+            "role": key,
+            "app": holder.map(app_json),
+            "choices": choices,
+            "elsewhere": elsewhere,
+        })
+    }
+
+    fn terminal_role_json(&self, key: &str, chosen: Option<&str>) -> Value {
+        let mut apps: Vec<&Entry> = self
+            .apps
+            .entries()
+            .iter()
+            .filter(|entry| {
+                terminals::is_terminal(entry) && entry.should_show(&self.search.desktops)
+            })
+            .collect();
+        by_name(&mut apps);
+        let app = chosen.map(|id| match self.apps.entry(id) {
+            Some(entry) => app_json(entry),
+            None => json!({
+                "id": id,
+                "name": id,
+                "icon": null,
+                "terminal": false,
+                "installed": false,
+            }),
+        });
+        let choices: Vec<Value> = apps.into_iter().map(app_json).collect();
+        json!({"role": key, "app": app, "choices": choices, "elsewhere": []})
+    }
+
+    fn role_choices<'read>(
+        &'read self,
+        role: MimeRole,
+        holder: Option<&'read Entry>,
+    ) -> Vec<&'read Entry> {
+        let choices = self.choices(role.main);
+        let declaring = choices
+            .recommended
+            .iter()
+            .chain(&choices.related)
+            .filter_map(|id| self.apps.entry(id));
+        let in_category = self
+            .apps
+            .entries()
+            .iter()
+            .filter(|entry| role.carries_category(entry));
         let mut apps: Vec<&Entry> = Vec::new();
-        for id in choices.default.iter().chain(&choices.recommended) {
-            if let Some(entry) = self.apps.entry(id)
-                && self.offered(entry, &choices.named)
+        for entry in declaring.chain(in_category) {
+            if self.offered(entry, &choices.named)
+                && role.accepts(entry)
                 && !apps.iter().any(|app| app.id == entry.id)
             {
                 apps.push(entry);
             }
         }
+        if let Some(holder) = holder
+            && !apps.iter().any(|app| app.id == holder.id)
+        {
+            apps.push(holder);
+        }
         by_name(&mut apps);
-        (choices.default, apps)
+        apps
     }
 
-    fn most_common_default(&self, types: HashSet<&str>, shown: Option<String>) -> Option<String> {
+    fn elsewhere(&self, role: MimeRole, holder: &Entry) -> Vec<Value> {
+        let types = match role.scope {
+            Scope::Descends => self.scope_types(role),
+            Scope::Main | Scope::Types(_) | Scope::Family(_) => self.declared(role, holder),
+        };
         let mut counts: HashMap<String, usize> = HashMap::new();
-        for mime in types {
-            if let Some(id) = self.choices(mime).default {
+        for mime in types.into_iter().filter(|mime| *mime != role.main) {
+            if let Some(id) = self.choices(mime).default
+                && id != holder.id
+                && !self.named_only_by_the_system(mime, &id)
+            {
                 *counts.entry(id).or_default() += 1;
             }
         }
-        let Some(most) = counts.values().max().copied() else {
-            return shown;
-        };
-        if shown.as_ref().and_then(|id| counts.get(id)) == Some(&most) {
-            return shown;
-        }
-        counts
+        let mut others: Vec<(&Entry, usize)> = counts
             .into_iter()
-            .filter(|(_, count)| *count == most)
-            .map(|(id, _)| id)
-            .min()
+            .filter_map(|(id, count)| Some((self.apps.entry(&id)?, count)))
+            .collect();
+        others.sort_by_cached_key(|(entry, count)| (Reverse(*count), entry.name.to_lowercase()));
+        others
+            .into_iter()
+            .map(|(entry, count)| json!({"app": app_json(entry), "count": count}))
+            .collect()
     }
 
-    fn family_types<'read>(&'read self, entry: &'read Entry, prefix: &str) -> Vec<&'read str> {
-        let mut types: Vec<&str> = Vec::new();
-        for mime in &entry.mime_types {
-            let mime = self.types.canonical(mime);
-            if mime.starts_with(prefix) && !types.contains(&mime) {
+    fn named_only_by_the_system(&self, mime: &str, id: &str) -> bool {
+        !self
+            .user_named_defaults(mime)
+            .iter()
+            .any(|named| named == id)
+            && self.named_defaults(mime).iter().any(|named| named == id)
+    }
+
+    fn types_to_write(&self, role: MimeRole, entry: &Entry, holder: Option<&Entry>) -> Vec<&str> {
+        let old = holder.map(|holder| holder.id.as_str());
+        let again = old == Some(entry.id.as_str());
+        let follows_the_old_app = role.scope == Scope::Descends;
+        let declared = self.declared(role, entry);
+        let mut types = vec![role.main];
+        for mime in self.scope_types(role) {
+            let declares = declared.contains(&mime);
+            let user_named = self.user_named_defaults(mime);
+            let pinned = user_named.first() == Some(&entry.id);
+            let take = !pinned
+                && match self.choices(mime).default {
+                    None => declares,
+                    Some(id) if id == entry.id => true,
+                    Some(id) if Some(id.as_str()) == old => declares || follows_the_old_app,
+                    Some(id) => {
+                        (declares || (again && follows_the_old_app))
+                            && (again || !user_named.contains(&id))
+                    }
+                };
+            if take {
                 types.push(mime);
             }
         }
         types
+    }
+
+    fn scope_types(&self, role: MimeRole) -> Vec<&str> {
+        let found: Vec<&str> = match role.scope {
+            Scope::Main => Vec::new(),
+            Scope::Types(listed) => listed
+                .iter()
+                .map(|mime| self.types.canonical(mime))
+                .collect(),
+            Scope::Family(_) | Scope::Descends => self
+                .apps
+                .entries()
+                .iter()
+                .flat_map(|entry| self.declared(role, entry))
+                .collect(),
+        };
+        let mut types: Vec<&str> = Vec::new();
+        for mime in found {
+            if mime != role.main && !types.contains(&mime) {
+                types.push(mime);
+            }
+        }
+        types
+    }
+
+    fn declared<'read>(&'read self, role: MimeRole, entry: &'read Entry) -> Vec<&'read str> {
+        let mut types: Vec<&str> = Vec::new();
+        for mime in &entry.mime_types {
+            let mime = self.types.canonical(mime);
+            if self.in_scope(role, mime) && !types.contains(&mime) {
+                types.push(mime);
+            }
+        }
+        types
+    }
+
+    fn in_scope(&self, role: MimeRole, mime: &str) -> bool {
+        if mime == role.main {
+            return true;
+        }
+        match role.scope {
+            Scope::Main => false,
+            Scope::Types(listed) => listed
+                .iter()
+                .any(|known| self.types.canonical(known) == mime),
+            Scope::Family(prefix) => mime.starts_with(prefix),
+            Scope::Descends => self.is_text(mime) && !self.owned_by_another_role(mime),
+        }
+    }
+
+    fn is_text(&self, mime: &str) -> bool {
+        mime.starts_with(TEXT_FAMILY) || self.types.lineage(mime).contains(&TEXT)
+    }
+
+    fn owned_by_another_role(&self, mime: &str) -> bool {
+        let lineage = self.types.lineage(mime);
+        ROLES.iter().any(|role| {
+            let Target::Mime(other) = role.target else {
+                return false;
+            };
+            other.scope != Scope::Descends
+                && lineage.iter().any(|known| self.in_scope(other, known))
+        })
     }
 }
 

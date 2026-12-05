@@ -1,17 +1,11 @@
 -- Deprecated bindings file. New installations include everything directly.
 
--- a new window of the default app for a type, its new-…window action when it has one
-local function newWindowOf(mime)
-    return [[mars-core-ctl call handlers.new_window '{"mime":"]] .. mime
-        .. [[","token":"'"${XDG_ACTIVATION_TOKEN:-}"'"}']]
-end
-
 mars_bind_group("Apps")
 
 hl.bind("SUPER + RETURN", hl.dsp.exec_cmd("mars-app -t"), { description = "Terminal", demo = "open-terminal" })
 hl.bind("SUPER + T", hl.dsp.exec_cmd("mars-app -t"), { description = "Terminal" })
-hl.bind("SUPER + F", hl.dsp.exec_cmd(newWindowOf("inode/directory")), { description = "File manager", demo = "open-files" })
-hl.bind("SUPER + B", hl.dsp.exec_cmd(newWindowOf("x-scheme-handler/https")), { description = "Web browser", demo = "open-browser" })
+hl.bind("SUPER + F", hl.dsp.exec_cmd("mars-app -m inode/directory"), { description = "File manager", demo = "open-files" })
+hl.bind("SUPER + B", hl.dsp.exec_cmd("mars-app -m x-scheme-handler/http"), { description = "Web browser", demo = "open-browser" })
 hl.bind("SUPER + C", hl.dsp.exec_cmd("mars-shell open messages"), { description = "Inbox", demo = "open-chat" })
 hl.bind("SUPER + X", hl.dsp.exec_cmd("mars-app bitwarden"), { description = "Bitwarden", demo = "open-vault" })
 

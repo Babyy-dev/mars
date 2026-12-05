@@ -99,6 +99,25 @@ old_oomd_files=(/etc/systemd/system/user@.service.d/90-oomd-hangfix.conf
 sleep_hook=/usr/lib/systemd/system-sleep/mars
 # the boot menu settings (root/etc/default/grub.d), only where GRUB is the bootloader
 grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ]; }
+# The Hyprland session's default apps, below any pick of the user's: Files for the folders and
+# archives its own entry declares, and mpv, when installed, for the video and audio types its
+# entry declares (both read now, so the list follows each entry's updates)
+files_entry=mars/.local/share/applications/com.marslinux.files.desktop
+mpv_entry=/usr/share/applications/mpv.desktop
+mimeapps_dest=/etc/xdg/hyprland-mimeapps.list
+# entry_defaults ENTRY ID [TYPES]: a default line naming ID for each type ENTRY declares that
+# matches the TYPES pattern (every type without one); nothing when ENTRY isn't installed
+entry_defaults() {
+  [ -f "$1" ] || return 0
+  sed -n 's/^MimeType=//p' "$1" | tr ';' '\n' | grep -E "${3:-.}" |
+    awk -v id="$2" '!seen[$0]++ { print $0 "=" id ";" }'
+}
+mimeapps_wanted() {
+  echo '[Default Applications]'
+  entry_defaults $files_entry com.marslinux.files.desktop
+  entry_defaults $mpv_entry mpv.desktop '^(video|audio)/'
+}
+mimeapps_changed() { ! cmp -s <(mimeapps_wanted) $mimeapps_dest; }
 # Docker, where it's installed, starts with the first `docker` command (docker.socket) and
 # not at every boot: docker.service was the one unit that made boot wait for the network
 # (network-online.target: 5.4 s of systemd-networkd-wait-online, then 1.7 s of its own), and
@@ -244,6 +263,7 @@ if [ "$mode" = check ]; then
     changed "$f" && pending+=("${f#root}")
   done
   changed root/etc/xdg/xdg-terminals.list && pending+=("/etc/xdg/xdg-terminals.list (Ghostty is the terminal until one is chosen)")
+  mimeapps_changed && pending+=("$mimeapps_dest (Files opens folders and archives, mpv video and music, until other apps are chosen)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
@@ -418,6 +438,7 @@ fi
 # The terminal xdg-terminal-exec picks until Settings > Apps writes the user's own list
 changed root/etc/xdg/xdg-terminals.list &&
   install -Dm644 root/etc/xdg/xdg-terminals.list /etc/xdg/xdg-terminals.list
+mimeapps_changed && mimeapps_wanted | install -Dm644 /dev/stdin $mimeapps_dest
 
 # Zen's startup hook; a running Zen picks it up at its next start
 if [ -d $zen ]; then

@@ -1,5 +1,11 @@
 # handlers: which app opens a file
 
+Topic `handlers.defaults` (state), the shape the Settings page reads:
+`{roles: [{role, app: app|null, choices: [app], elsewhere: [{app, count}]}]}` with every
+`app = {id, name, icon, terminal}` (as `handlers.list` gives them), roles in page order; a
+chosen terminal that isn't installed is `{id, name: id, icon: null, terminal: false,
+installed: false}`.
+
 Interface: INTERFACE.md 3.1o. Apps come from `util::desktop::installed_apps()` (the one
 `.desktop` reader; `Entry.mime_types` is its `MimeType=`, `Entry.data_dir` the data dir the
 winning file came from). Types and their parents come from `files::mime::MimeDb`.
@@ -21,6 +27,9 @@ winning file came from). Types and their parents come from `files::mime::MimeDb`
   `[Removed Associations]` ids join the block list, then (data levels) the entries from that
   data dir declaring the type, minus blocked. So a removal blocks its own level and lower ones,
   never a higher Added; the block list carries on into the ancestors, as GLib's does.
+- Each read (`Read::now`) indexes every level once (`choices.rs` `Lookup`: per level, type ->
+  ids of each list group and type -> declaring entries), so a lookup is a few map hits per
+  lineage type, cheap enough for `handlers.defaults` to look up every type of a role.
 - `mimeinfo.cache` is never read; the desktop files' `MimeType` stand in for it. GLib reads the
   cache, which lists each type as written (sorted), so an app declaring an alias
   (`audio/x-flac`) comes after the apps declaring `audio/flac`: the declared keys are sorted
@@ -72,20 +81,78 @@ which runs whichever xdg-open core's PATH finds first.
 Only `$XDG_CONFIG_HOME/mimeapps.list` and the `{desktop}-mimeapps.list` beside it that already
 sets the type (it would win otherwise). The file is kept as lines: only the changed keys are
 rewritten, a missing key goes at the end of its group, a missing group at the end of the file;
-comments, unknown groups and keys stay as they were. Written as `.NAME.mars-XXXXXX` beside the
-target (same mode), fsynced, renamed over it, then the folder fsynced. A symlinked list is
-written at its target, so a stowed list keeps its link.
+comments, unknown groups and keys stay as they were. A type's lines are found by canonical key:
+the first (under any alias) is rewritten as the canonical type, other lines of it (aliases,
+duplicates) go, so no stale line can still win when read. A default goes in `[Default
+Applications]`, first in `[Added Associations]` (GLib's `set_as_default_for_type` appends there;
+first is a choice here, so the pick also leads the recommended apps) and out of `[Removed
+Associations]`. Written as `.NAME.mars-XXXXXX` beside the target (same mode), fsynced, renamed
+over it, then the folder fsynced. A symlinked list is written at its target, so a stowed list
+keeps its link. The writing is `util/atomic_file.rs`'s `write_atomically`, shared with startup.
+`MimeAppsList` is a thin wrapper over `util/kept_lines.rs`'s `KeptLines` (the one line-keeping
+INI editor, shared with startup: `values`, `set_where`); `xdg-terminals.list` is read through
+it too.
+
+Every command that writes (`open` with `remember`, `set_default`, `set_role`, the terminal pick)
+holds the module's one write lock (a `tokio::sync::Mutex` owned by `run`) from reading the lists
+to the last file written, so two quick picks can't both read the old state. Outside writers
+(GLib, xdg-mime, a browser's "make default") are not locked out: the last writer wins, as
+between any two of them.
+
+Distro defaults are not seeded into the user's list (they would look like the user's picks and
+undo them): `/etc/xdg/hyprland-mimeapps.list`, which `root/apply.sh` builds from the entries
+themselves (one `entry_defaults` for both: every type Files' `com.marslinux.files.desktop`
+declares, and the video and audio types `mpv.desktop` declares when mpv is installed), names
+Files for folders and the archives it browses. A `[Default Applications]` line of any level
+beats every level's associations for its type, so these win over declaring apps and lose to any
+pick of the user's. Two consequences, both intended: an archive app installed later doesn't take
+archives by declaring them (pick it once), and picking another Files app leaves archives on
+Files. Lines setup.sh seeded into users' lists before stay (no migration).
 
 ## Default apps (Settings > Apps)
 
-`roles.rs` maps each role to types and answers through the same lookup and writer: no list of
-its own. A typed role shows its first type's default and recommended apps (`x-scheme-handler/http`
-for the browser, so an editor declaring `text/html` isn't offered) and sets all its types in one
-write. Images, video and music have no single type: each app declares its own slice of
-`image/*` (etc.), so the pick sets exactly the family types that app declares and leaves the
-rest as they were; the row shows the default most of the family's types (any app declares) have,
-the common type's default on a tie. The shell's Files app
-(`com.marslinux.files.desktop`) is offered for `inode/directory` because its entry declares it.
+`roles.rs` is the one table of roles: each has a main type (what the row shows and what
+`xdg-settings`, GNOME and `mars-app -m` read: `x-scheme-handler/http` for the browser), a scope
+of other types, and maybe a registered Category. It answers through the same lookup and writer:
+no list of its own. Scopes: `Main` (the main type only), `Types` (a fixed list: the browser's
+https, html, xhtml), `Family` (every `image/`, `video/`, `audio/` type an installed app
+declares) and `Descends` (text: every type an installed app declares that is a `text/` type or
+descends from `text/plain`, minus any type whose lineage another role's scope holds, so html,
+xhtml and svg stay the browser's and the images'). Scopes are disjoint, so no type flips
+between two rows. `about`/`unknown` schemes are not in the browser's scope: xdg-utils'
+`xdg-settings set default-web-browser` writes them with http/https, but nothing opens them
+through the lookup.
+
+Choices: apps declaring the main type (recommended and related, as `list`), apps carrying the
+role's category, offered as `list` offers, taking `%u`/`%U` for the scheme roles (GLib looks up
+scheme handlers among URI-taking apps) and `%f %F %u %U` otherwise; plus the current default,
+NoDisplay or not. A category app (an editor whose entry declares no text type) becomes the
+default through `[Added Associations]`, which the spec has for exactly that. `elsewhere` counts
+the other apps that are the default of the role's other types: for text all of them, otherwise
+the ones the current app declares. A default only a system level's `[Default Applications]`
+names (`/etc/xdg`, data dirs) doesn't count: a pick takes those types anyway. Never a majority vote: the row shows the main type's default.
+
+`set_role` writes the main type, plus each scope type the new app declares whose default is the
+old app, implied, or none; a type someone named another app for in `$XDG_CONFIG_HOME`'s lists
+(Open With > Always) stays, while one only a system level names moves. Text also moves every
+type the old app held, declared or not. Picking the current app again ("Use X for all") also
+takes the named third apps' types (text: all of them). A type the new app already opens without
+the user's lists naming it first is written too, so the pick holds when another app that
+declares it is installed later.
+
+`handlers.defaults` is published only while followed: `run` waits on `hub.subscribed`, then
+`DefaultsWatch` (defaults_watch.rs) watches `$XDG_CONFIG_HOME` and every data dir's
+`applications/` folder and its subfolders (CLOSE_WRITE, MOVED_TO/FROM, DELETE, CREATE). A
+mimeapps or xdg-terminals list, a `.desktop` file or a folder there republishes once changes
+have been quiet for 150 ms, or 1 s after the first of a longer burst (`Settling`); a `.desktop`
+or folder change first drops `installed_apps()`'s index (its folder-mtime key misses in-place
+edits and subfolders), and a folder change rewatches. A queue overflow counts as all of these.
+The module's own writes (`open` with `remember`, `set_default`, `set_role`) republish at once,
+without waiting for inotify (a symlinked list is written in its target's folder, unwatched).
+The read runs off the command loop (`spawn_blocking`, its handle a `select!` branch); changes
+during a read make one more read after it. A watch that failed is started again on the next
+subscribe or own write. The last follower leaving drops the watch and its fd. Folders that
+don't exist when the watch starts are not waited for.
 
 The terminal is not a MIME type. Its choice lives where xdg-terminal-exec (the reference
 implementation of the proposed XDG Default Terminal Execution spec) reads it,
@@ -95,12 +162,14 @@ fallback), core's `spawn.cmd {terminal}` with nothing to run does the same, and 
 or folder, like `Terminal=true` entries, runs `xdg-terminal-exec` in a scope named after that
 entry; GLib runs Terminal=true apps with it too. The current choice is asked of
 `xdg-terminal-exec --print-id` (its own lookup, levels, fallbacks and cache), never resolved
-here. `spawn` keeps the answer (`ChosenTerminal`) and asks again only when a
+here. `spawn` and this module (for `handlers.defaults`) each keep the answer (`ChosenTerminal`)
+and ask again only when a
 `[desktop-]xdg-terminals.list` it reads (config home and dirs, `DATA_DIR/xdg-terminal-exec/`)
-changes mtime; a pick writes the user's list, so it moves that. A pick goes first in the
-user's list with the entry's `new-…window` action (spawn's rule, `new_window_action`) when it
-has one; the
-other lines (fallbacks, `-id` exclusions, `/directives`) stay. `root/etc/xdg/xdg-terminals.list`
+or a data dir's `applications/` folder changes mtime (an install or removal of a terminal
+changes xdg-terminal-exec's pick too); a pick writes the user's list, so it moves that. A pick
+goes first in the user's list with the entry's `new-…window` action (spawn's rule,
+`new_window_action`) when it has one; the other lines (fallbacks, `-id` exclusions,
+`/directives`) stay. `root/etc/xdg/xdg-terminals.list`
 names Ghostty until the user picks; without it xdg-terminal-exec would take any installed
 terminal (foot, the rescue one).
 
@@ -115,10 +184,11 @@ running instance, and no entry or action has that Exec line. So a folder with no
 folder for. The bare window (SUPER+Return,
 `mars-app -t`) goes on the bus (`DBusActivatable`, `ActivateAction new-window`).
 
-SUPER+B and SUPER+F are `handlers.new_window {mime}` for `x-scheme-handler/https` and
-`inode/directory` (through `mars-core-ctl`; `mars-app -m` asks the same): the type's default
-(as `list` answers) starts with its first `new-…window` action, or plainly without one. The
-Files app needs no case of its own: its Exec line opens the explorer.
+SUPER+B and SUPER+F are `mars-app -m x-scheme-handler/http` and `mars-app -m inode/directory`:
+`handlers.new_window {mime}`, the type's default (as `list` answers) started with its first
+`new-…window` action, or plainly without one; with no core running mars-app asks `xdg-mime`.
+The browser is `http` everywhere, the main type of the browser role. The Files app needs no
+case of its own: its Exec line opens the explorer.
 
 ## Tests
 
@@ -128,4 +198,7 @@ config and system data lists, and the slice of shared-mime-info's aliases and su
 types need) and compares default and recommended with `gio_mime.tsv` beside it. GLib takes an
 app's types from `applications/mimeinfo.cache`, not from the desktop files, so the fixture
 keeps that file too. `record_gio.sh` regenerates the cache and re-records the golden with
-`gio mime TYPE` under those XDG dirs; run it after changing the fixture.
+`gio mime TYPE` under those XDG dirs; run it after changing the fixture. `Settling` and `Changes` (the
+debounce and the event sorting, overflow included) have unit tests. The role tests use the
+host's shared-mime-info (aliases like `audio/x-flac`, `text/x-c`) and pass the terminal choice
+in, so they never run xdg-terminal-exec.

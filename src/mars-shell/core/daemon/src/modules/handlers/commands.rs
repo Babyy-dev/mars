@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::choices::{Associations, Choices, LevelLists, read_levels, takes_files};
+use super::choices::{Associations, Choices, Lookup, takes_files};
 use super::mime_apps_list::{Group, MimeAppsList};
-use super::search_path::SearchPath;
+use super::search_path::{LIST_NAME, SearchPath};
 use crate::mailbox::CmdError;
 use crate::modules::files::mime::MimeDb;
 use crate::util::desktop::{AppIndex, Entry};
@@ -19,28 +19,41 @@ pub(super) struct Read {
     pub search: SearchPath,
     pub apps: Arc<AppIndex>,
     pub types: MimeDb,
-    levels: Vec<LevelLists>,
+    lookup: Lookup,
 }
 
 impl Read {
     pub(super) fn now(search: SearchPath, apps: Arc<AppIndex>, types: MimeDb) -> io::Result<Read> {
-        let levels = read_levels(search.levels())?;
+        let lookup = Lookup::read(search.levels(), &apps, &types)?;
         Ok(Read {
             search,
             apps,
             types,
-            levels,
+            lookup,
         })
     }
 
     #[must_use]
     pub(super) fn choices(&self, mime: &str) -> Choices {
+        self.associations().choices(mime)
+    }
+
+    #[must_use]
+    pub(super) fn named_defaults(&self, mime: &str) -> Vec<String> {
+        self.associations().named_defaults(mime)
+    }
+
+    #[must_use]
+    pub(super) fn user_named_defaults(&self, mime: &str) -> &[String] {
+        self.lookup.user_named_defaults(mime)
+    }
+
+    fn associations(&self) -> Associations<'_> {
         Associations {
-            levels: &self.levels,
+            lookup: &self.lookup,
             apps: &self.apps,
             types: &self.types,
         }
-        .choices(mime)
     }
 
     #[must_use]
@@ -136,33 +149,29 @@ impl Read {
         let user_list = self.search.user_list();
         let mut list = read_list(&user_list)?.unwrap_or_default();
         for mime in &mimes {
-            list.set(Group::Defaults, mime, &[app.to_string()]);
-            list.set(
-                Group::Added,
-                mime,
-                &app_first(&list, Group::Added, mime, app),
-            );
-            list.set(
-                Group::Removed,
-                mime,
-                &without_app(&list, Group::Removed, mime, app),
-            );
+            let is_type = |key: &str| self.types.canonical(key) == *mime;
+            list.set(Group::Defaults, mime, is_type, &[app.to_string()]);
+            let added = app_first(&list, Group::Added, is_type, app);
+            list.set(Group::Added, mime, is_type, &added);
+            let removed = without_app(&list, Group::Removed, is_type, app);
+            list.set(Group::Removed, mime, is_type, &removed);
         }
         write_list(&list, &user_list)?;
-        for desktop_list in self.search.user_desktop_lists() {
+        for desktop_list in self.search.user_desktop_lists(LIST_NAME) {
             let Some(mut list) = read_list(&desktop_list)? else {
                 continue;
             };
             let shadowing: Vec<&str> = mimes
                 .iter()
                 .copied()
-                .filter(|mime| list.has(Group::Defaults, mime))
+                .filter(|mime| list.has(Group::Defaults, |key| self.types.canonical(key) == *mime))
                 .collect();
             if shadowing.is_empty() {
                 continue;
             }
             for mime in shadowing {
-                list.set(Group::Defaults, mime, &[app.to_string()]);
+                let is_type = |key: &str| self.types.canonical(key) == mime;
+                list.set(Group::Defaults, mime, is_type, &[app.to_string()]);
             }
             write_list(&list, &desktop_list)?;
         }
@@ -173,24 +182,32 @@ impl Read {
         let user_list = self.search.user_list();
         let mut list = read_list(&user_list)?.unwrap_or_default();
         for mime in mimes {
-            list.set(
-                Group::Added,
-                mime,
-                &app_first(&list, Group::Added, mime, app),
-            );
+            let is_type = |key: &str| self.types.canonical(key) == mime.as_str();
+            let added = app_first(&list, Group::Added, is_type, app);
+            list.set(Group::Added, mime, is_type, &added);
         }
         write_list(&list, &user_list)
     }
 }
 
-fn app_first(list: &MimeAppsList, group: Group, mime: &str, app: &str) -> Vec<String> {
+fn app_first(
+    list: &MimeAppsList,
+    group: Group,
+    is_type: impl Fn(&str) -> bool,
+    app: &str,
+) -> Vec<String> {
     let mut ids = vec![app.to_string()];
-    ids.extend(without_app(list, group, mime, app));
+    ids.extend(without_app(list, group, is_type, app));
     ids
 }
 
-fn without_app(list: &MimeAppsList, group: Group, mime: &str, app: &str) -> Vec<String> {
-    let mut ids = list.ids(group, |key| key == mime);
+fn without_app(
+    list: &MimeAppsList,
+    group: Group,
+    is_type: impl Fn(&str) -> bool,
+    app: &str,
+) -> Vec<String> {
+    let mut ids = list.ids(group, is_type);
     ids.retain(|id| id != app);
     ids
 }

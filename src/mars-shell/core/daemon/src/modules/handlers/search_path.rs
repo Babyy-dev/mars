@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use crate::util::desktop;
 use crate::util::xdg;
 
-const LIST_NAME: &str = "mimeapps.list";
+pub(super) const LIST_NAME: &str = "mimeapps.list";
 const DEFAULT_CONFIG_DIRS: &str = "/etc/xdg";
 
 #[derive(Clone, Debug)]
@@ -44,11 +44,11 @@ impl SearchPath {
             .into_iter()
             .chain(&self.config_dirs)
             .map(|dir| Level {
-                lists: self.lists_in(dir),
+                lists: self.lists_in(dir, LIST_NAME),
                 data_dir: None,
             });
         let data_levels = self.data_dirs.iter().map(|dir| Level {
-            lists: self.lists_in(&dir.join("applications")),
+            lists: self.lists_in(&dir.join("applications"), LIST_NAME),
             data_dir: Some(dir.clone()),
         });
         config_levels.chain(data_levels).collect()
@@ -60,17 +60,18 @@ impl SearchPath {
     }
 
     #[must_use]
-    pub(super) fn user_desktop_lists(&self) -> Vec<PathBuf> {
-        let mut lists = self.lists_in(&self.config_home);
+    pub(super) fn user_desktop_lists(&self, name: &str) -> Vec<PathBuf> {
+        let mut lists = self.lists_in(&self.config_home, name);
         lists.pop();
         lists
     }
 
-    fn lists_in(&self, dir: &Path) -> Vec<PathBuf> {
+    #[must_use]
+    pub(super) fn lists_in(&self, dir: &Path, name: &str) -> Vec<PathBuf> {
         self.desktops
             .iter()
-            .map(|desktop| dir.join(format!("{}-{LIST_NAME}", desktop.to_lowercase())))
-            .chain([dir.join(LIST_NAME)])
+            .map(|desktop| dir.join(format!("{}-{name}", desktop.to_lowercase())))
+            .chain([dir.join(name)])
             .collect()
     }
 }

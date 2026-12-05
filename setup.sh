@@ -685,9 +685,9 @@ if changed calculator-activation mars/.local/share/dbus-1/services/com.marslinux
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
     --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/calculator-activation"
 fi
-# folders open in mars-shell's file explorer (mars/.local/share/applications/com.marslinux.files.desktop);
 # defaults and launcher history kept under the apps' old names (mars-files.desktop, the
-# dev.marsian ids) move to the new ones
+# dev.marsian ids) move to the new ones; Mars's own defaults (Files for folders, mpv) are
+# /etc/xdg/hyprland-mimeapps.list (root/apply.sh), never written into the user's list
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 for kept in "$config/mimeapps.list" "$config/hyprland-mimeapps.list" \
   "${XDG_DATA_HOME:-$HOME/.local/share}/applications/mimeapps.list" \
@@ -696,17 +696,6 @@ for kept in "$config/mimeapps.list" "$config/hyprland-mimeapps.list" \
     sed -i -E 's/\bmars-files\.desktop/com.marslinux.files.desktop/g; s/\bdev\.marsian\./com.marslinux./g' "$kept"
 done
 rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/dev.marsian.settings.svg"
-[ "$(xdg-mime query default inode/directory)" = com.marslinux.files.desktop ] ||
-  xdg-mime default com.marslinux.files.desktop inode/directory
-# archives it can browse as folders open there too, unless another app was picked for one
-for archive in $(sed -n 's/^MimeType=inode\/directory;//p' mars/.local/share/applications/com.marslinux.files.desktop | tr ';' ' '); do
-  [ -n "$(xdg-mime query default "$archive")" ] || xdg-mime default com.marslinux.files.desktop "$archive"
-done
-# video and audio play in mpv where no player was picked yet (one check: mp4 stands for them all)
-if [ -z "$(xdg-mime query default video/mp4)" ] && [ -f /usr/share/applications/mpv.desktop ]; then
-  xdg-mime default mpv.desktop $(sed -n 's/^MimeType=//p' /usr/share/applications/mpv.desktop |
-    tr ';' '\n' | grep -E '^(video|audio)/')
-fi
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
 systemctl --user -q is-active mars-core.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
