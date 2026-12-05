@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::fs;
 use std::io::ErrorKind;
 use std::process::Stdio;
 use std::sync::LazyLock;
@@ -35,10 +35,11 @@ pub(super) async fn added(paths: &Paths) -> Result<String, VpnError> {
     let key = format!("server/{name}");
     let paths = paths.clone();
     task::spawn_blocking(move || {
-        let profile = work.path().join(PROFILE);
+        let profile = fs::read(work.path().join(PROFILE))?;
         root_helper::run(
             &paths,
-            &[OsStr::new("import"), OsStr::new(&name), profile.as_os_str()],
+            &["import", name.as_str()],
+            &profile,
             root_helper::ADDING_FAILED,
         )
     })

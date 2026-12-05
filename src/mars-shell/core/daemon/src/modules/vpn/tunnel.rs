@@ -342,7 +342,7 @@ pub(super) fn set_trusted(paths: &Paths, ssid: &str, trusted: bool) -> Result<()
 pub(super) fn remove(paths: &Paths, names: &[String]) -> Result<(), VpnError> {
     let mut args = vec!["remove"];
     args.extend(names.iter().map(String::as_str));
-    root_helper::run(paths, &args, root_helper::REMOVING_FAILED)
+    root_helper::run(paths, &args, &[], root_helper::REMOVING_FAILED)
 }
 
 pub(super) fn disconnect_if_using(paths: &Paths, names: &[String]) {

@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::ffi::OsString;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -17,6 +16,7 @@ use super::work_dir::WorkDir;
 use crate::util::xdg;
 
 const CONFIG_LIMIT_BYTES: u64 = 64 * 1024;
+const CONFIG_SEPARATOR: &str = "\0";
 const NAME_LENGTH: usize = 15;
 const NAME_STEM_LENGTH_WHEN_TAKEN: usize = 12;
 const ZIP_MAGIC: [&[u8]; 2] = [b"PK\x03\x04", b"PK\x05\x06"];
@@ -28,20 +28,61 @@ static NOT_IN_NAMES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[^a-z0-9_=+.-]+").expect("a valid pattern"));
 static DASHES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-{2,}").expect("a valid pattern"));
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unusable {
+    NotWireGuard,
+    NotText,
+    TooBig,
+}
+
+impl Unusable {
+    const ALL: [Unusable; 3] = [Unusable::NotWireGuard, Unusable::NotText, Unusable::TooBig];
+
+    fn counted(self, count: usize) -> String {
+        match self {
+            Unusable::NotWireGuard => format!("{count} that weren't WireGuard configs"),
+            Unusable::NotText => format!("{count} that weren't plain text"),
+            Unusable::TooBig => format!("{count} over {} KiB", CONFIG_LIMIT_BYTES / 1024),
+        }
+    }
+}
+
+type Skipped = Vec<(String, Unusable)>;
+
 pub(super) struct Imported {
     pub names: Vec<String>,
-    pub skipped: Vec<String>,
+    skipped: Skipped,
 }
 
 impl Imported {
     pub(super) fn skipped_text(&self) -> Option<String> {
-        (!self.skipped.is_empty()).then(|| {
-            format!(
-                "Skipped {} that weren't WireGuard configs",
-                self.skipped.len()
-            )
-        })
+        (!self.skipped.is_empty()).then(|| skipped_summary(&self.skipped))
     }
+}
+
+fn skipped_summary(skipped: &[(String, Unusable)]) -> String {
+    let counts: Vec<String> = Unusable::ALL
+        .into_iter()
+        .filter_map(|kind| {
+            let count = skipped.iter().filter(|(_, why)| *why == kind).count();
+            (count > 0).then(|| kind.counted(count))
+        })
+        .collect();
+    format!("Skipped {}", counts.join(", "))
+}
+
+fn nothing_added(skipped: &[(String, Unusable)]) -> String {
+    if skipped.is_empty() {
+        return "Nothing to add".into();
+    }
+    if skipped
+        .iter()
+        .all(|(_, why)| *why == Unusable::NotWireGuard)
+    {
+        let files: Vec<&str> = skipped.iter().map(|(file, _)| file.as_str()).collect();
+        return format!("No WireGuard configs in {}", files.join(", "));
+    }
+    skipped_summary(skipped)
 }
 
 fn trim_dashes_and_dots(s: &str) -> &str {
@@ -88,9 +129,7 @@ fn configs_under(dir: &Path, found: &mut Vec<PathBuf>) {
     for path in entries {
         if path.is_dir() {
             configs_under(&path, found);
-        } else if path.extension().is_some_and(|e| e == "conf")
-            && fs::metadata(&path).is_ok_and(|m| m.len() <= CONFIG_LIMIT_BYTES)
-        {
+        } else if path.extension().is_some_and(|e| e == "conf") {
             found.push(path);
         }
     }
@@ -102,7 +141,7 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn unpack(chosen: &[PathBuf], into: &Path) -> (Vec<PathBuf>, Vec<String>) {
+fn unpack(chosen: &[PathBuf], into: &Path) -> (Vec<PathBuf>, Skipped) {
     let mut configs = Vec::new();
     let mut skipped = Vec::new();
     for (number, path) in chosen.iter().enumerate() {
@@ -126,7 +165,7 @@ fn unpack(chosen: &[PathBuf], into: &Path) -> (Vec<PathBuf>, Vec<String>) {
         } else if path.extension().is_some_and(|e| e == "conf") && path.is_file() {
             configs.push(path.clone());
         } else {
-            skipped.push(file_name(path));
+            skipped.push((file_name(path), Unusable::NotWireGuard));
         }
     }
     (configs, skipped)
@@ -153,35 +192,50 @@ fn import_through_helper(
     let (configs, mut skipped) = unpack(chosen, work);
     let mut names = Vec::new();
     let mut taken = BTreeSet::new();
-    let mut args: Vec<OsString> = vec!["import".into()];
+    let mut args = vec!["import".to_string()];
+    let mut texts = Vec::new();
     for config in configs {
-        let Ok(text) = fs::read_to_string(&config) else {
-            skipped.push(file_name(&config));
-            continue;
+        let text = match read_config(&config) {
+            Ok(text) => text,
+            Err(why) => {
+                skipped.push((file_name(&config), why));
+                continue;
+            }
         };
-        if !text.contains("[Interface]") || !text.contains("[Peer]") {
-            skipped.push(file_name(&config));
-            continue;
-        }
         let stem = config
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let name = profile_name(&stem, &taken);
         taken.insert(name.clone());
-        args.push(name.clone().into());
-        args.push(fs::canonicalize(&config).unwrap_or(config).into());
+        args.push(name.clone());
+        texts.push(text);
         names.push(name);
     }
     if names.is_empty() {
-        return Err(VpnError::Refused(if skipped.is_empty() {
-            "Nothing to add".into()
-        } else {
-            format!("No WireGuard configs in {}", skipped.join(", "))
-        }));
+        return Err(VpnError::Refused(nothing_added(&skipped)));
     }
-    root_helper::run(paths, &args, root_helper::ADDING_FAILED)?;
+    let sent = texts.join(CONFIG_SEPARATOR);
+    root_helper::run(paths, &args, sent.as_bytes(), root_helper::ADDING_FAILED)?;
     Ok(Imported { names, skipped })
+}
+
+fn read_config(path: &Path) -> Result<String, Unusable> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(CONFIG_LIMIT_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|_| Unusable::NotWireGuard)?;
+    if !u64::try_from(bytes.len()).is_ok_and(|length| length <= CONFIG_LIMIT_BYTES) {
+        return Err(Unusable::TooBig);
+    }
+    let text = String::from_utf8(bytes).map_err(|_| Unusable::NotText)?;
+    if text.contains(CONFIG_SEPARATOR) {
+        return Err(Unusable::NotText);
+    }
+    if !text.contains("[Interface]") || !text.contains("[Peer]") {
+        return Err(Unusable::NotWireGuard);
+    }
+    Ok(text)
 }
 
 #[must_use]
@@ -196,6 +250,23 @@ mod tests {
     fn named(stem: &str, taken: &[&str]) -> String {
         let taken = taken.iter().map(ToString::to_string).collect();
         profile_name(stem, &taken)
+    }
+
+    #[test]
+    fn skipped_configs_say_why() {
+        let skipped: Skipped = vec![
+            ("big.conf".into(), Unusable::TooBig),
+            ("notes.txt".into(), Unusable::NotWireGuard),
+            ("readme.conf".into(), Unusable::NotWireGuard),
+        ];
+        let said = "Skipped 2 that weren't WireGuard configs, 1 over 64 KiB";
+        assert_eq!(skipped_summary(&skipped), said);
+        assert_eq!(nothing_added(&skipped), said);
+        assert_eq!(
+            nothing_added(&skipped[1..]),
+            "No WireGuard configs in notes.txt, readme.conf"
+        );
+        assert_eq!(nothing_added(&[]), "Nothing to add");
     }
 
     #[test]

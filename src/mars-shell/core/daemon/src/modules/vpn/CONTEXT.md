@@ -53,7 +53,8 @@ and the keeper run programs (below).
 
 `systemctl --no-ask-password start|stop
 wg-quick@NAME` and `reload-or-restart|stop mars-vpn-killswitch@NAME` (the polkit rule lets
-wheel do these without a password; another seat user only connects without one), `journalctl` for wg-quick's last words, `ping` for the
+wheel at the seat do these without a password; another seat user only connects without one;
+anyone off the seat is asked), `journalctl` for wg-quick's last words, `ping` for the
 fastest of a place's servers (6 at most, in parallel), vpn.json written
 (indent 1, an unreadable file moved aside to `vpn.json.unreadable-SECONDS`). A finished verb
 asks the keeper to look again at once (the keeper wakes). up/down/toggle/pick hold `busy` (one at a
@@ -98,8 +99,8 @@ after a reboot, the setting isn't). The panel's `lan` is the unit's mark
   Cloudflare, whatever its name. `up`/`pick` of `offer/warp` signs up when there is none:
   `wgcf register --accept-tos` then `wgcf generate` in a tmpfs work dir, one per call (the
   sign-up's key file never touches the disk and is deleted after; wgcf runs on the async side
-  and is killed after 30 s), then `vpn-helper import NAME`, NAME being `warp` or the first free
-  `warp-N` (import replaces a config of the same name). Then it picks that server. The
+  and is killed after 30 s), then `vpn-helper import NAME` with the config on stdin, NAME
+  being `warp` or the first free `warp-N` (import replaces a config of the same name). Then it picks that server. The
   sign-up and the password run before the action takes `OneChange`'s turn, so the keeper
   isn't held up. A dismissed password leaves the registration unused, like a removed WARP.
 - wgcf and not our own HTTP call: since 2026-09 Cloudflare answers 429 to sign-ups whose TLS
@@ -117,8 +118,13 @@ and says what went wrong in a notification; with `paths`
 (mars-vpn import) it doesn't. Zips are opened with `bsdtar` (libarchive, which pacman needs,
 so it is always there), only their `*.conf` entries, each config at most 64 KiB, into
 `$XDG_RUNTIME_DIR/mars-vpn/import-PID` (tmpfs, 0700: the keys never touch the disk), removed
-after. Names follow the profile name rule; one `pkexec vpn-helper import NAME PATH...` for all of
-them. Mullvad names fetch Mullvad's relay list into vpn-places.json. The reply is
+after. Names follow the profile name rule; one `pkexec vpn-helper import NAME...` for all of
+them, the configs on its stdin in NAME order, separated by NUL bytes: root never opens a path the
+user chose (its error messages could quote a root-only file). The helper refuses more than
+64 KiB a config, hooks, `SaveConfig = true`, and an Endpoint, Address or AllowedIPs that isn't
+an IP address (no zone id), host name or address with an optional `/N`. The kill switch builds
+its nft rules only from `vpn-helper endpoints` (canonical addresses, names resolved there), so
+the one validator is the helper's; `tools/vpnhelpercheck.py` (in `tools/check`) tests it. Mullvad names fetch Mullvad's relay list into vpn-places.json. The reply is
 `{added, message, skipped}`; `skipped` is "Skipped N that weren't WireGuard
 configs", which the CLI prints as its error.
 

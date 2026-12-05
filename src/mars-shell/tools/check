@@ -14,6 +14,7 @@ step() {
 step "context file sizes" tools/contextsize.sh
 step "no comments" python3 -I tools/nocomments.py
 step "settings index" python3 -I tools/settingsindex.py
+step "vpn helper" python3 -I tools/vpnhelpercheck.py
 step "rust format" bash -c 'cd core && cargo fmt --check -q'
 step "rust lints" bash -c 'cd core && cargo clippy --locked --workspace --all-targets -q -- -D warnings'
 step "rust tests" bash -c 'cd core && cargo test --locked --no-fail-fast -q'

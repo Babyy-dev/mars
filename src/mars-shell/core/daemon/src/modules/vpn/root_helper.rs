@@ -1,5 +1,8 @@
 use std::ffi::OsStr;
+use std::io::{self, ErrorKind, PipeWriter, Write as _};
+use std::panic;
 use std::process::{Command, Stdio};
+use std::thread;
 
 use super::error::VpnError;
 use super::model::Paths;
@@ -20,13 +23,27 @@ pub(super) fn installed(paths: &Paths) -> Result<(), VpnError> {
 pub(super) fn run<A: AsRef<OsStr>>(
     paths: &Paths,
     args: &[A],
+    input: &[u8],
     failed: &str,
 ) -> Result<(), VpnError> {
-    let out = Command::new("pkexec")
+    let (helper_input, to_helper) = io::pipe()?;
+    let child = Command::new("pkexec")
         .arg(&paths.helper)
         .args(args)
-        .stdin(Stdio::null())
-        .output()?;
+        .stdin(helper_input)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let (sent, out) = thread::scope(|scope| {
+        let sending = scope.spawn(move || send_if_listening(to_helper, input));
+        let out = child.wait_with_output();
+        let sent = sending
+            .join()
+            .unwrap_or_else(|panicked| panic::resume_unwind(panicked));
+        (sent, out)
+    });
+    let out = out?;
+    sent?;
     match out.status.code() {
         Some(0) => Ok(()),
         Some(code) if PKEXEC_DISMISSED.contains(&code) => Err(VpnError::Cancelled),
@@ -40,5 +57,12 @@ pub(super) fn run<A: AsRef<OsStr>>(
                 said.to_string()
             }))
         }
+    }
+}
+
+fn send_if_listening(mut to_helper: PipeWriter, input: &[u8]) -> io::Result<()> {
+    match to_helper.write_all(input) {
+        Err(e) if e.kind() == ErrorKind::BrokenPipe => Ok(()),
+        written => written,
     }
 }

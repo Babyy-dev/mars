@@ -154,7 +154,8 @@ esac"#,
             bin,
             "pkexec",
             &format!(
-                "[ -f {dir}/pkexec-index ] && cp {dir}/pkexec-index {index}
+                "cat > {dir}/pkexec-stdin
+[ -f {dir}/pkexec-index ] && cp {dir}/pkexec-index {index}
 cat {dir}/pkexec-says >&2; exit $(cat {dir}/pkexec-exit)",
                 dir = bin.display(),
                 index = self.root.join("var/lib/mars-vpn/profiles.json").display()
@@ -483,9 +484,18 @@ fn importing_goes_through_the_helper(world: &World, c: &mut Client) {
     assert_eq!(reply["skipped"], "Skipped 2 that weren't WireGuard configs");
     let helper = world.root.join("etc/mars/vpn-helper");
     let seen = world.calls_since(before);
-    let expected = format!("pkexec {} import nl-ams-wg-001 ", helper.display());
-    assert!(seen[0].starts_with(&expected), "{seen:?}");
-    assert!(seen[0].contains(" se-got-wg-002 "), "{seen:?}");
+    assert_eq!(
+        seen[0],
+        format!(
+            "pkexec {} import nl-ams-wg-001 se-got-wg-002",
+            helper.display()
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(bin.join("pkexec-stdin")).unwrap(),
+        format!("{config}\0{config}"),
+        "the configs go on stdin, not as paths"
+    );
     assert!(seen[1].starts_with("curl "), "Mullvad's places: {seen:?}");
     let work = world.root.join("runtime/mars-vpn");
     assert_eq!(fs::read_dir(work).unwrap().count(), 0, "the keys are gone");
@@ -584,12 +594,12 @@ fn signs_up_then_saves_through_the_helper(world: &World, seen: &[String]) {
         "{seen:?}"
     );
     let helper = world.root.join("etc/mars/vpn-helper");
-    let import = format!(
-        "pkexec {} import warp {}/warp-",
-        helper.display(),
-        work.display()
+    assert_eq!(seen[2], format!("pkexec {} import warp", helper.display()));
+    let sent = fs::read_to_string(world.bin().join("pkexec-stdin")).unwrap();
+    assert!(
+        sent.starts_with("[Interface]\nPrivateKey = made here\n"),
+        "{sent:?}"
     );
-    assert!(seen[2].starts_with(&import), "{seen:?}");
     assert_eq!(fs::read_dir(work).unwrap().count(), 0, "the keys are gone");
 }
 
