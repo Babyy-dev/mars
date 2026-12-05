@@ -19,10 +19,10 @@ use super::drm_client::resident_bytes_shared_once;
 use super::layout::Places;
 use super::layout::Window;
 use super::process::ProcessReading;
-use super::process::process_name;
 use super::row::Row;
 use super::row::RowKind;
 use super::smoothing::Smoothed;
+use crate::util::process_name::process_name;
 use crate::util::unit_name::plain_name;
 
 const HEAVY_PROCESS_SHARE: f64 = 0.01;
