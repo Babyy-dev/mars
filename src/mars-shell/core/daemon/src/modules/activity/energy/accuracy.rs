@@ -9,13 +9,13 @@ use std::time::Duration;
 use std::time::Instant;
 
 use super::*;
+use crate::util::package_energy::PackageReading;
 
 const TICK: Duration = Duration::from_secs(1);
 const IDLE_TICKS: usize = 12;
 const LOAD_TICKS: usize = 22;
 const SETTLE_TICKS: usize = 3;
 const FULL_WINDOW_TICKS: usize = 11;
-const PACKAGE: &str = "/sys/class/powercap/intel-rapl:0/energy_uj";
 const BUSY_CORE: [&str; 3] = ["sh", "-c", "while :; do :; done"];
 const GPU_BLUR: [&str; 17] = [
     "ffmpeg",
@@ -128,15 +128,15 @@ fn engine_cycles(pid: u32) -> BTreeMap<String, (u64, u64)> {
     engines
 }
 
-fn package_microjoules() -> u64 {
-    fs::read_to_string(PACKAGE).unwrap().trim().parse().unwrap()
+fn package_reading() -> PackageReading {
+    read_once(Path::new("/")).expect("mars-energy.socket answers on this machine")
 }
 
 struct Run {
     energy: Energy,
     machine: MachineCpu,
     machine_busy: f64,
-    package: u64,
+    package: PackageReading,
     last: Instant,
     observed: Vec<Observed>,
 }
@@ -147,8 +147,10 @@ impl Run {
             thread::sleep(TICK.saturating_sub(self.last.elapsed()));
             let elapsed = self.last.elapsed();
             self.last = Instant::now();
-            let package = package_microjoules();
-            let package_watts = (package - self.package) as f64 / 1e6 / elapsed.as_secs_f64();
+            let package = package_reading();
+            let package_watts = package
+                .watts_since(&self.package)
+                .expect("two readings apart in time");
             self.package = package;
             let machine_busy = self.machine.busy_seconds().unwrap();
             let machine_cpu = machine_busy - self.machine_busy;
@@ -215,7 +217,7 @@ impl Run {
 }
 
 #[test]
-#[ignore = "runs real loads for 80 s on this machine and needs a readable RAPL counter"]
+#[ignore = "runs real loads for 80 s on this machine and needs mars-energy.socket"]
 fn known_loads_match_the_package_meter() {
     let state = env::temp_dir().join("mars-energy-accuracy");
     fs::create_dir_all(&state).unwrap();
@@ -226,7 +228,7 @@ fn known_loads_match_the_package_meter() {
         energy,
         machine,
         machine_busy,
-        package: package_microjoules(),
+        package: package_reading(),
         last: Instant::now(),
         observed: Vec::new(),
     };

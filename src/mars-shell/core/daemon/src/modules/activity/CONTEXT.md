@@ -215,21 +215,15 @@ No meter per process exists; row watts are always estimates and the summary keep
 estimated apart.
 
 ### Meters, picked at open
-1. `/run/mars/energy.sock` (root's `mars-energy.socket`, `root/etc/mars/energy`). RAPL
-   `energy_uj` is root-only in the kernel (Platypus, CVE-2020-8694: a fast reader learns
-   secrets from it). The socket runs one reading per connection, and its `PollLimit*` holds it
-   to one a second on average: enough for watts, far too slow for the attack. Nothing runs
-   until something connects. The reply is one line per powercap zone,
-   `<zone> <name> <energy_uj> <max_energy_range_uj>`; core reads only `package-*` zones, and
-   drops `intel-rapl-mmio` ones when the MSR ones exist (same package twice). AMD Zen shows up
-   as `intel-rapl` too. The reply to a connection is read on the next tick, never waited for,
-   and carries the tick it was asked on, so its interval still lines up with the CPU time of
-   the same ticks.
-2. `/sys/class/powercap/*rapl*` read directly, where an admin made it readable (the wheel udev
-   rule in `70-mars-power.rules` does today; the power and camera modules still need it).
-3. The system battery (`scope` not `Device`) while `Discharging`: `power_now`, else
+1. The package, from root's `mars-energy.socket` through `util::package_energy::read_once`
+   (protocol, zones and rate limit: `util/CONTEXT.md`), read first inside the tick (it runs on
+   a blocking thread) and tagged with it. The tick's CPU mark is taken right after the reply and
+   its time moved on by how long the reply took, so a slow or throttled reply stretches the
+   CPU interval and the energy interval alike, and the split divides this tick's watts among
+   this tick's rows. A failed read drops the last reading, so the next pairs with nothing.
+2. The system battery (`scope` not `Device`) while `Discharging`: `power_now`, else
    `voltage_now × |current_now|`. Whole machine, but the EC updates it every few seconds.
-4. None: watts are null, levels come from the model's prior rates alone.
+3. None: watts are null, levels come from the model's prior rates alone.
 
 The core/uncore/dram subzones and perf's `power/energy-{cores,gpu,ram}` read the same MSRs;
 on Lunar Lake they stay at 0, so nothing splits processor from graphics. The socket publishes

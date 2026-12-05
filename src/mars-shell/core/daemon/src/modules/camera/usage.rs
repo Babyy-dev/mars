@@ -4,28 +4,20 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use crate::util::sysfs;
+use crate::util::package_energy;
+use crate::util::package_energy::PackageReading;
 
-const PACKAGE_ENERGY: &str = "sys/class/powercap/intel-rapl:0";
 const KIB_PER_MIB: f64 = 1024.0;
-const MICROJOULES_PER_JOULE: f64 = 1e6;
 const PERCENT: f64 = 100.0;
 const TENTHS: f64 = 10.0;
 const FIELDS_BEFORE_UTIME: usize = 11;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Energy {
-    microjoules: u64,
-    wraps_at: u64,
-}
-
-#[derive(Clone, Copy, Debug)]
 pub(super) struct Sample {
     at: Instant,
     pid: u32,
     cpu_ticks: u64,
     resident_kib: u64,
-    energy: Option<Energy>,
+    package_energy: Option<PackageReading>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,10 +25,6 @@ pub(super) struct Usage {
     pub cpu: f64,
     pub memory_mb: f64,
     pub watts: Option<f64>,
-}
-
-fn number_in(path: &Path) -> Option<u64> {
-    sysfs::int(path).and_then(|number| u64::try_from(number).ok())
 }
 
 fn cpu_ticks(stat: &str) -> Option<u64> {
@@ -54,14 +42,6 @@ fn resident_kib(status: &str) -> Option<u64> {
     line.split_whitespace().next()?.parse().ok()
 }
 
-fn package_energy(root: &Path) -> Option<Energy> {
-    let folder = root.join(PACKAGE_ENERGY);
-    Some(Energy {
-        microjoules: number_in(&folder.join("energy_uj"))?,
-        wraps_at: number_in(&folder.join("max_energy_range_uj")).unwrap_or(0),
-    })
-}
-
 fn tenths(number: f64) -> f64 {
     (number * TENTHS).round() / TENTHS
 }
@@ -77,7 +57,7 @@ impl Sample {
             pid,
             cpu_ticks: cpu_ticks(&stat)?,
             resident_kib: resident_kib(&status)?,
-            energy: package_energy(root),
+            package_energy: package_energy::read_once(root),
         })
     }
 
@@ -91,17 +71,12 @@ impl Sample {
         let seconds = self.at.duration_since(earlier.at).as_secs_f64();
         let ticks = self.cpu_ticks.saturating_sub(earlier.cpu_ticks) as f64;
         let cpu = ticks / ticks_per_second as f64 / seconds * PERCENT;
-        let watts = match (earlier.energy, self.energy) {
-            (Some(before), Some(after)) => {
-                let grown = if after.microjoules >= before.microjoules {
-                    after.microjoules - before.microjoules
-                } else {
-                    (after.microjoules + before.wraps_at).saturating_sub(before.microjoules)
-                };
-                Some(tenths(grown as f64 / MICROJOULES_PER_JOULE / seconds))
-            }
-            _ => None,
-        };
+        let watts = earlier
+            .package_energy
+            .as_ref()
+            .zip(self.package_energy.as_ref())
+            .and_then(|(before, after)| after.watts_since(before))
+            .map(tenths);
         Usage {
             cpu: tenths(cpu),
             memory_mb: (self.resident_kib as f64 / KIB_PER_MIB).round(),

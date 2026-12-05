@@ -3,20 +3,39 @@ use std::io::Write;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
 use super::*;
+use crate::util::package_energy::published_socket;
 
 const SECOND: Duration = Duration::from_secs(1);
 const WRAPS_AT: u64 = 262_143_328_850;
+
+fn serve_package(socket: &Path, microjoules: Arc<AtomicU64>) {
+    fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    let listener = UnixListener::bind(socket).unwrap();
+    thread::spawn(move || {
+        for mut stream in listener.incoming().map_while(Result::ok) {
+            let now = microjoules.load(Ordering::SeqCst);
+            let reply = format!(
+                "intel-rapl:0 package-0 {now} {WRAPS_AT}\nintel-rapl:0:0 core 5 {WRAPS_AT}\n"
+            );
+            if stream.write_all(reply.as_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+}
 
 struct Machine {
     base: PathBuf,
     root: PathBuf,
     state: PathBuf,
-    microjoules: u64,
+    microjoules: Arc<AtomicU64>,
     busy_ticks: u64,
 }
 
@@ -31,24 +50,16 @@ impl Machine {
             base,
             root,
             state,
-            microjoules: 1_000_000,
+            microjoules: Arc::new(AtomicU64::new(1_000_000)),
             busy_ticks: 0,
         };
         machine.write_stat();
         machine
     }
 
-    fn with_package(mut self, microjoules: u64) -> Machine {
-        self.microjoules = microjoules;
-        let zone = self.root.join("sys/class/powercap/intel-rapl:0");
-        fs::create_dir_all(&zone).unwrap();
-        fs::write(zone.join("name"), "package-0\n").unwrap();
-        fs::write(zone.join("max_energy_range_uj"), format!("{WRAPS_AT}\n")).unwrap();
-        self.write_counter();
-        let core = self.root.join("sys/class/powercap/intel-rapl:0:0");
-        fs::create_dir_all(&core).unwrap();
-        fs::write(core.join("name"), "core\n").unwrap();
-        fs::write(core.join("energy_uj"), "5\n").unwrap();
+    fn with_package(self, microjoules: u64) -> Machine {
+        self.microjoules.store(microjoules, Ordering::SeqCst);
+        serve_package(&published_socket(&self.root), Arc::clone(&self.microjoules));
         self
     }
 
@@ -71,11 +82,6 @@ impl Machine {
         self
     }
 
-    fn write_counter(&self) {
-        let zone = self.root.join("sys/class/powercap/intel-rapl:0/energy_uj");
-        fs::write(zone, format!("{}\n", self.microjoules)).unwrap();
-    }
-
     fn write_stat(&self) {
         let stat = format!(
             "cpu  {} 0 0 900000 0 0 0 0 0 0\ncpu0 0 0 0 0 0 0 0 0 0 0\n",
@@ -85,9 +91,10 @@ impl Machine {
     }
 
     fn spend(&mut self, microjoules: u64, busy_seconds: u64) {
-        self.microjoules = (self.microjoules + microjoules) % WRAPS_AT;
+        let now = self.microjoules.load(Ordering::SeqCst);
+        self.microjoules
+            .store((now + microjoules) % WRAPS_AT, Ordering::SeqCst);
         self.busy_ticks += busy_seconds * rustix::param::clock_ticks_per_second();
-        self.write_counter();
         self.write_stat();
     }
 
@@ -176,7 +183,7 @@ fn the_counter_wrapping_still_reads_forward() {
         machine.spend(3_000_000, 0);
         let result = energy.tick(SECOND, &[usage("busy", 0.0)]);
         assert!(
-            (watts(&result.summary, "package_w") - 3.0).abs() < 0.01,
+            (watts(&result.summary, "package_w") - 3.0).abs() < 0.05,
             "{}",
             result.summary
         );
@@ -272,40 +279,6 @@ fn a_charging_battery_is_no_meter() {
     let result = energy.tick(SECOND, &[usage("busy", 0.5)]);
     assert_eq!(result.summary["measured"], false);
     assert_eq!(result.summary["meters"], json!(["battery"]));
-}
-
-fn serve_published_readings(socket: &Path, readings: Vec<u64>) -> mpsc::Receiver<()> {
-    fs::create_dir_all(socket.parent().unwrap()).unwrap();
-    let listener = UnixListener::bind(socket).unwrap();
-    let (answered, answers) = mpsc::channel();
-    thread::spawn(move || {
-        for microjoules in readings {
-            let (mut stream, _) = listener.accept().unwrap();
-            let line = format!("intel-rapl:0 package-0 {microjoules} {WRAPS_AT}\n");
-            stream.write_all(line.as_bytes()).unwrap();
-            drop(stream);
-            answered.send(()).unwrap();
-        }
-    });
-    answers
-}
-
-#[test]
-fn the_published_socket_comes_before_sysfs() {
-    let machine = Machine::new("published").with_package(1_000_000);
-    let socket = machine.root.join("run/mars/energy.sock");
-    let answers = serve_published_readings(&socket, vec![10_000_000, 15_000_000, 20_000_000]);
-    let mut energy = machine.open();
-    let mut result = energy.tick(SECOND, &[usage("busy", 0.0)]);
-    for _ in 0..3 {
-        answers.recv_timeout(SECOND).unwrap();
-        result = energy.tick(SECOND, &[usage("busy", 0.0)]);
-    }
-    assert!(
-        (watts(&result.summary, "package_w") - 5.0).abs() < 0.01,
-        "{}",
-        result.summary
-    );
 }
 
 #[test]

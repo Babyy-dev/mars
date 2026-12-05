@@ -1,5 +1,5 @@
 [Unit]
-Description=mars energy: RAPL energy counters for users, once a second at most
+Description=mars energy: RAPL energy counters for users, a few times a second at most
 Documentation=file:///etc/mars/energy
 
 [Socket]
@@ -7,10 +7,12 @@ ListenStream=/run/mars/energy.sock
 SocketMode=0666
 DirectoryMode=0755
 Accept=yes
-# One reading per second on average (two may come close together, then the socket waits):
-# plenty for watts, far too slow for the power side channel the kernel guards against.
+# Five readings a second on average, shared by every reader (Activity's energy column, the power
+# panel, the camera, mars-power-bench: about two a second together): plenty for watts, far too slow for the power side channel the kernel guards
+# against, which needs thousands. A connection past the limit waits in the backlog until the 2 s
+# window ends; core's client waits 2.5 s for its reply, so it still gets one.
 PollLimitIntervalSec=2s
-PollLimitBurst=2
+PollLimitBurst=10
 MaxConnections=1
 
 [Install]

@@ -30,9 +30,10 @@ go, as vpn waits for its folders. No file means off.
 Nothing runs on a timer while the camera is off. While `on`, every 2 s:
 - `/proc/PID/stat` utime + stime of the stream (all its threads), over clock ticks per second
   (`sysconf(_SC_CLK_TCK)`), as % of one core; VmRSS from `/proc/PID/status`.
-- The whole package's watts from RAPL `intel-rapl:0/energy_uj` (wrapping at
-  `max_energy_range_uj`). Root-only on some kernels: then `watts` is null. It is the laptop's
-  draw, not the camera's share; the page shows it as such.
+- The whole package's watts from RAPL, through `util::package_energy::read_once` (the same
+  socket and zones as Activity's meter), over the time between the two replies, not between
+  the `/proc` reads. No reading: `watts` is null. It is the laptop's draw, not the camera's
+  share; the page shows it as such.
 - `usage` stays null until a second sample of the same stream pid: an fps change restarts the
   stream under a new pid, which starts over.
 

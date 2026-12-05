@@ -32,6 +32,7 @@ pub(super) mod libinput;
 pub(super) mod lines;
 pub(super) mod name_owner;
 pub(super) mod objmgr;
+pub(super) mod package_energy;
 pub(super) mod py;
 pub(super) mod qr;
 pub(super) mod recently_used;

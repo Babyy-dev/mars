@@ -9,7 +9,8 @@ ExecStart=/etc/mars/energy
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
-# runs once a second while Activity is open: no start/stop lines in the journal
+# runs a few times a second while Activity, the power panel or the camera reads it: no
+# start/stop lines in the journal
 LogLevelMax=warning
 ProtectSystem=strict
 ProtectHome=yes

@@ -8,9 +8,12 @@ pub mod common;
 use std::env;
 use std::fs;
 use std::fs::File;
+use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use common::{Core, eventually, remove_dir_if_present, snap};
@@ -120,10 +123,15 @@ impl Room {
     }
 
     fn package_energy(&self, microjoules: u64) {
-        let rapl = self.root.join("sys/class/powercap/intel-rapl:0");
-        fs::create_dir_all(&rapl).unwrap();
-        fs::write(rapl.join("energy_uj"), microjoules.to_string()).unwrap();
-        fs::write(rapl.join("max_energy_range_uj"), "262143328850").unwrap();
+        let socket = self.root.join("run/mars/energy.sock");
+        fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(socket).unwrap();
+        let reply = format!("intel-rapl:0 package-0 {microjoules} 262143328850\n");
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                stream.unwrap().write_all(reply.as_bytes()).unwrap();
+            }
+        });
     }
 }
 

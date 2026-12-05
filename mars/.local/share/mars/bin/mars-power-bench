@@ -33,13 +33,16 @@ What it reads, all without root:
 import glob
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 CPU = Path("/sys/devices/system/cpu")
-RAPL = Path("/sys/class/powercap/intel-rapl:0/energy_uj")
+ENERGY_SOCKET = "/run/mars/energy.sock"
+ENERGY_REPLY_WITHIN = 2.5  # s: past mars-energy.socket's 2 s throttle window, so a held reply still comes
+PACKAGE_ZONE = "intel-rapl:0"
 PC10 = CPU / "cpuidle/low_power_idle_cpu_residency_us"
 LOG = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "mars/power-bench.jsonl"
 BATTERY_EVERY = 5  # s between battery reads: each is a trip to the embedded controller
@@ -58,6 +61,21 @@ def num(path, default=None):
         return int(read(path))
     except ValueError:
         return default
+
+
+def package_microjoules():
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(ENERGY_REPLY_WITHIN)
+            s.connect(ENERGY_SOCKET)
+            reply = b"".join(iter(lambda: s.recv(512), b"")).decode()
+    except OSError:
+        return None
+    for line in reply.splitlines():
+        zone, _, energy, *_ = line.split() + ["", "", ""]
+        if zone == PACKAGE_ZONE and energy.isdigit():
+            return int(energy)
+    return None
 
 
 def battery():
@@ -167,7 +185,7 @@ def hold_idle_timers(seconds):
 
 
 def snapshot():
-    return {"t": time.monotonic(), "rapl": num(RAPL), "pc10": num(PC10), "core": core_idle(),
+    return {"t": time.monotonic(), "rapl": package_microjoules(), "pc10": num(PC10), "core": core_idle(),
             "gpu": gpu_idle(), "stat": stat_counters(), "irq": interrupts(), "proc": processes()}
 
 

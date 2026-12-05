@@ -692,7 +692,7 @@ Glyphs are sent as Nerd Font code points.
     `/sys/devices/virtual/video4linux/video*`) open, named by a Hyprland window of the process or
     an ancestor (its desktop entry's name, else its class), else `comm`; deduplicated.
   - `usage`: while `on`, every 2 s: `cpu` the stream's % of one core (utime + stime), `memory_mb`
-    its VmRSS, `watts` the package's (RAPL `intel-rapl:0`; null when unreadable). Null while off
+    its VmRSS, `watts` the package's (RAPL through `mars-energy.socket`; null when unreadable). Null while off
     and until two samples of the same stream pid exist.
 - Commands, each acting (a dev core answers `denied`), each `{}` once settings.toml and
   camera.conf are written and the state shows it:
@@ -2474,7 +2474,8 @@ placeholder. Nothing runs while the list is empty.
 - Files: `power.json`, `power-history.jsonl`, `power-health.jsonl` in `~/.local/state/mars`. Writes to
   them hold the `power.lock` flock.
 - Root: `mars-power.socket` + `/etc/mars/power` (the mode, the limit, the firmware switches),
-  `70-mars-power.rules` (the CPU's energy preference), `/etc/mars/galaxybook`.
+  `70-mars-power.rules` (the CPU's energy preference), `mars-energy.socket` + `/etc/mars/energy`
+  (the CPU watts), `/etc/mars/galaxybook`.
 - **As built:** `power.details_open {on}` publishes `power.details` (read now, the
   history too) before its `ok` while `power` is shown; closing merges `{open: false}`. Observe mode
   keeps the choice in memory only; a core that may act also saves `details_open` in power.json

@@ -1,8 +1,6 @@
 mod battery;
 mod machine_cpu;
 mod model;
-mod package_counters;
-mod package_meter;
 mod window;
 
 #[cfg(test)]
@@ -18,6 +16,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
+use std::time::Instant;
 
 use serde_json::Value;
 use serde_json::json;
@@ -29,12 +28,13 @@ use model::Model;
 use model::Models;
 use model::Rates;
 use model::Sample;
-use package_meter::PackageMeter;
-use package_meter::Reading;
 use window::FitCheck;
 use window::Meters;
 use window::TickEnergy;
 use window::Window;
+
+use crate::util::package_energy::PackageReading;
+use crate::util::package_energy::read_once;
 
 const STATE_FILE: &str = "energy-model.json";
 const LOW_BELOW_WATTS: f64 = 0.5;
@@ -68,6 +68,11 @@ struct UsageMark {
     gpu_busy_seconds: f64,
 }
 
+struct TickReading {
+    tick: u64,
+    package: PackageReading,
+}
+
 #[derive(Clone, Copy)]
 struct PackageWatts {
     watts: f64,
@@ -84,7 +89,7 @@ struct MeasuredWatts {
 pub(super) struct Energy {
     state_file: PathBuf,
     models: Models,
-    package_meter: Option<PackageMeter>,
+    root: PathBuf,
     battery: Option<Battery>,
     battery_full_joules: Option<f64>,
     machine_cpu: MachineCpu,
@@ -92,7 +97,7 @@ pub(super) struct Energy {
     seconds_since_open: f64,
     gpu_busy_seconds: f64,
     marks: VecDeque<UsageMark>,
-    last_package_reading: Option<Reading>,
+    last_package_reading: Option<TickReading>,
     package_watts: Option<PackageWatts>,
     fit_check: Option<FitCheck>,
     window: Window,
@@ -113,7 +118,7 @@ impl Energy {
         Energy {
             models: load_models(&state_file),
             state_file,
-            package_meter: PackageMeter::find(root),
+            root: root.to_owned(),
             battery_full_joules: battery.as_ref().and_then(Battery::full_joules),
             battery,
             machine_cpu: MachineCpu::new(root),
@@ -132,8 +137,10 @@ impl Energy {
     pub(super) fn tick(&mut self, elapsed: Duration, rows: &[RowUsage<'_>]) -> EnergyTick {
         self.tick += 1;
         self.seconds_since_open += elapsed.as_secs_f64();
-        self.mark_usage(rows);
-        self.read_package_meter();
+        let asked = Instant::now();
+        let package = read_once(&self.root);
+        self.mark_usage(rows, asked.elapsed());
+        self.take_package_reading(package);
         let battery = self.battery.as_ref().map(Battery::read);
         let measured = self.measure(battery.as_ref());
         let seconds = elapsed.as_secs_f64();
@@ -181,14 +188,14 @@ impl Energy {
         self.since_open_joules.clear();
     }
 
-    fn mark_usage(&mut self, rows: &[RowUsage<'_>]) {
+    fn mark_usage(&mut self, rows: &[RowUsage<'_>], waited: Duration) {
         self.gpu_busy_seconds += rows.iter().map(|row| row.gpu_busy_seconds).sum::<f64>();
         if self.marks.len() == USAGE_MARKS_KEPT {
             self.marks.pop_front();
         }
         self.marks.push_back(UsageMark {
             tick: self.tick,
-            seconds_since_open: self.seconds_since_open,
+            seconds_since_open: self.seconds_since_open + waited.as_secs_f64(),
             cpu_busy_seconds: self.machine_cpu.busy_seconds(),
             gpu_busy_seconds: self.gpu_busy_seconds,
         });
@@ -205,18 +212,23 @@ impl Energy {
         })
     }
 
-    fn read_package_meter(&mut self) {
-        let Some(reading) = self
-            .package_meter
-            .as_mut()
-            .and_then(|meter| meter.poll(self.tick))
-        else {
+    fn take_package_reading(&mut self, package: Option<PackageReading>) {
+        let Some(package) = package else {
+            self.last_package_reading = None;
             return;
+        };
+        let reading = TickReading {
+            tick: self.tick,
+            package,
         };
         if let Some(earlier) = self.last_package_reading.take()
             && let Some(usage) = self.usage_between(earlier.tick, reading.tick)
         {
-            let watts = reading.counters.joules_since(&earlier.counters) / usage.seconds;
+            let watts = reading
+                .package
+                .counters
+                .joules_since(&earlier.package.counters)
+                / usage.seconds;
             self.package_watts = Some(PackageWatts {
                 watts,
                 tick: reading.tick,

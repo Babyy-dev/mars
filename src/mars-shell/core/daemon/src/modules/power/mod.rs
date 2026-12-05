@@ -34,7 +34,7 @@ use awake::{Awake, Ends};
 use daemon::{Background, Effects};
 use info::{Eta, FIRMWARE_SWITCHES, Info, Limit, ReadTime};
 use sys::{SwitchState, Sys};
-use view::{EnergyReading, EnergySample};
+use view::EnergySample;
 use watch::{PerformanceFlag, Woke};
 
 const PANEL: &str = "power";
@@ -97,7 +97,7 @@ fn details_open(state: &Map<String, Value>, own: Option<bool>) -> bool {
 
 struct PanelReading {
     temp: Option<f64>,
-    energy: Option<EnergyReading>,
+    energy: Option<EnergySample>,
     details: Option<PanelDetails>,
 }
 
@@ -121,6 +121,14 @@ struct Want {
 }
 
 fn read_all(sys: &Sys, eta: &mut Eta, want: Want, tz: &TimeZone, at: ReadTime) -> Reading {
+    let energy = want
+        .panel
+        .then(|| sys.package_energy())
+        .flatten()
+        .map(|reading| EnergySample {
+            at: at.mono,
+            counters: reading.counters,
+        });
     let state = sys.load_state();
     let info = info::battery_info(sys, eta, at);
     let profile = sys.profile();
@@ -146,13 +154,7 @@ fn read_all(sys: &Sys, eta: &mut Eta, want: Want, tz: &TimeZone, at: ReadTime) -
             (open && r.info.is_some()).then(|| read_details(sys, want, tz, r.context.ac, at.wall));
         r.panel = Some(PanelReading {
             temp: sys.cpu_temp(),
-            energy: sys.energy().map(|counter| EnergyReading {
-                sample: EnergySample {
-                    microjoules: counter.microjoules,
-                    at: at.mono,
-                },
-                wraps_at: counter.wraps_at,
-            }),
+            energy,
             details,
         });
     }

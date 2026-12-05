@@ -78,9 +78,12 @@ read runs on the blocking pool.
   one, else `temp1_input` (the package on Intel; Tctl on AMD, which some first Ryzens report
   10 to 27 °C above the die). `fam15h_power` sits beside k10temp on old AMD and is a power
   meter, not a sensor. A 0 reading is None, and so is a machine with none of them.
-- RAPL package energy (`intel-rapl:0`) is root-only on some kernels: then no watts. Watts come
-  from the counter's growth since the panel's last reading, only once readings are over 0.3 s
-  apart; a smaller counter means it wrapped at `max_energy_range_uj`.
+- RAPL package energy comes from `util::package_energy::read_once` (the same socket and zones
+  as Activity's, see `util/CONTEXT.md`), waited for first inside the blocking read, so its time
+  is the read's `mono`: the socket's steady delay is the same at both ends of an interval, and
+  the battery and EC reads, slow and uneven, come after it. No reading means no watts. Watts
+  come from the counters' growth since the panel's last reading, only once readings are over
+  0.3 s apart; a smaller counter means it wrapped at `max_energy_range_uj`.
 - The 1-minute load is the first number of `/proc/loadavg`.
 - The deep-sleep counter (`low_power_idle_system_residency_us`) is µs in S0ix since power-on,
   the sleep report's "deep" share; going backwards across a sleep means a hibernate.

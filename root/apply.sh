@@ -279,7 +279,7 @@ if [ "$mode" = check ]; then
     systemctl is-enabled -q $unit 2>/dev/null || pending+=("enable $unit (the last boot's /tmp is deleted after the boot, not during it)")
   done
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
-  for socket in "mars-energy.socket (energy readings for Activity)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)"; do
+  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)"; do
     systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
     systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
   done
@@ -429,7 +429,9 @@ fi
 # udev: the CPU files the power module writes itself, Wi-Fi power save on battery, the card
 # reader's sleep, mars-link's USB accessories (root/etc/udev/rules.d; the power_supply trigger
 # below also sets the Wi-Fi's state now, and the last one replays "add" for the card reader
-# and what hangs off it)
+# and what hangs off it). The RAPL energy counters go back to the kernel's root-only mode: an
+# older rule opened them to wheel, which only a reboot undid; users read them through
+# mars-energy.socket.
 rules=0
 for src in root/etc/udev/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && rules=1
@@ -437,7 +439,10 @@ done
 if [ $rules = 1 ]; then
   udevadm control --reload
   udevadm trigger --action=add --subsystem-match=intel-ipu7-psys
-  udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=powercap
+  udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply
+  for counter in /sys/class/powercap/*rapl*/energy_uj; do
+    [ -e "$counter" ] && chgrp root "$counter" && chmod 0400 "$counter"
+  done
   for dev in /sys/bus/usb/devices/*; do
     [ "$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)" = 05e3:0747 ] &&
       udevadm trigger --action=add --parent-match="$dev"
@@ -559,7 +564,8 @@ if [ $oomd_conf = 1 ] || ! systemctl is-active -q systemd-oomd.service; then
 fi
 # What stays root-only, handed to users one connection at a time; nothing runs until something
 # connects. mars-energy.socket: one reading of the energy counters (/etc/mars/energy), at most
-# once a second, for Activity. mars-power.socket: the power mode, the charge limit and the
+# five a second across every reader, for Activity, the power panel, the camera and
+# mars-power-bench. mars-power.socket: the power mode, the charge limit and the
 # firmware switches, written for wheel (/etc/mars/power checks each against what the machine
 # offers), for the power panel. mars-locale.socket: the language and formats, generated and set
 # for wheel (/etc/mars/locale takes only a UTF-8 locale glibc lists), for Settings > Date &

@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use super::apply::NO_ACCESS;
 use super::info::{self, FIRMWARE_SWITCHES, GLYPH_PLUGGED, GLYPHS, GLYPHS_CHARGING, Info, Limit};
 use super::sys::SwitchState;
+use crate::util::package_energy::PackageCounters;
 use crate::util::py;
 use crate::util::{age, charge};
 
@@ -16,16 +17,9 @@ const CPU_LINE_MIN_GAP: Duration = Duration::from_millis(300);
 const TREND_BASELINE_DAYS: i64 = 30;
 const TREND_MIN_AGE_DAYS: i64 = 7;
 
-#[derive(Clone, Copy, Debug)]
 pub(super) struct EnergySample {
-    pub microjoules: i64,
+    pub counters: PackageCounters,
     pub at: f64,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct EnergyReading {
-    pub sample: EnergySample,
-    pub wraps_at: i64,
 }
 
 #[must_use]
@@ -151,33 +145,26 @@ pub(super) fn firmware(switches: &[SwitchState]) -> Vec<Value> {
         .collect()
 }
 
-fn cpu_watts(reading: EnergyReading, last: Option<EnergySample>) -> Option<f64> {
+fn cpu_watts(sample: &EnergySample, last: Option<&EnergySample>) -> Option<f64> {
     let last = last?;
-    let seconds = reading.sample.at - last.at;
+    let seconds = sample.at - last.at;
     if seconds <= CPU_LINE_MIN_GAP.as_secs_f64() {
         return None;
     }
-    let grown = reading.sample.microjoules - last.microjoules;
-    let counter_wrapped = grown < 0;
-    let microjoules = if counter_wrapped {
-        grown + reading.wraps_at
-    } else {
-        grown
-    };
-    Some(microjoules as f64 / 1e6 / seconds)
+    Some(sample.counters.joules_since(&last.counters) / seconds)
 }
 
 pub(super) fn cpu_line(
-    reading: Option<EnergyReading>,
+    sample: Option<EnergySample>,
     temp: Option<f64>,
     last: &mut Option<EnergySample>,
 ) -> String {
     let mut parts = Vec::new();
-    if let Some(reading) = reading {
-        if let Some(watts) = cpu_watts(reading, *last) {
+    if let Some(sample) = sample {
+        if let Some(watts) = cpu_watts(&sample, last.as_ref()) {
             parts.push(format!("{watts:.1} W"));
         }
-        *last = Some(reading.sample);
+        *last = Some(sample);
     }
     if let Some(t) = temp {
         parts.push(format!("{t:.0} °C"));

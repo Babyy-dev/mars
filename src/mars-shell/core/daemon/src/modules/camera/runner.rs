@@ -132,7 +132,7 @@ impl Runner {
         self.stream = task::spawn_blocking(move || StreamState::read(&folder)).await?;
         self.clip_dropped_unless_watched().await;
         let running = self.stream.stream.filter(|_| self.stream.on);
-        let same_stream = self.last_sample.map(|sample| sample.pid()) == running;
+        let same_stream = self.last_sample.as_ref().map(Sample::pid) == running;
         let look = self.looked(running).await?;
         if !same_stream {
             self.last_sample = look.sample;
@@ -147,7 +147,7 @@ impl Runner {
     async fn sampled(&mut self) -> anyhow::Result<()> {
         let running = self.stream.stream.filter(|_| self.stream.on);
         let look = self.looked(running).await?;
-        match (look.sample, self.last_sample) {
+        match (look.sample, self.last_sample.take()) {
             (Some(now), Some(earlier)) if now.pid() == earlier.pid() => {
                 self.usage = Some(now.usage_since(&earlier, self.ticks_per_second));
                 self.last_sample = Some(now);

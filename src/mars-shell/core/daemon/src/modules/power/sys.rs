@@ -13,6 +13,8 @@ use super::info::{
 };
 use super::profile::ProfileWatch;
 use crate::util::cpu_sensor;
+use crate::util::package_energy;
+use crate::util::package_energy::PackageReading;
 use crate::util::py;
 use crate::util::sysfs;
 use crate::util::xdg;
@@ -30,7 +32,6 @@ pub(super) const CHARGE_START: &str = "charge_control_start_threshold";
 pub(super) const CHARGE_TYPES: &str = "charge_types";
 const FIRMWARE: &str = "sys/class/firmware-attributes/samsung-galaxybook/attributes";
 const TYPEC: &str = "sys/class/typec";
-const RAPL: &str = "sys/class/powercap/intel-rapl:0";
 const LOADAVG: &str = "proc/loadavg";
 const DEEP_SLEEP_MICROSECONDS: &str =
     "sys/devices/system/cpu/cpuidle/low_power_idle_system_residency_us";
@@ -60,12 +61,6 @@ pub(super) struct Charger {
 pub(super) struct SwitchState {
     pub id: &'static str,
     pub on: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct EnergyCounter {
-    pub microjoules: i64,
-    pub wraps_at: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -437,12 +432,8 @@ impl Sys {
     }
 
     #[must_use]
-    pub(super) fn energy(&self) -> Option<EnergyCounter> {
-        let microjoules = sysfs::int(&self.path(RAPL).join("energy_uj"))?;
-        Some(EnergyCounter {
-            microjoules,
-            wraps_at: num(&self.path(RAPL).join("max_energy_range_uj"), 0),
-        })
+    pub(super) fn package_energy(&self) -> Option<PackageReading> {
+        package_energy::read_once(&self.root)
     }
 
     #[must_use]

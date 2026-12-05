@@ -1,12 +1,7 @@
 use std::collections::HashMap;
-use std::fs;
-use std::path::Path;
-
-use crate::util::sysfs;
 
 const PACKAGE_NAME_PREFIX: &str = "package";
 const MMIO_CONTROL_SUFFIX: &str = "-mmio";
-const RAPL_ZONE_MARK: &str = "rapl";
 const MICROJOULES_PER_JOULE: f64 = 1_000_000.0;
 
 #[derive(Clone, Copy)]
@@ -58,43 +53,14 @@ impl Zone {
             },
         })
     }
-
-    fn from_powercap(folder: &Path) -> Option<Zone> {
-        let id = folder.file_name()?.to_str()?.to_owned();
-        let name = sysfs::text(&folder.join("name"))?;
-        let microjoules = u64::try_from(sysfs::int(&folder.join("energy_uj"))?).ok()?;
-        let wraps_at = sysfs::int(&folder.join("max_energy_range_uj"))
-            .and_then(|range| u64::try_from(range).ok())
-            .unwrap_or(0);
-        Some(Zone {
-            id,
-            name,
-            counter: Counter {
-                microjoules,
-                wraps_at,
-            },
-        })
-    }
 }
 
 #[derive(Default)]
-pub(super) struct PackageCounters(HashMap<String, Counter>);
+pub(crate) struct PackageCounters(HashMap<String, Counter>);
 
 impl PackageCounters {
     pub(super) fn from_published(text: &str) -> PackageCounters {
         PackageCounters::from_zones(text.lines().filter_map(Zone::from_published_line).collect())
-    }
-
-    pub(super) fn from_powercap(powercap: &Path) -> PackageCounters {
-        let Ok(entries) = fs::read_dir(powercap) else {
-            return PackageCounters::default();
-        };
-        let zones = entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_name().to_string_lossy().contains(RAPL_ZONE_MARK))
-            .filter_map(|entry| Zone::from_powercap(&entry.path()))
-            .collect();
-        PackageCounters::from_zones(zones)
     }
 
     fn from_zones(zones: Vec<Zone>) -> PackageCounters {
@@ -110,12 +76,12 @@ impl PackageCounters {
     }
 
     #[must_use]
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     #[must_use]
-    pub(super) fn joules_since(&self, earlier: &PackageCounters) -> f64 {
+    pub(crate) fn joules_since(&self, earlier: &PackageCounters) -> f64 {
         let microjoules: u64 = self
             .0
             .iter()

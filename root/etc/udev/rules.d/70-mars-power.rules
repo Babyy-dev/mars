@@ -1,6 +1,7 @@
-# mars-power: let the wheel group write the CPU's energy preference and read the CPU energy
-# counter, so mars-core's power module works without root. The power mode, the charge limit
-# and the firmware switches are not here: mars-power.socket writes those (/etc/mars/power).
+# mars-power: let the wheel group write the CPU's energy preference, so mars-core's power
+# module works without root. The power mode, the charge limit and the firmware switches are
+# not here: mars-power.socket writes those (/etc/mars/power), and the CPU energy counter is
+# read through mars-energy.socket (/etc/mars/energy).
 
 ACTION!="add", GOTO="mars_power_end"
 
@@ -8,13 +9,5 @@ ACTION!="add", GOTO="mars_power_end"
 # raised for a moment on every key press, which is too often to ask root each time.
 SUBSYSTEM=="cpu", \
   RUN+="/bin/sh -c 'f=/sys%p/cpufreq/energy_performance_preference; [ -e $$f ] && chgrp wheel $$f && chmod g+w $$f'"
-
-# Package energy counter, for the power panel's live CPU watts and the camera's
-# watts in mars-core. The kernel makes it root-only because of the Platypus power
-# side channel (CVE-2020-8694); on a single-user laptop letting wheel read it is a
-# fair trade. Activity reads it through mars-energy.socket instead (one reading a
-# second at most, no group needed); this rule goes once those two do the same.
-SUBSYSTEM=="powercap", KERNEL=="intel-rapl:0", \
-  RUN+="/bin/sh -c 'f=/sys%p/energy_uj; [ -e $$f ] && chgrp wheel $$f && chmod g+r $$f'"
 
 LABEL="mars_power_end"

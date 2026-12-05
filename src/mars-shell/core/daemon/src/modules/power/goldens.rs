@@ -1,8 +1,12 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
+use std::io::Write;
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::thread;
+use std::thread::JoinHandle;
 
 use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
@@ -12,9 +16,11 @@ use super::sys::{Charger, SwitchState, Sys};
 use super::view;
 use super::{PanelMemory, Rendered, Want, read_all, render};
 use crate::util::charge::Levels;
+use crate::util::package_energy::published_socket;
 use crate::util::py;
 
 const GOLDENS: &str = include_str!("../../../../goldens/power.jsonl");
+const RECORDED_PACKAGE_ZONE: &str = "sys/class/powercap/intel-rapl:0";
 
 fn tz() -> TimeZone {
     TimeZone::get("Europe/Berlin").unwrap()
@@ -83,6 +89,27 @@ impl World {
         if !health.is_empty() {
             fs::write(self.state().join("power-health.jsonl"), lines(health)).unwrap();
         }
+    }
+}
+
+impl World {
+    fn serve_recorded_package(&self) -> Option<JoinHandle<()>> {
+        let zone = self.root().join(RECORDED_PACKAGE_ZONE);
+        let microjoules = fs::read_to_string(zone.join("energy_uj")).ok()?;
+        let wraps_at =
+            fs::read_to_string(zone.join("max_energy_range_uj")).unwrap_or_else(|_| "0".to_owned());
+        let reply = format!(
+            "intel-rapl:0 package-0 {} {}\n",
+            microjoules.trim(),
+            wraps_at.trim()
+        );
+        let socket = published_socket(&self.root());
+        fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(socket).unwrap();
+        Some(thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.write_all(reply.as_bytes()).unwrap();
+        }))
     }
 }
 
@@ -310,11 +337,7 @@ impl Scenario {
         }
     }
 
-    fn check_step(&mut self, w: &World, step: &Value, tz: &TimeZone) {
-        let at = ReadTime {
-            mono: step["mono"].as_f64().unwrap(),
-            wall: step["wall"].as_f64().unwrap(),
-        };
+    fn build_step(&self, w: &World, step: &Value) {
         w.build(
             &[
                 self.case["base"].as_object().unwrap(),
@@ -324,6 +347,15 @@ impl Scenario {
             self.case["history"].as_array().unwrap(),
             self.case["health"].as_array().unwrap(),
         );
+    }
+
+    fn check_step(&mut self, w: &World, step: &Value, tz: &TimeZone) {
+        let at = ReadTime {
+            mono: step["mono"].as_f64().unwrap(),
+            wall: step["wall"].as_f64().unwrap(),
+        };
+        self.build_step(w, step);
+        let package_service = w.serve_recorded_package();
         let sys = w.sys();
         let want = Want {
             panel: true,
@@ -331,6 +363,9 @@ impl Scenario {
             details: None,
         };
         let r = read_all(&sys, &mut self.eta, want, tz, at);
+        if let Some(service) = package_service {
+            service.join().unwrap();
+        }
         let what = format!(
             "scenario {} at {}: {}",
             self.case["scenario"], at.mono, step["files"]
