@@ -143,7 +143,7 @@ Swipe {
                     maximumLineCount: card.lines
                     elide: Text.ElideRight
                     text: card.note ? card.note.body.replace(/\n/g, "<br>") : ""
-                    onLinkActivated: link => Launch.call("spawn.cmd", { argv: ["xdg-open", link], app: true })
+                    onLinkActivated: link => Launch.call("spawn.open", { uri: link })
                 }
                 NoteActions {
                     width: parent.width

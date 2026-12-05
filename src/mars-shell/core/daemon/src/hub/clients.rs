@@ -25,7 +25,7 @@ impl Hub {
             proto: PROTO,
             build: hub.build.as_str().into(),
             session: hub.session.as_str().into(),
-            profile: hub.profile.into(),
+            profile: hub.profile.name().into(),
             topics: catalog(&hub),
         };
         out.push(line(&welcome));

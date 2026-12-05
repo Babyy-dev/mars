@@ -176,11 +176,7 @@ impl ActivatableApp {
             }
         };
         answered.map_err(|error| {
-            let not_on_the_bus = matches!(
-                &error,
-                CallError::Remote { name, .. } if NOT_ON_THE_BUS.contains(&name.as_str())
-            );
-            if not_on_the_bus {
+            if not_on_the_bus(&error) {
                 ActivationError::NotOnTheBus(error)
             } else {
                 ActivationError::Failed(error)
@@ -201,6 +197,11 @@ fn session_service_folders() -> Vec<PathBuf> {
         .into_iter()
         .map(|dir| dir.join(SERVICES_FOLDER))
         .collect()
+}
+
+#[must_use]
+pub(crate) fn not_on_the_bus(error: &CallError) -> bool {
+    matches!(error, CallError::Remote { name, .. } if NOT_ON_THE_BUS.contains(&name.as_str()))
 }
 
 pub(crate) async fn session() -> zbus::Result<&'static Connection> {

@@ -128,7 +128,7 @@ Popover {
             listPage.adder.text = clipboardLink()
     }
     function getLink(): void {
-        Launch.call("spawn.cmd", { argv: ["xdg-open", googleSettings], app: true }, reply("google"))
+        Launch.call("spawn.open", { uri: googleSettings }, reply("google"))
         awaitingLink = true
         close()
     }

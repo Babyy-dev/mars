@@ -16,6 +16,7 @@ pub(super) mod dynamic_library;
 pub(super) mod exec_line;
 pub(super) mod expiring;
 pub(super) mod file_chooser;
+pub(super) mod file_manager;
 pub(super) mod file_uri;
 pub(super) mod fingerprint;
 pub(super) mod fontconfig;

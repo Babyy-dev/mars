@@ -22,7 +22,7 @@ use commands::Read;
 use opening::{Launch, NO_APP, OpenRequest};
 use search_path::SearchPath;
 pub(super) use terminals::ChosenTerminal;
-pub(super) use uri_opener::AppOpening;
+pub(super) use uri_opener::{AppOpening, Opening, no_app_or_file_manager};
 
 pub(super) struct Handlers;
 
@@ -133,7 +133,7 @@ pub(super) fn chosen_terminal() -> Option<(String, Option<String>)> {
     terminals::chosen_entry()
 }
 
-pub(super) fn default_opening(uri: &str) -> Result<Option<AppOpening>, CmdError> {
+pub(super) fn default_opening(uri: &str) -> Result<Opening, CmdError> {
     uri_opener::default_opening(&read_now()?, uri)
 }
 

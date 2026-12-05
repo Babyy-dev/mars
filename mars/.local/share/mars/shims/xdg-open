@@ -1,8 +1,9 @@
 #!/bin/bash
 # Opens through mars-core (spawn.open), so the app starts in its own scope with a launch
 # placeholder. The xdg-open past this folder on PATH runs instead when the arguments aren't one
-# link or path, when the core isn't running, or when the core can't find what to open (it prints
-# the error itself). mars-core skips this folder too, so neither ever calls back into the other.
+# link or path, or when the core isn't running. What the core refuses is never handed on: that
+# xdg-open picks an app by a file's content, which the core never does. mars-core skips this
+# folder too, so neither ever calls back into the other.
 here=$(cd "${0%/*}" && pwd -P)
 IFS=: read -ra dirs <<<"$PATH"
 PATH=
@@ -26,8 +27,8 @@ refusal=$(mars-core-ctl call spawn.open "$request" 2>&1 >/dev/null)
 case $? in
   0) exit 0 ;;
   1)
-    [[ $refusal == *"spawn.open: not_found"* ]] && exec xdg-open "$@"
     echo "xdg-open: ${refusal#mars-core-ctl: spawn.open: }" >&2
+    [[ $refusal == *"spawn.open: not_found"* ]] && exit 2
     exit 4
     ;;
   *) exec xdg-open "$@" ;;

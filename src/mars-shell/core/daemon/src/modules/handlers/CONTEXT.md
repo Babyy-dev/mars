@@ -45,8 +45,27 @@ field code, which is why such entries are never offered.
 
 `spawn.open` asks `default_opening` (uri_opener.rs) for one URI: an absolute path or a local
 `file://` URI goes by the file's type as above, any other `SCHEME:` by `x-scheme-handler/SCHEME`
-(through the same levels and lineage; such a type has no parents). Text that is neither (a
-relative path) has no default here, and spawn leaves it to the real xdg-open.
+(through the same levels and lineage; such a type has no parents). `file:/x`, `file:///x`,
+`file://localhost/x` and any letter case of the scheme are one local path (util/file_uri.rs).
+The answer is an `Opening`, so what may reach the real xdg-open is a matter of type:
+
+- `App`: the default app, with the path or link.
+- `ShowInFolder`: a file no app opens by default (an unknown ending, a program). spawn asks
+  the file manager on the bus to show it selected in its folder (util/file_manager.rs:
+  `org.freedesktop.FileManager1`, or the dev name the explorer serves outside the live
+  profile). Only when nobody is there to ask does it start the default file manager on the
+  folder, and with none set either it is `no_app`; a file manager that fails or doesn't
+  answer is an error, not a second window. Such a file is never left to the real xdg-open,
+  which picks by content: a web page saved as `received.bin` would reach the browser, and the
+  never-runs rule above would be undone.
+- `UnhandledLink`: a link whose scheme has no default. Only this goes to the real xdg-open.
+
+Text that is neither an absolute path nor a link (a relative path, a `file:` URI of another
+host) is refused with `bad_request`: xdg-open would read it as a file and pick by content. The
+xdg-open shim (mars/.local/share/mars/shims) keeps the same rule: it runs the real xdg-open only
+when the core can't be reached or the arguments aren't one path or link, never because the core
+refused. The shell's own QML opens links with `spawn.open`, never `spawn.cmd ["xdg-open", ...]`,
+which runs whichever xdg-open core's PATH finds first.
 
 ## Writing mimeapps.list
 

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use zbus::Connection;
 
 use super::handlers;
-use super::handlers::{AppOpening, ChosenTerminal};
+use super::handlers::{AppOpening, ChosenTerminal, Opening};
 use super::launch::ActivationLaunch;
 use crate::args;
 use crate::hub::Hub;
@@ -25,6 +25,7 @@ use crate::util::app_scope;
 use crate::util::app_scope::{APP_SLICE, AppScope, AppStartError, Intent};
 use crate::util::desktop;
 use crate::util::desktop::{AppIndex, Entry, StartError};
+use crate::util::file_manager::{self, ShowError};
 use crate::util::user_manager::UserManager;
 use crate::util::xdg;
 
@@ -480,12 +481,29 @@ fn handle(ctx: &Ctx, cmd: Cmd, terminal: &Arc<Mutex<ChosenTerminal>>) {
 }
 
 async fn open(hub: &Hub, uri: String, token: Option<String>) -> Result<(), CmdError> {
-    let asked_uri = uri.clone();
-    let opening = tokio::task::spawn_blocking(move || handlers::default_opening(&asked_uri))
+    let opening = tokio::task::spawn_blocking(move || handlers::default_opening(&uri))
         .await
         .map_err(|error| CmdError::new("failed", error.to_string()))??;
+    let program = match opening {
+        Opening::App(opening) => app_program(opening),
+        Opening::ShowInFolder {
+            file,
+            opened_as,
+            folder,
+        } => {
+            let shown_by = file_manager::bus_name(hub.profile());
+            match file_manager::show_item(shown_by, Path::new(&file), token.as_deref()).await {
+                Ok(()) => return Ok(()),
+                Err(ShowError::Failed(error)) => return Err(CmdError::from(&error)),
+                Err(ShowError::NoFileManager) => app_program(
+                    folder.ok_or_else(|| handlers::no_app_or_file_manager(&opened_as))?,
+                ),
+            }
+        }
+        Opening::UnhandledLink(link) => link_program(link, real_xdg_open)?,
+    };
     let request = Request {
-        program: opening_program(uri, opening, real_xdg_open)?,
+        program,
         cwd: None,
         token,
     };
@@ -496,23 +514,23 @@ fn real_xdg_open() -> Option<PathBuf> {
     util::which_outside(XDG_OPEN, &xdg::home().join(SHIMS))
 }
 
-fn opening_program(
-    uri: String,
-    opening: Option<AppOpening>,
+fn app_program(AppOpening { app, argument }: AppOpening) -> Program {
+    Program::Entry {
+        id: app,
+        action: None,
+        parameter: None,
+        files: vec![argument],
+    }
+}
+
+fn link_program(
+    link: String,
     xdg_open: impl FnOnce() -> Option<PathBuf>,
 ) -> Result<Program, CmdError> {
-    if let Some(AppOpening { app, argument }) = opening {
-        return Ok(Program::Entry {
-            id: app,
-            action: None,
-            parameter: None,
-            files: vec![argument],
-        });
-    }
     let xdg_open = xdg_open()
         .ok_or_else(|| CmdError::new("failed", format!("{XDG_OPEN}: No such file or directory")))?;
     Ok(Program::Command {
-        argv: vec![xdg_open.to_string_lossy().into_owned(), uri],
+        argv: vec![xdg_open.to_string_lossy().into_owned(), link],
         started: Started::as_app(),
     })
 }
@@ -1000,14 +1018,13 @@ mod goldens {
     }
 
     #[test]
-    fn a_uri_opens_in_its_default_app_or_else_through_the_xdg_open_past_the_shim() {
+    fn an_app_opening_becomes_an_entry_and_a_link_goes_to_the_xdg_open_past_the_shim() {
         let opening = AppOpening {
             app: "zen.desktop".into(),
             argument: "https://example.org/".into(),
         };
-        let no_xdg_open = || None;
         assert_eq!(
-            opening_program("https://example.org/".into(), Some(opening), no_xdg_open).unwrap(),
+            app_program(opening),
             Program::Entry {
                 id: "zen.desktop".into(),
                 action: None,
@@ -1016,14 +1033,14 @@ mod goldens {
             }
         );
         assert_eq!(
-            opening_program("weird:thing".into(), None, || Some("/bin/xdg-open".into())).unwrap(),
+            link_program("weird:thing".into(), || Some("/bin/xdg-open".into())).unwrap(),
             Program::Command {
                 argv: vec!["/bin/xdg-open".into(), "weird:thing".into()],
                 started: Started::as_app(),
             }
         );
         assert_eq!(
-            opening_program("weird:thing".into(), None, no_xdg_open)
+            link_program("weird:thing".into(), || None)
                 .unwrap_err()
                 .code,
             "failed"

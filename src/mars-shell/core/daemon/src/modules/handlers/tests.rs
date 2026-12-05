@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::commands::Read;
 use super::opening::{Launch, OpenRequest, launches};
 use super::search_path::SearchPath;
-use super::uri_opener::{AppOpening, Opened, default_opening};
+use super::uri_opener::{AppOpening, Opened, Opening, default_opening};
 use crate::modules::files::mime::MimeDb;
 use crate::util::desktop;
 use crate::util::desktop::AppIndex;
@@ -421,29 +421,37 @@ fn associations_match_what_gio_answers_for_the_same_lists() {
     assert!(differ.is_empty(), "{differ:#?}");
 }
 
-fn opening(app: &str, argument: &str) -> AppOpening {
-    AppOpening {
+const BINARY: &str = "application/octet-stream";
+
+fn opening(app: &str, argument: &str) -> Opening {
+    Opening::App(AppOpening {
         app: app.into(),
         argument: argument.into(),
+    })
+}
+
+fn shown(file: &str, opened_as: &str, folder: Option<(&str, &str)>) -> Opening {
+    Opening::ShowInFolder {
+        file: file.into(),
+        opened_as: opened_as.into(),
+        folder: folder.map(|(app, folder)| AppOpening {
+            app: app.into(),
+            argument: folder.into(),
+        }),
     }
 }
 
 #[test]
 fn a_uri_names_a_file_a_link_or_nothing_openable() {
     assert_eq!(Opened::of("/a b"), Opened::File("/a b".into()));
-    assert_eq!(Opened::of("file:///a%20b"), Opened::File("/a b".into()));
+    for local in ["file:///a%20b", "file://localhost/a%20b", "FILE:/a%20b"] {
+        assert_eq!(Opened::of(local), Opened::File("/a b".into()), "{local}");
+    }
     assert_eq!(
         Opened::of("HTTPS://example.org/"),
         Opened::Link {
             scheme: "https".into(),
             uri: "HTTPS://example.org/".into()
-        }
-    );
-    assert_eq!(
-        Opened::of("file://elsewhere/a"),
-        Opened::Link {
-            scheme: "file".into(),
-            uri: "file://elsewhere/a".into()
         }
     );
     assert_eq!(
@@ -453,7 +461,16 @@ fn a_uri_names_a_file_a_link_or_nothing_openable() {
             uri: "git+ssh://host/repo".into()
         }
     );
-    for unopenable in ["notes.txt", "relative/dir", "1up:x", ":x", "a b:c"] {
+    for unopenable in [
+        "notes.txt",
+        "relative/dir",
+        "~/notes.txt",
+        "file://elsewhere/a",
+        "file:a",
+        "1up:x",
+        ":x",
+        "a b:c",
+    ] {
         assert_eq!(Opened::of(unopenable), Opened::Unknown, "{unopenable}");
     }
 }
@@ -469,25 +486,25 @@ fn a_uri_opens_in_the_default_app_for_its_scheme_or_file_type() {
     let link = "https://example.org/?q=a&b";
     assert_eq!(
         default_opening(&read, link).unwrap(),
-        Some(opening("browser.desktop", link))
+        opening("browser.desktop", link)
     );
     assert_eq!(
         default_opening(&read, "mailto:someone@example.org").unwrap(),
-        Some(opening("mail.desktop", "mailto:someone@example.org"))
+        opening("mail.desktop", "mailto:someone@example.org")
     );
     let notes = world.file("notes.txt");
     assert_eq!(
         default_opening(&read, &notes).unwrap(),
-        Some(opening("editor.desktop", &notes))
+        opening("editor.desktop", &notes)
     );
     assert_eq!(
         default_opening(&read, &format!("file://{notes}")).unwrap(),
-        Some(opening("editor.desktop", &notes))
+        opening("editor.desktop", &notes)
     );
     let folder = world.root.to_string_lossy().into_owned();
     assert_eq!(
         default_opening(&read, &folder).unwrap(),
-        Some(opening("folders.desktop", &folder))
+        opening("folders.desktop", &folder)
     );
 }
 
@@ -501,9 +518,15 @@ fn a_uri_without_a_default_app_or_a_file_is_not_opened_here() {
     let read = world.read();
     assert_eq!(
         default_opening(&read, "gopher://example.org/").unwrap(),
-        None
+        Opening::UnhandledLink("gopher://example.org/".into())
     );
-    assert_eq!(default_opening(&read, "notes.txt").unwrap(), None);
+    for not_absolute in ["notes.txt", "Downloads/received.bin", "file://elsewhere/a"] {
+        assert_eq!(
+            default_opening(&read, not_absolute).unwrap_err().code,
+            "bad_request",
+            "{not_absolute}"
+        );
+    }
     let missing = world.root.join("missing.txt");
     assert_eq!(
         default_opening(&read, &missing.to_string_lossy())
@@ -513,8 +536,50 @@ fn a_uri_without_a_default_app_or_a_file_is_not_opened_here() {
     );
     assert_eq!(
         default_opening(&read, "steam://run/1").unwrap(),
-        Some(opening("runner.desktop", "steam://run/1"))
+        opening("runner.desktop", "steam://run/1")
     );
+}
+
+#[test]
+fn a_file_no_app_opens_shows_its_folder_and_is_never_left_to_xdg_open() {
+    let world = World::new("uri-folder");
+    world.app("browser.desktop", "MimeType=text/html;");
+    world.app("folders.desktop", "MimeType=inode/directory;");
+    world.app("runner.desktop", "MimeType=application/x-executable;");
+    let read = world.read();
+    let folder = world.root.to_string_lossy().into_owned();
+    let page_named_as_data = world.file("received.bin");
+    fs::write(&page_named_as_data, "<!DOCTYPE html><html></html>").unwrap();
+    let shown_page = shown(&page_named_as_data, BINARY, Some(("folders.desktop", &folder)));
+    for uri in [
+        page_named_as_data.clone(),
+        format!("file://localhost{page_named_as_data}"),
+        format!("FILE:{page_named_as_data}"),
+    ] {
+        assert_eq!(default_opening(&read, &uri).unwrap(), shown_page, "{uri}");
+    }
+    let program = world.file("tool.appimage");
+    assert_eq!(
+        default_opening(&read, &format!("file://{program}")).unwrap(),
+        shown(&program, "application/vnd.appimage", Some(("folders.desktop", &folder)))
+    );
+    assert_eq!(
+        default_opening(&read, &folder).unwrap(),
+        opening("folders.desktop", &folder)
+    );
+}
+
+#[test]
+fn a_file_no_app_opens_is_still_shown_when_no_app_is_set_for_folders() {
+    let world = World::new("uri-no-folders");
+    let read = world.read();
+    let unknown = world.file("received.bin");
+    let folder = world.root.to_string_lossy().into_owned();
+    assert_eq!(
+        default_opening(&read, &unknown).unwrap(),
+        shown(&unknown, BINARY, None)
+    );
+    assert_eq!(default_opening(&read, &folder).unwrap_err().code, "no_app");
 }
 
 #[test]

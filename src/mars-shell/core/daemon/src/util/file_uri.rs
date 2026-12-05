@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use mars_fetch::http::{self, Quoting};
 
-const FILE_SCHEME: &str = "file://";
+const FILE_URI_PREFIX: &str = "file://";
+const FILE_SCHEME_PREFIX: &str = "file:";
+const AUTHORITY_MARK: &str = "//";
 const LOCAL_HOST: &str = "localhost";
 
 #[must_use]
@@ -42,13 +44,24 @@ fn local_path_bytes(after_scheme: &str) -> Option<Vec<u8>> {
         after_scheme
     } else {
         let (host, _) = after_scheme.split_once('/')?;
-        if host != LOCAL_HOST {
+        if !host.eq_ignore_ascii_case(LOCAL_HOST) {
             return None;
         }
         &after_scheme[host.len()..]
     };
     let path = with_slash.split(['?', '#']).next().unwrap_or_default();
     Some(percent_decode(path))
+}
+
+fn without_file_scheme(uri: &str) -> Option<&str> {
+    let (scheme, rest) = uri.split_at_checked(FILE_SCHEME_PREFIX.len())?;
+    if !scheme.eq_ignore_ascii_case(FILE_SCHEME_PREFIX) {
+        return None;
+    }
+    match rest.strip_prefix(AUTHORITY_MARK) {
+        Some(after_mark) => Some(after_mark),
+        None => rest.starts_with('/').then_some(rest),
+    }
 }
 
 #[must_use]
@@ -58,19 +71,19 @@ pub(crate) fn path(after_scheme: &str) -> Option<String> {
 
 #[must_use]
 pub(crate) fn uri_path(uri: &str) -> Option<String> {
-    path(uri.strip_prefix(FILE_SCHEME)?)
+    path(without_file_scheme(uri)?)
 }
 
 #[must_use]
 pub(crate) fn uri_path_buf(uri: &str) -> Option<PathBuf> {
-    let bytes = local_path_bytes(uri.strip_prefix(FILE_SCHEME)?)?;
+    let bytes = local_path_bytes(without_file_scheme(uri)?)?;
     Some(PathBuf::from(OsString::from_vec(bytes)))
 }
 
 #[must_use]
 pub(crate) fn uri_of_path(path: &Path) -> String {
     format!(
-        "{FILE_SCHEME}{}",
+        "{FILE_URI_PREFIX}{}",
         http::quote_bytes(path.as_os_str().as_bytes(), Quoting::FileUri)
     )
 }
@@ -97,6 +110,15 @@ mod tests {
         assert_eq!(uri_path("file:///home/a%20b").as_deref(), Some("/home/a b"));
         assert_eq!(uri_path("file://localhost/x").as_deref(), Some("/x"));
         assert_eq!(uri_path("file://other/x"), None);
+        assert_eq!(uri_path("file:/x%20y").as_deref(), Some("/x y"));
+        assert_eq!(uri_path("FILE:///x").as_deref(), Some("/x"));
+        assert_eq!(uri_path("FILE://LOCALHOST/x").as_deref(), Some("/x"));
+        assert_eq!(uri_path("file:"), None);
+        assert_eq!(uri_path("file://"), None);
+        assert_eq!(uri_path("fil\u{e9}:/x"), None);
+        assert_eq!(uri_path("file:x"), None);
+        assert_eq!(uri_path("file://x"), None);
+        assert_eq!(uri_path("files:///x"), None);
         assert_eq!(uri_path("https://x/y"), None);
     }
 

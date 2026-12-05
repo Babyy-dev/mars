@@ -11,12 +11,13 @@ use super::held_ui_event::HeldUiEvent;
 use super::prompts;
 use super::topic::{Topic, snapshot};
 use crate::mailbox::{Caller, Cmd, Mailbox, Reply};
+use crate::options::Profile;
 
 pub(crate) type Shown = Arc<BTreeSet<String>>;
 
 pub(super) struct Inner {
     pub(super) session: String,
-    pub(super) profile: &'static str,
+    pub(super) profile: Profile,
     pub(super) build: String,
     pub(super) topics: BTreeMap<String, Topic>,
     pub(super) families: BTreeMap<String, (Kind, String)>,

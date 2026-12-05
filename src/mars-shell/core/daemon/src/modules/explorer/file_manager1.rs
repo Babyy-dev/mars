@@ -15,12 +15,10 @@ use crate::module::Ctx;
 use crate::modules::files::places;
 use crate::modules::theme::settings_file;
 use crate::options::Profile;
+use crate::util::file_manager::{self, PATH};
 use crate::util::file_uri;
 use crate::util::wire_path::wire_path;
 
-const PATH: &str = "/org/freedesktop/FileManager1";
-const LIVE_NAME: &str = "org.freedesktop.FileManager1";
-const DEV_NAME: &str = "org.mars.DevFileManager1";
 const GVFS_PROBE: Duration = Duration::from_secs(2);
 
 pub(super) struct Served {
@@ -56,13 +54,12 @@ fn taken_or_waiting(name: &str, owned: bool) -> String {
 }
 
 fn wanted_name(ctx: &Ctx) -> Option<&'static str> {
-    if ctx.opts.profile != Profile::Live {
-        return Some(DEV_NAME);
-    }
-    settings_file::settings_or_default(&settings_file::settings_path())
-        .files
-        .file_manager
-        .then_some(LIVE_NAME)
+    let profile = ctx.opts.profile;
+    let ours = profile != Profile::Live
+        || settings_file::settings_or_default(&settings_file::settings_path())
+            .files
+            .file_manager;
+    ours.then(|| file_manager::bus_name(profile))
 }
 
 pub(super) async fn served(ctx: &Ctx) -> Option<Served> {

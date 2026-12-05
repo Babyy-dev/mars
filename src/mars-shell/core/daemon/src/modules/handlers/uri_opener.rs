@@ -1,9 +1,15 @@
+use std::path::Path;
+
+use serde_json::json;
+
 use super::commands::Read;
-use super::opening::type_of;
+use super::opening::{NO_APP, type_of};
 use crate::mailbox::CmdError;
+use crate::modules::files::mime;
 use crate::util::file_uri;
 
 const SCHEME_HANDLER: &str = "x-scheme-handler/";
+const FILE_SCHEME: &str = "file";
 const SCHEME_END: char = ':';
 const SCHEME_MARKS: [char; 3] = ['+', '-', '.'];
 
@@ -11,6 +17,17 @@ const SCHEME_MARKS: [char; 3] = ['+', '-', '.'];
 pub(crate) struct AppOpening {
     pub app: String,
     pub argument: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Opening {
+    App(AppOpening),
+    ShowInFolder {
+        file: String,
+        opened_as: String,
+        folder: Option<AppOpening>,
+    },
+    UnhandledLink(String),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,12 +46,12 @@ impl Opened {
         if let Some(path) = file_uri::uri_path(uri) {
             return Opened::File(path);
         }
-        match scheme_of(uri) {
-            Some(scheme) => Opened::Link {
-                scheme: scheme.to_ascii_lowercase(),
+        match scheme_of(uri).map(str::to_ascii_lowercase) {
+            Some(scheme) if scheme != FILE_SCHEME => Opened::Link {
+                scheme,
                 uri: uri.to_string(),
             },
-            None => Opened::Unknown,
+            _ => Opened::Unknown,
         }
     }
 }
@@ -47,12 +64,56 @@ fn scheme_of(uri: &str) -> Option<&str> {
     (starts_with_letter && rest_allowed).then_some(scheme)
 }
 
-pub(super) fn default_opening(read: &Read, uri: &str) -> Result<Option<AppOpening>, CmdError> {
-    let (mime, argument) = match Opened::of(uri) {
-        Opened::File(path) => (type_of(&read.types, &path)?.to_string(), path),
-        Opened::Link { scheme, uri } => (format!("{SCHEME_HANDLER}{scheme}"), uri),
-        Opened::Unknown => return Ok(None),
-    };
-    let (_, choices) = read.opening_choices(&mime);
-    Ok(choices.default.map(|app| AppOpening { app, argument }))
+pub(super) fn default_opening(read: &Read, uri: &str) -> Result<Opening, CmdError> {
+    match Opened::of(uri) {
+        Opened::File(path) => file_opening(read, path),
+        Opened::Link { scheme, uri } => {
+            let handler = format!("{SCHEME_HANDLER}{scheme}");
+            Ok(match default_app(read, &handler) {
+                Some(app) => Opening::App(AppOpening { app, argument: uri }),
+                None => Opening::UnhandledLink(uri),
+            })
+        }
+        Opened::Unknown => Err(CmdError::bad_request(format!(
+            "{uri} is neither an absolute path nor a link"
+        ))),
+    }
+}
+
+fn file_opening(read: &Read, path: String) -> Result<Opening, CmdError> {
+    let (opened_as, choices) = read.opening_choices(type_of(&read.types, &path)?);
+    if let Some(app) = choices.default {
+        return Ok(Opening::App(AppOpening {
+            app,
+            argument: path,
+        }));
+    }
+    let nothing_opens = || no_app(&opened_as, format!("no app opens {opened_as}"));
+    if opened_as == mime::FOLDER {
+        return Err(nothing_opens());
+    }
+    let folder = Path::new(&path).parent().ok_or_else(nothing_opens)?;
+    let folder = default_app(read, mime::FOLDER).map(|app| AppOpening {
+        app,
+        argument: folder.to_string_lossy().into_owned(),
+    });
+    Ok(Opening::ShowInFolder {
+        file: path,
+        opened_as,
+        folder,
+    })
+}
+
+#[must_use]
+pub(crate) fn no_app_or_file_manager(opened_as: &str) -> CmdError {
+    let message = format!("no app opens {opened_as}, and no file manager shows its folder");
+    no_app(opened_as, message)
+}
+
+fn no_app(opened_as: &str, message: String) -> CmdError {
+    CmdError::new(NO_APP, message).with_detail(json!({"mimes": [opened_as]}))
+}
+
+fn default_app(read: &Read, mime: &str) -> Option<String> {
+    read.opening_choices(mime).1.default
 }

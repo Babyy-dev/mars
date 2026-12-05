@@ -12,7 +12,7 @@ use super::inner::{Inner, Shown};
 use super::prompts;
 use super::topic::Topic;
 use crate::mailbox::Mailbox;
-use crate::options::Options;
+use crate::options::{Options, Profile};
 
 #[derive(Clone)]
 pub(crate) struct Hub(pub(super) Arc<Mutex<Inner>>);
@@ -21,7 +21,7 @@ impl Hub {
     pub(crate) fn new(opts: &Options) -> Hub {
         Hub(Arc::new(Mutex::new(Inner {
             session: crate::util::random_hex(),
-            profile: opts.profile.name(),
+            profile: opts.profile,
             build: build_id().to_string(),
             topics: BTreeMap::new(),
             families: BTreeMap::new(),
@@ -36,6 +36,11 @@ impl Hub {
             prompts: prompts::Prompts::default(),
             followers: Vec::new(),
         })))
+    }
+
+    #[must_use]
+    pub(crate) fn profile(&self) -> Profile {
+        self.lock().profile
     }
 
     pub(super) fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -69,7 +74,7 @@ impl Hub {
         }
         let (profile, build) = {
             let hub = self.lock();
-            (hub.profile, hub.build.clone())
+            (hub.profile.name(), hub.build.clone())
         };
         self.set_state(
             "core.info",
