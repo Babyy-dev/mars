@@ -26,10 +26,16 @@ Facts the code can't show:
   session it came from (`Core.session`, new with each core) and forgotten with it. Not
   `Topic.ready`: it only drops after the link has been down a second, and a core restart can be
   quicker.
-- Apps' "Default apps" is `handlers.roles` (no topic: read when the page is made, when Core
-  connects again and after each pick, which holds in a `HeldPick` until that answer has it), in
-  core's order; the page only names the roles it knows. Each role's failure is its own
-  `runFor` thing. The pick menu shows each app's icon (SettingsRow pick options' fourth item).
+- Apps' "Default apps" follows the `handlers.defaults` topic, so a default an app sets for
+  itself shows while the page is open; rows in core's order, the page only names the roles it
+  knows, made by index so a republish doesn't remake a row mid-pick. A pick holds in a
+  `HeldPick` until the topic has it; each role's failure is its own `runFor` thing. The pick
+  menu shows each app's icon (SettingsRow pick options' fourth item). A role's app shows even
+  when it isn't among the choices (a chosen terminal that is NoDisplay); one with `installed: false` reads "Not installed"; no
+  app and no choices is "None installed", disabled. A role whose other types open elsewhere (`elsewhere`) says
+  "Some images open in X" (one app) or "… in other apps", and its menu ends with "Use X for all
+  images": `handlers.set_role` with the current app, held (a second `HeldPick`, on "`elsewhere`
+  is empty") until the topic shows no other app or the call fails, so the line never flashes back.
 - `settings.page` may carry `row`, a row's or header's title as shown (`SettingsPage.reveal`).
   Each tick after layout it looks for the first visible item with that title; found, it scrolls
   there and flashes it once, then keeps it in view while the content's height still changes
@@ -109,6 +115,8 @@ Facts the code can't show:
 
 ## Apps
 
+- The Zen switches sit under "Zen", not "Browser": they theme that one app, whichever browser is
+  the default.
 - A switch saves and applies at once (`apps.browser`), as Sounds' picks do; no trial, no Save bar.
   The switch holds the flip until the topic has it (`HeldPick`).
 - Translucent's words say the window changes fully only at the browser's next start: Zen makes
@@ -117,6 +125,13 @@ Facts the code can't show:
   site. A site row keeps its own switch while Websites is off, so turning Websites back on
   restores each site as it was. The rows are made by index, so a topic update during a toggle
   doesn't remake the switch.
+- Open at login (`OpenAtLoginGroup`, core `startup`, INTERFACE 3.1o2) follows the topic
+  `startup.entries`, so an app that adds itself shows while the page is open, and so does each
+  of the page's own changes; it never asks for the list itself. Rows by index; a row's
+  switch and Remove are its own `runFor` thing. Remove shows only for core's `removable`. Its
+  dialog (`AddStartupAppDialog`) lists `startup.apps` fresh on each open and calls core itself,
+  showing a failure in its own line. Mars's own daemons are not listed here: "Mars services"
+  opens Activity (`settings.open`), which switches them.
 
 ## Terminal
 
@@ -330,6 +345,19 @@ line, "Label: value", on the clipboard (`clipboard.copy`, logged as Commands' co
   `pair_asked`). A "Play its sound on this laptop" switch follows it when `bluetooth_paired`
   (`arrangement.device {id, bluetooth_audio}`, shows `bluetooth_audio`). All wording comes from
   core.
+- Night Light (`NightLightGroup`) sits under the screen's groups and is the same for every
+  screen: the `display` topic's `nightlight` (core display/CONTEXT.md, INTERFACE 3.10). The
+  switch's sub is core's `stated` ("On until sunrise (06:18)", "Off"); greyed while the daemon
+  isn't running (feature off in Activity), with a line saying so.
+  Schedule, From and To hold their pick until the topic has it (`HeldPick`); From and To show
+  only for Custom, in half hours (a saved off-grid time is added; each leaves out the other's time, as core
+  refuses From = To), in `Format.timePattern`, so
+  they follow `[clock] hours24`. Sunset to Sunrise is left out while `place_known` is false (a
+  zone such as UTC), and a "Time zone" row opens Date & Language instead; chosen, its sub shows
+  today's sun times and the zone's city, so a zone wider than its city's sun is visible.
+  Warmth runs right = warmer (the slider's values are minus the kelvin) over the topic's
+  `warmth_min`-`warmth_max` (core's accepted range, the one source): `preview` while a drag
+  rests (`display.nightlight_preview`, the daemon holds it 2 s), saved on let-go.
 
 ## Phones & Tablets
 

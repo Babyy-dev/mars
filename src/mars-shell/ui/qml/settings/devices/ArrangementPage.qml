@@ -16,6 +16,16 @@ SettingsPage {
                                  ?? things.find(entry => entry.use === "main") ?? null
     property string picked
     property bool answered: false
+    readonly property string allDisplaysReach: "Applies to all mirrored and extended displays."
+    readonly property Component allDisplaysNote: Component {
+        Column {
+            padding: Tokens.pad
+            Txt {
+                role: "sub"
+                text: page.allDisplaysReach
+            }
+        }
+    }
 
     function goingBack(): string {
         const left = trying ? trying.left : 0
@@ -83,6 +93,25 @@ SettingsPage {
         things: page.things
         backlight: page.backlight
         wallpaper: wallpaperTopic.data
+        menu: rowMenu
+        act: page.run
+    }
+    Header {
+        text: "All Displays"
+        trail: Component {
+            GlyphButton {
+                id: reachButton
+                glyph: Tokens.glyphInfo
+                tip: page.allDisplaysReach
+                onClicked: {
+                    rowMenu.overChoices = page.allDisplaysNote
+                    rowMenu.under(reachButton, [], "")
+                }
+            }
+        }
+    }
+    NightLightGroup {
+        night: displayTopic.data.nightlight ?? ({})
         menu: rowMenu
         act: page.run
     }

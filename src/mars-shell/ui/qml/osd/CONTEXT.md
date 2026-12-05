@@ -13,3 +13,5 @@
 - It can be touched: dragging past the bar's end stretches the pill after the pointer (a key's
   push stretches it with a kick); dragging a muted volume up unmutes.
 - The window has no output: the compositor puts it on the focused one each time it appears.
+- A message may carry `detail`, a second, quieter line under its text (the night light's
+  "Until sunrise"); the two lines sit centred in the pill together.

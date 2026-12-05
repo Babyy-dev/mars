@@ -52,14 +52,24 @@ Item {
         text: Math.round(Math.min(1, Math.max(0, content.barValue)) * (content.status ? content.status.top : 1) * 100)
         color: Theme.alpha(Theme.fg, Tokens.osdNumberAlpha - Tokens.osdMutedNumberDrop * content.muteShare)
     }
-    Txt {
+    Column {
         visible: !content.level
         x: Tokens.osdBarStart
+        y: (content.height - height) / 2
         width: content.width - Tokens.osdTextEnd - Tokens.osdBarStart
-        height: content.height
-        role: "strong"
-        elide: Text.ElideRight
-        text: content.status && content.status.text ? content.status.text : ""
-        color: Theme.alpha(Theme.fg, Tokens.osdTextAlpha)
+        Txt {
+            width: parent.width
+            role: "strong"
+            elide: Text.ElideRight
+            text: content.status && content.status.text ? content.status.text : ""
+            color: Theme.alpha(Theme.fg, Tokens.osdTextAlpha)
+        }
+        Txt {
+            width: parent.width
+            visible: text !== ""
+            role: "sub"
+            elide: Text.ElideRight
+            text: content.status && content.status.detail ? content.status.detail : ""
+        }
     }
 }
