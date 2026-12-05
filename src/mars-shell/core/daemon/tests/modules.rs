@@ -92,10 +92,10 @@ fn fake_hypr(run: &Path, sig: &str) -> FakeHypr {
             let mut buf = [0u8; 256];
             let n = s.read(&mut buf).unwrap_or(0);
             let ask = String::from_utf8_lossy(&buf[..n]).to_string();
-            let what = ask
-                .strip_prefix("j/")
-                .expect("only j/ queries reach Hyprland")
-                .to_string();
+            let Some(what) = ask.strip_prefix("j/").map(str::to_string) else {
+                send_if_connected(&mut s, "ok");
+                continue;
+            };
             if what == "workspaces" {
                 q.fetch_add(1, Ordering::SeqCst);
             }
