@@ -6,6 +6,7 @@ mod goldens;
 mod hotspot;
 mod portal;
 mod signal;
+pub(super) mod uplink;
 pub(super) mod view;
 
 use std::collections::{BTreeMap, HashMap};
@@ -37,6 +38,7 @@ use agent::{AGENT_PATH, Agent, AgentRequest};
 use doorbell::Doorbell;
 use mars_fetch::http::{self, Http};
 use signal::{SIGNAL_AGENT_PATH, SignalLevels};
+use uplink::{Uplink, UplinkWatch};
 
 const LINK_REFRESH_MAIN: Duration = Duration::from_secs(6);
 const LINK_REFRESH_DETAILS: Duration = Duration::from_secs(2);
@@ -243,6 +245,8 @@ struct Watcher {
     signal: SignalLevels,
     doorbell: Option<Doorbell>,
     doorbell_news: UnboundedReceiver<doorbell::News>,
+    uplink: Uplink,
+    uplink_watch: UplinkWatch,
 }
 
 impl Watcher {
@@ -266,6 +270,7 @@ impl Watcher {
         }
         let (finished_tx, finished) = mpsc::unbounded_channel();
         let (portal_answers, portal_heard) = mpsc::unbounded_channel();
+        let uplink_watch = UplinkWatch::follow(&ctx, conn.clone());
         Ok(Watcher {
             ctx,
             conn,
@@ -295,6 +300,8 @@ impl Watcher {
             signal,
             doorbell,
             doorbell_news,
+            uplink: Uplink::default(),
+            uplink_watch,
         })
     }
 
@@ -348,6 +355,7 @@ impl Watcher {
                 Some(request) = self.agent_requests.recv() => self.agent_asks(request).await,
                 Some(news) = self.signal.news.recv() => self.signal_heard(news).await,
                 Some(news) = self.doorbell_news.recv() => self.doorbell_heard(news).await,
+                Some(uplink) = self.uplink_watch.news.recv() => self.uplink_changed(uplink).await,
                 () = sleep_until(self.acting.next_expiry()) => {
                     self.acting.expire(Instant::now());
                     self.publish().await;
@@ -550,7 +558,12 @@ impl Watcher {
         let on = self.hotspot_on();
         self.ctx.state(
             "wifi.bar",
-            view::bar(self.objs.as_ref(), on, self.signal.bars_by_station()),
+            view::bar(
+                self.objs.as_ref(),
+                on,
+                self.signal.bars_by_station(),
+                self.uplink,
+            ),
         );
         let settings = hotspot::settings().await;
         let pending = if on {

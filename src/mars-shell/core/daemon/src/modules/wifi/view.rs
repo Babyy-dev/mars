@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use jiff::Timestamp;
 use serde_json::{Map, Value, json};
 
+use super::uplink::Uplink;
 use crate::util::objmgr::Objects;
 use crate::util::py::{self, floordiv, modulo};
 
@@ -34,6 +35,7 @@ const SIGNAL: [&str; 5] = [
 const GLYPH_OFF: &str = "\u{F092E}";
 const GLYPH_WAIT: &str = "\u{F092B}";
 const GLYPH_HOTSPOT: &str = "\u{F0003}";
+const GLYPH_WIRED: &str = "\u{F0200}";
 
 pub(super) fn bars(dbm: Option<f64>) -> usize {
     let Some(dbm) = dbm else { return 0 };
@@ -543,6 +545,7 @@ pub(crate) fn bar(
     objs: Option<&Objects>,
     hotspot_on: bool,
     bars_by_station: &HashMap<String, usize>,
+    uplink: Uplink,
 ) -> Value {
     let first = |iface: &str| {
         objs.and_then(|o| {
@@ -585,6 +588,8 @@ pub(crate) fn bar(
             GLYPH_HOTSPOT.to_string(),
             "Personal Hotspot is on".to_string(),
         )
+    } else if uplink == Uplink::Cable {
+        (GLYPH_WIRED.to_string(), "Ethernet".to_string())
     } else {
         match kind {
             "connected" => (
@@ -601,4 +606,24 @@ pub(crate) fn bar(
         }
     };
     json!({"kind": kind, "name": name, "bars": bars, "hotspot": hotspot_on, "glyph": glyph, "tooltip": tip})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cable_carrying_traffic_shows_in_the_bar_while_wifi_keeps_its_own_kind() {
+        let on_cable = bar(None, false, &HashMap::new(), Uplink::Cable);
+        let off_cable = bar(None, false, &HashMap::new(), Uplink::Other);
+        assert_eq!(on_cable["kind"], off_cable["kind"]);
+        assert_eq!(on_cable["tooltip"], "Ethernet");
+        assert_ne!(on_cable["glyph"], off_cable["glyph"]);
+    }
+
+    #[test]
+    fn the_hotspot_outranks_a_cable_in_the_bar() {
+        let sharing = bar(None, true, &HashMap::new(), Uplink::Cable);
+        assert_eq!(sharing["tooltip"], "Personal Hotspot is on");
+    }
 }

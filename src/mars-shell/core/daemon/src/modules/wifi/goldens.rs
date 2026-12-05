@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Map, Value, json};
 
+use super::uplink::Uplink;
 use super::view;
 use crate::util::objmgr::Objects;
 
@@ -199,7 +200,7 @@ fn check_saved(sc: &Scenario, saved: &[Value]) {
 fn check_bar(sc: &Scenario, objs: Option<&Objects>) {
     let st = sc.state;
     let hotspot_on = st["hs_file"].get("state").and_then(Value::as_str) == Some("on");
-    let b = view::bar(objs, hotspot_on, &HashMap::new());
+    let b = view::bar(objs, hotspot_on, &HashMap::new(), Uplink::Other);
     let got = json!({"kind": b["kind"], "name": b["name"], "bars": b["bars"], "hotspot": b["hotspot"], "glyph": b["glyph"], "tip": b["tooltip"]});
     assert_eq!(got, st["bar"], "bar, {}", sc.what);
 }

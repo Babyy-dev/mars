@@ -308,6 +308,7 @@ mod tests {
     use crate::modules::launcher::settings::Sources;
     use crate::modules::launcher::things::Thing;
     use crate::modules::wifi;
+    use crate::modules::wifi::uplink::Uplink;
     use crate::util::objmgr::Objects;
 
     const GOLDENS: &str = include_str!("../../../../goldens/launcher.jsonl");
@@ -384,10 +385,8 @@ mod tests {
                 "wifi.networks".into(),
                 Value::Array(rows.into_iter().map(state).collect()),
             );
-            t.insert(
-                "wifi.bar".into(),
-                state(wifi::view::bar(Some(&o), hotspot_on, &HashMap::new())),
-            );
+            let bar = wifi::view::bar(Some(&o), hotspot_on, &HashMap::new(), Uplink::Other);
+            t.insert("wifi.bar".into(), state(bar));
         }
     }
 

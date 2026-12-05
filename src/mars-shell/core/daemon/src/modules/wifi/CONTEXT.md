@@ -62,6 +62,22 @@ again after iwd restarts or releases it. iwd calls `Changed(station, level)` onl
 signal crosses a floor; level 0 is the strongest band, so bars are 4 minus the level. Nothing
 polls: until iwd first says, and in a dev core, a joined network shows 4 bars.
 
+## A cable in the bar (uplink.rs)
+
+The bar's Network source shows a cable when a cable carries the traffic: the link holding the
+cheapest default route in the main table (networkd's metrics: 100 for a cable, 600 for Wi-Fi;
+wg-quick's default sits in its own table, so a VPN keeps showing what is under it). A cable to
+a machine with no gateway has no default route, so Wi-Fi stays the one shown. A cable is a
+link of `Type` `ether` with no `Kind` (bridges, veth and other virtual links have one).
+networkd decides addresses and routes, so it is what is asked: `Manager.Describe`
+(NO_AUTO_START, so a machine without networkd never starts it), again on every
+`PropertiesChanged` under `/org/freedesktop/network1` (what is already queued is one ask).
+Only `glyph` and `tooltip` of `wifi.bar` change; `kind`, `name` and `bars` stay Wi-Fi's own,
+because `vpn` and the launcher read them as Wi-Fi's state. The hotspot's glyph still comes first.
+
+zbus can't check a well-known sender on its side, so networkd's signals reach every match rule
+on the same connection. `objmgr::mirror` keeps only what iwd's current owner sent.
+
 ## The doorbell (doorbell.rs)
 
 While approval is on, a device that joins with the main password waits in state.json's
