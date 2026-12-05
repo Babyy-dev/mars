@@ -65,7 +65,6 @@ namespace mars_fling2snap {
         };
 
         struct SLifting {
-            bool                      started = false;
             std::vector<SLift>        lifts;
             Clock::time_point         stepped;
             uint64_t                  frame           = 0;
@@ -484,12 +483,8 @@ namespace mars_fling2snap {
 
     }
 
-    void liftStart() {
-        lifting.started = g_pHyprRenderer && g_pDecorationPositioner && g_pEventLoopManager;
-    }
-
     void liftBegin(const PHLWINDOW& w, const Vector2D& grabGlobal) {
-        if (!lifting.started || !w)
+        if (!w)
             return;
         const CBox MAIN = drawnMainBox(w);
         if (MAIN.w < 1 || MAIN.h < 1)
@@ -533,7 +528,6 @@ namespace mars_fling2snap {
     }
 
     void liftShutdown() {
-        lifting.started = false;
         for (const auto& lift : lifting.lifts)
             damageEverywhere(lift.drawn, nullptr);
         lifting.lifts.clear();

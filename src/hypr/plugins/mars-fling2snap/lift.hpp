@@ -4,7 +4,6 @@
 
 namespace mars_fling2snap {
 
-    void liftStart();
     void liftBegin(const PHLWINDOW& w, const Vector2D& grabGlobal);
     void liftEnd(const PHLWINDOW& w);
     void liftForget(const PHLWINDOW& w);

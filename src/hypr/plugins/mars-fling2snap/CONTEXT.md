@@ -162,7 +162,10 @@ extra shadow (offset 0,8, range 24, the window's rounding and rounding power) is
 with `decoration:shadow:color` at 45% of the theme colour's own alpha times the lift's
 strength. At scale exactly 1 nothing is added: Hyprland draws the window untouched. The
 render listeners exist only while a lift exists; `liftShutdown()` also drops our queued
-pass elements from `IHyprRenderer::context()`.
+pass elements from `IHyprRenderer::context()`. Hyprland empties the pass after every frame,
+so this matters only when the plugin turns off while a frame is being built (an error in
+the stage listener): a scale element queued without its restore would scale every window
+drawn after it in that frame.
 
 ## Parked windows (`park.cpp`)
 
@@ -254,8 +257,11 @@ Medium / Far, 0.18 / 0.30 / 0.45) and every other option are read at each releas
 change applies to the next throw. Off = `uninstall()`: unhook the three hooks, drop window
 listeners and pointer sampling, restore every glide's config and end callback, forget
 parked windows, `liftShutdown()`. On = `install()`: `mars_hypr::hookAll` (a failure removes
-all three for good: the plugin turns off until reloaded), listen, `liftStart()` (without a
-renderer throwing works without the lift).
+all three for good: the plugin turns off until reloaded), listen. Nothing is checked or
+cached from Hyprland's managers at install: a plugin the config loads at startup runs
+`PLUGIN_INIT` inside `initManagers`, before the decoration positioner and the cursor
+manager exist, and a value taken then stays wrong for the session (it once kept the lift off
+for every login). Read them when used; a drag can't start before they exist.
 
 Every hook, listener and callback body runs in `guarded()`. An exception calls
 `disableAfterError()` → `mars_hypr::turnOffAfterError`: `g_broken`, `uninstall()`, one

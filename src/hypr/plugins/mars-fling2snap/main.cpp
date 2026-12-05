@@ -207,7 +207,6 @@ namespace mars_fling2snap {
         if (!hookDragsAndArea())
             return false;
         listenToWindows();
-        liftStart();
         g_installed = true;
         return true;
     }
