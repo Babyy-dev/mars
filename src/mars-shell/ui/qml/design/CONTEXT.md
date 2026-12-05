@@ -184,6 +184,15 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   `saveBarShown` (SettingsApp binds it). Also the top margin and the scroll box (`scroller`,
   `reach`, `endReached`, `listShown`).
 - MultilineField: no scrollbar. It draws its own caret blink; the input's own is hidden.
+- KeyRecorder records one key combo (Settings > Shortcuts, its add dialog). It only reports
+  `pressed(modifiers, keycode)` (SUPER/CTRL/ALT/SHIFT, the xkb keycode; 0 with `modifiersOnly`)
+  and `cancelled()`: core names the key and decides if it is allowed, so the owner holds
+  `recording` and ends it after core's answer. It cancels only on a loss (bare Escape, focus,
+  window activation, being hidden), never on a `recording` change, which would write back into
+  the owner's binding; stopping hands focus back to what had it. While recording it holds a
+  `KeyGrab` and accepts every ShortcutOverride (Tab, window `Shortcut`s like TextZoomKeys').
+  QtWayland reports modifiers as they were before the key event, so the modifier keys' own
+  bits are added and taken off by hand; lock and level keys (AltGr, Caps Lock) never end a combo.
 - SettingsRow: its hover fill rounds at a Group's
   ends; an inline-edited title keeps at most half the row. Disabled, only its
   words and value fade (controls fade themselves). Settings pages put rows in a `SettingsGroup`

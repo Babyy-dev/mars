@@ -106,6 +106,9 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   `sub` (or `empty`/`caption`). `ListOrSegmented` shows `choices` as a `ChoiceList` under a
   `Header` (`label`) while `listed`, else as a `Segmented` strip; it fills `room` as a list and
   fits its strip within it.
+- `AppPickList` is the app picker of Settings' add dialogs: search, list, and one line for
+  "none" or a failure (`failure`, the owner's too). `load(verb)` asks core afresh and drops an
+  earlier load's late answer.
 - `GlassRow` is the Glass row of Settings > Windows and Bar & Panels: the choice's sentence and
   `GlassChoices`, which leads with a Follow windows choice for the panels (`followsWindows`).
 - `GlassChoices` is the row of glass looks, each a `GlassChoice`:

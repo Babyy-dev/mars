@@ -81,6 +81,7 @@ qt_add_qml_module(mars-ui
         src/shell/layersurface.h src/shell/layersurface.cpp
         src/shell/blurarea.h src/shell/blurarea.cpp
         src/shell/backgroundeffect.h src/shell/backgroundeffect.cpp
+        src/shell/keygrab.h src/shell/keygrab.cpp
         src/shell/fileoffer.h src/shell/fileoffer.cpp
         src/shell/keptclipboard.h src/shell/keptclipboard.cpp
         src/shell/keptselection.h src/shell/keptselection.cpp
@@ -199,6 +200,7 @@ qt_generate_wayland_protocol_client_sources(mars-ui
         ${WL_PROTOCOLS}/stable/presentation-time/presentation-time.xml
         ${WL_PROTOCOLS}/staging/ext-session-lock/ext-session-lock-v1.xml
         ${WL_PROTOCOLS}/staging/xdg-activation/xdg-activation-v1.xml
+        ${WL_PROTOCOLS}/unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml
 )
 
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)

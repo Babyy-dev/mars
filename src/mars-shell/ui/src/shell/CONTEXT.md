@@ -84,6 +84,23 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   The manager global may arrive after a surface: a layer asks for its object on its first frame
   with a BlurArea. `BackgroundEffect` is the one place for this, used by both surfaces.
 
+## Shortcut grab (KeyGrab, keyboard-shortcuts-inhibit-unstable-v1)
+
+- Recording a key combo needs the compositor's own binds out of the way (Super+Q would close the
+  window instead of being recorded). QtWayland has no client side for this protocol, so
+  `KeyGrab` binds it itself. Hyprland grants an inhibitor to any client (no permission rule),
+  honours it only while the inhibiting surface has keyboard focus, and drops it with the client,
+  so a crash or a click elsewhere gives every shortcut back.
+- One inhibitor per surface: a second `inhibit_shortcuts` on a surface that has one is the
+  `already_inhibited` protocol error, which disconnects the whole shell. A settings row and a
+  `WindowDialog` share one surface, so `KeyGrab.active` takes a reference on its window's one
+  inhibitor (counted in C++), the last release destroys it, and it is asked again whenever the
+  wl_surface or the platform window is made anew while held (a window held before it was shown
+  has neither yet; a `destroy()`/`create()` leaves Qt's per-window signals behind), or the
+  manager global comes back. Nothing held = no inhibitor, no manager bound.
+- A grab left on would silently turn shortcuts off whenever that window has focus: `active` is
+  only ever bound (KeyRecorder binds it to its recording with focus), never set.
+
 ## Launch tokens (Launch, xdg-activation-v1)
 
 - Every core call that starts or hands something to an app goes through `Launch.call` (same

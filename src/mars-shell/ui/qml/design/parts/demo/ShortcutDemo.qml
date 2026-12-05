@@ -7,7 +7,8 @@ Item {
 
     required property var binding
 
-    readonly property list<string> caps: binding.combos.length > 0 ? Array.from(binding.combos[0]) : []
+    readonly property var shownCombos: binding.combos.length > 0 ? binding.combos : (binding.defaults ?? [])
+    readonly property list<string> caps: shownCombos.length > 0 ? Array.from(shownCombos[0]) : []
     readonly property int fingersAt: caps.findIndex(cap => cap.endsWith(" fingers"))
     readonly property bool gesture: fingersAt >= 0
     readonly property list<string> keyCaps: gesture ? caps.slice(0, fingersAt) : caps
