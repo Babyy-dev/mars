@@ -126,6 +126,7 @@ void afterFrame() {
             if (!placedAny()) {
                 setHook(g_commitWindowHook, false);
                 setHook(g_predictSizeHook, false);
+                setHook(g_readRulesHook, false);
             }
         });
 }

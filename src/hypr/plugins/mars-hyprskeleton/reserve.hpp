@@ -88,6 +88,7 @@ struct SReservation {
     bool                      lost = false;
     std::optional<std::regex> claim;
     bool                      held = false;
+    PHLWORKSPACE              home;
     PHLWINDOWREF              focusedAtReserve;
     SP<CEventLoopTimer>       showTimer;
 
@@ -135,6 +136,7 @@ bool launchedBy(const SReservation& r, SNewWindow& w);
 std::expected<SPlace, std::string> placeFor(const SLaunch& launch);
 void show(const std::string& token, const SPlace& place, bool delayed);
 void appear(const std::string& token);
+void sendHome(Desktop::Rule::CWindowRuleApplicator* rules);
 void onOpenEarly(PHLWINDOW w);
 void refreshFloating();
 void onWorkspaceRemoved();

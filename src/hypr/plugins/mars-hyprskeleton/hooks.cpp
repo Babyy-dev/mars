@@ -14,6 +14,7 @@ using PredictSizeFn     = std::optional<Vector2D> (*)(Layout::CLayoutManager*);
 using SetGradientFn     = void (*)(CAnimatedDecorationGradient*, const Config::CGradientValueData&, bool);
 using BorderDrawFn      = void (*)(CHyprBorderDecoration*, Render::CRenderContext&, PHLMONITOR, float const&, const Render::SWindowRenderPresentation&);
 using CloseWindowFn     = Config::Actions::ActionResult (*)(std::optional<PHLWINDOW>);
+using ReadRulesFn       = bool (*)(Desktop::Rule::CWindowRuleApplicator*, bool);
 using RenderFadeoutsFn  = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLMONITOR, Desktop::eFadeoutPlane, PHLWORKSPACE, Render::eSceneMode);
 
 Desktop::View::CWindow* g_committing          = nullptr;
@@ -63,6 +64,8 @@ SP<SCard> cardHoldingFocus() {
     const auto CARD = g_hold.card.lock();
     if (!CARD || !g_hold.takenAt || CARD->claimed || CARD->leaveAt || Desktop::focusState()->window())
         return nullptr;
+    if (const auto WS = CARD->workspace.lock(); !WS || !WS->visible())
+        return nullptr;
     return CARD;
 }
 
@@ -84,15 +87,28 @@ void onCommitWindow(Desktop::View::CWindow* self, bool initial) {
     g_committing = PREV;
 }
 
+bool onReadStaticRules(Desktop::Rule::CWindowRuleApplicator* self, bool preRead) {
+    const bool RECHECK = reinterpret_cast<ReadRulesFn>(g_readRulesHook->m_original)(self, preRead);
+    if (!preRead)
+        sendHome(self);
+    return RECHECK;
+}
+
 std::optional<Vector2D> onPredictSize(Layout::CLayoutManager* self) {
     if (g_committing) {
-        SNewWindow facts{.appClass = g_committing->backend().metadata().appID, .pid = g_committing->backend().pid(), .cgroup = std::nullopt};
-        const auto WS = predictedWorkspace();
+        SNewWindow          facts{.appClass = g_committing->backend().metadata().appID, .pid = g_committing->backend().pid(), .cgroup = std::nullopt};
+        const auto          WS   = predictedWorkspace();
+        const SReservation* best = nullptr;
         for (const auto& r : g_reservations) {
-            if (!r.target || r.target->workspace() != WS || r.target->box().empty() || !launchedBy(r, facts))
+            if (!r.target || !r.target->workspace() || r.target->box().empty() || !launchedBy(r, facts))
                 continue;
-            return r.target->box().size() - Vector2D{2.0 * borderSize(), 2.0 * borderSize()};
+            if (!best || r.target->workspace() == WS)
+                best = &r;
+            if (best->target->workspace() == WS)
+                break;
         }
+        if (best)
+            return best->target->box().size() - Vector2D{2.0 * borderSize(), 2.0 * borderSize()};
     }
     return reinterpret_cast<PredictSizeFn>(g_predictSizeHook->m_original)(self);
 }
@@ -131,6 +147,7 @@ void setHooks(bool cards, bool claims) {
     if (claims) {
         setHook(g_commitWindowHook, true);
         setHook(g_predictSizeHook, true);
+        setHook(g_readRulesHook, true);
     }
     if (cards && claims)
         return;
@@ -144,6 +161,7 @@ void setHooks(bool cards, bool claims) {
         if (!placedAny()) {
             setHook(g_commitWindowHook, false);
             setHook(g_predictSizeHook, false);
+            setHook(g_readRulesHook, false);
         }
     });
 }

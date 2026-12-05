@@ -12,6 +12,7 @@ inline CFunctionHook*          g_setGradientHook     = nullptr;
 inline CFunctionHook*          g_borderDrawHook      = nullptr;
 inline CFunctionHook*          g_closeWindowHook     = nullptr;
 inline CFunctionHook*          g_renderFadeoutsHook  = nullptr;
+inline CFunctionHook*          g_readRulesHook       = nullptr;
 
 inline UP<SEventLoopDoLaterLock> g_snapTidy;
 inline PHLWINDOWREF g_snapping;
@@ -23,6 +24,7 @@ void onSetGradient(CAnimatedDecorationGradient* self, const Config::CGradientVal
 void onBorderDraw(CHyprBorderDecoration* self, Render::CRenderContext& ctx, PHLMONITOR mon, float const& a, const Render::SWindowRenderPresentation& presentation);
 Config::Actions::ActionResult onCloseWindow(std::optional<PHLWINDOW> window);
 void onCommitWindow(Desktop::View::CWindow* self, bool initial);
+bool onReadStaticRules(Desktop::Rule::CWindowRuleApplicator* self, bool preRead);
 std::optional<Vector2D> onPredictSize(Layout::CLayoutManager* self);
 void onRenderWindows(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& time, Render::eSceneMode mode);
 void onRenderFadeouts(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, Desktop::eFadeoutPlane plane, PHLWORKSPACE ws, Render::eSceneMode mode);

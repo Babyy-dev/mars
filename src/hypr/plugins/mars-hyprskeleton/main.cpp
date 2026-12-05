@@ -46,6 +46,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_setGradientHook     = mars_hypr::createHook(PHANDLE, "mars-hyprskeleton", "setTarget", "CAnimatedDecorationGradient::setTarget(", rc<void*>(&onSetGradient));
     g_borderDrawHook      = mars_hypr::createHook(PHANDLE, "mars-hyprskeleton", "draw", "CHyprBorderDecoration::draw(", rc<void*>(&onBorderDraw));
     g_closeWindowHook     = mars_hypr::createHook(PHANDLE, "mars-hyprskeleton", "closeWindow", "Config::Actions::closeWindow(", rc<void*>(&onCloseWindow));
+    g_readRulesHook       = mars_hypr::createHook(PHANDLE, "mars-hyprskeleton", "readStaticRules", "Desktop::Rule::CWindowRuleApplicator::readStaticRules(", rc<void*>(&onReadStaticRules));
     g_renderFadeoutsHook  = mars_hypr::createHook(PHANDLE, "mars-hyprskeleton", "renderFadeouts",
                                                   "Render::IHyprRenderer::renderFadeouts(Render::CRenderContext&, Hyprutils::Memory::CSharedPointer<Monitor::CMonitor>, "
                                                   "Desktop::eFadeoutPlane, Hyprutils::Memory::CSharedPointer<Workspace::CHLWorkspace>, Render::eSceneMode)",
@@ -68,11 +69,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 APICALL EXPORT void PLUGIN_EXIT() {
     g_openEarlyListener.reset();
     g_workspaceRemovedListener.reset();
-    for (auto* hook : {g_updateTiledAlgoHook, g_renderWindowsHook, g_commitWindowHook, g_predictSizeHook, g_setGradientHook, g_borderDrawHook, g_closeWindowHook, g_renderFadeoutsHook})
+    for (auto* hook : {g_updateTiledAlgoHook, g_renderWindowsHook, g_commitWindowHook, g_predictSizeHook, g_setGradientHook, g_borderDrawHook, g_closeWindowHook, g_renderFadeoutsHook, g_readRulesHook})
         if (hook)
             HyprlandAPI::removeFunctionHook(PHANDLE, hook);
     g_updateTiledAlgoHook = g_renderWindowsHook = g_commitWindowHook = g_predictSizeHook = g_setGradientHook = g_borderDrawHook = g_closeWindowHook = g_renderFadeoutsHook =
-        nullptr;
+        g_readRulesHook = nullptr;
     g_hooked.clear();
     std::vector<std::string> tokens;
     for (const auto& r : g_reservations)

@@ -65,6 +65,7 @@ void drop(const std::string& token, bool relayout) {
     if (IT == g_reservations.end())
         return;
     stopShowTimer(*IT);
+    const auto HOME   = std::move(IT->home);
     const auto TARGET = IT->target;
     const auto CARD   = IT->card.lock();
     const bool PLACED = TARGET ? TARGET->space() && TARGET->workspace() : !!IT->workspace();
@@ -176,6 +177,7 @@ void show(const std::string& token, const SPlace& place, bool delayed) {
     const auto FOCUSED      = Desktop::focusState()->window();
     const bool FOCUS_STAYED = !delayed || !FOCUSED || FOCUSED == r->focusedAtReserve.lock();
     r->held                 = false;
+    r->home                 = WS;
     r->card                 = card;
     r->focusedAtReserve.reset();
     if (place.plan.floating) {
@@ -235,6 +237,40 @@ void openedElsewhere(const std::string& token, const PHLWINDOW& w) {
     if (const auto* r = find(token))
         letFocusGo(r->card.lock(), false);
     drop(token, true);
+}
+
+PHLWINDOW windowOf(const Desktop::Rule::CWindowRuleApplicator* rules) {
+    for (const auto& w : Desktop::windowState()->windows())
+        if (w->m_ruleApplicator.get() == rules)
+            return w;
+    return nullptr;
+}
+
+std::string ruleName(const PHLWORKSPACE& ws) {
+    if (ws->type() == Workspace::eWorkspaceType::SPECIAL || ws->numberedID())
+        return ws->addressableName();
+    return "name:" + ws->addressableName();
+}
+
+void sendHome(Desktop::Rule::CWindowRuleApplicator* rules) {
+    if (!rules->static_.workspace.empty() || !rules->static_.monitor.empty())
+        return;
+    const auto W = windowOf(rules);
+    if (!W || !W->windowTarget())
+        return;
+    const bool FLOATING = rules->static_.floating.value_or(W->windowTarget()->floating());
+    SNewWindow facts{.appClass = W->metadata().appID(), .pid = W->backend().pid(), .cgroup = std::nullopt};
+    PHLWORKSPACE home;
+    for (const auto& r : g_reservations) {
+        if (r.held || !r.home || (r.target && !r.target->space()) || r.floating.has_value() != FLOATING || !launchedBy(r, facts))
+            continue;
+        if (r.home == W->m_workspace)
+            return;
+        if (!home)
+            home = r.home;
+    }
+    if (home)
+        rules->static_.workspace = ruleName(home) + " silent";
 }
 
 void onOpenEarly(PHLWINDOW w) {
