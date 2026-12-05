@@ -1,6 +1,6 @@
 name = "Mars"
 tags = ["warm", "vivid"]
-wallpapers = []
+wallpapers = ["marsian83/mars-wallpapers"]
 
 [colors]
 bg         = "#121212"
