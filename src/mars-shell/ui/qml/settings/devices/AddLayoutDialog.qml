@@ -56,7 +56,7 @@ WindowDialog {
     ScrollList {
         id: offeredList
         width: parent.width
-        height: Tokens.layoutPickListHeight
+        height: Tokens.pickListHeight
         model: dialog.offered
         delegate: PickRow {
             id: layoutRow

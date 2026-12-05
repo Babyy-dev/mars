@@ -10,58 +10,46 @@ SettingsPage {
     readonly property bool translucent: !!browser.translucent
     readonly property bool sitesOn: !!browser.sites?.on
     readonly property var sites: browser.sites?.list ?? []
-    readonly property bool coreConnected: Core.connected
     readonly property var roleNames: ({ browser: "Web browser", mail: "Mail", files: "Files", terminal: "Terminal",
         text: "Text editor", images: "Images", video: "Video", music: "Music", pdf: "PDF" })
-    property var roles: []
-    readonly property var namedRoles: roles.filter(known => roleNames[known.role] !== undefined)
+    readonly property var roleKinds: ({ browser: "web pages", text: "text files", images: "images", video: "videos",
+        music: "audio files" })
+    readonly property var namedRoles: (defaultsTopic.data.roles ?? []).filter(known => roleNames[known.role] !== undefined)
 
     function setBrowser(change: var, then: var): void {
         run("apps.browser", change, then)
     }
-    function readRoles(): void {
-        if (!coreConnected)
-            return
-        run("handlers.roles", {}, (ok, reply) => {
-            if (ok)
-                page.roles = reply.roles ?? []
-        })
-    }
     function setRole(role: string, app: string, done: var): void {
-        runFor(`default.${role}`, "handlers.set_role", { role: role, app: app }, (ok, reply) => {
-            done(ok, reply)
-            if (ok)
-                page.readRoles()
-        })
+        runFor(`default.${role}`, "handlers.set_role", { role: role, app: app }, done)
     }
 
-    Component.onCompleted: readRoles()
-    onCoreConnectedChanged: readRoles()
     Topic { id: appsTopic; name: "apps" }
+    Topic { id: defaultsTopic; name: "handlers.defaults" }
     aside: Menu { id: menu }
 
     Header { text: "Default apps"; first: true; visible: page.namedRoles.length > 0 }
     SettingsGroup {
         visible: page.namedRoles.length > 0
         Repeater {
-            model: page.namedRoles
+            model: page.namedRoles.length
             DefaultAppRow {
                 id: roleRow
-                required property var modelData
-                title: page.roleNames[roleRow.modelData.role]
-                current: roleRow.modelData.current ?? ""
-                apps: roleRow.modelData.choices ?? []
+                required property int index
+                role: page.namedRoles[index] ?? ({ role: "" })
+                title: page.roleNames[role.role] ?? ""
+                kind: page.roleKinds[role.role] ?? "files"
                 pickMenu: menu
-                act: (app, done) => page.setRole(roleRow.modelData.role, app, done)
+                act: (app, done) => page.setRole(roleRow.role.role, app, done)
             }
         }
     }
+    OpenAtLoginGroup { host: page }
     PageNote {
-        visible: appsTopic.ready && !page.hasBrowser && page.namedRoles.length === 0
+        visible: appsTopic.ready && defaultsTopic.ready && !page.hasBrowser && page.namedRoles.length === 0
         role: "empty"
         text: "No apps"
     }
-    Header { text: "Browser"; first: page.namedRoles.length === 0; visible: page.hasBrowser }
+    Header { text: "Zen"; first: page.namedRoles.length === 0; visible: page.hasBrowser }
     SettingsGroup {
         visible: page.hasBrowser
         SettingsRow {
