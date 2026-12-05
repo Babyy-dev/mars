@@ -188,7 +188,7 @@ impl<'a> Request<'a> {
 
     fn get_via(&self, program: &Path) -> Result<Vec<u8>, HttpErr> {
         let output = self.ran(self.command(program, None))?;
-        answer(&output, self.max_bytes)
+        answer(output, self.max_bytes)
     }
 
     fn ran(&self, mut command: Command) -> Result<Output, HttpErr> {
@@ -227,14 +227,14 @@ impl<'a> Request<'a> {
 
     pub async fn get_async(&self) -> Result<Vec<u8>, HttpErr> {
         let output = self.ran_async(self.command(Path::new(CURL), None)).await?;
-        answer(&output, self.max_bytes)
+        answer(output, self.max_bytes)
     }
 
     pub async fn save(&self, into: &Path) -> Result<(), HttpErr> {
         let saved = self
             .ran_async(self.command(Path::new(CURL), Some(into)))
             .await
-            .and_then(|output| answer(&output, self.max_bytes).map(drop));
+            .and_then(|output| answer(output, self.max_bytes).map(drop));
         if saved.is_err() {
             tokio::fs::remove_file(into).await.ok();
         }
@@ -260,7 +260,7 @@ fn secret_header_not_read(output: &Output, error: &io::Error) -> HttpErr {
     ))
 }
 
-fn answer(output: &Output, max_bytes: u64) -> Result<Vec<u8>, HttpErr> {
+fn answer(output: Output, max_bytes: u64) -> Result<Vec<u8>, HttpErr> {
     if output.status.code() == Some(MAX_FILE_BYTES_EXIT) {
         return Err(HttpErr::TooLarge(max_bytes));
     }
@@ -271,7 +271,7 @@ fn answer(output: &Output, max_bytes: u64) -> Result<Vec<u8>, HttpErr> {
             _ => HttpErr::Broken(why),
         });
     }
-    let mut body = output.stdout.clone();
+    let mut body = output.stdout;
     let split = body.len().saturating_sub(STATUS_DIGITS);
     let status: u16 = String::from_utf8_lossy(&body[split..]).parse().unwrap_or(0);
     body.truncate(split);

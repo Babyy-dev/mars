@@ -1,3 +1,4 @@
+use serde::Serialize;
 use serde_json::{Value, json};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -13,37 +14,64 @@ pub enum Up {
     Failed { id: u64, code: String, msg: String },
 }
 
+#[derive(Serialize)]
+struct Frame<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    args: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    done: Option<&'a Value>,
+    id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    op: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tell: Option<&'a Value>,
+}
+
+impl Frame<'_> {
+    fn new(id: u64) -> Self {
+        Frame {
+            args: None,
+            done: None,
+            id,
+            note: None,
+            op: None,
+            tell: None,
+        }
+    }
+}
+
 impl Down {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            Down::Call { id, op, args } => {
-                let mut message = json!({"id": id, "op": op});
-                message["args"] = args.clone();
-                line(&message)
-            }
-            Down::Tell { id, body } => {
-                let mut message = json!({"id": id});
-                message["tell"] = body.clone();
-                line(&message)
-            }
+            Down::Call { id, op, args } => line(&Frame {
+                args: Some(args),
+                op: Some(op.as_str()),
+                ..Frame::new(*id)
+            }),
+            Down::Tell { id, body } => line(&Frame {
+                tell: Some(body),
+                ..Frame::new(*id)
+            }),
         }
     }
 
     #[must_use]
     pub fn decode(bytes: &[u8]) -> Option<Down> {
-        let message = serde_json::from_slice::<Value>(bytes).ok()?;
+        let mut message = serde_json::from_slice::<Value>(bytes).ok()?;
         let id = message.get("id").and_then(Value::as_u64)?;
-        if let Some(body) = message.get("tell") {
+        if let Some(body) = message.get_mut("tell") {
             return Some(Down::Tell {
                 id,
-                body: body.clone(),
+                body: body.take(),
             });
         }
         Some(Down::Call {
             id,
             op: text(&message, "op"),
-            args: message.get("args").cloned().unwrap_or(Value::Null),
+            args: message.get_mut("args").map_or(Value::Null, Value::take),
         })
     }
 }
@@ -52,16 +80,14 @@ impl Up {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         match self {
-            Up::Note { id, body } => {
-                let mut message = json!({"id": id});
-                message["note"] = body.clone();
-                line(&message)
-            }
-            Up::Done { id, body } => {
-                let mut message = json!({"id": id});
-                message["done"] = body.clone();
-                line(&message)
-            }
+            Up::Note { id, body } => line(&Frame {
+                note: Some(body),
+                ..Frame::new(*id)
+            }),
+            Up::Done { id, body } => line(&Frame {
+                done: Some(body),
+                ..Frame::new(*id)
+            }),
             Up::Failed { id, code, msg } => {
                 line(&json!({"id": id, "failed": {"code": code, "msg": msg}}))
             }
@@ -70,17 +96,17 @@ impl Up {
 
     #[must_use]
     pub fn decode(bytes: &[u8]) -> Option<Up> {
-        let message = serde_json::from_slice::<Value>(bytes).ok()?;
+        let mut message = serde_json::from_slice::<Value>(bytes).ok()?;
         let id = message.get("id").and_then(Value::as_u64)?;
-        if let Some(body) = message.get("note") {
+        if let Some(body) = message.get_mut("note") {
             Some(Up::Note {
                 id,
-                body: body.clone(),
+                body: body.take(),
             })
-        } else if let Some(body) = message.get("done") {
+        } else if let Some(body) = message.get_mut("done") {
             Some(Up::Done {
                 id,
-                body: body.clone(),
+                body: body.take(),
             })
         } else {
             message.get("failed").map(|failed| Up::Failed {
@@ -92,8 +118,8 @@ impl Up {
     }
 }
 
-fn line(message: &Value) -> Vec<u8> {
-    let mut line = message.to_string().into_bytes();
+fn line(message: &impl Serialize) -> Vec<u8> {
+    let mut line = serde_json::to_vec(message).expect("a frame of JSON values always serializes");
     line.push(b'\n');
     line
 }
