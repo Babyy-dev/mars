@@ -9,6 +9,7 @@ use super::font_kind::FontKind;
 use super::install_error::InstallError;
 use super::installing::{self, Installed, Job, Wanted};
 use super::runner::placed_uprights;
+use super::text_size::TextSize;
 use crate::modules::theme::settings_file::{self, FontChoice, FontsSetting};
 use crate::modules::theme::trial::SettingsFiles;
 
@@ -270,6 +271,7 @@ async fn the_default_empties_its_kind_and_clears_its_table() {
                 id: "fira-code".into(),
                 family: "Fira Code".into(),
             }),
+            size: TextSize::default(),
         }
     );
     assert_eq!(settings.theme.scheme.as_deref(), Some("nord"));
@@ -292,6 +294,7 @@ fn a_catalog_font_is_found_by_its_upright_file_once_placed() {
             id: "space-mono".into(),
             family: "Space Mono".into(),
         }),
+        size: TextSize::default(),
     };
     fs::write(code.join("SpaceMono-Bold.ttf"), "bold").unwrap();
     fs::write(code.join("SpaceMono-Regular.ttf"), "regular").unwrap();

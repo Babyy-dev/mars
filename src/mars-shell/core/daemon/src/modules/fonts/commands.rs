@@ -1,9 +1,11 @@
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::font_kind::{FontKind, UnknownKind};
 use super::installing::Wanted;
-use super::runner::{Answer, Change, Runner};
+use super::runner::{Answer, Change, Preview, Runner};
+use super::text_size::TextSize;
 use crate::mailbox::{Cmd, CmdError};
+use crate::modules::settings::SettingsWindow;
 use crate::modules::theme::settings_file::FontChoice;
 
 fn kind_arg(args: &Value) -> Result<FontKind, CmdError> {
@@ -12,11 +14,22 @@ fn kind_arg(args: &Value) -> Result<FontKind, CmdError> {
     kind.map_err(|unknown| CmdError::bad_request(unknown.to_string()))
 }
 
+fn size_arg(args: &Value) -> Result<TextSize, CmdError> {
+    args.get("factor")
+        .and_then(Value::as_f64)
+        .and_then(TextSize::from_factor)
+        .ok_or_else(|| {
+            CmdError::bad_request(format!("factor: one of {}", TextSize::factors_named()))
+        })
+}
+
 impl Runner {
-    pub(super) fn command(&mut self, cmd: Cmd) {
+    pub(super) async fn command(&mut self, cmd: Cmd) {
         match cmd.verb.as_str() {
             "fonts.set" => self.set(cmd),
             "fonts.choose" => self.choose(cmd),
+            "fonts.size" => self.size(cmd).await,
+            "fonts.size.preview" => self.size_preview(cmd),
             verb => {
                 let error = CmdError::unknown(format!("no command {verb}"));
                 cmd.reply.err(error);
@@ -58,6 +71,33 @@ impl Runner {
             files: self.catalog.remote_files(font),
         };
         Ok((kind, wanted))
+    }
+
+    async fn size(&mut self, cmd: Cmd) {
+        let saved = match self.ctx.acting().and_then(|()| size_arg(&cmd.args)) {
+            Ok(size) => self.size_saved(size).await,
+            Err(error) => Err(error),
+        };
+        match saved {
+            Ok(()) => {
+                self.ctx.hub.tell("theme", "theme.apply", json!({}));
+            }
+            Err(_) => self.preview_ended(),
+        }
+        cmd.reply.send(saved.map(|()| json!({})));
+    }
+
+    fn size_preview(&mut self, cmd: Cmd) {
+        let size = match size_arg(&cmd.args) {
+            Ok(size) => size,
+            Err(error) => return cmd.reply.err(error),
+        };
+        let Some(generation) = SettingsWindow::open_generation(&self.ctx.hub) else {
+            let error = "a Text size preview needs the Settings window open";
+            return cmd.reply.err(CmdError::unavailable(error.into()));
+        };
+        self.previewed(Preview { size, generation });
+        cmd.reply.ok(json!({}));
     }
 
     fn choose(&mut self, cmd: Cmd) {

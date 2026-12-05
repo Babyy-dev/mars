@@ -62,6 +62,13 @@ impl SettingsWindow {
         }
     }
 
+    #[must_use]
+    pub(in crate::modules) fn open_generation(hub: &Hub) -> Option<u64> {
+        WindowState::published(hub)
+            .filter(|window| window.open)
+            .map(|window| window.generation)
+    }
+
     pub(in crate::modules) async fn left_over(&mut self) {
         loop {
             if let Some(window) = WindowState::published(&self.hub) {

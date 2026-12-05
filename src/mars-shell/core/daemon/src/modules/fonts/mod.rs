@@ -7,6 +7,7 @@ mod installing;
 mod runner;
 #[cfg(test)]
 mod tests;
+pub(in crate::modules) mod text_size;
 
 use std::time::Duration;
 

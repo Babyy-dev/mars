@@ -4,6 +4,62 @@ The text and coding font for every app. Core installs the files and writes `[fon
 `[fonts.code]` in settings.toml; mars-theme reads them and writes each app's font config
 (fontconfig, gsettings, Ghostty, foot, VS Code).
 
+## Topic `fonts`
+
+```json
+{
+  "text": {"id": "geist", "family": "Geist", "file": null},
+  "code": {"id": "geistmono", "family": "GeistMono Nerd Font", "file": null},
+  "busy": null,
+  "size": {
+    "factor": 1.0,
+    "shown": 1.0,
+    "steps": [
+      {"factor": 0.9, "name": "Smaller"},
+      {"factor": 1.0, "name": "Default"},
+      {"factor": 1.15, "name": "Large"},
+      {"factor": 1.3, "name": "Larger"},
+      {"factor": 1.5, "name": "Largest"}
+    ]
+  }
+}
+```
+
+`size.factor` is the saved Text size; `size.shown` is what the shell draws now: the preview
+while a Settings slider is dragged, else `factor`. The shell scales its text by `shown`
+everywhere except the bar: its height (the exclusive zone) and everything in it follow `factor`
+only, so a drag never re-tiles windows nor overflows the bar. `steps` is the whole list, in order; the page draws it.
+The bar grows at every step with no cap, and icons beside text grow with the text (owner's
+choice over a capped bar).
+
+## Text size
+
+`fonts.size` writes `[fonts] size` (absent at 1) and asks a theme apply behind its answer, not
+queued behind a font install. `fonts.size.preview` only changes `shown`, and only while the
+Settings window is open (`unavailable` otherwise); the preview keeps that window's generation.
+It ends at the next `fonts.size`, saved or refused (a dev core's `denied` too), or when
+`settings.window` no longer shows that generation open (the window closed or crashed
+mid-drag). The stops are a const table
+(`text_size.rs`); a factor that isn't one reads as 1, in core and in mars-theme alike.
+
+Text size multiplies only text; Arrangement > Size scales every pixel. They multiply, and
+neither writes the other. Where it reaches:
+
+| target | how | when |
+|---|---|---|
+| mars-shell | `size.shown` scales the text tokens | live, previews while dragging; the bar changes on release |
+| GTK 3 / 4, libadwaita, Flatpak GTK | gsettings `text-scaling-factor` (mars-theme) | live |
+| Ghostty | nothing of ours: GTK's factor scales its `font-size = 10` | new windows and the next resize |
+| Zen, Chromium, Electron, VS Code | nothing of ours: they read GTK's factor as a device scale | the whole window grows |
+| Qt apps | not covered: Mars sets no Qt platform theme with a font size, and `QT_FONT_DPI` scales whole windows | never |
+| XWayland apps | not covered: `Xft.dpi` is lost at reboot and scales whole windows | never |
+
+With no `[fonts] size`, mars-theme leaves a `text-scaling-factor` set elsewhere alone and puts
+back 1 only when the factor is one of the stops other than 1 (Mars set it).
+
+The gsettings font sizes stay as they are (GTK multiplies them by the factor), and so does
+Ghostty's `font-size`: setting either too would square the factor.
+
 ## Plain fonts, symbols by fallback
 
 Coding fonts are the plain families from `google/fonts` (one variable TTF of ~60-700 KB), not
@@ -47,4 +103,5 @@ would have to write a file somewhere, and nothing but the fonts in use is kept o
 ## Dev core
 
 A dev core reads the user's settings.toml and font folder to publish the state, and answers
-`denied` to `fonts.set` and `fonts.choose`: both change the system.
+`denied` to `fonts.set`, `fonts.choose` and `fonts.size`: they change the system.
+`fonts.size.preview` touches only the topic, so a dev core does it too.

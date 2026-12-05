@@ -1792,3 +1792,208 @@ fn a_browser_switch_during_a_trial_is_applied_and_outlives_it() {
     eventually(LONG_WAIT, || applied_browser(&home).len() > before_revert);
     assert_eq!(last_applied_browser(&home).as_deref(), Some("false"));
 }
+
+fn text_size(socket: &Path) -> (Value, Value) {
+    let size = snap(socket, "fonts")["size"].clone();
+    (size["factor"].clone(), size["shown"].clone())
+}
+
+fn held_settings_window(home: &Home) -> PathBuf {
+    let hold = home.path("bin/hold");
+    fs::write(&hold, "").unwrap();
+    let body = format!("while [ -e {} ]; do sleep 0.02; done", hold.display());
+    logging_script(&home.path("bin"), "mars-ui", &body);
+    hold
+}
+
+fn settings_opened(client: &mut Client, socket: &Path) {
+    client.call("settings.open", json!({})).unwrap().unwrap();
+    eventually(SHORT_WAIT, || {
+        snap(socket, "settings.window")["open"] == true
+    });
+}
+
+#[test]
+fn text_size_is_saved_at_once_and_a_preview_only_changes_what_is_shown() {
+    let home = Home::new("text-size");
+    fs::write(
+        home.path(".config/mars/settings.toml"),
+        "[theme]\nscheme = \"nord\" # mine\n\n[fonts.text]\nid = \"inter\"\nfamily = \"Inter\"\n",
+    )
+    .unwrap();
+    let _hold = held_settings_window(&home);
+    let core = home.core("fonts,theme,settings");
+    let socket = core.socket();
+    let mut client = core.client(Role::Ctl);
+    let fonts = snap(&socket, "fonts");
+    assert_eq!(text_size(&socket), (json!(1.0), json!(1.0)));
+    let refused = client
+        .call("fonts.size.preview", json!({"factor": 1.5}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, "unavailable");
+    assert_eq!(text_size(&socket), (json!(1.0), json!(1.0)));
+    settings_opened(&mut client, &socket);
+    assert_eq!(fonts["size"]["steps"].as_array().unwrap().len(), 5);
+    assert_eq!(
+        fonts["size"]["steps"][2],
+        json!({"factor": 1.15, "name": "Large"})
+    );
+    for args in [json!({"factor": 1.2}), json!({}), json!({"factor": "1.3"})] {
+        for verb in ["fonts.size", "fonts.size.preview"] {
+            let refused = client.call(verb, args.clone()).unwrap().unwrap_err();
+            assert_eq!(refused.code, "bad_request", "{verb} {args}");
+        }
+    }
+    client
+        .call("fonts.size.preview", json!({"factor": 1.5}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(text_size(&socket), (json!(1.0), json!(1.5)));
+    assert!(!home.settings().contains("size"), "{}", home.settings());
+    client
+        .call("fonts.size", json!({"factor": 1.3}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(text_size(&socket), (json!(1.3), json!(1.3)));
+    let settings = home.settings();
+    assert!(settings.contains("size = 1.3"), "{settings}");
+    assert!(settings.contains("scheme = \"nord\" # mine"), "{settings}");
+    assert_eq!(snap(&socket, "fonts")["text"]["family"], "Inter");
+    eventually(SHORT_WAIT, || home.calls_of("mars-theme") == 1);
+    client
+        .call("fonts.size", json!({"factor": 1}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(text_size(&socket), (json!(1.0), json!(1.0)));
+    assert!(!home.settings().contains("size"), "{}", home.settings());
+    eventually(SHORT_WAIT, || home.calls_of("mars-theme") == 2);
+}
+
+#[test]
+fn a_text_size_preview_ends_with_a_failed_save_or_the_settings_window() {
+    let home = Home::new("text-size-window");
+    let hold = held_settings_window(&home);
+    fs::write(
+        home.path(".config/mars/settings.toml"),
+        "[fonts]\nsize = 1.15\n",
+    )
+    .unwrap();
+    let core = home.core("fonts,settings");
+    let socket = core.socket();
+    let mut client = core.client(Role::Ctl);
+    assert_eq!(text_size(&socket), (json!(1.15), json!(1.15)));
+    settings_opened(&mut client, &socket);
+    client
+        .call("fonts.size.preview", json!({"factor": 0.9}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(text_size(&socket), (json!(1.15), json!(0.9)));
+    let refused = client
+        .call("fonts.size", json!({"factor": 1.2}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, "bad_request");
+    assert_eq!(text_size(&socket), (json!(1.15), json!(1.15)));
+    client
+        .call("fonts.size.preview", json!({"factor": 0.9}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(text_size(&socket), (json!(1.15), json!(0.9)));
+    fs::remove_file(hold).unwrap();
+    eventually(LONG_WAIT, || {
+        text_size(&socket) == (json!(1.15), json!(1.15))
+    });
+    assert_eq!(home.calls_of("mars-theme"), 0);
+}
+
+#[test]
+fn a_dev_core_never_saves_text_size_nor_previews_it_without_a_window() {
+    let home = Home::new("text-size-dev");
+    let core = Core::start_with(
+        &["--modules", "fonts", "--observe"],
+        &[
+            ("MARS_DOTFILES", home.path("repo").to_str().unwrap()),
+            ("XDG_CONFIG_HOME", home.path(".config").to_str().unwrap()),
+            ("XDG_DATA_HOME", home.path("data").to_str().unwrap()),
+            ("HOME", home.root.to_str().unwrap()),
+        ],
+    );
+    let socket = core.socket();
+    let mut client = core.client(Role::Ctl);
+    let refused = client
+        .call("fonts.size", json!({"factor": 1.5}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, "denied");
+    let refused = client
+        .call("fonts.size.preview", json!({"factor": 1.5}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, "unavailable");
+    assert_eq!(text_size(&socket), (json!(1.0), json!(1.0)));
+    assert!(home.settings().is_empty(), "{}", home.settings());
+}
+
+#[test]
+fn mars_theme_sets_gtks_text_scaling_factor_only_when_it_differs() {
+    let home = Home::new("text-size-gtk");
+    let bin = home.path("bin");
+    fs::write(bin.join("factor"), "1.0\n").unwrap();
+    logging_script(
+        &bin,
+        "gsettings",
+        "case \"$1 $3\" in\n\"get text-scaling-factor\") cat \"$(dirname \"$0\")/factor\";;\n\"get gtk-theme\") echo \"'adw-gtk3-dark'\";;\nget*) echo \"'Geist 11'\";;\nesac",
+    );
+    fs::write(
+        home.path(".config/mars/settings.toml"),
+        "[fonts]\nsize = 1.3\n",
+    )
+    .unwrap();
+    let real = Path::new(REAL_DOTFILES).join("mars/.local/share/mars/bin/mars-theme");
+    let gsettings = || {
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        let status = std::process::Command::new("python3")
+            .args(["-I", real.to_str().unwrap(), "gsettings"])
+            .env("HOME", &home.root)
+            .env("MARS_DOTFILES", REAL_DOTFILES)
+            .env("PATH", path)
+            .env_remove("MARS_THEME_SETTINGS")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        calls(&bin)
+            .into_iter()
+            .filter(|call| call.starts_with("gsettings set") && call.contains("text-scaling"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        gsettings(),
+        ["gsettings set org.gnome.desktop.interface text-scaling-factor 1.3"]
+    );
+    fs::write(bin.join("factor"), "1.3\n").unwrap();
+    assert_eq!(gsettings().len(), 1, "already 1.3: no second write");
+    fs::write(
+        home.path(".config/mars/settings.toml"),
+        "[fonts]\nsize = 1.2\n",
+    )
+    .unwrap();
+    assert_eq!(
+        gsettings().last().map(String::as_str),
+        Some("gsettings set org.gnome.desktop.interface text-scaling-factor 1.0"),
+        "a size that isn't a stop is 1"
+    );
+    fs::write(bin.join("factor"), "1.25\n").unwrap();
+    fs::write(home.path(".config/mars/settings.toml"), "[fonts]\n").unwrap();
+    assert_eq!(
+        gsettings().len(),
+        2,
+        "no size: a factor set elsewhere stays"
+    );
+    fs::write(bin.join("factor"), "1.5\n").unwrap();
+    assert_eq!(
+        gsettings()[2..],
+        ["gsettings set org.gnome.desktop.interface text-scaling-factor 1.0"],
+        "no size: one of Mars's own stops goes back to 1"
+    );
+}

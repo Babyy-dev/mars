@@ -10,11 +10,13 @@ use super::choosing;
 use super::font_kind::FontKind;
 use super::install_error::InstallError;
 use super::installing::{self, Installed, Job, Wanted};
+use super::text_size::TextSize;
 use crate::mailbox::{CmdError, Reply};
 use crate::module::Ctx;
+use crate::modules::settings::SettingsWindow;
 use crate::modules::theme::schemes;
-use crate::modules::theme::settings_file::FontsSetting;
-use crate::modules::theme::trial::SettingsFiles;
+use crate::modules::theme::settings_file::{Entry, FONT_SIZE, FONTS, FontsSetting};
+use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::fontconfig;
 use crate::util::inotify::{Inotify, dir_changes};
 
@@ -49,6 +51,12 @@ struct Finished {
     outcome: Outcome,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Preview {
+    pub size: TextSize,
+    pub generation: u64,
+}
+
 pub(super) struct Chosen {
     pub kind: FontKind,
     pub reply: Reply,
@@ -62,6 +70,7 @@ pub(super) struct Runner {
     fonts_folder: PathBuf,
     settings: SettingsFiles,
     setting: FontsSetting,
+    preview: Option<Preview>,
     uprights: BTreeMap<FontKind, PathBuf>,
     busy: Option<FontKind>,
     waiting: VecDeque<Change>,
@@ -121,6 +130,7 @@ impl Runner {
             fonts_folder,
             settings,
             setting,
+            preview: None,
             uprights,
             busy: None,
             waiting: VecDeque::new(),
@@ -144,9 +154,11 @@ impl Runner {
                     .inspect_err(|error| log::warn!("{}: {error}", folder.display()))
                     .ok()
             });
+        let mut settings_window = SettingsWindow::followed(&self.ctx.hub);
         loop {
             tokio::select! {
-                cmd = self.ctx.cmd() => self.command(cmd),
+                cmd = self.ctx.cmd() => self.command(cmd).await,
+                () = settings_window.left_over() => self.preview_left_over(),
                 Some(finished) = self.installing.join_next(), if !self.installing.is_empty() => {
                     match finished {
                         Ok(finished) => self.finished(finished),
@@ -304,13 +316,57 @@ impl Runner {
         })
     }
 
+    pub(super) async fn size_saved(&mut self, size: TextSize) -> Result<(), CmdError> {
+        let entry = if size.is_default() {
+            Entry::Absent
+        } else {
+            Entry::Number(size.factor())
+        };
+        let settings = self.settings.clone();
+        let written = tokio::task::spawn_blocking(move || {
+            settings.written(Mode::Save, FONTS, &[(FONT_SIZE, entry)])
+        })
+        .await
+        .map_err(|error| CmdError::new("internal", error.to_string()))?
+        .map_err(|error| CmdError::new("failed", error.to_string()))?;
+        self.setting.size = written.fonts.size;
+        self.preview = None;
+        self.publish();
+        Ok(())
+    }
+
+    pub(super) fn previewed(&mut self, preview: Preview) {
+        if self.preview != Some(preview) {
+            self.preview = Some(preview);
+            self.publish();
+        }
+    }
+
+    pub(super) fn preview_ended(&mut self) {
+        if self.preview.take().is_some() {
+            self.publish();
+        }
+    }
+
+    fn preview_left_over(&mut self) {
+        let open = SettingsWindow::open_generation(&self.ctx.hub);
+        if self
+            .preview
+            .is_some_and(|preview| Some(preview.generation) != open)
+        {
+            self.preview_ended();
+        }
+    }
+
     fn publish(&self) {
+        let saved = self.setting.size;
         self.ctx.state(
             "fonts",
             json!({
                 "text": self.applied_json(FontKind::Text),
                 "code": self.applied_json(FontKind::Code),
                 "busy": self.busy.map(FontKind::as_str),
+                "size": TextSize::state(saved, self.preview.map_or(saved, |preview| preview.size)),
             }),
         );
     }
