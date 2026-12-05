@@ -2,11 +2,12 @@
 """pacman's first PreTransaction hook (/etc/pacman.d/hooks/00-mars-store-lock.hook): while the
 Store is installing software, only its own pacman changes anything.
 
-The Store (mars-store) holds a flock on LOCK for a whole job, and /etc/mars/store-helper writes
-the pid of each pacman it starts to PACMAN_PID. Any other pacman is stopped with a message while
-the lock is held. The Store's own pacman is marked as changing the system: its pid goes in
-CHANGING, under the flock the helper takes before it cancels, and MARKER goes to pacman's output.
-Anything unexpected lets pacman go on: this must never be why software can't be installed.
+/etc/mars/store-helper holds a flock on JOB_LOCK (root's alone, so no other account can hold
+pacman off) for a whole job and writes the pid of each pacman it starts to PACMAN_PID. Any other
+pacman is stopped with a message while the lock is held. The Store's own pacman is marked as
+changing the system: its pid goes in CHANGING, under the flock the helper takes before it
+cancels, and MARKER goes to pacman's output. Anything unexpected lets pacman go on: this must
+never be why software can't be installed.
 """
 
 import fcntl
@@ -14,7 +15,7 @@ import os
 import sys
 import time
 
-LOCK = "/run/mars-store/lock"
+JOB_LOCK = "/run/mars-store/job.lock"
 PACMAN_PID = "/run/mars-store/pacman.pid"
 CHANGING = "/run/mars-store/changing"
 MARKER = "mars-store: changing"
@@ -31,7 +32,7 @@ def ours(pid: int) -> bool:
 
 def held() -> bool:
     try:
-        fd = os.open(LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        fd = os.open(JOB_LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError:
         return False
     try:

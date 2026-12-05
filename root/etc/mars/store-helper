@@ -7,27 +7,52 @@
                                 then trim pacman's package cache
   store-helper repair           finish a half-done job: a stale lock, the upgrade, then packages
                                 with files missing
+  store-helper install-built BASE@COMMIT/PKG[,PKG]... [--repo PKG...]
+                                the repo PKGs as dependencies, then each AUR build in order (all
+                                but the last installed as dependencies), then the packages the
+                                job added that nothing needs (build tools, dependencies) are
+                                removed again, whether it ends well or not
+  store-helper update [PKG...] --built BASE@COMMIT/PKG[,PKG]...
+                                the upgrade, then the PKGs and builds as install-built does them
 
-Names are package names, at most 500. Anything else exits 2 before acting.
+Names are package names, commits 40 hex digits, at most 500 names and bases in all. Anything else
+exits 2 before acting.
+
+A build runs as a throwaway user in a unit of its own (BUILD_UNIT) that sees no home, writes
+only its cache folder and reaches the internet but no local address except the DNS servers: it clones the AUR repo of BASE, checks out COMMIT and runs makepkg, with
+no check() and no debug packages. PGP signatures of sources are not checked: the build user has
+no keyring, and the sources are pinned by the commit and its checksums. The helper installs only
+files named for the PKGs asked for, each checked to be that package, straight from the cache
+folder (under /var/cache/private, root's alone once the unit has ended), and removes the build
+folders when the job ends.
 
 Output is JSON lines: {"started": true} first, then {"stage"}, {"bytes_done"}, {"step"},
-{"changing": true}, {"log"}, and last {"done": {...}} or {"failed": {"code", "msg", "unchanged"}}.
-The job runs in its own scope (SCOPE, so a second job is refused and nothing in the session can
-end it) with sleep and shutdown held off. "cancel" on stdin stops it while nothing has changed
-yet; after that it's ignored, and stdin closing never cancels.
+{"changing": true}, {"log"} (a build's own output as "build: LINE"), and last {"done": {...}} or
+{"failed": {"code", "msg", "unchanged"}}.
+The job runs in a scope of its own (SCOPE-PID, so nothing in the session can end it) with sleep
+and shutdown held off, and holds a flock on JOB_LOCK until it ends: a second job is refused, and
+the pacman hook stops any other pacman while it is held. "cancel" on stdin stops it while nothing
+has changed yet; after that it's ignored, and stdin closing never cancels.
 
 Changing starts in pacman's PreTransaction hook (/etc/mars/store-lock-check), which writes the
 pid of the pacman it ran for to CHANGING under a flock. A cancel takes that flock before it
-signals pacman, so it can never land once a transaction has begun.
+signals pacman, so it can never land once a transaction has begun. Before a build's app itself
+installs, installing only packages that weren't there (its dependencies and build tools) doesn't
+count as changing, so a cancel still stops the job. A job is unchanged when nothing counted as
+changing and the installed packages are the ones it started with.
 """
 
 import collections
+import contextlib
 import fcntl
 import functools
+import ipaddress
 import json
 import os
 import re
+import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -37,21 +62,29 @@ from pathlib import Path
 SELF = "/etc/mars/store-helper"
 SCOPE = "mars-store-job"
 RUN = Path("/run/mars-store")
+JOB_LOCK = RUN / "job.lock"
 PACMAN_PID = RUN / "pacman.pid"
 CHANGING = RUN / "changing"
 STATE = Path("/var/lib/mars-store")
 JOB = STATE / "job"
 REMOVED = STATE / "removed"
+BUILDS = Path("/var/cache/private/mars-store-build")
+BUILD_LINKS = Path("/var/cache/mars-store-build")
+BUILD_UNIT = "mars-store-build"
+AUR = "https://aur.archlinux.org"
 HOOK = Path("/etc/pacman.d/hooks/00-mars-store-lock.hook")
 DB_LOCK = Path("/var/lib/pacman/db.lck")
 MARKER = "mars-store: changing"
 NAME = re.compile(r"[a-z0-9@._+][a-z0-9@._+-]{0,127}")
 MAX_NAMES = 500
+BUILD = re.compile(rf"({NAME.pattern})@([0-9a-f]{{40}})/({NAME.pattern}(?:,{NAME.pattern})*)")
+FLAGS = {"install-built": "--repo", "update": "--built"}
 STEP = re.compile(r"\((\d+)/(\d+)\) (?:installing|upgrading|reinstalling|downgrading|removing) (\S+)")
 PKGFILE = re.compile(r"(.+)-([^-]+-[^-]+)-[^-]+\.pkg\.tar(?:\.\w+)?")
 KEEP = 2
+LINE_LIMIT = 65536
 WHY = {"install": "Installing apps", "remove": "Removing apps", "update": "Updating the system",
-       "repair": "Repairing the system"}
+       "repair": "Repairing the system", "install-built": "Installing apps"}
 FAILURES = [
     ("busy", ("unable to lock database",)),
     ("no_space", ("not enough free disk space", "no space left on device", "too full")),
@@ -68,6 +101,29 @@ MESSAGES = {
     "download_failed": "Couldn't download everything. Check the connection and try again.",
     "pacman_failed": "Something went wrong.",
 }
+BUILD_SCRIPT = """set -e
+cd "$CACHE_DIRECTORY"
+export HOME="$CACHE_DIRECTORY" PKGDEST="$CACHE_DIRECTORY/out"
+mkdir out
+printf '%s\\n' 'source /etc/makepkg.conf' "MAKEFLAGS=-j$(nproc)" 'OPTIONS+=(!debug)' > makepkg.conf
+ln -s /etc/makepkg.conf.d makepkg.conf.d
+git clone --quiet -- "$1" src
+cd src
+git -c advice.detachedHead=false checkout --quiet "$2"
+test "$(git rev-parse HEAD)" = "$2"
+makepkg --config "$CACHE_DIRECTORY/makepkg.conf" --noprogressbar --nocheck --skippgpcheck
+"""
+SANDBOX = ["DynamicUser=yes", "ProtectHome=yes", "PrivateTmp=yes", "NoNewPrivileges=yes",
+           "ProtectSystem=strict", "PrivateDevices=yes", "ProtectKernelTunables=yes",
+           "ProtectKernelModules=yes", "ProtectKernelLogs=yes", "ProtectControlGroups=yes",
+           "ProtectClock=yes", "ProtectHostname=yes", "LockPersonality=yes", "RestrictRealtime=yes",
+           "RestrictSUIDSGID=yes", "SystemCallArchitectures=native", "CapabilityBoundingSet=",
+           "ProtectProc=invisible", "RestrictNamespaces=yes", "PrivateIPC=yes",
+           "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6",
+           "IPAddressDeny=localhost link-local multicast 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12"
+           " 192.168.0.0/16 fc00::/7",
+           "CPUWeight=idle", "Nice=10", "MemoryHigh=50%", "MemoryMax=80%", "RuntimeMaxSec=3h"]
+RESOLV = Path("/etc/resolv.conf")
 
 out_lock = threading.Lock()
 
@@ -96,21 +152,37 @@ def query(args: list[str]) -> str:
                           text=True, errors="replace").stdout
 
 
+def installed() -> set[str]:
+    return set(query(["-Qq"]).split())
+
+
+def stop_unit(unit: str) -> None:
+    subprocess.run(["systemctl", "stop", "--quiet", unit],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class Failed(Exception):
-    def __init__(self, code: str):
+    def __init__(self, code: str, msg: str | None = None):
         super().__init__(code)
         self.code = code
+        self.msg = msg
 
 
 class Job:
     def __init__(self):
         self.lock = threading.Lock()
         self.proc = None
+        self.unit = None
         self.transaction = False
+        self.quiet = False
         self.changing = False
         self.canceled = False
         self.stage = None
         self.caches = [d for d in query_conf("CacheDir") if d.startswith("/")]
+        self.before = installed()
+
+    def unchanged(self) -> bool:
+        return not self.changing and installed() == self.before
 
     def listen(self) -> None:
         if sys.stdin is None:
@@ -128,6 +200,8 @@ class Job:
                 if self.transaction:
                     if not self.stop_before_change(proc):
                         return
+                elif self.unit:
+                    stop_unit(self.unit)
                 else:
                     os.killpg(proc.pid, signal.SIGINT)
             self.canceled = True
@@ -141,10 +215,11 @@ class Job:
             return False
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            if os.pread(fd, 32, 0).decode(errors="replace").strip() == str(proc.pid):
+            begun = os.pread(fd, 32, 0).decode(errors="replace").strip() == str(proc.pid)
+            if begun and not self.quiet:
                 self.changing = True
                 return False
-            if proc.poll() is None:
+            if not begun and proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGINT)
             return True
         finally:
@@ -156,9 +231,12 @@ class Job:
         except OSError:
             return False
 
-    def pacman(self, args: list[str], stage: str, transaction: bool = False) -> None:
+    def run(self, argv: list[str], stage: str, transaction: bool = False, unit: str | None = None,
+            quiet: bool = False) -> None:
+        """quiet: this transaction only adds dependencies or takes back what the job added, so it
+        is not changing, and it runs even after a cancel."""
         with self.lock:
-            if self.canceled:
+            if self.canceled and not quiet:
                 raise Failed("canceled")
             if stage != self.stage:
                 self.stage = stage
@@ -166,21 +244,26 @@ class Job:
             if transaction:
                 reset_changing()
             before = self.cache_entries() if stage == "download" else None
-            self.proc = subprocess.Popen(["pacman", *args], stdin=subprocess.DEVNULL,
+            self.proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL,
                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          process_group=0, text=True, errors="replace")
             self.transaction = transaction
+            self.quiet = quiet
+            self.unit = unit
             write_file(PACMAN_PID, f"{self.proc.pid}\n")
         stop = threading.Event()
         if before is not None:
             threading.Thread(target=self.count_downloads, args=(stop, before), daemon=True).start()
         lines = collections.deque(maxlen=200)
-        for line in self.proc.stdout:
+        for line in iter(lambda: self.proc.stdout.readline(LINE_LIMIT), ""):
             line = line.rstrip("\n")
+            if unit:
+                line = f"build: {line}"
             if line == MARKER:
-                with self.lock:
-                    self.changing = True
-                say(changing=True)
+                if not quiet:
+                    with self.lock:
+                        self.changing = True
+                    say(changing=True)
                 continue
             if m := STEP.match(line):
                 say(step={"n": int(m[1]), "of": int(m[2]), "package": m[3]})
@@ -189,12 +272,14 @@ class Job:
         code = self.proc.wait()
         stop.set()
         with self.lock:
-            if transaction and not self.changing and self.changed_by(self.proc.pid):
+            if transaction and not self.changing and not quiet and self.changed_by(self.proc.pid):
                 self.changing = True
                 say(changing=True)
             self.proc = None
-            if code != 0:
-                raise Failed("canceled" if self.canceled and not self.changing else classify(lines))
+            self.unit = None
+            canceled = self.canceled and not self.changing
+            if code != 0 or canceled and not quiet:
+                raise Failed("canceled" if canceled else classify(lines))
 
     def cache_entries(self) -> set[str]:
         found = set()
@@ -318,33 +403,141 @@ def pacman_running() -> bool:
 
 def upgrade(job: Job, names: list[str]) -> None:
     targets = ["--", *names] if names else []
-    job.pacman(["-Sy", "--noconfirm"], "download")
+    job.run(["pacman", "-Sy", "--noconfirm"], "download")
     if query(["-Qu", "archlinux-keyring"]).strip():
-        job.pacman(["-S", "--needed", "--noconfirm", "--", "archlinux-keyring"], "install", True)
-    job.pacman(["-Swu", "--noconfirm", *targets], "download")
-    job.pacman(["-Su", "--needed", "--noconfirm", *targets], "install", True)
+        job.run(["pacman", "-S", "--needed", "--noconfirm", "--", "archlinux-keyring"], "install", True)
+    job.run(["pacman", "-Swu", "--noconfirm", *targets], "download")
+    job.run(["pacman", "-Su", "--needed", "--noconfirm", *targets], "install", True)
 
 
-def install(job: Job, names: list[str]) -> dict:
-    job.pacman(["-Sw", "--needed", "--noconfirm", "--", *names], "download")
-    job.pacman(["-S", "--needed", "--noconfirm", "--", *names], "install", True)
+def install(job: Job, names: list[str], builds: list) -> dict:
+    job.run(["pacman", "-Sw", "--needed", "--noconfirm", "--", *names], "download")
+    job.run(["pacman", "-S", "--needed", "--noconfirm", "--", *names], "install", True)
     note_removed(names, False)
     return {}
 
 
-def remove(job: Job, names: list[str]) -> dict:
-    job.pacman(["-Rs", "--noconfirm", "--", *names], "remove", True)
+def remove(job: Job, names: list[str], builds: list) -> dict:
+    job.run(["pacman", "-Rs", "--noconfirm", "--", *names], "remove", True)
     note_removed(names, True)
     return {}
 
 
-def update(job: Job, names: list[str]) -> dict:
-    upgrade(job, names)
+def update(job: Job, names: list[str], builds: list) -> dict:
+    if builds:
+        upgrade(job, [])
+        install_builds(job, names, builds)
+    else:
+        upgrade(job, names)
     note_removed(names, False)
     return {"freed": sweep_cache(job)}
 
 
-def repair(job: Job, names: list[str]) -> dict:
+def install_built(job: Job, names: list[str], builds: list) -> dict:
+    install_builds(job, names, builds)
+    note_removed(builds[-1][2], False)
+    return {}
+
+
+def install_builds(job: Job, names: list[str], builds: list) -> None:
+    clear_builds()
+    try:
+        if names:
+            job.run(["pacman", "-Sw", "--needed", "--noconfirm", "--", *names], "download")
+            job.run(["pacman", "-S", "--needed", "--asdeps", "--noconfirm", "--", *names], "install", True,
+                    quiet=True)
+        for n, (base, commit, packages) in enumerate(builds):
+            files = build(job, n, base, commit, packages)
+            dep = n < len(builds) - 1 and not set(packages) & installed()
+            reason = ["--asdeps"] if dep else []
+            job.run(["pacman", "-U", "--noconfirm", *reason, "--", *files], "install", True, quiet=dep)
+    finally:
+        clear_builds()
+        with contextlib.suppress(Failed):
+            remove_unneeded(job, installed() - job.before)
+
+
+def build(job: Job, n: int, base: str, commit: str, packages: list[str]) -> list[str]:
+    try:
+        job.run(build_command(n, base, commit), "build", unit=build_unit(n))
+        return built_files(n, packages)
+    except Failed as e:
+        if e.code not in ("pacman_failed", "build_failed"):
+            raise
+        raise Failed("build_failed", f"Couldn't build {base}.")
+
+
+def build_unit(n: int) -> str:
+    return f"{BUILD_UNIT}-{os.getpid()}-{n}.service"
+
+
+def resolvers() -> list[str]:
+    """The machine's DNS servers: the only local addresses a build may reach."""
+    found = []
+    for line in RESOLV.read_text(errors="replace").splitlines():
+        words = line.split()
+        if len(words) == 2 and words[0] == "nameserver":
+            with contextlib.suppress(ValueError):
+                found.append(str(ipaddress.ip_address(words[1].split("%")[0])))
+    return found
+
+
+def build_command(n: int, base: str, commit: str) -> list[str]:
+    reach = [f"IPAddressAllow={' '.join(servers)}"] if (servers := resolvers()) else []
+    sandbox = [f"--property={p}" for p in (*SANDBOX, *reach, f"CacheDirectory=mars-store-build/{n}")]
+    return ["systemd-run", "--wait", "--pipe", "--collect", "--quiet", f"--unit={build_unit(n)}",
+            f"--description=Store: building {base}", *sandbox, "--",
+            "/usr/bin/bash", "-c", BUILD_SCRIPT, "build", f"{AUR}/{base}.git", commit]
+
+
+def built_files(n: int, packages: list[str]) -> list[str]:
+    """The packages build n made, one per name, each checked to be that package."""
+    folder = BUILDS / str(n) / "out"
+    try:
+        out = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            listed = os.listdir(out)
+            return [checked(out, folder, file_of(listed, package), package) for package in packages]
+        finally:
+            os.close(out)
+    except OSError as e:
+        say(log=f"store-helper: {e}")
+        raise Failed("build_failed")
+
+
+def file_of(listed: list[str], package: str) -> str:
+    found = [f for f in listed if (m := PKGFILE.fullmatch(f)) and m[1] == package]
+    if len(found) != 1:
+        say(log=f"store-helper: the build made {len(found)} files for {package}")
+        raise Failed("build_failed")
+    return found[0]
+
+
+def checked(out: int, folder: Path, name: str, package: str) -> str:
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=out)
+    try:
+        regular = stat.S_ISREG(os.fstat(fd).st_mode)
+    finally:
+        os.close(fd)
+    path = str(folder / name)
+    if not regular or query(["-Qp", "--", path]).split()[:1] != [package]:
+        say(log=f"store-helper: {name} is not the package {package}")
+        raise Failed("build_failed")
+    return path
+
+
+def clear_builds() -> None:
+    for top in (BUILDS, BUILD_LINKS):
+        shutil.rmtree(top, ignore_errors=True)
+
+
+def remove_unneeded(job: Job, added: set[str]) -> None:
+    while unneeded := sorted(added & set(query(["-Qdtq"]).split())):
+        job.run(["pacman", "-R", "--noconfirm", "--", *unneeded], "remove", True, quiet=True)
+        added -= set(unneeded)
+
+
+def repair(job: Job, names: list[str], builds: list) -> dict:
     if DB_LOCK.exists():
         if pacman_running():
             raise Failed("busy")
@@ -356,60 +549,83 @@ def repair(job: Job, names: list[str]) -> dict:
                     & native)
     broken = [n for n in broken if NAME.fullmatch(n)]
     if broken:
-        job.pacman(["-S", "--noconfirm", "--", *broken], "install", True)
+        job.run(["pacman", "-S", "--noconfirm", "--", *broken], "install", True)
     return {}
 
 
-VERBS = {"install": (install, 1), "remove": (remove, 1), "update": (update, 0), "repair": (repair, 0)}
+VERBS = {"install": (install, 1), "remove": (remove, 1), "update": (update, 0), "repair": (repair, 0),
+         "install-built": (install_built, 0)}
 
 
 def parse(args: list[str]):
+    """The verb, its repo names and its builds (base, commit, packages), or None if args aren't one."""
     if not args or args[0] not in VERBS:
         return None
-    verb, names = args[0], args[1:]
-    least = VERBS[verb][1]
-    if verb == "repair" and names:
+    verb, rest = args[0], args[1:]
+    flag = FLAGS.get(verb)
+    at = rest.index(flag) if flag in rest else len(rest)
+    first, after = rest[:at], rest[at + 1:]
+    names, built = (after, first) if verb == "install-built" else (first, after)
+    found = [BUILD.fullmatch(b) for b in built]
+    if (flag in rest and not after) or not all(found):
         return None
-    if not least <= len(names) <= MAX_NAMES or not all(NAME.fullmatch(n) for n in names):
+    builds = [(m[1], m[2], m[3].split(",")) for m in found]
+    total = len(names) + sum(1 + len(packages) for _, _, packages in builds)
+    if (verb == "repair" and names) or (verb == "install-built" and not builds):
         return None
-    return verb, names
+    if len(names) < VERBS[verb][1] or total > MAX_NAMES or not all(NAME.fullmatch(n) for n in names):
+        return None
+    return verb, names, builds
 
 
 def in_scope() -> bool:
+    ours = re.compile(rf"0::/system\.slice/{SCOPE}-\d+\.scope")
     try:
-        return any(line.endswith(f"/{SCOPE}.scope") for line in Path("/proc/self/cgroup").read_text().split())
+        return any(ours.fullmatch(line) for line in Path("/proc/self/cgroup").read_text().split())
     except OSError:
         return False
 
 
-def finish(job: Job, code: str) -> int:
-    unchanged = not job.changing
+def job_locked() -> bool:
+    fd = os.open(JOB_LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return False
+    return True
+
+
+def finish(job: Job, code: str, msg: str | None = None) -> int:
+    unchanged = job.unchanged()
     if unchanged:
         JOB.unlink(missing_ok=True)
     tail = " Your system is unchanged." if unchanged else " Repair finishes the job."
-    say(failed={"code": code, "msg": MESSAGES[code] + tail, "unchanged": unchanged})
+    say(failed={"code": code, "msg": (msg or MESSAGES[code]) + tail, "unchanged": unchanged})
     return 1
 
 
-def run_job(verb: str, names: list[str]) -> int:
+def run_job(verb: str, names: list[str], builds: list) -> int:
     RUN.mkdir(mode=0o755, exist_ok=True)
+    if not job_locked():
+        say(failed={"code": "busy", "msg": MESSAGES["busy"] + " Your system is unchanged.", "unchanged": True})
+        return 1
     STATE.mkdir(mode=0o755, exist_ok=True)
     job = Job()
     threading.Thread(target=job.listen, daemon=True).start()
-    subprocess.run(["systemctl", "stop", "--quiet", "mars-store-download.service"],
-                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    stop_unit("mars-store-download.service")
     write_file(JOB, json.dumps({"verb": verb, "names": names, "started": int(time.time())}) + "\n")
     try:
-        extra = VERBS[verb][0](job, names)
+        extra = VERBS[verb][0](job, names, builds)
     except Failed as e:
-        return finish(job, e.code)
+        return finish(job, e.code, e.msg)
     except Exception as e:
         say(log=f"store-helper: {e!r}")
         return finish(job, "pacman_failed")
     finally:
         PACMAN_PID.unlink(missing_ok=True)
     JOB.unlink(missing_ok=True)
-    say(done={"unchanged": not job.changing, **extra})
+    say(done={"unchanged": job.unchanged(), **extra})
     return 0
 
 
@@ -424,21 +640,16 @@ def main(args: list[str]) -> int:
     if parsed is None:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
-    verb, names = parsed
     if in_scope():
-        return run_job(verb, names)
+        return run_job(*parsed)
+    why = WHY[parsed[0]]
     say(started=True)
-    busy = subprocess.run(["systemctl", "is-active", "--quiet", f"{SCOPE}.scope"],
-                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if busy.returncode == 0:
-        say(failed={"code": "busy", "msg": MESSAGES["busy"] + " Your system is unchanged.", "unchanged": True})
-        return 1
     try:
         os.execv("/usr/bin/systemd-run", [
-            "systemd-run", "--scope", f"--unit={SCOPE}", "--collect", "--quiet",
-            f"--description=Store: {WHY[verb].lower()}", "--",
+            "systemd-run", "--scope", f"--unit={SCOPE}-{os.getpid()}", "--collect", "--quiet",
+            f"--description=Store: {why.lower()}", "--",
             "/usr/bin/systemd-inhibit", "--what=sleep:shutdown", "--mode=block", "--who=Store",
-            f"--why={WHY[verb]}", "--", "/usr/bin/python3", "-I", SELF, verb, *names])
+            f"--why={why}", "--", "/usr/bin/python3", "-I", SELF, *args])
     except OSError as e:
         say(log=f"store-helper: {e}")
         say(failed={"code": "pacman_failed", "msg": MESSAGES["pacman_failed"] + " Your system is unchanged.",
