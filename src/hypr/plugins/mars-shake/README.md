@@ -12,10 +12,14 @@ How it behaves:
 - **Grows in place.** The cursor scales around its hotspot, so the point it clicks never
   moves. The first shake takes it 45% of the way to `max_scale`; every quick stroke after
   that adds 12% more (faster strokes add more), with a spring that overshoots a little.
-- **Sharp at every size.** It draws the cursor theme's own larger pictures of the current
-  shape (an Xcursor theme has several sizes; Adwaita goes up to 96 px), the smallest one
-  at least as big as the cursor is at that moment, instead of stretching the small image.
-  Animated shapes (the busy spinner) keep animating.
+- **Sharp at every size.** It draws the theme's own picture of the current shape at the
+  size the cursor is at that moment, instead of stretching the small image. A hyprcursor
+  theme's SVG drawing (the one Hyprland already holds, `getRawShapeData`) is drawn with
+  librsvg at sides 1.41x apart (16, 23, 32, 45, 64, 91, 128 px...), each the first time the
+  cursor needs it and only the frame on screen, so a picture is never shrunk by more than
+  1.41x. A theme's PNG or Xcursor pictures are used at their own sizes (Adwaita goes up to
+  96 px), the smallest at least as big as the cursor. Animated shapes (the busy spinner)
+  keep animating.
 - **Stays while you shake.** Once it is big, every quick stroke grows it more right away,
   and any back-and-forth stroke (20 px, under 450 ms) keeps it big, so a sloppy stroke
   mid-shake doesn't start the shrink. Shaking again while it shrinks catches it.
@@ -40,7 +44,8 @@ Cost: when nothing is shaking, the plugin only looks at each pointer motion even
 arithmetic steps). While the cursor is big, Hyprland draws it in software (it is too big for
 the cursor plane) and the plugin redraws only the area around it; on the way back it hands
 the cursor plane back at its normal size. The theme pictures are read when a shake is
-about to trigger and dropped when the cursor is back to normal.
+about to trigger and dropped when the cursor is back to normal; a drawn side is held to
+16 MB for all its frames (the 54-frame spinner stops at 278 px, a still arrow at 2048).
 
 ## Settings
 
@@ -57,16 +62,17 @@ about to trigger and dropped when the cursor is back to normal.
 
 - A cursor that an app draws itself (a cursor surface, not a named shape) is scaled
   from its one image, so it gets soft when big.
-- A hyprcursor theme is scaled from Hyprland's image too; only Xcursor themes are read at
-  their larger sizes. Past the theme's largest picture (96 px for Adwaita: 4x on a 1x
-  screen, 2.5x at scale 1.6) that picture is stretched.
+- Past a theme's largest picture (96 px for Adwaita: 4x on a 1x screen, 2.5x at scale
+  1.6) that picture is stretched. SVG drawings have no such limit below the 16 MB one.
+- Captures (grim, screen sharing) show Hyprland's own cursor, not the grown one.
 
 ## Files
 
 - `detect.cpp`: strokes and the shake test.
 - `grow.cpp`: the size spring, the hold timer, the software-cursor lock and damage.
-- `look.cpp`: which picture to draw and where; `xcursor.cpp` reads the theme (apart from
-  Hyprland's headers, whose `Time` clashes with Xlib's).
+- `look.cpp`: which picture to draw and where; `xcursor.cpp` reads an Xcursor theme and
+  `drawing.cpp` draws a hyprcursor theme's SVG or decodes its PNG (each apart from
+  Hyprland's headers, whose `Time` clashes with Xlib's and whose names clash with glib's).
 - `main.cpp`: config, input listeners, and the hook on
   `CPointerManager::renderSoftwareCursorsFor` that draws the big cursor.
 

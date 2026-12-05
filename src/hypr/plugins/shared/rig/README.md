@@ -34,8 +34,12 @@ make -C ../../mars-swipe                       # build the plugin(s) first
   | `d` / `u` | left button down / up |
   | `s MS` | wait |
   | `g X Y MS N` | glide from where it is to X,Y over MS ms in N even steps |
+  | `r DX DY MS N` | move by DX,DY over MS ms in N even relative steps |
 
   A throw: `printf 'a 960 540\nd\ns 100\ng 1300 540 200 20\ng 1500 540 40 4\nu\n' | ./rig pointer`.
+  Hyprland never counts a virtual pointer's motion, absolute or relative, as moved by hand, so
+  mars-shake ignores it: try a shake with a scratch copy of the plugin that skips `movedByHand()`.
+  Captures (grim, `rig record`) show Hyprland's cursor, never mars-shake's grown one.
 - `vptr` is built on start from `vptr.c` and the vendored protocol (`wayland-scanner` makes `vp.h`
   and `vp.c`); all three outputs are gitignored.
 - Why the shim: the headless backend has no allocator without a DRM device, so `aqrender.so`

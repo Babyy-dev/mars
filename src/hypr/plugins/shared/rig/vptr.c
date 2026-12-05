@@ -69,6 +69,19 @@ static void glide(double toX, double toY, double ms, int steps) {
     }
 }
 
+static void nudge(double dx, double dy, double ms, int steps) {
+    if (steps < 1)
+        steps = 1;
+    for (int i = 1; i <= steps; i++) {
+        atX += dx / steps;
+        atY += dy / steps;
+        zwlr_virtual_pointer_v1_motion(pointer, nowMs(), wl_fixed_from_double(dx / steps), wl_fixed_from_double(dy / steps));
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_flush(display);
+        sleepMs(ms / steps);
+    }
+}
+
 static void run(const char* line) {
     double x, y, ms;
     int    steps;
@@ -80,6 +93,8 @@ static void run(const char* line) {
         sleepMs(ms);
     else if (sscanf(line, "g %lf %lf %lf %d", &x, &y, &ms, &steps) == 4)
         glide(x, y, ms, steps);
+    else if (sscanf(line, "r %lf %lf %lf %d", &x, &y, &ms, &steps) == 4)
+        nudge(x, y, ms, steps);
     else if (line[0] != '\n' && line[0] != '#')
         fprintf(stderr, "vptr: unknown line: %s", line);
 }
