@@ -5,10 +5,12 @@ AppWindow {
     id: app
     name: "settings"
     title: "Settings"
-    implicitWidth: Tokens.settingsWidth
-    implicitHeight: Tokens.settingsHeight
-    shown: true
     onClosed: Qt.quit()
+    Component.onCompleted: {
+        fitToFocusedOutput(Qt.size(Tokens.settingsWidth, Tokens.settingsHeight), Tokens.settingsMin,
+                           Tokens.settingsMostOfOutput, Qt.size(0, 0))
+        shown = true
+    }
 
     property string current: "theme"
     property SettingsPage shownPage: null

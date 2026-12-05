@@ -201,6 +201,18 @@ if ! err=$(./mars/.local/share/mars/bin/mars-theme gsettings 2>&1 >/dev/null); t
   notify-send "setup.sh: GTK fonts not set" "$err"
 fi
 
+# The session's variables (uwsm/env, PATH aside) as NAME=VALUE lines, shell-quoted
+uwsm_env() (
+  . ./uwsm/.config/uwsm/env
+  for v in $(grep -oP '^export \K\w+' uwsm/.config/uwsm/env | grep -vx PATH); do
+    printf '%s=%q\n' "$v" "${!v}"
+  done
+)
+# Only a login has loaded them, and the builds' ones (sccache, mold, ccache) are among them:
+# a first run from a terminal builds with the same, so the first SUPER+SHIFT+R finds the
+# caches warm. After the packages: they decide what is installed.
+eval "$(uwsm_env | sed 's/^/export /')"
+
 # ── Builds, in the background ──
 # They need the packages above (Hyprland's headers), and only the reload at the end needs
 # them done, so everything up to there runs meanwhile. Each build's output is kept for
@@ -287,7 +299,7 @@ mkdir -p "$stamps"
 changed() {
   local name=$1 now
   shift
-  now=$(find -L "$@" -type f ! -path '*/__pycache__/*' -print0 2>/dev/null | sort -z |
+  now=$(find -L "$@" -type f ! -path '*/__pycache__/*' -print0 2>/dev/null | LC_ALL=C sort -z |
     xargs -0 -r sha1sum | sha1sum)
   [ "$(cat "$stamps/$name" 2>/dev/null)" = "$now" ] && return 1
   echo "$now" >"$stamps/$name"
@@ -358,10 +370,28 @@ fi
   done
 ) &
 
+# stow links files, never whole folders (.stowrc: --no-folding), so an app that writes into
+# ~/.config/Code or ~/.local/share/applications writes into the real folder, not this repo.
+# Once per machine: a folder an older run linked whole is made real, and what apps wrote into
+# the repo through it (untracked files) moves there (mv: an app holding one open keeps it);
+# stow below links the rest.
+if [ ! -e "$stamps/unfolded" ]; then
+  repo=$(pwd -P)
+  while IFS= read -r -d '' l; do
+    t=$(readlink -f "$l") rel=${l#~/}
+    [ -d "$t" ] && [[ $t == "$repo"/*/"$rel" ]] || continue
+    rm "$l" && mkdir "$l" || continue
+    git -C "$t" ls-files -z --others . | while IFS= read -r -d '' f; do
+      mkdir -p "$(dirname "$l/$f")" && mv "$t/$f" "$l/$f"
+    done
+  done < <(find ~/.config ~/.local -type l -xtype d -print0 2>/dev/null)
+  touch "$stamps/unfolded"
+fi
+
 # The terminal's shell (zsh/.zshrc). Oh My Zsh and the plugins .zshrc loads aren't in the
 # repos: cloned once, where Oh My Zsh looks for them. Before stow, which links
-# zsh/.oh-my-zsh/custom into the clone; with no ~/.oh-my-zsh yet it would make that a link
-# into this repo instead (taken away here if an earlier run did). Terminals that are open
+# zsh/.oh-my-zsh/custom into the clone; an older run that found no ~/.oh-my-zsh made that
+# a link into this repo (taken away here if so). Terminals that are open
 # keep the shell they have: a new one, or `exec zsh`, has the new .zshrc.
 [ -L ~/.oh-my-zsh ] && rm ~/.oh-my-zsh
 zsh_clones=(ohmyzsh/ohmyzsh ~/.oh-my-zsh
@@ -522,6 +552,8 @@ systemctl --user daemon-reload
 systemctl --user reset-failed mars-core.service mars-ui.service 2>/dev/null
 systemctl --user enable mars-core.service mars-ui.service
 systemctl --user enable --now mars-cleanup.timer
+systemctl --user enable --now xdg-user-dirs.service
+systemctl --user enable --now gnome-keyring-daemon.socket
 # A Hyprland update without setup.sh (mars-hyprland.hook): plugins rebuilt before the next login
 systemctl --user enable --now mars-hypr-plugins.path
 # A libqalculate or jkqtplotter update without setup.sh (mars-calculator.hook): the Calculator's
@@ -679,7 +711,8 @@ fi
 systemctl --user -q is-active mars-core.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
-systemctl --user try-restart mars-kbd-backlight-hotkey.service
+changed mars-kbd-backlight-hotkey mars/.local/share/mars/bin/mars-kbd-backlight-hotkey &&
+  ! feature_off laptop && systemctl --user try-restart mars-kbd-backlight-hotkey.service
 
 # localsearch (the file index the explorer and picker search) defaults to all of $HOME,
 # which pulls in ~/dev's source trees: a 1.7 GB index and 1+ GB of RAM. Index only the
@@ -742,10 +775,8 @@ stow -R uwsm
 # uwsm loads env at login; hand its exports to the running session now, so services
 # (mars-shell) and the apps they start get them without logging out. mars-shell is
 # restarted further down when this changes.
-( . ./uwsm/.config/uwsm/env
-  vars=()
-  for v in $(grep -oP '^export \K\w+' uwsm/.config/uwsm/env | grep -vx PATH); do vars+=("$v=${!v}"); done
-  systemctl --user set-environment "${vars[@]}" )
+eval "vars=($(uwsm_env))"
+systemctl --user set-environment "${vars[@]}"
 
 # waybar was replaced by mars-shell's bar (panels/bar), and then stood in for it while
 # mars-shell couldn't run (mars-bar-fallback.service, gone too): stop one still running,
@@ -800,10 +831,17 @@ changed mars-clamshell mars/.local/share/mars/bin/mars-clamshell &&
 # file: plugins built for the new one refuse to load into the old one.
 # This session's Hyprland, not another one running beside it (a plugin test rig)
 hypr_pid=$(head -1 "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-none}/hyprland.lock" 2>/dev/null)
+# What Hyprland reads, but not monitors.lua: mars-core writes it (at login too, from Settings >
+# Arrangement) and Hyprland reloads it by itself
+hyprland_files=(~/.local/share/mars/plugins/*.so ~/.config/hypr/bindings)
+for f in ~/.config/hypr/*.lua; do [ "${f##*/}" = monitors.lua ] || hyprland_files+=("$f"); done
+zen_files=("$theme/zen.css" "$theme/zen-sites.css")
+shell_files=(~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env
+  mars/.config/systemd/user/mars-core.service.d mars/.config/systemd/user/mars-ui.service.d)
 if [ -n "$hypr_pid" ] && [ "$(readlink "/proc/$hypr_pid/exe")" = /usr/bin/Hyprland ]; then
   # Only when its config or a plugin changed: a reload re-applies the monitors, and the
   # screens can blink. New theme colours alone just run looknfeel.lua again (as mars-theme does).
-  if changed hyprland ~/.config/hypr ~/.local/share/mars/plugins/*.so; then
+  if changed hyprland "${hyprland_files[@]}"; then
     step "Reloading Hyprland"
     # A reload neither swaps a rebuilt plugin nor loads one it already listed: swap them here, before it
     for so in ~/.local/share/mars/plugins/*.so; do
@@ -818,20 +856,26 @@ if [ -n "$hypr_pid" ] && [ "$(readlink "/proc/$hypr_pid/exe")" = /usr/bin/Hyprla
     hyprctl eval "dofile([[$HOME/.config/hypr/looknfeel.lua]])" >/dev/null
   fi
   # A running Zen loads its sheets again when asked (mars/.local/share/mars/zen)
-  if changed zen-colors "$theme/zen.css" "$theme/zen-sites.css"; then
+  if changed zen-colors "${zen_files[@]}"; then
     ./mars/.local/share/mars/bin/mars-theme restyle-zen
   fi
   # The shell holds its code from when it started: when the build above installed new
   # binaries (or the session's environment or its units' drop-ins changed: a new Slice= only
   # moves a running service on restart), restart it on them (a panel open right now just
   # closes).
-  if changed mars-shell ~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env \
-    mars/.config/systemd/user/mars-core.service.d mars/.config/systemd/user/mars-ui.service.d; then
+  if changed mars-shell "${shell_files[@]}"; then
     systemctl --user try-restart mars-core.service mars-ui.service
   fi
   # hyprsunset was the night light before mars-nightlight, and the first one to hold the
   # screen's colour keeps it
   pkill -x hyprsunset
+elif ! systemctl --user -q is-active graphical-session.target; then
+  # No session at all (the first run, from a terminal): nothing to reload or restart, and
+  # what is installed counts as applied, so the first SUPER+SHIFT+R in the session leaves it be
+  changed hyprland "${hyprland_files[@]}"
+  changed hyprland-colors "$theme/hypr.lua"
+  changed zen-colors "${zen_files[@]}"
+  changed mars-shell "${shell_files[@]}"
 fi
 
 # The shell, once its build is done: the first run on a machine starts it here

@@ -31,7 +31,7 @@ done
 
 # Built already from exactly this source? Then it only has to be running.
 want=$(cd "$here" && find Cargo.toml Cargo.lock Makefile proto core files pointer bluetooth display audio daemon -type f -print0 |
-  sort -z | xargs -0 sha1sum | sha1sum)
+  LC_ALL=C sort -z | xargs -0 sha1sum | sha1sum)
 if [ -x "$bin" ] && [ "$(cat "$cache/link.stamp" 2>/dev/null)" = "$want" ]; then
   feature_off devices 2>/dev/null || systemctl --user enable --now mars-link.service
   exit 0

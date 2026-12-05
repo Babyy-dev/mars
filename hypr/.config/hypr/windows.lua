@@ -76,8 +76,8 @@ hl.window_rule({
     dim_around = true, animation = "popin 100%", opacity = "1 override 1 override",
 })
 
--- Settings: its own process, closed = gone.
-hl.window_rule({ match = { class = "^com\\.marslinux\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
+-- Settings: its own process, closed = gone; it sizes itself to fit the output.
+hl.window_rule({ match = { class = "^com\\.marslinux\\.settings$" }, float = true, center = true })
 
 -- Calculator: its own process, closed = gone; it sizes itself from the last size used.
 hl.window_rule({ match = { class = "^com\\.marslinux\\.calculator$" }, float = true, center = true })

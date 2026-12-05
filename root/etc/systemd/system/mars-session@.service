@@ -27,7 +27,7 @@ StartLimitBurst=5
 
 [Service]
 User=%i
-PAMName=login
+PAMName=mars-session
 Environment=XDG_SESSION_TYPE=wayland
 TTYPath=/dev/tty1
 TTYReset=yes

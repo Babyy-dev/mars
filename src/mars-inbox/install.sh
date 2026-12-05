@@ -20,7 +20,7 @@ fail() {
 }
 
 # Built already from exactly this source? Then there's nothing to do (and no cargo to start).
-want=$(cd "$here" && find Cargo.toml Cargo.lock Makefile src -type f -print0 | sort -z | xargs -0 sha1sum | sha1sum)
+want=$(cd "$here" && find Cargo.toml Cargo.lock Makefile src -type f -print0 | LC_ALL=C sort -z | xargs -0 sha1sum | sha1sum)
 [ -x "$bin" ] && [ "$(cat "$cache/inbox.stamp" 2>/dev/null)" = "$want" ] && exit 0
 
 command -v cargo >/dev/null || fail "needs Rust (cargo) to build"

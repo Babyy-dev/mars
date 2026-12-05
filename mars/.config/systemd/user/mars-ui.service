@@ -5,6 +5,7 @@
 Description=mars-shell: the bar and the panels (mars-ui)
 Wants=mars-core.service
 After=graphical-session.target mars-core.service
+ConditionEnvironment=WAYLAND_DISPLAY
 PartOf=graphical-session.target
 StartLimitIntervalSec=60
 StartLimitBurst=4
