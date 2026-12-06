@@ -265,7 +265,10 @@ engine lacks newer methods: `Array.prototype.flat` in the key grid made no key d
   link no Qt Gui (only `MathView` does), and the checks set it to 0 or an hour to force a slow or
   a double press.
 - Typed keys the field handles itself (digits, letters, Backspace while editing) are left to it:
-  `Entry.typed` returns false. The pad's ⌫ deletes a whole function name (`sin(`, ` mod `), the
+  `Entry.typed` returns false. Operators (`+ - * / ^`) always go through `insertion`.
+- An operator (`+ − × ÷ ^ mod`) struck with no selection replaces the one before the caret, so a
+  line never holds `+++`; `−` after `× ÷ ^ mod` is a sign instead, and `−` after `+` replaces
+  it. With nothing to its left (line start, `(`, `;`) only `−` goes in. The pad's ⌫ deletes a whole function name (`sin(`, ` mod `), the
   keyboard's Backspace one character.
 - ± flips the sign of the number before the caret and takes a `−` right before it as that sign,
   so `2−3` becomes `23`.

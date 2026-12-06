@@ -64,6 +64,25 @@ void EditCheck::insertsAtTheCaret_data()
         << u"2×|+1"_s << u"sum(▢; ▢; ▢)"_s << u"2×sum([▢]; ▢; ▢)+1"_s;
     QTest::newRow("template over a selection")
         << u"[5]"_s << u"comb(▢; ▢)"_s << u"comb([▢]; ▢)"_s;
+    QTest::newRow("operator replaces the one before") << u"2+|"_s << u"×"_s << u"2×|"_s;
+    QTest::newRow("same operator twice is one") << u"2+|"_s << u"+"_s << u"2+|"_s;
+    QTest::newRow("operator replaces mod") << u"5 mod |"_s << u"+"_s << u"5+|"_s;
+    QTest::newRow("mod replaces an operator") << u"5×|"_s << u" mod "_s << u"5 mod |"_s;
+    QTest::newRow("minus after times is a sign") << u"2×|"_s << u"−"_s << u"2×−|"_s;
+    QTest::newRow("minus after power is a sign") << u"2^|"_s << u"−"_s << u"2^−|"_s;
+    QTest::newRow("minus replaces plus") << u"2+|"_s << u"−"_s << u"2−|"_s;
+    QTest::newRow("minus after a sign does nothing") << u"2×−|"_s << u"−"_s << u"2×−|"_s;
+    QTest::newRow("operator replaces an operator and its sign")
+        << u"2×−|"_s << u"+"_s << u"2+|"_s;
+    QTest::newRow("operator on an empty line does nothing") << u"|"_s << u"+"_s << u"|"_s;
+    QTest::newRow("operator after a bracket does nothing") << u"(|"_s << u"×"_s << u"(|"_s;
+    QTest::newRow("operator after a separator does nothing")
+        << u"gcd(4; |"_s << u"÷"_s << u"gcd(4; |"_s;
+    QTest::newRow("operator over a leading minus does nothing") << u"−|"_s << u"+"_s << u"−|"_s;
+    QTest::newRow("minus starts a line") << u"|"_s << u"−"_s << u"−|"_s;
+    QTest::newRow("operator in the middle looks before the caret")
+        << u"2+|3"_s << u"×"_s << u"2×|3"_s;
+    QTest::newRow("operator replaces a selection") << u"2[+]3"_s << u"×"_s << u"2×|3"_s;
 }
 
 void EditCheck::insertsAtTheCaret()

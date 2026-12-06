@@ -7,6 +7,9 @@ using namespace Qt::StringLiterals;
 namespace {
 
 const QRegularExpression kContinuesAnswer(u"^([+−×÷^!%]| mod )"_s);
+const QRegularExpression kBinaryOperator(u"^([+−×÷^]| mod )$"_s);
+const QRegularExpression kOperatorTail(u"(?:[+−×÷^]| mod )−?$"_s);
+const QRegularExpression kOperandMissing(u"(^|[(;]\\s*)$"_s);
 const QRegularExpression kFunctionNameTail(u"([A-Za-z]+\\(|\\s?mod\\s?)$"_s);
 const QRegularExpression kNumberTail(u"(−?)(\\d[\\d.]*)$"_s);
 const QRegularExpression kLineBreaks(u"[\\r\\n]+"_s);
@@ -32,12 +35,34 @@ TextChange selectionOf(int from, int to)
     return {.from = from, .to = from, .selectionStart = from, .selectionEnd = to};
 }
 
+TextChange operatorPlaced(const TextField &field, const QString &op)
+{
+    const int caret = field.selectionStart;
+    const QString before = field.text.first(caret);
+    const QRegularExpressionMatch tail = kOperatorTail.match(before);
+    const int from = tail.hasMatch() ? int(tail.capturedStart()) : caret;
+    const QString previous = tail.captured();
+    if (op == kMinus) {
+        if (previous.endsWith(kMinus))
+            return replacement(caret, caret, {});
+        if (previous == u"+")
+            return replacement(from, caret, op);
+        return replacement(caret, caret, op);
+    }
+    if (kOperandMissing.match(before.first(from)).hasMatch())
+        return replacement(caret, caret, {});
+    return replacement(from, caret, op);
+}
+
 }
 
 TextChange insertion(const TextField &field, const QString &insert, bool afterEquals)
 {
-    if (!afterEquals)
+    if (!afterEquals) {
+        if (field.selectionStart == field.selectionEnd && kBinaryOperator.match(insert).hasMatch())
+            return operatorPlaced(field, insert);
         return replacement(field.selectionStart, field.selectionEnd, insert);
+    }
     const QString start = kContinuesAnswer.match(insert).hasMatch() ? kAnswerName : QString();
     return replacement(0, int(field.text.size()), start + insert);
 }

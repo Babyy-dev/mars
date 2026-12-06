@@ -417,6 +417,8 @@ void EntryCheck::symbolsAreTypedAsTheirSigns()
     show(u"6×2÷3|"_s);
     QVERIFY(m_entry->typed(Qt::Key_Minus, u"-"_s));
     QCOMPARE(shown(), u"6×2÷3−|"_s);
+    QVERIFY(m_entry->typed(Qt::Key_Plus, u"+"_s));
+    QCOMPARE(shown(), u"6×2÷3+|"_s);
 }
 
 void EntryCheck::otherKeysAreLeftToTheField()
@@ -424,7 +426,6 @@ void EntryCheck::otherKeysAreLeftToTheField()
     show(u"12|"_s);
     QSignalSpy changes(m_entry.get(), &Entry::changeAsked);
     QVERIFY(!m_entry->typed(Qt::Key_5, u"5"_s));
-    QVERIFY(!m_entry->typed(Qt::Key_Plus, u"+"_s));
     QVERIFY(!m_entry->typed(Qt::Key_Backspace, u"\b"_s));
     QVERIFY(!m_entry->typed(Qt::Key_Left, QString()));
     QCOMPARE(changes.size(), 0);

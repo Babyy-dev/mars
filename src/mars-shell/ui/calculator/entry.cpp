@@ -9,7 +9,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 const QHash<QString, QString> kTypedSymbols = {
-    {u"*"_s, u"×"_s}, {u"/"_s, u"÷"_s}, {u"-"_s, u"−"_s}};
+    {u"*"_s, u"×"_s}, {u"/"_s, u"÷"_s}, {u"-"_s, u"−"_s}, {u"+"_s, u"+"_s}, {u"^"_s, u"^"_s}};
 
 MatrixCells cellsOf(const Answer &answer)
 {
