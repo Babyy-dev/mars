@@ -14,7 +14,8 @@ Also:
   mars-theme render    render only (setup.sh uses this; it restarts apps itself)
   mars-theme gsettings     set GTK's interface fonts, text size, theme (adw-gtk3) and color-scheme (dark or
                        light by the scheme) to the chosen ones (setup.sh uses this)
-  mars-theme restyle-zen   have a running Zen load its sheet again (setup.sh, after render)
+  mars-theme restyle-browsers   have running Firefox-family browsers load their look again
+                       (setup.sh, after render)
 
 Template placeholders (in theme/templates/*):
   {{name}}        #RRGGBB
@@ -44,14 +45,14 @@ Through gsettings org.gnome.desktop.interface font-name, document-font-name and
 monospace-font-name (apply only; the size already set is kept), which GTK apps and the settings
 portal pick up at once. And through generated files: Ghostty (reloaded on SIGUSR2), foot (its
 next window) and VS Code's workbench.css.
-Needs an app restart or reload for a new family: VS Code ("Developer: Reload Window"), Zen
-(its page default fonts follow fontconfig at start), and any app that read fontconfig at its own
+Needs an app restart or reload for a new family: VS Code ("Developer: Reload Window"), the
+Firefox family (its page default fonts follow fontconfig at start), and any app that read fontconfig at its own
 start (Qt/GTK apps keep their font list until restarted).
 
 Text size ([fonts] size, a factor) reaches apps through one key, gsettings
 org.gnome.desktop.interface text-scaling-factor, which GTK 3 and 4 apps (and Flatpak ones, through
 the settings portal) follow at once. The font sizes stay as they are: GTK multiplies them by the
-factor. Ghostty scales its font-size by it on its next window or resize; Zen, Chromium and
+factor. Ghostty scales its font-size by it on its next window or resize; Firefox, Zen, Chromium and
 Electron apps grow as whole windows. Qt apps don't follow it (Mars sets no Qt font).
 """
 
@@ -77,20 +78,30 @@ WALLPAPER_LINK = OUT_DIR / "wallpaper"
 # The saved choice; mars-core points MARS_THEME_SETTINGS at the choice being tried in Settings.
 SETTINGS_FILE = Path(os.environ.get("MARS_THEME_SETTINGS") or HOME / ".config/mars/settings.toml")
 
-# Templates render to OUT_DIR/<name> unless listed here (apps that only
-# read from their own config dir).
-# The "_" keeps the id off the Marketplace (no publisher can have one), so VS Code never
-# "updates" it with someone else's extension. register_vscode_ext() lists it as installed.
+# VS Code and the editors built from it read one extension: the "Mars" color theme, made their
+# default. It is rendered once and copied into each editor's extensions folder, installed or
+# not, so an editor installed later finds it on its first start. VS Code's copy also carries the
+# stylesheet /etc/mars/vscode-patch loads into it (the other editors have no loader). The "_" keeps the id off the Marketplace (no publisher
+# can have one), so no editor "updates" it with someone else's. register_code_ext() lists it as
+# installed for an editor that has already run.
 VSCODE_EXTS = HOME / ".vscode/extensions"
-VSCODE_EXT = VSCODE_EXTS / "local_mars.mars-theme"
-VSCODE_EXT_ID = "local_mars.mars-theme"
-VSCODE_THEME = VSCODE_EXT / "themes/mars-color-theme.json"
+CODE_EXT_DIRS = (VSCODE_EXTS, *(HOME / editor / "extensions" for editor in (
+    ".vscode-oss", ".cursor", ".windsurf", ".antigravity", ".antigravity-ide", ".kiro")))
+CODE_EXT_ID = "local_mars.mars-theme"
+CODE_THEME = Path("themes/mars-color-theme.json")
+CODE_EXT_FILES = {
+    "vscode-package.json": Path("package.json"),
+    "vscode-theme.json": CODE_THEME,
+}
+# Templates render to OUT_DIR/<name> unless listed here or in CODE_EXT_FILES (apps that only
+# read from their own config dir).
 OUTPUT_OVERRIDES = {
     "btop.theme": HOME / ".config/btop/themes/mars.theme",
-    # the "Mars" color theme, plus the stylesheet /etc/mars/vscode-patch loads
-    "vscode-package.json": VSCODE_EXT / "package.json",
-    "vscode-theme.json": VSCODE_THEME,
-    "vscode.css": VSCODE_EXT / "workbench.css",
+    "vscode.css": VSCODE_EXTS / CODE_EXT_ID / "workbench.css",
+    # Zed loads every theme in this folder and reloads one that changes
+    "zed.json": HOME / ".config/zed/themes/mars.json",
+    # the Firefox family's System Theme, which their startup hook installs from this folder
+    "firefox-theme.json": OUT_DIR / "firefox-theme/manifest.json",
     # GTK reads named colors from gtk.css in its config dir. Nothing else may own these
     # paths (no stow package ships a gtk.css). GTK 4's only imports its colors (gtk4.css,
     # in OUT_DIR), so running apps can re-read them (mars-core's portal module).
@@ -105,17 +116,28 @@ OUTPUT_OVERRIDES = {
 }
 # VS Code redraws as soon as its theme file changes, and its loader then fetches
 # workbench.css again: so the theme file goes last, once the stylesheet is already new.
-WRITTEN_LAST = VSCODE_THEME
-HYPR_LOOK = HOME / ".config/hypr/looknfeel.lua"
-# Zen (the browser) reads these through its startup hook (~/.local/share/mars/zen/startup.sys.mjs,
-# loaded by /opt/zen-browser-bin/mars.cfg): the prefs when it starts, the sheets then and again
-# whenever it is asked on its socket (restyle_zen). ZEN_SHEET is Zen's own windows; ZEN_SITES
-# is the websites that follow the scheme, one template each in theme/zen-sites (the file's
-# name is the site's name in Settings, lowercased its key in [browser.site]).
+WRITTEN_LAST = frozenset(exts / CODE_EXT_ID / CODE_THEME for exts in CODE_EXT_DIRS)
+# Zed has no defaults under the person's own settings, so the theme is chosen in a settings file
+# written only while there is none: from then on the file, and the choice, are theirs.
+ZED_SETTINGS = HOME / ".config/zed/settings.json"
+ZED_FIRST_SETTINGS = '{\n  "theme": "System Theme"\n}\n'
+# Mars's hyprland.lua runs one of its parts again
+HYPR_LOOK = "mars_run_again([[looknfeel.lua]])"
+# The Firefox family (Zen, Firefox, LibreWolf...) reads these through its startup hook
+# (~/.local/share/mars/browser/startup.sys.mjs, loaded by the mars.cfg /etc/mars/browser-hook
+# puts in each one's folder): the prefs when it starts, the rest then and again whenever it is
+# asked on its socket (restyle_browsers). BROWSER_SHEET is the pages a browser draws itself,
+# ZEN_SHEET Zen's own windows and FIREFOX_THEME the others' (a theme they can switch away
+# from); BROWSER_SITES is the websites that follow the scheme, one template each in
+# theme/browser-sites (the file's name is the site's name in Settings, lowercased its key in
+# [browser.site]).
+BROWSER_SHEET = OUT_DIR / "browser.css"
 ZEN_SHEET = OUT_DIR / "zen.css"
-ZEN_SITES = OUT_DIR / "zen-sites.css"
+FIREFOX_THEME = OUTPUT_OVERRIDES["firefox-theme.json"]
+BROWSER_SITES = OUT_DIR / "browser-sites.css"
+BROWSER_LOOK = frozenset({BROWSER_SHEET, ZEN_SHEET, FIREFOX_THEME, BROWSER_SITES})
 ZEN_PREFS = OUT_DIR / "zen-prefs.json"
-ZEN_SOCKETS = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-zen"
+BROWSER_SOCKETS = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-browser"
 
 HEX = re.compile(r"^#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$")
 NAMED = re.compile(r"^(\w+)(?:/([0-9A-Fa-f]{2}))?$")
@@ -342,15 +364,17 @@ def build() -> tuple[dict[Path, str], Path | None]:
     outputs = {}
     shades = colors | in_between(colors)
     for t in templates:
-        dest = OUTPUT_OVERRIDES.get(t.name, OUT_DIR / t.name)
-        outputs[dest] = render(t.read_text(), shades, t.name)
+        text = render(t.read_text(), shades, t.name)
+        for dest in destinations(t.name):
+            outputs[dest] = text
     choice = chosen()
     if not choice["browser_follows"]:
-        outputs[ZEN_SHEET] = ""
+        for look in (BROWSER_SHEET, ZEN_SHEET, FIREFOX_THEME):
+            outputs[look] = ""
     site_colors = colors | in_between(colors)
-    outputs[ZEN_SITES] = "\n".join(
-        render(site["file"].read_text(), site_colors, f"zen-sites/{site['file'].name}")
-        for site in zen_sites(choice) if site["on"])
+    outputs[BROWSER_SITES] = "\n".join(
+        render(site["file"].read_text(), site_colors, f"browser-sites/{site['file'].name}")
+        for site in browser_sites(choice) if site["on"])
     # Zen makes its window see-through or solid when it starts, so this waits for its next
     # start (templates/zen.css goes by the same pref)
     outputs[ZEN_PREFS] = json.dumps(
@@ -358,11 +382,17 @@ def build() -> tuple[dict[Path, str], Path | None]:
     return outputs, wallpaper
 
 
-def zen_sites(choice: dict) -> list[dict]:
+def destinations(template: str) -> list[Path]:
+    if template in CODE_EXT_FILES:
+        return [exts / CODE_EXT_ID / CODE_EXT_FILES[template] for exts in CODE_EXT_DIRS]
+    return [OUTPUT_OVERRIDES.get(template, OUT_DIR / template)]
+
+
+def browser_sites(choice: dict) -> list[dict]:
     """The websites that can follow the scheme, and whether each one does on this machine."""
     return [{"id": file.stem.lower(), "name": file.stem, "file": file,
              "on": choice["browser_sites"] and choice["browser_site"].get(file.stem.lower(), True)}
-            for file in sorted((THEME_SRC / "zen-sites").glob("*.css"))]
+            for file in sorted((THEME_SRC / "browser-sites").glob("*.css"))]
 
 
 def in_between(colors: dict[str, Color]) -> dict[str, Color]:
@@ -394,6 +424,16 @@ def write_atomic(path: Path, content: str) -> bool:
     return True
 
 
+def written(path: Path, content: str) -> bool:
+    """write_atomic for one of many outputs: a file that can't be written is reported, and the
+    rest still go out."""
+    try:
+        return write_atomic(path, content)
+    except OSError as e:
+        print(f"mars-theme: can't write {path} ({e.strerror})", file=sys.stderr)
+        return False
+
+
 def link_wallpaper(target: Path | None) -> bool:
     if target is None:
         return False
@@ -407,50 +447,60 @@ def link_wallpaper(target: Path | None) -> bool:
     return True
 
 
-def register_vscode_ext() -> bool:
-    """List the Mars theme in VS Code's extensions.json, and take it off .obsolete.
+def register_code_ext(exts: Path) -> bool:
+    """List the Mars theme in an editor's extensions.json, and take it off .obsolete.
 
-    VS Code only picks up an unlisted extension folder if the folder appears while VS Code
-    is running. A folder that is already there when VS Code starts counts as left over, so
-    VS Code marks it removed on every launch and falls back to its default theme.
+    An editor only picks up an unlisted extension folder if the folder appears while it is
+    running. A folder that is already there when it starts counts as left over, so it marks it
+    removed on every launch and falls back to its default theme.
     """
-    listing = VSCODE_EXTS / "extensions.json"
+    listing = exts / "extensions.json"
     if not listing.is_file():
-        return False  # VS Code has never run here; it writes the file itself
+        return False  # the editor has never run here; on its first start it lists what it finds
+    ext = exts / CODE_EXT_ID
     try:
         entries = json.loads(listing.read_text() or "[]")
-    except json.JSONDecodeError as e:
+        version = json.loads((ext / "package.json").read_text())["version"]
+    except (OSError, json.JSONDecodeError) as e:
         print(f"mars-theme: can't read {listing} ({e}); not registering the theme",
               file=sys.stderr)
         return False
+    if not isinstance(entries, list):
+        print(f"mars-theme: {listing} isn't a list; not registering the theme", file=sys.stderr)
+        return False
     changed = False
-    version = json.loads((VSCODE_EXT / "package.json").read_text())["version"]
-    if not any(e.get("identifier", {}).get("id", "").lower() == VSCODE_EXT_ID
-               and e.get("relativeLocation") == VSCODE_EXT.name
+    if not any(e.get("identifier", {}).get("id", "").lower() == CODE_EXT_ID
+               and e.get("relativeLocation") == ext.name
                and e.get("version") == version for e in entries):
         entries = [e for e in entries
-                   if e.get("identifier", {}).get("id", "").lower() != VSCODE_EXT_ID]
+                   if e.get("identifier", {}).get("id", "").lower() != CODE_EXT_ID]
         entries.append({
-            "identifier": {"id": VSCODE_EXT_ID},
+            "identifier": {"id": CODE_EXT_ID},
             "version": version,
-            "location": {"$mid": 1, "path": str(VSCODE_EXT), "scheme": "file"},
-            "relativeLocation": VSCODE_EXT.name,
+            "location": {"$mid": 1, "path": str(ext), "scheme": "file"},
+            "relativeLocation": ext.name,
         })
-        write_atomic(listing, json.dumps(entries, separators=(",", ":")))
-        changed = True
+        changed = written(listing, json.dumps(entries, separators=(",", ":")))
 
-    obsolete = VSCODE_EXTS / ".obsolete"
+    obsolete = exts / ".obsolete"
     try:
         marked = json.loads(obsolete.read_text() or "{}")
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError):
         marked = {}
-    keys = [k for k in marked if k.lower().startswith(f"{VSCODE_EXT_ID}-")]
+    if not isinstance(marked, dict):
+        marked = {}
+    keys = [k for k in marked if k.lower().startswith(f"{CODE_EXT_ID}-")]
     if keys:
         for k in keys:
             del marked[k]
-        write_atomic(obsolete, json.dumps(marked, separators=(",", ":")))
-        changed = True
+        changed = written(obsolete, json.dumps(marked, separators=(",", ":"))) or changed
     return changed
+
+
+def choose_zed_theme() -> bool:
+    if os.path.lexists(ZED_SETTINGS):
+        return False
+    return written(ZED_SETTINGS, ZED_FIRST_SETTINGS)
 
 
 def running(name: str) -> bool:
@@ -471,7 +521,7 @@ def recolour_hyprland() -> bool:
     """Run hypr/looknfeel.lua again, which reads the colours: every window is recoloured at
     once. (`hyprctl reload` would too, but it also re-applies the monitors, and the screens
     can blink.)"""
-    out = subprocess.run(["hyprctl", "eval", f"dofile([[{HYPR_LOOK}]]) {HYPRSKELETON_RECOLOUR}"],
+    out = subprocess.run(["hyprctl", "eval", f"{HYPR_LOOK} {HYPRSKELETON_RECOLOUR}"],
                          capture_output=True, text=True)
     if out.returncode != 0 or out.stdout.startswith("error"):
         print(f"mars-theme: Hyprland kept its colours: {(out.stdout or out.stderr).strip()}",
@@ -500,20 +550,20 @@ def refresh_gtk3_portal() -> bool:
     return True
 
 
-def restyle_zen() -> bool:
-    """Ask every running Zen to load its sheets again: its startup hook listens on a socket
-    per process (startup.sys.mjs lists what it answers)."""
+def restyle_browsers() -> bool:
+    """Ask every running browser of the Firefox family to load its look again: its startup
+    hook listens on a socket per process (startup.sys.mjs lists what it answers)."""
     asked = False
-    for path in ZEN_SOCKETS.glob("*.sock"):
+    for path in BROWSER_SOCKETS.glob("*/*.sock"):
         try:
-            with socket.socket(socket.AF_UNIX) as zen:
-                zen.settimeout(1)
-                zen.connect(str(path))
-                zen.sendall(b"restyle\n")
-                zen.recv(64)
+            with socket.socket(socket.AF_UNIX) as browser:
+                browser.settimeout(1)
+                browser.connect(str(path))
+                browser.sendall(b"restyle\n")
+                browser.recv(64)
             asked = True
         except ConnectionRefusedError:
-            path.unlink(missing_ok=True)  # left behind by a Zen that was killed
+            path.unlink(missing_ok=True)  # left behind by a browser that was killed
         except OSError:
             pass
     return asked
@@ -616,9 +666,10 @@ def refresh_icon_cache(changed: set[Path]) -> None:
 
 def reload_apps(changed: set[Path]) -> list[str]:
     """Bring the running apps whose files changed onto them, each without a restart or a
-    blink. The rest follow by themselves: VS Code watches its theme (the package's _watch)
-    and its loader then fetches workbench.css again (/etc/mars/vscode-patch), mars-core's
-    portal module makes GTK 4 apps re-read their colors."""
+    blink. The rest follow by themselves: VS Code and its kin watch their theme (the package's
+    _watch), VS Code's loader then fetches workbench.css again (/etc/mars/vscode-patch), Zed
+    reloads a theme file that changes, mars-core's portal module makes GTK 4 apps re-read
+    their colors."""
     done = []
     if (OUT_DIR / "hypr.lua" in changed and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
             and recolour_hyprland()):
@@ -628,8 +679,8 @@ def reload_apps(changed: set[Path]) -> list[str]:
         if path in changed and running(app):
             subprocess.run(["pkill", f"-{signal.SIGUSR2.value}", "-x", app])
             done.append(app)
-    if {ZEN_SHEET, ZEN_SITES} & changed and restyle_zen():
-        done.append("zen")
+    if BROWSER_LOOK & changed and restyle_browsers():
+        done.append("browsers")
     if OUTPUT_OVERRIDES["gtk3.css"] in changed and refresh_gtk3_portal():
         done.append("xdg-desktop-portal-gtk")
     if keys := set_gsettings():
@@ -639,8 +690,8 @@ def reload_apps(changed: set[Path]) -> list[str]:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "apply"
-    if mode == "restyle-zen":
-        restyle_zen()
+    if mode == "restyle-browsers":
+        restyle_browsers()
         return 0
     if mode == "gsettings":
         for key in set_gsettings():
@@ -659,11 +710,12 @@ def main() -> int:
         print(f"ok: {len(outputs)} templates render, wallpaper {wallpaper or 'unchanged'}")
         return 0
 
-    in_order = sorted(outputs.items(), key=lambda output: output[0] == WRITTEN_LAST)
-    changed = [p for p, text in in_order if write_atomic(p, text)]
+    in_order = sorted(outputs.items(), key=lambda output: output[0] in WRITTEN_LAST)
+    changed = [p for p, text in in_order if written(p, text)]
     wallpaper_changed = link_wallpaper(wallpaper)
-    if register_vscode_ext():
-        changed.append(VSCODE_EXTS / "extensions.json")
+    changed += [exts / "extensions.json" for exts in CODE_EXT_DIRS if register_code_ext(exts)]
+    if choose_zed_theme():
+        changed.append(ZED_SETTINGS)
     refresh_icon_cache(set(changed))
     for p in changed:
         print(f"wrote {str(p).replace(str(HOME), '~')}")

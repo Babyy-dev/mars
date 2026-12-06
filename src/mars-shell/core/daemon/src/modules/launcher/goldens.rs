@@ -691,7 +691,8 @@ fn settings_rows_from_the_real_index_stay_below_apps() {
     );
     let zen = checker.ranked("zen");
     assert!(
-        zen.iter().any(|row| is_setting(row) && row.title == "Zen"),
+        zen.iter()
+            .any(|row| is_setting(row) && row.title == "Browsers"),
         "{:?}",
         titles_of(&zen)
     );

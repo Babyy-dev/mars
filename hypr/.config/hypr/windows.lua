@@ -18,7 +18,11 @@ hl.window_rule({
 -- App-specific tweaks
 -- lookupfor existing ones
 
-hl.window_rule({ match = { class = "zen" }, opacity = "1 override 1" })
+-- the Firefox family: pages stay solid in front (Zen's sidebar is see-through by its own pref)
+hl.window_rule({
+    match = { class = "^(zen|firefox|firefox-developer-edition|librewolf|floorp|waterfox)$" },
+    opacity = "1 override 1",
+})
 
 -- video sites no opacty
 -- hl.window_rule({ match = { initial_title = "((?i)(?:[a-z0-9-]+\\.)*youtube\\.com_/|app\\.zoom\\.us_/wc/home)" }, opacity = "1.0 1.0" })

@@ -49,7 +49,7 @@
   {"page": "apps", "title": "Mars services", "words": ["background services", "daemons", "background apps"]},
   {"page": "apps", "title": "Follow theme", "words": ["app colours", "gtk theme", "qt theme"]},
   {"page": "apps", "title": "Translucent", "words": ["app transparency", "see-through apps"]},
-  {"page": "apps", "title": "Zen", "words": ["zen browser", "browser theme", "browser colours", "web browser"]},
+  {"page": "apps", "title": "Browsers", "words": ["zen browser", "firefox", "librewolf", "browser theme", "browser colours", "web browser"]},
   {"page": "apps", "title": "Websites", "words": ["web pages", "site colours", "dark websites"]},
   {"page": "terminal", "title": "Terminal", "words": ["shell", "console", "zsh"]},
   {"page": "terminal", "title": "Prompt", "words": ["shell prompt", "zsh theme", "prompt theme"]},

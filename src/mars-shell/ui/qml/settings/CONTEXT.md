@@ -130,12 +130,13 @@ Facts the code can't show:
 
 ## Apps
 
-- The Zen switches sit under "Zen", not "Browser": they theme that one app, whichever browser is
-  the default.
+- The browser switches sit under "Browsers": they theme the Firefox family (Zen, Firefox,
+  LibreWolf, Floorp, Waterfox), whichever is the default; Chrome and its kin follow only GTK.
 - A switch saves and applies at once (`apps.browser`), as Sounds' picks do; no trial, no Save bar.
   The switch holds the flip until the topic has it (`HeldPick`).
-- Translucent's words say the window changes fully only at the browser's next start: Zen makes
-  its see-through window when it starts; its colours follow at once.
+- Translucent is Zen's alone (the others' windows stay solid), and its words say the window
+  changes fully only at Zen's next start: Zen makes its see-through window when it starts; its
+  colours follow at once.
 - Websites and its per-site rows come from core's list (`apps.browser.sites`); the page names no
   site. A site row keeps its own switch while Websites is off, so turning Websites back on
   restores each site as it was. The rows are made by index, so a topic update during a toggle

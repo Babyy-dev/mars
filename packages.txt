@@ -183,9 +183,10 @@ gone: blueberry iwgtk emote
 # keyd: it grabbed every keyboard to turn the Copilot key into F24; Hyprland binds the
 # key's own chord (bindings/dictate.lua)
 gone: keyd
-# editor (its look: root/etc/mars/vscode-patch + mars-theme)
-optional: aur: visual-studio-code-bin
-# browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
+# VS Code isn't part of Mars; the Store installs it (aur: visual-studio-code-bin), and once
+# it is, root/etc/mars/vscode-patch + mars-theme give it Mars's look
+# browser (its look, shared settings, mods and extensions: root/etc/mars/browser-hook + mars/.local/share/mars/browser,
+# which give any of the Firefox family the same once the Store installs it)
 optional: aur: zen-browser-bin
 # system info in the terminal: fastfetch, and fetch, which spins the distro's logo in 3D
 # beside it (the logo is fastfetch's, so without fastfetch fetch shows its own Gentoo one)

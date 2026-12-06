@@ -19,10 +19,17 @@ use crate::util;
 use crate::util::inotify::{Inotify, dir_changes};
 
 const TOPIC: &str = "apps";
-const BROWSER_PROGRAM: &str = "zen-browser";
+const BROWSER_PROGRAMS: [&str; 6] = [
+    "zen-browser",
+    "firefox",
+    "firefox-developer-edition",
+    "librewolf",
+    "floorp",
+    "waterfox",
+];
 const BROWSER_SWITCHES: [&str; 3] = [FOLLOW_THEME, TRANSLUCENT, SITES];
 const SITE: &str = "site";
-const SITES_FOLDER: &str = "zen-sites";
+const SITES_FOLDER: &str = "browser-sites";
 const SITE_EXTENSION: &str = "css";
 
 pub(super) struct Apps;
@@ -158,7 +165,7 @@ fn apps_state(browser: &BrowserSetting, site_names: &[String]) -> Value {
         .collect();
     json!({
         "browser": {
-            "installed": util::which(BROWSER_PROGRAM).is_some(),
+            "installed": BROWSER_PROGRAMS.iter().any(|program| util::which(program).is_some()),
             "follow_theme": follows,
             "translucent": follows && browser.translucent,
             "sites": {"on": follows && browser.sites, "list": sites},
@@ -237,12 +244,12 @@ mod tests {
     #[test]
     fn a_site_is_a_css_file_named_as_shown() {
         assert_eq!(
-            site_name(Path::new("/t/zen-sites/YouTube.css")).as_deref(),
+            site_name(Path::new("/t/browser-sites/YouTube.css")).as_deref(),
             Some("YouTube")
         );
         for not_a_site in [
-            "/t/zen-sites/youtube-slots",
-            "/t/zen-sites/.Hidden.css",
+            "/t/browser-sites/youtube-slots",
+            "/t/browser-sites/.Hidden.css",
             "/t/LICENSE.catppuccin",
         ] {
             assert_eq!(site_name(Path::new(not_a_site)), None, "{not_a_site}");

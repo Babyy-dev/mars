@@ -1,7 +1,7 @@
 /* Reddit in the scheme's colors, whatever the site's own light or dark setting. mars-theme fills this
  * in and joins it with the other sites that are switched on ([browser] sites and
- * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
- * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/browser-sites.css,
+ * which the browser's startup hook loads (~/.local/share/mars/browser/startup.sys.mjs). A sheet loaded
  * that way only beats the page's own rules where it says !important, so every line here does.
  *
  * The file name is the site's name in Settings. The scheme is filled in once, in the first

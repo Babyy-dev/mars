@@ -345,8 +345,9 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
 
 ## Open tabs in Zen (`zen_tabs.rs`, `tabs.rs`)
 
-- Zen's startup hook (`mars/.local/share/mars/zen/startup.sys.mjs`) listens on
-  `$XDG_RUNTIME_DIR/mars-zen/<zen pid>.sock`, one per Zen process. One request per connection,
+- Zen's startup hook (`mars/.local/share/mars/browser/startup.sys.mjs`, shared by the Firefox
+  family) listens on `$XDG_RUNTIME_DIR/mars-browser/zen/<zen pid>.sock`, one per Zen process
+  (the other browsers' sockets sit in folders of their own: their tabs would show Zen's icon). One request per connection,
   one line each way: `tabs` gives `{tabs: [{id, title, url, space, selected, last_used, …}]}`
   (http(s) only, no private windows); `focus ID` selects the tab and answers `{ok, title}`, the
   title of its window afterwards. A refused connection (a Zen that died), EOF or garbage (a hook

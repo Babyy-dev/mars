@@ -558,12 +558,12 @@ Glyphs are sent as Nerd Font code points.
 
 ### 3.1d `apps`
 - Other programs' options that mars-theme renders, kept in settings.toml. Only the
-  browser (Zen): table `[browser]`, keys `follow_theme`, `translucent` and `sites`, and table
+  browser (the Firefox family): table `[browser]`, keys `follow_theme`, `translucent` and `sites`, and table
   `[browser.site]`, one key per site id; all true when absent.
 - State `apps {browser: {installed: b, follow_theme: b, translucent: b, sites: {on: b, list:
-  [{id, name, on: b}]}}}`. `installed`: `zen-browser` is on PATH (looked up each time the state is
+  [{id, name, on: b}]}}}`. `installed`: one of `zen-browser`, `firefox`, `librewolf`, `floorp` or `waterfox` is on PATH (looked up each time the state is
   published). `translucent` and `sites.on` are what mars-theme makes of them: false while
-  `follow_theme` is off, whatever the file says. `list` is the repo's `theme/zen-sites/*.css`
+  `follow_theme` is off, whatever the file says. `list` is the repo's `theme/browser-sites/*.css`
   (found as the schemes are, theme/CONTEXT.md), sorted by name: `name` is the file's stem,
   `id` its lowercase, `on` that site's own key (kept while `sites` is off). The folder is
   watched, so a site file added or removed shows at once.
@@ -2842,7 +2842,7 @@ placeholder. Nothing runs while the list is empty.
   "Pages from Zen".
 - **As built (Zen tabs):** rows `tab:PID:ID` (caption `Switch to Tab`, sub the site
   and the Zen space, lead Zen's icon, `running`), asked once per open from each
-  `$XDG_RUNTIME_DIR/mars-zen/<pid>.sock` (the hook's protocol: launcher/CONTEXT.md "Open tabs in
+  `$XDG_RUNTIME_DIR/mars-browser/zen/<pid>.sock` (the hook's protocol: launcher/CONTEXT.md "Open tabs in
   Zen"). Enter: `launcher.focus_tab {zen: pid, tab: id}` (acting): Zen selects the tab, then
   `hypr.focus_window` on that pid's window; answers `failed` when Zen refuses or says nothing,
   `not_found` when no window of that pid fits.

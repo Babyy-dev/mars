@@ -1,0 +1,71 @@
+import re
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import support
+
+hook = support.load("browser-hook")
+ALL_BROWSERS = list(hook.BROWSERS)
+
+PACMAN_HOOK = support.REPO / "root/etc/pacman.d/hooks/mars-browsers.hook"
+
+
+class BrowserHook(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.firefox = self.root / "usr/lib/firefox"
+        self.zen = self.root / "opt/zen-browser-bin"
+        for browser in (self.firefox, self.zen):
+            (browser / "defaults/pref").mkdir(parents=True)
+            (browser / "application.ini").write_text("[App]\n")
+            (browser / "defaults/pref/channel-prefs.js").write_text("")
+        self.gone = self.root / "usr/lib/librewolf"
+        browsers = [self.firefox, self.zen, self.gone]
+        patcher = mock.patch.object(hook, "BROWSERS", browsers)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_an_installed_browser_gets_both_files(self):
+        self.assertEqual(len(hook.pending()), 4)
+        hook.apply()
+        for browser in (self.firefox, self.zen):
+            self.assertEqual((browser / "mars.cfg").read_text(), hook.CFG_JS)
+            self.assertEqual((browser / "defaults/pref/mars.js").read_text(), hook.PREFS_JS)
+        self.assertEqual(hook.pending(), [])
+
+    def test_a_changed_file_is_written_again(self):
+        hook.apply()
+        (self.zen / "mars.cfg").write_text("// old\n")
+        self.assertEqual(hook.pending(), [f"{self.zen / 'mars.cfg'} (the browser follows Mars's theme)"])
+        hook.apply()
+        self.assertEqual((self.zen / "mars.cfg").read_text(), hook.CFG_JS)
+
+    def test_a_removed_browser_leaves_nothing_of_ours(self):
+        (self.gone / "defaults/pref").mkdir(parents=True)
+        (self.gone / "mars.cfg").write_text(hook.CFG_JS)
+        (self.gone / "defaults/pref/mars.js").write_text(hook.PREFS_JS)
+        self.assertIn(f"remove {self.gone / 'mars.cfg'} (its browser is gone)", hook.pending())
+        hook.apply()
+        self.assertFalse(self.gone.exists())
+
+    def test_a_removed_browser_keeps_what_isnt_ours(self):
+        (self.gone / "defaults/pref").mkdir(parents=True)
+        (self.gone / "mars.cfg").write_text(hook.CFG_JS)
+        (self.gone / "profile-leftover").write_text("")
+        hook.apply()
+        self.assertFalse((self.gone / "mars.cfg").exists())
+        self.assertFalse((self.gone / "defaults").exists())
+        self.assertTrue((self.gone / "profile-leftover").exists())
+
+    def test_the_pacman_hook_watches_every_browser(self):
+        targets = re.findall(r"^Target = (.+)$", PACMAN_HOOK.read_text(), re.MULTILINE)
+        self.assertEqual(sorted(targets),
+                         sorted(f"{str(browser)[1:]}/application.ini" for browser in ALL_BROWSERS))
+
+
+if __name__ == "__main__":
+    unittest.main()

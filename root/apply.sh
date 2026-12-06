@@ -221,10 +221,6 @@ swap_room() {
   return 1
 }
 shopt -s nullglob
-# Zen (the browser) runs mars.cfg from its own folder when it starts, which loads
-# ~/.local/share/mars/zen/startup.sys.mjs: theme, shared settings, mods, extensions. Both files are ours
-# alone, so a Zen update leaves them in place.
-zen=/opt/zen-browser-bin
 # The camera's drivers (src/mars-camera/kernel, the mars-camera-dkms repo as a submodule that
 # setup.sh checks out on machines with an IPU7): one DKMS package
 # that rebuilds itself for each kernel it allows (BUILD_EXCLUSIVE_KERNEL in its dkms.conf),
@@ -365,11 +361,7 @@ if [ "$mode" = check ]; then
   done
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/firewall check)
-  if [ -d $zen ]; then
-    for f in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
-      changed "$f" && pending+=("${f#root} (Zen follows the theme)")
-    done
-  fi
+  mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/browser-hook check)
   [ ${#pending[@]} -eq 0 ] && exit 0
   printf '%s\n' "${pending[@]}"
   exit 1
@@ -478,12 +470,9 @@ changed root/etc/xdg/xdg-terminals.list &&
   install -Dm644 root/etc/xdg/xdg-terminals.list /etc/xdg/xdg-terminals.list
 mimeapps_changed && mimeapps_wanted | install -Dm644 /dev/stdin $mimeapps_dest
 
-# Zen's startup hook; a running Zen picks it up at its next start
-if [ -d $zen ]; then
-  for src in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
-    changed "$src" && install -Dm644 "$src" "/${src#root/}"
-  done
-fi
+# the Firefox family's startup hook (Zen, Firefox, LibreWolf...); a running browser picks it up
+# at its next start
+/etc/mars/browser-hook || pkg_failed=1
 
 # udev: the CPU files the power module writes itself, Wi-Fi power save on battery, the card
 # reader's sleep, mars-link's USB accessories (root/etc/udev/rules.d; the power_supply trigger

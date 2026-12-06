@@ -11,6 +11,10 @@ app = "app.zen_browser.zen"
 package = "zen-browser-bin"
 
 [[link]]
+app = "com.visualstudio.code"
+package = "visual-studio-code-bin"
+
+[[link]]
 app = "com.slack.Slack"
 package = "slack-desktop"
 

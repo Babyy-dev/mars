@@ -876,11 +876,10 @@ changed mars-clamshell mars/.local/share/mars/bin/mars-clamshell &&
 # file: plugins built for the new one refuse to load into the old one.
 # This session's Hyprland, not another one running beside it (a plugin test rig)
 hypr_pid=$(head -1 "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-none}/hyprland.lock" 2>/dev/null)
-# What Hyprland reads, but not monitors.lua: mars-core writes it (at login too, from Settings >
-# Arrangement) and Hyprland reloads it by itself
-hyprland_files=(~/.local/share/mars/plugins/*.so ~/.config/hypr/bindings)
-for f in ~/.config/hypr/*.lua; do [ "${f##*/}" = monitors.lua ] || hyprland_files+=("$f"); done
-zen_files=("$theme/zen.css" "$theme/zen-sites.css")
+# What Hyprland reads from Mars (monitors.lua and user.lua are the machine's and the user's, and
+# Hyprland reloads them by itself when they change)
+hyprland_files=(~/.local/share/mars/plugins/*.so hypr/.config/hypr/*.lua hypr/.config/hypr/bindings)
+browser_files=("$theme/browser.css" "$theme/zen.css" "$theme/firefox-theme/manifest.json" "$theme/browser-sites.css")
 shell_files=(~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env
   mars/.config/systemd/user/mars-core.service.d mars/.config/systemd/user/mars-ui.service.d)
 if [ -n "$hypr_pid" ] && [ "$(readlink "/proc/$hypr_pid/exe")" = /usr/bin/Hyprland ]; then
@@ -900,9 +899,9 @@ if [ -n "$hypr_pid" ] && [ "$(readlink "/proc/$hypr_pid/exe")" = /usr/bin/Hyprla
   elif changed hyprland-colors "$theme/hypr.lua"; then
     hyprctl eval 'mars_run_again([[looknfeel.lua]])' >/dev/null
   fi
-  # A running Zen loads its sheets again when asked (mars/.local/share/mars/zen)
-  if changed zen-colors "${zen_files[@]}"; then
-    ./mars/.local/share/mars/bin/mars-theme restyle-zen
+  # Running Firefox-family browsers load their look again when asked (mars/.local/share/mars/browser)
+  if changed browser-colors "${browser_files[@]}"; then
+    ./mars/.local/share/mars/bin/mars-theme restyle-browsers
   fi
   # The shell holds its code from when it started: when the build above installed new
   # binaries (or the session's environment or its units' drop-ins changed: a new Slice= only
@@ -919,7 +918,7 @@ elif ! systemctl --user -q is-active graphical-session.target; then
   # what is installed counts as applied, so the first SUPER+SHIFT+R in the session leaves it be
   changed hyprland "${hyprland_files[@]}"
   changed hyprland-colors "$theme/hypr.lua"
-  changed zen-colors "${zen_files[@]}"
+  changed browser-colors "${browser_files[@]}"
   changed mars-shell "${shell_files[@]}"
 fi
 

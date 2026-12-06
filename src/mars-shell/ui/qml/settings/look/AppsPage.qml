@@ -49,7 +49,7 @@ SettingsPage {
         role: "empty"
         text: "No apps"
     }
-    Header { text: "Zen"; first: page.namedRoles.length === 0; visible: page.hasBrowser }
+    Header { text: "Browsers"; first: page.namedRoles.length === 0; visible: page.hasBrowser }
     SettingsGroup {
         visible: page.hasBrowser
         SettingsRow {
@@ -63,7 +63,7 @@ SettingsPage {
         }
         SettingsRow {
             title: "Translucent"
-            sub: "Fully after the browser restarts"
+            sub: "Zen, fully after it restarts"
             enabled: page.followsTheme
             trail: Component {
                 Switch {

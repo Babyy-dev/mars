@@ -1,0 +1,126 @@
+#!/usr/bin/python3 -I
+"""Give the Firefox family of browsers Mars's startup hook: two files in each one's folder.
+
+A browser of that family runs the AutoConfig file its prefs name (general.config.filename)
+when it starts. mars.js names mars.cfg, and mars.cfg loads ~/.local/share/mars/browser
+(startup.sys.mjs: the theme, shared settings, extensions, open tabs for the launcher). A
+browser that has an AutoConfig file of its own (LibreWolf's librewolf.cfg) keeps it: mars.cfg
+runs it first. Both files belong to no package, so an update leaves them;
+/etc/pacman.d/hooks/mars-browsers.hook runs this after every install, update and removal of
+one, so a browser installed later gets them too and a removed one leaves nothing behind.
+
+  browser-hook check   print what's pending, exit 1 if anything is (any user)
+  browser-hook         apply it (root: root/apply.sh, or the pacman hook)
+"""
+
+import os
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+# install folders, each with the application.ini the pacman hook watches
+BROWSERS = [Path(p) for p in (
+    "/usr/lib/firefox",                    # firefox
+    "/usr/lib/firefox-developer-edition",  # firefox-developer-edition
+    "/usr/lib/librewolf",                  # librewolf
+    "/usr/lib/floorp",                     # floorp, floorp-bin
+    "/opt/waterfox",                       # waterfox-bin
+    "/usr/lib/waterfox",                   # waterfox
+    "/opt/zen-browser-bin",                # zen-browser-bin
+)]
+CFG = Path("mars.cfg")
+PREFS = Path("defaults/pref/mars.js")
+
+PREFS_JS = """\
+// Added by /etc/mars/browser-hook: run mars.cfg from this folder when the browser starts
+pref("general.config.filename", "mars.cfg");
+pref("general.config.obscure_value", 0);
+pref("general.config.sandbox_enabled", false);
+"""
+
+# AutoConfig skips a file's first line
+CFG_JS = """\
+// Added by /etc/mars/browser-hook. Runs the browser's own AutoConfig file first, if it has
+// one, then loads ~/.local/share/mars/browser/startup.sys.mjs. A user without that folder
+// gets a plain browser, and so does everyone if the script fails.
+const marsResources = Services.io
+  .getProtocolHandler("resource")
+  .QueryInterface(Ci.nsIResProtocolHandler);
+try {
+  const install = Services.dirsvc.get("GreD", Ci.nsIFile);
+  marsResources.setSubstitution("mars-install", Services.io.newFileURI(install));
+  for (const file of install.directoryEntries) {
+    if (file.leafName.endsWith(".cfg") && file.leafName !== "mars.cfg") {
+      Services.scriptloader.loadSubScript(`resource://mars-install/${file.leafName}`, globalThis);
+    }
+  }
+} catch (error) {
+  Cu.reportError(error);
+}
+try {
+  const folder = Services.dirsvc.get("Home", Ci.nsIFile);
+  for (const name of [".local", "share", "mars", "browser"]) {
+    folder.append(name);
+  }
+  if (folder.exists()) {
+    marsResources.setSubstitution("mars", Services.io.newFileURI(folder));
+    ChromeUtils.importESModule("resource://mars/startup.sys.mjs");
+  }
+} catch (error) {
+  Cu.reportError(error);
+}
+"""
+
+FILES = {CFG: CFG_JS, PREFS: PREFS_JS}
+
+
+def installed(browser: Path) -> bool:
+    return (browser / "application.ini").is_file()
+
+
+def changes() -> Iterator[tuple[Path, str | None]]:
+    """Each file that differs from what it should be: its text, or None to remove it."""
+    for browser in BROWSERS:
+        for name, text in FILES.items():
+            path = browser / name
+            present = path.is_file()
+            if installed(browser) and (not present or path.read_text() != text):
+                yield path, text
+            elif not installed(browser) and present:
+                yield path, None
+
+
+def pending() -> list[str]:
+    return [f"{path} (the browser follows Mars's theme)" if text is not None
+            else f"remove {path} (its browser is gone)" for path, text in changes()]
+
+
+def apply() -> None:
+    for path, text in list(changes()):
+        if text is None:
+            path.unlink()
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o644)
+    for browser in BROWSERS:
+        if not installed(browser):
+            for folder in (browser / PREFS.parent, browser / PREFS.parent.parent, browser):
+                if folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
+
+
+def main() -> int:
+    if sys.argv[1:] == ["check"]:
+        todo = pending()
+        for line in todo:
+            print(line)
+        return 1 if todo else 0
+    if os.geteuid() != 0:
+        sys.exit("browser-hook: run as root (root/apply.sh does)")
+    apply()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

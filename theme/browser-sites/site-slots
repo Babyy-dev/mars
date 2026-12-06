@@ -8,7 +8,7 @@ follow Material's names. The names stay the same from build to build, so they si
 template like any other; run this when a part of the site shows its own colors again, which
 means a slot was added:
 
-  theme/zen-sites/site-slots youtube|x|gemini      then check the diff of the template
+  theme/browser-sites/site-slots youtube|x|gemini      then check the diff of the template
 
 Each slot is set by what it holds in the site's dark look, never by its name: a grey by how
 light it is (from the deepest ground up to the text), a color by its hue, a see-through one

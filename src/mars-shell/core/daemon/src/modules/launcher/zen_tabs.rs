@@ -86,7 +86,7 @@ pub(super) struct OpenTabs {
 pub(super) fn tabs_folder(profile: Profile) -> Option<PathBuf> {
     let folder = match profile {
         Profile::Test => env::var_os(TEST_TABS_FOLDER).map(PathBuf::from),
-        Profile::Live | Profile::Dev => Some(xdg::runtime().join("mars-zen")),
+        Profile::Live | Profile::Dev => Some(xdg::runtime().join("mars-browser").join("zen")),
     };
     folder.filter(|folder| !folder.as_os_str().is_empty())
 }
