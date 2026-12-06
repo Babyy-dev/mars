@@ -342,10 +342,7 @@ impl Progress {
 impl LogNotes {
     fn heard(&mut self, line: &str) {
         if line == HOOK_FAILED {
-            let hook = self
-                .running_hook
-                .clone()
-                .unwrap_or_else(|| line.to_string());
+            let hook = self.running_hook.as_deref().unwrap_or(line).to_string();
             self.hook_errors.push(hook);
             return;
         }

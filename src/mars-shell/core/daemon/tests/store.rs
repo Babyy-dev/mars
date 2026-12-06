@@ -72,3 +72,32 @@ fn an_observing_core_denies_running_and_cancelling_but_passes_reads() {
     assert_eq!(snap(&core.socket(), "store.job"), json!({}));
     common::remove_dir_if_present(&bin);
 }
+
+#[test]
+fn following_the_job_keeps_a_backend_without_the_window_until_it_is_left() {
+    let (core, bin) = core_with_a_stand_in_window_and_backend("job", &[]);
+    let mut follower = core.client(Role::Ctl);
+    follower.sub(&["store.job"]).unwrap().unwrap();
+    let mut client = core.client(Role::Ctl);
+    let plan = client
+        .call(
+            "store.plan",
+            json!({"kind": "packages", "title": "NVIDIA driver", "install": ["nvidia-open"]}),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(plan["plan"]["id"], json!("plan-1"));
+    assert!(
+        !common::calls(&bin)
+            .iter()
+            .any(|call| call.contains("--app store"))
+    );
+    drop(follower);
+    eventually(LONG_WAIT, || {
+        client
+            .call("store.plan", json!({"kind": "update_all"}))
+            .unwrap()
+            .is_err_and(|error| error.code == "unavailable")
+    });
+    common::remove_dir_if_present(&bin);
+}

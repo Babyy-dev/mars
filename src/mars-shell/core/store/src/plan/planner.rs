@@ -53,19 +53,29 @@ pub(crate) struct Target {
 }
 
 #[derive(Debug)]
+pub(crate) struct Packages {
+    title: String,
+    names: Vec<String>,
+}
+
+#[derive(Debug)]
 pub(crate) enum Change {
     Install(Target),
     Remove(Target),
+    InstallPackages(Packages),
+    RemovePackages(Packages),
     UpdateAll,
     Repair,
 }
 
 #[derive(Debug, Error)]
 pub(crate) enum AskError {
-    #[error("a plan is for install, remove, update_all or repair")]
+    #[error("a plan is for install, remove, packages, update_all or repair")]
     UnknownKind,
     #[error("installing or removing needs an app id")]
     NoTarget,
+    #[error("a packages plan needs a title and package names to install or to remove")]
+    NoPackages,
     #[error("the Store has no app {0}")]
     UnknownApp(String),
     #[error(transparent)]
@@ -161,6 +171,7 @@ impl Change {
         match args.get("kind").and_then(Value::as_str) {
             Some("install") => Ok(Change::Install(target()?)),
             Some("remove") => Ok(Change::Remove(target()?)),
+            Some("packages") => Packages::asked(args),
             Some("update_all") => Ok(Change::UpdateAll),
             Some("repair") => Ok(Change::Repair),
             _ => Err(AskError::UnknownKind),
@@ -169,8 +180,8 @@ impl Change {
 
     fn kind_name(&self) -> &'static str {
         match self {
-            Change::Install(_) => "install",
-            Change::Remove(_) => "remove",
+            Change::Install(_) | Change::InstallPackages(_) => "install",
+            Change::Remove(_) | Change::RemovePackages(_) => "remove",
             Change::UpdateAll => "update_all",
             Change::Repair => "repair",
         }
@@ -179,6 +190,7 @@ impl Change {
     fn title(&self) -> &str {
         match self {
             Change::Install(target) | Change::Remove(target) => &target.name,
+            Change::InstallPackages(packages) | Change::RemovePackages(packages) => &packages.title,
             Change::UpdateAll => UPDATE_ALL_TITLE,
             Change::Repair => REPAIR_TITLE,
         }
@@ -187,7 +199,10 @@ impl Change {
     fn apps(&self) -> Vec<&str> {
         match self {
             Change::Install(target) | Change::Remove(target) => vec![target.id.as_str()],
-            Change::UpdateAll | Change::Repair => Vec::new(),
+            Change::InstallPackages(_)
+            | Change::RemovePackages(_)
+            | Change::UpdateAll
+            | Change::Repair => Vec::new(),
         }
     }
 
@@ -195,7 +210,12 @@ impl Change {
     pub(crate) fn aur_install(&self) -> Option<&str> {
         match self {
             Change::Install(target) if target.source == Source::Aur => Some(&target.package),
-            Change::Install(_) | Change::Remove(_) | Change::UpdateAll | Change::Repair => None,
+            Change::Install(_)
+            | Change::Remove(_)
+            | Change::InstallPackages(_)
+            | Change::RemovePackages(_)
+            | Change::UpdateAll
+            | Change::Repair => None,
         }
     }
 
@@ -203,7 +223,10 @@ impl Change {
     pub(crate) fn app_id(&self) -> &str {
         match self {
             Change::Install(target) | Change::Remove(target) => &target.id,
-            Change::UpdateAll | Change::Repair => "",
+            Change::InstallPackages(_)
+            | Change::RemovePackages(_)
+            | Change::UpdateAll
+            | Change::Repair => "",
         }
     }
 
@@ -221,10 +244,51 @@ impl Change {
         }
     }
 
-    fn target_package(&self) -> Option<&str> {
+    fn targets(&self) -> &[String] {
         match self {
-            Change::Install(target) | Change::Remove(target) => Some(&target.package),
-            Change::UpdateAll | Change::Repair => None,
+            Change::Install(target) | Change::Remove(target) => slice::from_ref(&target.package),
+            Change::InstallPackages(packages) | Change::RemovePackages(packages) => &packages.names,
+            Change::UpdateAll | Change::Repair => &[],
+        }
+    }
+
+    fn is_target(&self, package: &str) -> bool {
+        self.targets().iter().any(|target| target == package)
+    }
+
+    fn removes(&self) -> bool {
+        matches!(self, Change::Remove(_) | Change::RemovePackages(_))
+    }
+}
+
+impl Packages {
+    fn asked(args: &Value) -> Result<Change, AskError> {
+        let title = args
+            .get("title")
+            .and_then(Value::as_str)
+            .filter(|title| !title.is_empty())
+            .ok_or(AskError::NoPackages)?;
+        let names = |field: &str| -> Option<Vec<String>> {
+            let names: Vec<String> = args
+                .get(field)?
+                .as_array()?
+                .iter()
+                .map(|name| {
+                    name.as_str()
+                        .filter(|name| !name.is_empty())
+                        .map(String::from)
+                })
+                .collect::<Option<Vec<String>>>()?;
+            (!names.is_empty()).then_some(names)
+        };
+        let packages = |listed| Packages {
+            title: title.to_string(),
+            names: listed,
+        };
+        match (names("install"), names("remove")) {
+            (Some(install), None) => Ok(Change::InstallPackages(packages(install))),
+            (None, Some(remove)) => Ok(Change::RemovePackages(packages(remove))),
+            _ => Err(AskError::NoPackages),
         }
     }
 }
@@ -262,7 +326,7 @@ impl AskError {
     #[must_use]
     pub(crate) fn code(&self) -> &'static str {
         match self {
-            AskError::UnknownKind | AskError::NoTarget => "bad_request",
+            AskError::UnknownKind | AskError::NoTarget | AskError::NoPackages => "bad_request",
             AskError::UnknownApp(_) => "not_found",
             AskError::Catalog(_) => "failed",
         }
@@ -351,9 +415,10 @@ fn plan_until_dropped(asked: &Receiver<Ask>, planned: &impl Fn(Planned)) {
 
 impl Planning {
     fn plan(&mut self, change: &Change) -> Result<Value, PlanError> {
-        match change {
-            Change::Remove(_) => self.sync.linked_to_local()?,
-            Change::Install(_) | Change::UpdateAll | Change::Repair => self.sync.refreshed()?,
+        if change.removes() {
+            self.sync.linked_to_local()?;
+        } else {
+            self.sync.refreshed()?;
         }
         let dbs = PackageDbs::read(self.sync.db_path())?;
         let changes = self.repo_changes(change, &dbs)?;
@@ -367,8 +432,7 @@ impl Planning {
         let installed_delta: i64 = rows.iter().map(|row| row.installed_delta).sum();
         let free = free_bytes()?;
         let needed = download.saturating_add(installed_delta.max(0).unsigned_abs());
-        let removing = matches!(change, Change::Remove(_));
-        let restart = !removing && self.any_needs_restart(rows.iter());
+        let restart = !change.removes() && self.any_needs_restart(rows.iter());
         let system_first = changes.behind.then(|| self.system_first(&rows));
         let news = if changes.behind || matches!(change, Change::UpdateAll | Change::Repair) {
             self.news_check(&dbs)
@@ -406,8 +470,20 @@ impl Planning {
             Change::Install(target) if target.source == Source::Aur => {
                 return self.aur_changes(target, dbs);
             }
-            Change::Install(target) => Transaction::Install(slice::from_ref(&target.package)),
-            Change::Remove(target) => Transaction::Remove(&target.package),
+            Change::Install(_) => Transaction::Install(change.targets()),
+            Change::InstallPackages(_) => {
+                return Ok(RepoChanges {
+                    printed: pacman_print::printed(
+                        db_path,
+                        Transaction::UpdateAll {
+                            also: change.targets(),
+                        },
+                    )?,
+                    behind: true,
+                    ..RepoChanges::default()
+                });
+            }
+            Change::Remove(_) | Change::RemovePackages(_) => Transaction::Remove(change.targets()),
             Change::UpdateAll | Change::Repair => Transaction::UpdateAll { also: &[] },
         };
         let printed = pacman_print::printed(db_path, transaction)?;
@@ -418,26 +494,32 @@ impl Planning {
                 ..RepoChanges::default()
             });
         }
-        let also = change.target_package().map(String::from);
-        let also = also.as_slice();
         Ok(RepoChanges {
-            printed: pacman_print::printed(db_path, Transaction::UpdateAll { also })?,
+            printed: pacman_print::printed(
+                db_path,
+                Transaction::UpdateAll {
+                    also: change.targets(),
+                },
+            )?,
             behind: true,
             ..RepoChanges::default()
         })
     }
 
     fn aur_changes(&self, target: &Target, dbs: &PackageDbs) -> Result<RepoChanges, PlanError> {
-        let record = match &target.aur {
-            Some(record) => record.clone(),
-            None => aur::info(&[target.package.as_str()])
+        let looked_up;
+        let record = if let Some(record) = &target.aur {
+            record
+        } else {
+            looked_up = aur::info(&[target.package.as_str()])
                 .map_err(AurPlanError::from)?
                 .into_iter()
                 .next()
-                .ok_or_else(|| AurPlanError::NotInAur(target.package.clone()))?,
+                .ok_or_else(|| AurPlanError::NotInAur(target.package.clone()))?;
+            &looked_up
         };
         let db_path = self.sync.db_path();
-        let plan = aur::planned(&record, dbs, db_path)?;
+        let plan = aur::planned(record, dbs, db_path)?;
         let mut everything = plan.repo_depends.clone();
         everything.extend(plan.repo_build_tools.iter().cloned());
         let printed = printed_unless_empty(db_path, &everything)?;
@@ -532,10 +614,7 @@ fn aur_rows<'plan>(
             .installed(&build.package)
             .map(|package| package.version.to_string()),
         to: Some(build.version.clone()),
-        reason: row_reason(
-            change.target_package() == Some(build.package.as_str()),
-            false,
-        ),
+        reason: row_reason(change.is_target(&build.package), false),
         download: 0,
         installed_delta: 0,
     })
@@ -549,14 +628,11 @@ fn package_row(
 ) -> PackageRow {
     let installed = dbs.installed(&printed.name);
     let installed_size = installed.map_or(0, |package| signed_bytes(package.installed_size));
-    let reason = match row_reason(
-        change.target_package() == Some(printed.name.as_str()),
-        installed.is_some(),
-    ) {
+    let reason = match row_reason(change.is_target(&printed.name), installed.is_some()) {
         Reason::Dependency if build_tools.contains(&printed.name) => Reason::BuildTool,
         other => other,
     };
-    if let Change::Remove(_) = change {
+    if change.removes() {
         return PackageRow {
             name: printed.name.clone(),
             source: REPO_SOURCE,
@@ -689,7 +765,7 @@ mod tests {
     fn plan_requests_need_a_known_kind_and_an_id_to_install_or_remove() {
         let package = Change::asked(&json!({"kind": "install", "id": "pkg:zip"}), None).unwrap();
         assert_eq!(package.title(), "zip");
-        assert_eq!(package.target_package(), Some("zip"));
+        assert_eq!(package.targets(), ["zip"]);
         let update = Change::asked(&json!({"kind": "update_all"}), None).unwrap();
         assert_eq!(update.title(), UPDATE_ALL_TITLE);
         let missing = Change::asked(&json!({"kind": "remove"}), None).unwrap_err();
@@ -698,5 +774,30 @@ mod tests {
         assert_eq!(unknown.unwrap_err().code(), "not_found");
         let kind = Change::asked(&json!({"kind": "upgrade"}), None).unwrap_err();
         assert_eq!(kind.code(), "bad_request");
+    }
+
+    #[test]
+    fn a_packages_plan_installs_or_removes_named_packages_under_its_title() {
+        let asked = json!({"kind": "packages", "title": "NVIDIA driver",
+                           "install": ["nvidia-open", "libva-nvidia-driver"]});
+        let install = Change::asked(&asked, None).unwrap();
+        assert_eq!(install.kind_name(), "install");
+        assert_eq!(install.title(), "NVIDIA driver");
+        assert!(install.is_target("libva-nvidia-driver"));
+        assert!(install.apps().is_empty());
+        let asked =
+            json!({"kind": "packages", "title": "NVIDIA driver", "remove": ["nvidia-open"]});
+        assert!(Change::asked(&asked, None).unwrap().removes());
+        for refused in [
+            json!({"kind": "packages", "title": "T", "install": ["a"], "remove": ["b"]}),
+            json!({"kind": "packages", "title": "T", "install": []}),
+            json!({"kind": "packages", "title": "T", "install": [""]}),
+            json!({"kind": "packages", "install": ["a"]}),
+        ] {
+            assert_eq!(
+                Change::asked(&refused, None).unwrap_err().code(),
+                "bad_request"
+            );
+        }
     }
 }

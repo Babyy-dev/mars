@@ -18,6 +18,7 @@ const PROGRAM: &str = ".local/bin/mars-store";
 const STAND_IN_PROGRAM: &str = "MARS_STORE_PROGRAM";
 const SERVE: &str = "serve";
 const FOLLOW: &str = "follow";
+const CATALOG: &str = "catalog";
 const KNOWN_CODES: [&str; 13] = [
     "auth_refused",
     "download_failed",
@@ -37,6 +38,7 @@ const KNOWN_CODES: [&str; 13] = [
 pub(super) struct Backend {
     helper: Helper,
     following: JoinHandle<String>,
+    catalog_shown: bool,
 }
 
 impl Backend {
@@ -50,7 +52,11 @@ impl Backend {
         log::info!("store backend started: {}", program.display());
         ctx.state(STATE, json!({ "backend": "starting" }));
         let following = ctx.spawn(applied_until_gone(ctx.hub.clone(), follow));
-        let backend = Backend { helper, following };
+        let backend = Backend {
+            helper,
+            following,
+            catalog_shown: false,
+        };
         for (topic, args) in open_families {
             backend.open(ctx, topic, args);
         }
@@ -67,6 +73,14 @@ impl Backend {
     pub(super) fn close(self) {
         self.following.abort();
         self.helper.close_input();
+    }
+
+    pub(super) fn show_catalog(&mut self, ctx: &Ctx) {
+        if self.catalog_shown {
+            return;
+        }
+        self.catalog_shown = true;
+        self.sent(ctx, CATALOG, json!({}));
     }
 
     pub(super) fn open(&self, ctx: &Ctx, topic: &str, args: &Value) {

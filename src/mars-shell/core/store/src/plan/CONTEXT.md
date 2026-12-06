@@ -19,6 +19,11 @@ worked out before the password prompt (STORE-BUILD.plan.md contract §4).
 - Behind: an install whose `-Sp` list holds a package that is already installed is a partial
   upgrade (the new app needs newer versions of installed packages). The plan becomes
   `-Sup --needed -- APP` and `system_first` counts the updates in it.
+- `kind: packages` (Settings > Drivers, through core) names the packages itself (`install` or
+  `remove`, never both) under its own `title`; its plan says `install` or `remove` like an
+  app's, so the job and the sheet need nothing new. Its install is always behind the mirrors
+  (`-Sup --needed -- NAMES`, helper `update NAMES`, `system_first` even with 0 updates): a
+  driver package can depend on a bare `linux`, which `-Sp` never shows as an update.
 - Restart: `crate::restart_rule` over every package of an install or update plan, never a
   remove.
 - Arch news: shown for Update all, repair and a behind install. An item counts when it is

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use mars_core_proto::Kind;
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
@@ -21,6 +22,7 @@ const EVENTS: &str = "store.events";
 const BADGE: &str = "store.badge";
 const RAISE: &str = "store.raise";
 const CLOSE: &str = "store.close";
+const JOB: &str = "store.job";
 const ACTING_VERBS: [&str; 2] = ["run", "cancel"];
 
 pub(super) struct Store;
@@ -44,7 +46,7 @@ impl Module for Store {
             ("store.installed", Kind::State),
             ("store.installed.rows", Kind::List),
             ("store.installed.system", Kind::List),
-            ("store.job", Kind::State),
+            (JOB, Kind::State),
         ]
         .into_iter()
         .map(|(name, kind)| (name.to_string(), kind))
@@ -55,14 +57,27 @@ impl Module for Store {
         Box::pin(async move {
             let mut badge = StateFileWatch::new(badge::folder(), badge::FILE)?;
             badge::publish(&ctx, &badge.path()).await;
-            let mut store = Process::default();
-            store.keep_backend_with_window(&ctx);
+            let job_follow = ctx
+                .hub
+                .subscribed(JOB)
+                .expect("the module declares its topics before it runs");
+            let mut store = Process {
+                window: None,
+                backend: None,
+                open_families: BTreeMap::new(),
+                job_follow,
+            };
+            store.keep_backend_while_wanted(&ctx);
             loop {
                 tokio::select! {
                     ended = window_ended(&mut store.window), if store.window.is_some() => {
                         log::info!("store ended: {ended}");
                         store.window = None;
-                        store.close_backend();
+                        store.keep_backend_while_wanted(&ctx);
+                    }
+                    changed = store.job_follow.changed() => {
+                        changed?;
+                        store.keep_backend_while_wanted(&ctx);
                     }
                     ended = backend_ended(&mut store.backend), if store.backend.is_some() => {
                         store.backend = None;
@@ -79,11 +94,11 @@ impl Module for Store {
     }
 }
 
-#[derive(Default)]
 struct Process {
     window: Option<Watched>,
     backend: Option<Backend>,
     open_families: BTreeMap<String, Value>,
+    job_follow: watch::Receiver<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -118,17 +133,20 @@ impl Process {
         self.window.is_some()
     }
 
-    fn keep_backend_with_window(&mut self, ctx: &Ctx) {
-        if !self.window_running(ctx) {
+    fn keep_backend_while_wanted(&mut self, ctx: &Ctx) {
+        let window = self.window_running(ctx);
+        if !window && !*self.job_follow.borrow_and_update() {
             self.close_backend();
             return;
         }
-        if self.backend.is_some() {
-            return;
+        if self.backend.is_none() {
+            match Backend::started(ctx, &self.open_families) {
+                Ok(backend) => self.backend = Some(backend),
+                Err(error) => return backend::mark_failed(ctx, &error.to_string()),
+            }
         }
-        match Backend::started(ctx, &self.open_families) {
-            Ok(backend) => self.backend = Some(backend),
-            Err(error) => backend::mark_failed(ctx, &error.to_string()),
+        if window && let Some(backend) = &mut self.backend {
+            backend.show_catalog(ctx);
         }
     }
 
@@ -148,7 +166,7 @@ impl Process {
             _ => return self.ask_backend(ctx, cmd),
         };
         let answer = self.window_wanted(ctx, wanted);
-        self.keep_backend_with_window(ctx);
+        self.keep_backend_while_wanted(ctx);
         cmd.reply.send(answer.map(|()| json!({})));
     }
 
@@ -189,7 +207,7 @@ impl Process {
         }
     }
 
-    fn ask_backend(&self, ctx: &Ctx, cmd: Cmd) {
+    fn ask_backend(&mut self, ctx: &Ctx, cmd: Cmd) {
         let Some(op) = cmd.verb.strip_prefix("store.").map(str::to_string) else {
             let error = CmdError::unknown(format!("no command {}", cmd.verb));
             return cmd.reply.err(error);
@@ -198,6 +216,9 @@ impl Process {
             && let Err(refusal) = ctx.acting()
         {
             return cmd.reply.err(refusal);
+        }
+        if self.backend.is_none() {
+            self.keep_backend_while_wanted(ctx);
         }
         let Some(backend) = &self.backend else {
             let error = CmdError::unavailable("the Store isn't open".to_string());

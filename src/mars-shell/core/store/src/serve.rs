@@ -120,7 +120,6 @@ pub(crate) fn run() -> io::Result<()> {
         packages_read.send(Event::LiveRead(read)).is_ok()
     })?;
     let mut server = Server::new(events);
-    server.refresh_if_stale()?;
     while let Some(event) = next_event(&inbox, &mut server)? {
         match event {
             Event::Line(bytes) => server.answer(&bytes)?,
@@ -260,6 +259,13 @@ impl Server {
                     self.families.remove(name);
                     self.cancel_shots_of(name)?;
                 }
+                self.send(&Up::Done {
+                    id,
+                    body: json!({}),
+                })
+            }
+            "catalog" => {
+                self.refresh_if_stale()?;
                 self.send(&Up::Done {
                     id,
                     body: json!({}),

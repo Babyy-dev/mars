@@ -15,6 +15,9 @@
   half of search's "Other packages" come from it.
 - Pages publish only once both are there, so a button never shows Install and then flips to
   Open a moment later.
+- The catalog is refreshed (downloaded when stale) only after core's `catalog` call, which core
+  sends while the Store window runs. A backend core keeps for Settings > Drivers alone (no
+  window) plans and runs jobs from live data and never downloads the catalog.
 
 ## Watching pacman
 

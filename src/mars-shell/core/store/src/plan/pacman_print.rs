@@ -23,7 +23,7 @@ pub(super) struct Printed {
 pub(super) enum Transaction<'a> {
     Install(&'a [String]),
     UpdateAll { also: &'a [String] },
-    Remove(&'a str),
+    Remove(&'a [String]),
 }
 
 #[derive(Debug, Error)]
@@ -47,10 +47,9 @@ impl<'a> Transaction<'a> {
 
     fn targets(self) -> Vec<&'a str> {
         match self {
-            Transaction::Install(packages) | Transaction::UpdateAll { also: packages } => {
-                packages.iter().map(String::as_str).collect()
-            }
-            Transaction::Remove(package) => vec![package],
+            Transaction::Install(packages)
+            | Transaction::UpdateAll { also: packages }
+            | Transaction::Remove(packages) => packages.iter().map(String::as_str).collect(),
         }
     }
 }
