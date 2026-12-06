@@ -51,3 +51,21 @@ Ctrl and Shift come from the handler's own `point.modifiers` (`EmojiCell`, `Tone
 `Topic.rows` signals only when the topic's name changes, and `RowModel.all()`/`get()` are plain
 calls, so a binding that reads them is evaluated once and never again. A binding reads
 `Topic.list` (or `rows.count`); `all()`/`get()` belong in functions run on an event.
+
+## Mars Icons
+
+`fonts/MarsIcons.ttf` holds our own one-colour icons (the Mars mark first), built by
+`fonts/marsicons.py` from the SVGs in `mars/.local/share/mars/brand`. A font instead of `Image`
+items keeps them on the one `Glyph` path: they take the text colour, tone and size like every
+Nerd Font glyph, cost no image decode, and need no recolour pass. The `.ttf` is committed so
+deploys need no fontTools; rerun the script and commit both when an icon changes.
+
+- Codepoints start at U+100000 (Supplementary Private Use Area-B). The Nerd Font fills U+E000 to
+  U+F8FF and U+F0000 up to about U+F1AF0, so `Tokens.glyphFamily` can pick the font from the
+  character alone.
+- A layer with `opacity` in the SVG becomes a COLRv1 layer painted in the text colour at that
+  alpha (palette index 0xFFFF), so two-tone marks still follow the theme. Qt 6.12 draws these
+  with native and Qt rendering alike.
+- `font.families: [marsIcons, nerdFont]` would have been the obvious fallback, but QML refuses
+  to load a component that sets it (Qt 6.12.1), so the family is chosen per label.
+- Source SVGs must use a 0 0 256 256 viewBox and fill every path with `currentColor`.

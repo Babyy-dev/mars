@@ -27,7 +27,9 @@ The numbers sit in each file.
 `MediaShot` is a picture's place (`PicturePlace` sizes it, `AlbumGrid` lays out an album).
 - `BlurredCover` (surfaces) sits over a copy of what it covers (`behind`) blurred at an eighth
   of its size and darkened (SHRINK 8, DIM 0.72), which hides the original (the window is
-  see-through: it would show sharp). The picture is inset by `gutter`, so the arrows sit beside it;
+  see-through: it would show sharp), and brings its content in with it. Inbox's viewer, the
+  Store's screenshot viewer and the camera's viewfinder put a `MediaStage` (parts/stage) in one; the stage itself has no ground, so
+  a window can show it over anything. The picture is inset by `gutter`, so the arrows sit beside it;
   a click anywhere but the picture, caption, a button or a strip cell closes it, not after a drag.
 - A map card's top corners stay square: Qt has no clip to a rounded rectangle for a group of
   tiles short of a shader pass.
@@ -100,8 +102,8 @@ caption never moves the row.
 
 ## Settings parts
 
-The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, the arrangement's
-`ScreenStage`/`ScreenTile`, `PromptRow`): qml/settings/CONTEXT.md.
+The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, `PromptRow`):
+qml/settings/CONTEXT.md; the arrangement's `ScreenStage`/`ScreenTile`: qml/settings/devices/CONTEXT.md.
 - `PageNote` is a page's line of words between groups: `Tokens.pad` in from the column, wrapping,
   `sub` (or `empty`/`caption`). `ListOrSegmented` shows `choices` as a `ChoiceList` under a
   `Header` (`label`) while `listed`, else as a `Segmented` strip; it fills `room` as a list and
@@ -109,6 +111,10 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
 - `AppPickList` is the app picker of Settings' add dialogs: search, list, and one line for
   "none" or a failure (`failure`, the owner's too). `load(verb)` asks core afresh and drops an
   earlier load's late answer.
+- `GlyphChoices` picks one glyph of core's list (`{key, glyph, name}`, the name as tooltip) as
+  a wrapping row of `Swatch`es with a `glyph`: the chosen one rings in the accent, a pick holds
+  through a HeldPick on `chosen` with `act` as PillRow's. Disabled, it fades by opacity alone: a
+  layer would cut the chosen ring off, which reaches outside the row.
 - `GlassRow` is the Glass row of Settings > Windows and Bar & Panels: the choice's sentence and
   `GlassChoices`, which leads with a Follow windows choice for the panels (`followsWindows`).
 - `GlassChoices` is the row of glass looks, each a `GlassChoice`:
@@ -158,6 +164,9 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
 - `SlideRow` of `SlideItem`s: a row whose items slide into a gap while the one leaving fades
   (`present`) and resize to `wide` on FIT, drawn scaled while moving. Its implicit size is
   where it lands; `drawnWidth` is where it is.
+- `BarLayout` (C++): the bar's pieces, keyed, laid out in groups in three places, gliding to a
+  new slot when the places change; one can be held (`hold`, `letGo`). Its rule and its reasons are
+  in `qml/bar/CONTEXT.md`.
 - `SettingsRow.detail` opens under the row in a `Grow`; it is made on open and destroyed
   `detailKeepMs` after closing, then `gc()`, so a closed row holds nothing. Rows inside a detail
   are `nested` (a lead one step in, at `textIndent`); under a Group's last row the last one
@@ -187,13 +196,44 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's),
   and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit). The
   dropped row lands on `ARRIVE`; rows of different heights pass `spans`.
+- `CarryChip` (drag/) is a small thing picked up and carried along a line (the bar's items in
+  Settings > Bar): a faint fill with a hairline at rest, stronger on hover, the open hand over it
+  and the closed hand while carried, lifted on `PRESS` (`chipLift` and the lifted shadow, an
+  opaque face). It reports the pointer along its `frame` (`grabbed`, `dragged`, `dropped`); the
+  owner moves it. Its landing place is a `LandingSlot`. A rubber band past a limit is
+  `Tokens.resisted`, the one curve `Elastic` and `Pager` stretch by (`Tokens.unresisted` is its
+  inverse).
+- `BarIslandFace` is the island's glass pill, drawn by `bar/BarPlaces` for each row of
+  `BarLayout.islands`.
 - `NameLine.org`: a Slack Connect company after the name, in tertiary ink, at most half the room.
 - `WindowDialog` (ConfirmDialog is one) sits under menus (z), so a row's
   Menu opens over it, gives the keyboard back to what had it when it closes, and closes on a press
-  outside after the press. `leading` holds a button that sits apart at the left of the button line
-  (the clash question's "Compare…").
+  outside after the press. `leading` holds what sits apart at the left of the button line (the
+  clash question's "Compare…", the rename's summary), in a row as wide as the buttons leave.
 - `CheckTile`: a tickable card (RoundCheck at the left, any content beside it), filled while
   chosen; the clash compare list's two sides. `CheckLine` is its one-line form.
+
+## Pieces in a name (the explorer's rename field)
+
+- `PiecesField` is one line of text runs and `PiecePill`s. `pieces` always alternates a run and
+  a pill, starting and ending with a run (`reset` makes that shape from any list), so the caret
+  lives in one run's TextInput and a pill always sits between two runs. Left and Right cross a
+  pill as one character, Backspace and Delete beside one remove it, Home and End reach the
+  field's ends; a selection stays inside one run. Enter never reaches a run: it comes out as
+  `keyPressed`, as every key the field doesn't use does.
+- Runs take their text once, when made. Typing writes it back into `pieces` in place, so nothing
+  is rebuilt per key; adding or removing a pill rebuilds the runs (the count changes) and puts the
+  caret back; `replace` keeps the count, so a pill's settings change rebuilds nothing and a menu's
+  `returnTo` stays alive. `reset` empties first, so a same-sized reset still makes fresh runs.
+  `caretRun`/`caretAt` outlive the field's focus: `insert` from a menu lands where the caret was.
+  The line scrolls sideways to keep the caret in view (`scrolled`).
+- `PiecePill` sits on the accent: it is the live part of the name, not a chosen thing. `held`
+  while its popover is open (`Menu.held`).
+- A Menu choice styled `"example"` puts its detail (`name[2]`) at the row's far end, cut at
+  `exampleMost`: the Insert menu's live examples.
+- `RenameRow`: old → new. A `problem` grounds the row red and colours the new name; it, or the
+  warnings (the `"attention"` tone), wraps under the names. An unchanged row's new name (or its
+  note) is tertiary.
 
 ## Progress button (store)
 
@@ -217,11 +257,14 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   then, for `Expand.prepare`; `parts` is icon, name, summary, button, the order `AppHeader.parts`
   keeps), `picked(...)` on release or Enter (card corner for cards, the
   row tint's concentric corner for rows) and `installAsked(id)`; Open and Cancel they do themselves. `BrandArt` is the one
-  brand colour to art and ink rule (cards, the app header).
+  brand colour to art and ink rule (cards, the app header): it takes the wire's `brand`
+  (`{light, dark}`) and uses the one for the theme showing. Buttons over the band (back,
+  Remove) take its `ink`, as the words do: a filled button in the theme's fg vanishes on a pale
+  band.
 - The app page's parts: `AppHeader` (band in the brand colour when there is one, the large
   `AppIcon` at a fixed place so Expand can measure it before the data arrives, the header-size
   `AppButton` with the page's `button.subtitle` under it, Remove through `InlineConfirm` or
-  "Part of Mars", a failed job's message under it), `ShotStrip` (two shots wide, scrolls
+  "Part of Mars"), `ShotStrip` (two shots wide, scrolls
   sideways, asks `store.shot` only once `load` turns on, each picture fades in over its BlurHash,
   the brand colour where it has none, `picked(index)` on a click), `ZoomableShot` (the viewer's
   `ZoomablePicture` of one shot: its BlurHash at the shot's `w`/`h` fitted size until the file is
@@ -236,8 +279,13 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
 - `AppButton` is the one place a row's `state` meets `store.job`: Install, Open (only with a
   `desktop`), busy while the job lists the app and hasn't ended, `stageLine` for the caller's
   summary line, blocked while `store.online` is false. Unavailable rows show no button.
-  `failure` is the failed job's `error.msg` for an app it lists (never for a cancel): rows show
-  it as their summary, the app header in red under the button. The message already says
+  `failure` is the failed job's `error.msg` for an app it lists. A cancel, the Cancel button's
+  or a dismissed password prompt (core ends both `canceled`), is never a failure: the button
+  just turns back to Install and nothing is said. `note` is the stage line, else the failure:
+  every caller shows it in place of its own line (a row's or card's summary, the header's
+  caption right under the button, wrapping at `noteMost`), a failure in the danger tone, as a
+  file job's row does (`subTone`). Over brand art that tone is the art's ink
+  (`BrandArt.dangerInk`): red doesn't read on every brand colour. The message already says
   whether the system is unchanged, so nothing adds that a second time.
 - `ScriptFiles`: an AUR package's build files read-only (`ReadText` in the code font), in a
   capped scroll box, with the pinned commit under them.
@@ -246,8 +294,10 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
 - Words over art take the theme's ink that stands out on the brand colour (`bgAlt` when the
   card has none). Screenshots come through `store.shot`. `ShotPicture` is the one shot picture
   (cards and the strip): the shot's BlurHash, decoded at once at 32 px on the long side and
-  stretched, until the shot is decoded and fades in over it on `FADE`; no hash, the colour under
-  it shows.
+  stretched, and its `ground` colour under it, until the shot is decoded; then the shot fades in
+  on `FADE` while the hash and ground fade out, never staying under it. Shots often have
+  transparent shadow margins, and the hash (transparent counts as black) fills them dark, so a
+  hash left under a landed shot reads as a box wider than the picture.
 
 ## Keypad keys (calculator)
 

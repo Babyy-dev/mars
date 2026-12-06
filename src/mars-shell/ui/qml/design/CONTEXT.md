@@ -32,6 +32,20 @@ never changes how it is used. New parts go in the folder whose first line fits t
 
 ## Tokens
 
+- Text size (core's `fonts.size`, see the fonts module's CONTEXT) is applied once, here:
+  `textScale` is `size.shown` (it follows a Settings drag), and every text token (caption to
+  figure, `bodyClass`, `glyph`, `heroText`, `emojiLarge`, `glyphVacant`, `padKey*Text`) and every
+  box holding one line of text or an icon beside text (`fieldHeight`, `chipHeight`, `buttonHeight`,
+  `headerBox`, `iconSize`, `navBarHeight`, `osdWidth`/`osdHeight`, `menuRowHeight`, `suggestionRow`, …) is
+  `textSized(base)`. Txt, Glyph, Field and the rest size from those tokens, so nothing else
+  multiplies; the per-window `TextZoom` is on top. A text size or line box is a token or
+  `Tokens.textSized(n)`, never a bare number (the `parts/demo/Desk*` pictures excepted).
+  Everything in the bar (`barHeight`, `barModuleHeight`, `barIslandHeight`, `barText`, `barLogoSize`,
+  `barClawdSize`, `barCupSize`, `barRingSize`) is `barSized`, from the saved `size.factor`: its
+  exclusive zone changes once, on release, and its text never outgrows it mid-drag. Bar pieces
+  use `barText`, never `secondary`.
+  Pictures (app icons, avatars, album art) and controls' own geometry keep their size; a button
+  or field grows from its content (`Math.max(token, implicitHeight)`), so no label clips.
 - `bodyClass` 14.3 is 1.1 x body. Txt role `body` uses it, with fg at 0.75.
 - `fontEmoji` is fontconfig's generic `emoji` family, so the system decides the face. Qt draws
   an emoji face one em tall at the pixel size; `emojiScale` 1.25 is how much larger than its
@@ -49,10 +63,8 @@ never changes how it is used. New parts go in the folder whose first line fits t
 - `clawdColour` (#D97757) is Clawd's own colour, fixed, not a theme role.
 - `fieldHeight` 32 is a min-height 30 plus the 1 px border on each side. `heroIconGap` 12 is
   the hero image's own 6 px margin plus 6.
-- `caretBlinkMs` 1200 and `caretBlinkTimeoutMs` 10000: the caret is on 2/3 of a blink and off
-  1/3, and stays on after the timeout.
-- The switch knob slides on SNAP and stretches `switchSquish` px under the finger.
-  `switchColorMs` 200 is the track.
+- `caretBlinkMs` 1200, `caretBlinkTimeoutMs` 10000: on 2/3 of a blink, off 1/3, on after the timeout.
+- The switch knob slides on SNAP, stretches `switchSquish` px under the finger; `switchColorMs` 200 is the track.
 - `glassAlpha`, the glass ground of panels, the bar and its islands, is core's
   `windows.panel_glass.ground`; `windowGlassAlpha`, the shell's own app windows', is
   `windows.glass.ground`. Core derives both (and their floor) from the opacity, so no formula
@@ -67,7 +79,7 @@ Every rounded box is a `RoundedBox` (the card shaders' superellipse); `Rectangle
 fill. The knobs are `Tokens.window`, `card`, `control`, `small`, set live by core's `corners`.
 - Containers declare `Concentric.radius` on the item whose bounds are the drawn card: Glass's
   `cardFace` (its content lives inside it, so nested items find it), `GlassFace`, the Menu card
-  (`control`), `RoundedLayer`, and an AppWindow's content item (`window`, through a `Binding`:
+  (`control`), a bar piece on a drawn island (`BarLayout`: half the island's height, the island's bounds), `RoundedLayer`, and an AppWindow's content item (`window`, through a `Binding`:
   AppSurface is not an Item). `Group`, `InsetCard` and `RoundedLayer` nest as well
   (`Concentric.minimum: Tokens.control`, `Concentric.radius: Concentric.largest`).
 - Nested items take `Concentric.minimum` (`control` for cards, tiles, pictures and list-row tints
@@ -78,11 +90,10 @@ fill. The knobs are `Tokens.window`, `card`, `control`, `small`, set live by cor
 
 ## Reduced motion
 
-`Tokens.reducedMotion` is the one switch, and only design components read it. Nothing sets it
-today: core's `theme` topic has no such field.
-`Tokens.springy(feel)` gives an overshooting feel's damping-1 version while it is on. Presence
-and Menu then only fade, Pages and SlideStack jump, Marquee stops and elides, the rest start at
-full size or jump.
+`Tokens.reducedMotion` is the one switch, read only by design components; nothing sets it today
+(core's `theme` topic has no such field). `Tokens.springy(feel)` gives an overshooting feel's
+damping-1 version while it is on. Presence and Menu then only fade, Pages and SlideStack jump,
+Marquee stops and elides, the rest start at full size or jump.
 
 ## Motion decisions
 
@@ -105,13 +116,9 @@ full size or jump.
 
 One vocabulary for status colour: `"on"` (accent), `"attention"` (orange), `"danger"` (red), else
 quiet. `Tokens.tone(name, quiet)` is the only mapping; StateDot `tone`, SettingsRow `subTone`
-(`subError` is `"danger"`), Badge `tone`, and `Txt` role `"danger"` all use it. A SettingsRow
+(`subError` is `"danger"`), RowNote `tone` (a wrapped line under a row's title, its `below`), Badge
+`tone`, and `Txt` role `"danger"` all use it. A SettingsRow
 `destructive` row has a red title.
-
-## Shake
-
-`Shake` is the wrong-password wobble (`play()`, `offset`): the Polkit card and the lock field both
-translate by its `offset`, kicked at `Tokens.shakeKick`.
 
 ## Menus and dialogs in a window
 
@@ -139,6 +146,8 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   Enter/Space click, Menu/Shift+F10 emit the row's `menuAsked(x, y)` at its lower left, Shift+Tab leaves; `moved(row)` lets the owner scroll. A focused ListRow
   draws as its cursor; outside a group it takes no Tab. Panels set a row's `Accessible.name`.
 - Tile: fg at HOVER, twice on hover, solid fg when chosen with bg ink.
+- `Shake` is the wrong-password wobble (`play()`, `offset`): the Polkit card and the lock field
+  both translate by its `offset`, kicked at `Tokens.shakeKick`.
 - Field: a search field keeps the clear icon's room while hidden; its text sits 1 px lower
   (`translateY(0.5px)`); the hero's images keep 6 px to their right.
 - Slider: laid out 6 px above, 2 at the sides, trough 9 px down. A press on the trough warps
@@ -184,17 +193,13 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   `saveBarShown` (SettingsApp binds it). Also the top margin and the scroll box (`scroller`,
   `reach`, `endReached`, `listShown`).
 - MultilineField: no scrollbar. It draws its own caret blink; the input's own is hidden.
-- KeyRecorder records one key combo (Settings > Shortcuts, its add dialog). It only reports
-  `pressed(modifiers, keycode)` (SUPER/CTRL/ALT/SHIFT, the xkb keycode; 0 with `modifiersOnly`)
-  and `cancelled()`: core names the key and decides if it is allowed, so the owner holds
-  `recording` and ends it after core's answer. It cancels only on a loss (bare Escape, focus,
-  window activation, being hidden), never on a `recording` change, which would write back into
-  the owner's binding; stopping hands focus back to what had it. While recording it holds a
-  `KeyGrab` and accepts every ShortcutOverride (Tab, window `Shortcut`s like TextZoomKeys').
-  QtWayland reports modifiers as they were before the key event, so the modifier keys' own
-  bits are added and taken off by hand; lock and level keys (AltGr, Caps Lock) never end a combo.
-- SettingsRow: its hover fill rounds at a Group's
-  ends; an inline-edited title keeps at most half the row. Disabled, only its
+- KeyRecorder records one key combo and only reports `pressed(modifiers, keycode)` (xkb keycode; 0 with
+  `modifiersOnly`) and `cancelled()`: core names and judges the key, so the owner holds `recording` and ends it after
+  core's answer. It cancels only on a loss (bare Escape, focus, window activation, hidden), never on a `recording`
+  change; stopping hands focus back. While recording it holds a `KeyGrab` and accepts every ShortcutOverride.
+  QtWayland reports modifiers as they were before the event, so modifier keys' own bits are set by hand; lock and
+  level keys never end a combo.
+- SettingsRow: its hover fill rounds at a Group's ends; an inline-edited title keeps at most half the row. Disabled, only its
   words and value fade (controls fade themselves). Settings pages put rows in a `SettingsGroup`
   (at least `roomyRow` tall, `roomyRowRoom` around the words; details inherit it). Panels stay dense.
   `fitsTrail` grows the row to its trailing control plus `roomyRowRoom` above and below (a row
@@ -231,7 +236,9 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   pointer less 4 instead; the tip hangs centred under it, pushed sideways to stay within 32 px
   of the pointer, flipped above or slid sideways when it doesn't fit. A tip shown without a
   pointer position takes the widget's middle. Its words wrap at 50 average characters and stop
-  at 8 lines with an ellipsis (8 fits the bar's Claude list, the longest tip on purpose).
+  at 8 lines with an ellipsis (8 fits the bar's Claude list, the longest tip on purpose). A
+  shortcut goes in `keys` (`TipHover.keys`, GlyphButton's `tipKeys`),
+  drawn after the words in the tertiary tone; it is not written into the tip in brackets.
 - Tip is an xdg_popup of the owner's window (`TipWindow`, Qt's `_q_waylandPopup*` window
   properties), so the compositor places it: a client can't know where its layer surface or app
   window sits on screen.
@@ -253,9 +260,14 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
 - `PlayControls`: play/pause, a `SeekBar` and the time left, for any player (seconds).
   `ResizeGrip` starts the compositor's interactive resize on press. `ColumnGrip` sits at the
   foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),
-  a double-click asks for a fit; the owner clamps through `ColumnFit`. `ScrollGrid` is the
+  a double-click asks for a fit; the owner clamps through `ColumnFit`. `PaneEdge` is the drag
+  edge of a side pane (Files places and preview, Inbox list): `paneWidth` is `ui.prefs`
+  `panes.NAME` within `least`..`most` and `room`, saved once on release and held until the core
+  echoes it; a double-click sends `null` (back to `standard`). `ScrollGrid` is the
   GridView twin of ScrollList; both give `itemAt(index)` (a made delegate or null), e.g. the
-  rect a Lightbox grows from. Neither has the item view's own key cursor (`keyNavigationEnabled`
+  rect a Lightbox grows from. `ScrollList.reuseItems` is Qt's delegate pool, opted into only by
+  lists whose delegates hold no state of their own beyond motion they settle when their data
+  changes (the Store's category lines). Neither has the item view's own key cursor (`keyNavigationEnabled`
   off): once a clicked row holds focus, keys reach the view before its owner, and the view's
   Up/Down moved its hidden `currentIndex` and scrolled to it (the file browser jumped to the
   top). The owner keeps the cursor and calls `reveal`, which jumps (`positionViewAtIndex`,
