@@ -15,7 +15,6 @@ export EDITOR="code --wait"
 # apps opened from the launcher came up under XWayland at the wrong scale.
 export GDK_BACKEND=wayland,x11,*
 export QT_QPA_PLATFORM="wayland;xcb"
-export QT_STYLE_OVERRIDE=kvantum
 export SDL_VIDEODRIVER=wayland
 export MOZ_ENABLE_WAYLAND=1
 export ELECTRON_OZONE_PLATFORM_HINT=wayland
