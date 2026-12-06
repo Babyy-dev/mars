@@ -21,8 +21,9 @@ SettingsPage {
         run("gamemode.launch_options", { on: on }, settled)
     }
     function everyGameWords(on: bool): string {
-        return (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it, and Windows games run on GE-Proton unless a game's Properties pick another Proton. Options a game already has are kept."
-                   : "mars-game %command% comes out of every game's launch options, and Steam's own Proton is the default again. The rest of each game's options are kept.")
+        const proton = page.upscalerInstalled
+        return (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it" + (proton ? ", and Windows games run on GE-Proton unless a game's Properties pick another Proton" : "") + ". Options a game already has are kept."
+                   : "mars-game %command% comes out of every game's launch options" + (proton ? ", and Steam's own Proton is the default again" : "") + ". The rest of each game's options are kept.")
                + " Steam closes while this happens and opens again afterwards."
     }
     function upscaledSize(): string {

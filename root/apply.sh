@@ -201,8 +201,13 @@ swap_gib=$(((mem_kb + 2097151) / 2097152))
 small_gib=$(((mem_kb + 1048575) / 1048576))
 [ $small_gib -gt 4 ] && small_gib=4
 [ $swap_gib -lt $small_gib ] && swap_gib=$small_gib
+# In a container (building an image) the kernel and its devices are the host's: files and
+# units are put in place, and what would apply them to the running kernel waits for the first boot
+own_kernel() { ! systemd-detect-virt -q --container; }
+# an Intel IPU7 camera on this machine (its driver is loaded)
+camera_here() { own_kernel && [ -d /sys/module/intel_ipu7 ]; }
 can_hibernate() {
-  [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
+  own_kernel && [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
     [ "$(findmnt -no FSTYPE /)" = ext4 ] &&
     [[ " $(root/etc/mars/boot-image-hooks) " == *" systemd "* ]]
 }
@@ -229,7 +234,7 @@ camera_version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' $camera_src/dkms.conf
 camera_kernels=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"/\1/p' $camera_src/dkms.conf 2>/dev/null)
 camera_dkms=/usr/src/mars-camera-$camera_version
 camera_kernel_pending() {
-  [ -d /sys/module/intel_ipu7 ] && [ -n "$camera_version" ] && [[ $(uname -r) =~ $camera_kernels ]] || return 1
+  camera_here && [ -n "$camera_version" ] && [[ $(uname -r) =~ $camera_kernels ]] || return 1
   ! diff -rq -x .git $camera_src $camera_dkms >/dev/null 2>&1 ||
     ! dkms status -m mars-camera -v "$camera_version" -k "$(uname -r)" 2>/dev/null | grep -q installed
 }
@@ -288,7 +293,7 @@ if [ "$mode" = check ]; then
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
     pending+=("enable linux-modules-cleanup (the old kernel's modules go after the restart)")
-  [ -d /sys/module/intel_ipu7 ] && [ ! -d /sys/module/v4l2loopback ] &&
+  camera_here && [ ! -d /sys/module/v4l2loopback ] &&
     pending+=("load v4l2loopback (the camera apps see)")
   camera_kernel_pending && pending+=("the camera's drivers (DKMS, for $(uname -r))")
   [ -n "$(old_camera_dkms)" ] && pending+=("remove $(old_camera_dkms | tr '\n' ' ')(the camera's drivers replace it)")
@@ -490,7 +495,7 @@ rules=0
 for src in root/etc/udev/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && rules=1
 done
-if [ $rules = 1 ]; then
+if [ $rules = 1 ] && own_kernel; then
   udevadm control --reload
   udevadm trigger --action=add --subsystem-match=intel-ipu7-psys
   udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply
@@ -515,11 +520,11 @@ done
 for src in root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && modules=1
 done
-[ $modules = 1 ] && { systemctl restart systemd-modules-load.service || pkg_failed=1; }
-if [ -d /sys/module/intel_ipu7 ]; then
+[ $modules = 1 ] && own_kernel && { systemctl restart systemd-modules-load.service || pkg_failed=1; }
+if camera_here; then
   if [ ! -d /sys/module/v4l2loopback ]; then
     modprobe v4l2loopback || pkg_failed=1
-  elif [ $rules = 1 ]; then
+  elif [ $rules = 1 ] && own_kernel; then
     udevadm trigger --settle --subsystem-match=video4linux || pkg_failed=1
   fi
 fi
@@ -546,7 +551,7 @@ for src in root/etc/udev/hwdb.d/*.hwdb; do
 done
 if [ $hwdb = 1 ]; then
   systemd-hwdb update
-  udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
+  own_kernel && udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
 fi
 
 in_input || gpasswd -a "$owner" input >/dev/null
@@ -613,7 +618,7 @@ for src in root/etc/systemd/oomd.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && oomd_conf=1
 done
 systemctl is-enabled -q systemd-oomd.service || systemctl enable -q systemd-oomd.service
-if [ $oomd_conf = 1 ] || ! systemctl is-active -q systemd-oomd.service; then
+if own_kernel && { [ $oomd_conf = 1 ] || ! systemctl is-active -q systemd-oomd.service; }; then
   systemctl restart systemd-oomd.service || pkg_failed=1
 fi
 # What stays root-only, handed to users one connection at a time; nothing runs until something
@@ -707,7 +712,7 @@ done
 # now, for a hibernate that happened before the service was there
 rm -f $old_sleep_hook
 systemctl is-enabled -q mars-galaxybook.service || systemctl enable mars-galaxybook.service
-/etc/mars/galaxybook fix || pkg_failed=1
+own_kernel && { /etc/mars/galaxybook fix || pkg_failed=1; }
 ln -sfn /etc/mars/sleep-hook $sleep_hook
 # the boot image leaves out the graphics driver where that is safe (root/etc/mkinitcpio.conf.d/mars.conf);
 # before GRUB below, whose config looks at the image's hooks
@@ -755,10 +760,10 @@ fi
 # apps, zswap in front of the swap file. Both apply live; dropping zram waits for a boot
 # (turning it off now would decompress everything in it back into RAM at once).
 for src in root/etc/sysctl.d/*.conf; do
-  changed "$src" && install -Dm644 "$src" "/${src#root/}" && sysctl -q -p "/${src#root/}"
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && own_kernel && sysctl -q -p "/${src#root/}"
 done
 systemctl is-enabled -q mars-memory.service || systemctl enable mars-memory.service
-systemctl restart mars-memory.service || pkg_failed=1
+own_kernel && { systemctl restart mars-memory.service || pkg_failed=1; }
 # zram off only where the swap file is there to take over (without it zram is all the swap)
 src=root/etc/systemd/zram-generator.conf
 [ -e $swapfile ] && changed $src && install -Dm644 $src "/${src#root/}"

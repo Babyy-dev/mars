@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Builds Mars's root file system the way a person installs Mars: a plain Arch, the repo cloned
+# into the live user's home, and that user running setup.sh, here inside a booted container.
+# The result is mkarchiso's airootfs: build-iso packs it.
+#   build-root REPO.bundle [WORK]     as root, on an Arch machine with arch-install-scripts
+# REPO.bundle is a git bundle holding the main branch to build (git bundle create X.bundle main).
+# The package cache is the host's, read and filled through a bind mount.
+set -euo pipefail
+bundle=$(realpath "${1:?usage: build-root REPO.bundle [WORK]}")
+work=${2:-/var/lib/mars-iso/work}
+root=$work/x86_64/airootfs
+user=mars
+machine=mars-iso-root
+here=$(dirname "$(realpath "$0")")
+
+[ "$EUID" = 0 ] || { echo "build-root: run as root" >&2; exit 1; }
+if [ -e "$work" ]; then
+  echo "build-root: $work exists; remove it first" >&2
+  exit 1
+fi
+install -d -m 0755 "$root"
+
+pacstrap -c -K "$root" base base-devel linux-zen linux-firmware mkinitcpio-archiso syslinux sudo git zsh
+
+arch-chroot "$root" useradd -m -G wheel -s /usr/bin/zsh "$user"
+# setup.sh asks for sudo when root/apply.sh has work; the build answers for it, until the end
+build_sudo=$root/etc/sudoers.d/00-mars-iso-build
+echo "$user ALL=(ALL) NOPASSWD: ALL" >"$build_sudo"
+chmod 0440 "$build_sudo"
+git clone -q -b main "$bundle" "$root/home/$user/stow"
+git -C "$root/home/$user/stow" remote set-url origin https://github.com/marsian83/dotfiles.git
+arch-chroot "$root" chown -R "$user:$user" "/home/$user/stow"
+
+stop() { machinectl poweroff "$machine" 2>/dev/null || machinectl terminate "$machine" 2>/dev/null || true; }
+trap 'stop; rm -f "$build_sudo"' EXIT
+systemd-run --unit="$machine" --collect --quiet \
+  systemd-nspawn --boot --quiet -D "$root" -M "$machine" \
+  --bind=/var/cache/pacman/pkg --resolv-conf=copy-host --timezone=off
+# booted once its manager answers on the bus and has finished starting
+state=
+for _ in $(seq 120); do
+  state=$(systemctl -M "$machine" is-system-running 2>/dev/null) || true
+  case $state in running | degraded) break ;; esac
+  sleep 1
+done
+case $state in running | degraded) ;; *) echo "build-root: container never booted ($state)" >&2; exit 1 ;; esac
+# machinectl shell doesn't pass the exit status on: the run leaves it in a file
+status=$root/home/$user/.mars-iso-setup-status
+rm -f "$status"
+machinectl shell "$user@$machine" /usr/bin/bash -lc 'cd ~/stow && ./setup.sh; echo $? >~/.mars-iso-setup-status'
+if [ "$(cat "$status" 2>/dev/null)" != 0 ]; then
+  echo "build-root: setup.sh failed (status $(cat "$status" 2>/dev/null || echo none))" >&2
+  exit 1
+fi
+rm -f "$status"
+stop
+while machinectl show "$machine" >/dev/null 2>&1; do sleep 1; done
+rm -f "$build_sudo"
+trap - EXIT
+
+# what the builds left: the installed programs are copies, a later setup.sh builds afresh
+home=$root/home/$user
+rm -rf "$home"/.cache/mars/*-target "$home"/.cache/mars/*-build "$home"/.cache/mars/aur \
+  "$home"/.cache/sccache "$home"/.cache/ccache "$home"/.cargo/registry "$home"/.cargo/git
+rm -f "$root"/etc/ssh/ssh_host_*
+"$here/live-root" "$root" "$user"
+touch "$work/built-root"
+echo "build-root: done, $root"

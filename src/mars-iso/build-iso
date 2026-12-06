@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Packs the root build-root made into a bootable ISO with mkarchiso. The root is used as it
+# is: mkarchiso's own steps that would install packages into it are marked done, so it only
+# copies the boot files out, makes the squashfs and writes the ISO.
+#   build-iso [WORK] [OUT]     as root, after build-root
+set -euo pipefail
+work=${1:-/var/lib/mars-iso/work}
+out=${2:-/var/lib/mars-iso/out}
+root=$work/x86_64/airootfs
+profile=$work/profile
+releng=/usr/share/archiso/configs/releng
+
+[ "$EUID" = 0 ] || { echo "build-iso: run as root" >&2; exit 1; }
+[ -e "$work/built-root" ] || { echo "build-iso: no finished root in $work (run build-root)" >&2; exit 1; }
+# mkarchiso empties the root's /boot once it has copied the kernel out: the copy kept here
+# lets a later pack of the same root find it
+if [ -d "$work/boot" ]; then
+  cp -a "$work/boot/." "$root/boot/"
+else
+  cp -a "$root/boot" "$work/boot"
+fi
+
+rm -rf "$profile"
+install -d "$profile"
+cp -a "$releng/efiboot" "$releng/syslinux" "$releng/grub" "$releng/pacman.conf" "$profile/"
+rm -f "$profile"/efiboot/loader/entries/0[23]-* "$profile"/syslinux/archiso_pxe*
+sed -i '/archiso_pxe/d' "$profile/syslinux/syslinux.cfg"
+# only the first entry of the BIOS menu: the speech one boots the same with a screen reader
+sed -i '/^# Accessibility boot option/,$d' "$profile/syslinux/archiso_sys-linux.cfg"
+sed -i 's/^timeout .*/timeout 3/' "$profile/efiboot/loader/loader.conf"
+sed -i 's/^TIMEOUT .*/TIMEOUT 30/' "$profile/syslinux/archiso_sys.cfg"
+for f in "$profile/efiboot/loader/entries/01-archiso-linux.conf" "$profile/syslinux/archiso_sys-linux.cfg"; do
+  sed -i -e 's/vmlinuz-linux$/vmlinuz-linux-zen/' -e 's/initramfs-linux\.img/initramfs-linux-zen.img/' \
+    -e 's/Arch Linux install medium/Mars (live)/' -e 's/%KERNEL_PARAMS%/quiet %KERNEL_PARAMS%/' "$f"
+done
+sed -i -e '/^Boot the Arch Linux/,/^It allows/c\Start Mars from this disk, without installing it.' "$profile/syslinux/archiso_sys-linux.cfg"
+pacman -Qq --root "$root" >"$profile/packages.x86_64"
+
+cat >"$profile/profiledef.sh" <<'EOF'
+iso_name="mars"
+iso_label="MARS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
+iso_publisher="Mars"
+iso_application="Mars live"
+iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
+install_dir="mars"
+bootmodes=('bios.syslinux' 'uefi.systemd-boot')
+pacman_conf="pacman.conf"
+airootfs_image_type="squashfs"
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')
+EOF
+
+# mkarchiso skips each step it left a stamp for: a pack of a changed root runs them all again
+# (the squashfs and the boot files with them), except the three that would install into the
+# root, which is ready: copying a custom airootfs, pacstrap and skel. build_date too: mkarchiso
+# keeps the first pack's date in it, and so its version and file name
+rm -f "$work"/base.* "$work"/build.* "$work"/iso.* "$work/build_date"
+for step in _make_custom_airootfs _make_packages _make_customize_airootfs; do
+  touch "$work/base.$step"
+done
+install -d "$out"
+mkarchiso -v -w "$work" -o "$out" "$profile"

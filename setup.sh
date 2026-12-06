@@ -175,13 +175,15 @@ if [ $system_half = 1 ]; then
   hypr_before=$(pacman -Q hyprland 2>/dev/null)
   if [ -t 0 ]; then
     sudo root/apply.sh apply "${aur_built[@]}"
+    applied=$? root_output="its output is above"
   else
     pkexec "$PWD/root/apply.sh" apply "${aur_built[@]}" >"${XDG_CACHE_HOME:-$HOME/.cache}/mars-setup-root.log" 2>&1
+    applied=$? root_output="see ${XDG_CACHE_HOME:-~/.cache}/mars-setup-root.log"
   fi
-  case $? in
+  case $applied in
     0) ;;
     126|127) problem "skipped system changes" "$pending" ;;
-    *) problem "system changes failed" "see ${XDG_CACHE_HOME:-~/.cache}/mars-setup-root.log" ;;
+    *) problem "system changes failed" "$root_output" ;;
   esac
   [ -n "$hypr_before" ] && [ "$(pacman -Q hyprland 2>/dev/null)" != "$hypr_before" ] &&
     notice "Hyprland was updated" "Log out and back in: the plugins are built for the new version."

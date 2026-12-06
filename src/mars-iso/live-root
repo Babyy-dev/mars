@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Makes a built Mars root boot from the ISO: archiso's initramfs (it finds and mounts the
+# squashfs), a live machine name, and a desktop that opens unlocked.
+#   live-root ROOT USER     as root
+set -euo pipefail
+root=${1:?usage: live-root ROOT USER}
+user=${2:?usage: live-root ROOT USER}
+
+echo mars-live >"$root/etc/hostname"
+# the build's container kept the host's time zone out; without one, the first boot stops to ask
+ln -sf /usr/share/zoneinfo/UTC "$root/etc/localtime"
+# Mars's own mkinitcpio.conf.d file sets HOOKS too: this one is read after it
+cat >"$root/etc/mkinitcpio.conf.d/zz-mars-live.conf" <<'EOF'
+HOOKS=(base udev microcode modconf kms memdisk archiso archiso_loop_mnt block filesystems keyboard)
+COMPRESSION="zstd"
+EOF
+# one image, without the fallback one: the ISO carries every image in /boot
+rm -f "$root"/boot/initramfs-*-fallback.img
+kernel=$(basename "$(dirname "$(echo "$root"/usr/lib/modules/*/vmlinuz)")")
+arch-chroot "$root" mkinitcpio -k "$kernel" -g /boot/initramfs-linux-zen.img
+
+# The desktop opens unlocked: nobody installed it, there is no password to type yet. The
+# lock screen and admin prompts take "mars".
+install -d "$root/etc/systemd/system/mars-session@$user.service.d"
+cat >"$root/etc/systemd/system/mars-session@$user.service.d/live.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/bin/uwsm start -g -1 -- hyprland.desktop
+EOF
+echo "$user:mars" | arch-chroot "$root" chpasswd

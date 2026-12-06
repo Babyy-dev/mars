@@ -61,7 +61,8 @@ libarchive 7zip
 wireplumber brightnessctl
 # the Sound panel's effects (PipeWire runs them): compressor, limiter, gate, bass and treble
 # overtones; noise removal for the microphone
-swh-plugins noise-suppression-for-voice
+# (pipewire-audio is the LADSPA host they ask for: without it pacman picks Ardour, a whole DAW)
+swh-plugins noise-suppression-for-voice pipewire-audio
 # dotfiles plumbing (jq: the scripts read hyprctl's JSON with it)
 stow python jq
 # the terminal's shell (zsh/.zshrc; setup.sh clones Oh My Zsh and its plugins): fzf for
@@ -77,10 +78,10 @@ xdg-terminal-exec
 # kitty, alacritty, foot, wezterm, gnome-terminal and xterm on SUPER+Q, never ghostty. foot is
 # the smallest of them and draws on the CPU, so it still opens when the GPU is what crashed.
 foot
-# game mode (mars-game, Settings > Game mode): mangohud is the frame rate overlay, GE-Proton
-# (Steam's default Proton once "Use for every game" is on) scales a game up with FSR
+# game mode (mars-game, Settings > Game mode): mangohud is the frame rate overlay. GE-Proton
+# (aur: proton-ge-custom-bin, Steam's default Proton once "Use for every game" is on), which
+# scales a game up with FSR, is for those who play: 1.5 GiB, so not part of Mars
 mangohud
-aur: proton-ge-custom-bin
 # fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;
 #  ttf-nerd-fonts-symbols(-mono): the icon fallback for whichever coding font is chosen;
 #  the Claude panel's working mark is drawn in the fonts monospace resolves to for it,
