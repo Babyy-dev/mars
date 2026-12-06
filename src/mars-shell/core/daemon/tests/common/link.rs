@@ -65,6 +65,7 @@ pub struct State {
     pub bluetooth_asked: Vec<String>,
     pub bluetooth_audio: Option<Vec<String>>,
     pub bluetooth_audio_claimed: Vec<String>,
+    pub pointer_withheld: Option<Vec<String>>,
     pub sound: Vec<SoundRow>,
     pub together: TogetherRow,
     pub transfers: Vec<TransferRow>,
@@ -278,8 +279,37 @@ impl LinkIface {
         self.called(format!("SetMicrophoneSource {device}|"));
     }
 
-    fn set_pointer_sharing(&self, device: &str, on: bool) {
-        self.called(format!("SetPointerSharing {device} {on}"));
+    async fn set_pointer_sharing(
+        &self,
+        device: &str,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        {
+            let mut state = self.state.lock().unwrap();
+            state.calls.push(format!("SetPointerSharing {device} {on}"));
+            if let Some(withheld) = state.pointer_withheld.as_mut() {
+                withheld.retain(|key| key != device);
+                if !on {
+                    withheld.push(device.into());
+                }
+            }
+        }
+        Self::pointers_changed(&emitter).await.unwrap();
+    }
+
+    fn pointer_sharing(&self) -> fdo::Result<Vec<String>> {
+        let state = self.state.lock().unwrap();
+        let withheld = state
+            .pointer_withheld
+            .as_ref()
+            .ok_or_else(|| fdo::Error::UnknownMethod("no PointerSharing here".into()))?;
+        Ok(state
+            .pointers
+            .iter()
+            .map(|row| row.0.clone())
+            .filter(|key| !withheld.contains(key))
+            .collect())
     }
 
     #[zbus(signal)]

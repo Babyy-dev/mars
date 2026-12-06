@@ -90,7 +90,6 @@ fn the_panels_commands_become_the_services_calls() {
     call("link.webcam", json!({"key": "phone-key", "on": true})).unwrap();
     call("link.webcam", json!({"key": "phone-key", "on": false})).unwrap();
     call("link.microphone", json!({"key": "phone-key", "on": true})).unwrap();
-    call("link.pointer", json!({"key": "phone-key", "on": true})).unwrap();
     assert_eq!(
         fake.calls(),
         [
@@ -101,7 +100,6 @@ fn the_panels_commands_become_the_services_calls() {
             "SetCameraSource phone-key|",
             "SetCameraSource |",
             "SetMicrophoneSource phone-key|",
-            "SetPointerSharing phone-key true",
         ]
     );
     let unknown = call("link.sound", json!({"key": "nobody", "on": true}));
@@ -152,10 +150,6 @@ fn the_devices_topic_is_built_only_while_the_panel_or_shelf_shows() {
         (&json!("tab-key"), &json!(false))
     );
     assert!(devices()["pointer_sharing"].is_null());
-    ui.call("link.pointer", json!({"key": "phone-key", "on": true}))
-        .unwrap()
-        .unwrap();
-    eventually(LONG_WAIT, || devices()["devices"][0]["pointer"] == true);
     ui.call("link.send", json!({"key": "phone-key", "text": "x"}))
         .unwrap()
         .unwrap();

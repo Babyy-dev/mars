@@ -46,8 +46,6 @@ pub(super) enum Came {
     Info(Result<Vec<info::Row>, CallError>),
     Camera(Result<(String, String), CallError>),
     Microphone(Result<String, CallError>),
-    PointerSharing(Result<Vec<String>, CallError>),
-    PointerShared { key: String, on: bool },
     Named { id: u64, name: String },
 }
 
@@ -61,7 +59,6 @@ pub(super) struct Reach {
     info: HashMap<String, Info>,
     camera: String,
     microphone: String,
-    pointer_shared: BTreeSet<String>,
     used: HashMap<String, u64>,
     warn_at: i64,
     shown: bool,
@@ -80,7 +77,6 @@ impl Reach {
             info: HashMap::new(),
             camera: String::new(),
             microphone: String::new(),
-            pointer_shared: BTreeSet::new(),
             used: HashMap::new(),
             warn_at: Levels::default().warn_at,
             shown: false,
@@ -109,7 +105,6 @@ impl Reach {
         self.info.clear();
         self.camera.clear();
         self.microphone.clear();
-        self.pointer_shared.clear();
         if present {
             self.ask_transfers();
             if self.shown {
@@ -149,16 +144,6 @@ impl Reach {
         if self.shown {
             self.ask(|service| async move { Came::Camera(service.camera_source().await) });
         }
-    }
-
-    pub(super) fn pointers_changed(&self) {
-        if self.shown {
-            self.ask_pointer_sharing();
-        }
-    }
-
-    fn ask_pointer_sharing(&self) {
-        self.ask(|service| async move { Came::PointerSharing(service.pointer_sharing().await) });
     }
 
     pub(super) fn arrangement_changed(&self) {
@@ -221,7 +206,6 @@ impl Reach {
         self.info_changed();
         self.cameras_changed();
         self.ask(|service| async move { Came::Microphone(service.microphone_source().await) });
-        self.ask_pointer_sharing();
     }
 
     pub(super) fn came(&mut self, came: Came) {
@@ -244,18 +228,6 @@ impl Reach {
                 self.microphone = key;
                 self.publish_panel();
             }
-            Came::PointerSharing(Ok(keys)) => {
-                self.pointer_shared = keys.into_iter().collect();
-                self.publish_panel();
-            }
-            Came::PointerShared { key, on } => {
-                if on {
-                    self.pointer_shared.insert(key);
-                } else {
-                    self.pointer_shared.remove(&key);
-                }
-                self.publish_panel();
-            }
             Came::Named { id, name } => {
                 self.transfers.name(id, name);
                 self.publish_panel();
@@ -263,8 +235,7 @@ impl Reach {
             Came::Transfers(Err(error))
             | Came::Info(Err(error))
             | Came::Camera(Err(error))
-            | Came::Microphone(Err(error))
-            | Came::PointerSharing(Err(error)) => {
+            | Came::Microphone(Err(error)) => {
                 log::info!("link: reading what the devices panel shows: {error}");
             }
         }
@@ -310,7 +281,6 @@ impl Reach {
             speakers_on: &self.speakers_on,
             camera: &self.camera,
             microphone: &self.microphone,
-            pointer_shared: &self.pointer_shared,
             used: &self.used,
             warn_at: self.warn_at,
         });
@@ -447,15 +417,6 @@ impl Reach {
                     named(&key)?;
                 }
                 Box::pin(async move { done(service.set_microphone_source(&key).await) })
-            }
-            Switch::PointerSharing { key, on } => {
-                named(&key)?;
-                let came = self.came.clone();
-                Box::pin(async move {
-                    done(service.set_pointer_sharing(&key, on).await)?;
-                    send_if_listening(&came, Came::PointerShared { key, on });
-                    Ok(json!({}))
-                })
             }
             Switch::CancelTransfer(id) => {
                 if !self.transfers.is_running(id) {

@@ -190,6 +190,12 @@ impl Arranging {
                     .filter(|_| shown)
                     .ok_or_else(no_such_device)?;
                 place.pointer = on;
+                let written = self.written().await;
+                self.publish();
+                written?;
+                pointers::set_pointer_sharing(&key.0, on)
+                    .await
+                    .map_err(|error| CmdError::new("failed", error.to_string()))
             }
             (None, Some(on)) => {
                 if !shown {
@@ -198,20 +204,16 @@ impl Arranging {
                 let allowed = pointers::set_bluetooth_audio(&key.0, on)
                     .await
                     .map_err(|error| CmdError::new("failed", error.to_string()))?;
-                if !allowed {
-                    return Err(CmdError::unavailable(CANNOT_ROUTE_AUDIO.into()));
+                if allowed {
+                    Ok(())
+                } else {
+                    Err(CmdError::unavailable(CANNOT_ROUTE_AUDIO.into()))
                 }
-                return Ok(());
             }
-            (None, None) => {
-                return Err(CmdError::bad_request(
-                    "pointer or bluetooth_audio: true or false".into(),
-                ));
-            }
+            (None, None) => Err(CmdError::bad_request(
+                "pointer or bluetooth_audio: true or false".into(),
+            )),
         }
-        let written = self.written().await;
-        self.publish();
-        written
     }
 
     async fn bluetooth_paired(&mut self, args: &Value) -> Result<(), CmdError> {

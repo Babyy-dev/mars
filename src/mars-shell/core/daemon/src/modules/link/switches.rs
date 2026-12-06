@@ -9,7 +9,6 @@ const THE_LAPTOP: &str = "";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Switch {
     Display { key: String, on: bool },
-    PointerSharing { key: String, on: bool },
     Speaker { key: String, on: bool },
     CameraSource(String),
     MicrophoneSource(String),
@@ -19,7 +18,6 @@ pub(super) enum Switch {
 pub(super) fn switch_for(verb: &str, args: &Value) -> Option<Result<Switch, CmdError>> {
     let switch = match verb {
         "link.extend" => keyed(args).map(|(key, on)| Switch::Display { key, on }),
-        "link.pointer" => keyed(args).map(|(key, on)| Switch::PointerSharing { key, on }),
         "link.sound" => keyed(args).map(|(key, on)| Switch::Speaker { key, on }),
         "link.webcam" => keyed(args).map(|(key, on)| Switch::CameraSource(source(key, on))),
         "link.microphone" => keyed(args).map(|(key, on)| Switch::MicrophoneSource(source(key, on))),
@@ -77,13 +75,6 @@ mod tests {
             }
         );
         assert_eq!(
-            switched("link.pointer", &on),
-            Switch::PointerSharing {
-                key: "k".into(),
-                on: true
-            }
-        );
-        assert_eq!(
             switched("link.webcam", &on),
             Switch::CameraSource("k".into())
         );
@@ -111,7 +102,7 @@ mod tests {
         assert_eq!(refused.unwrap_err().code, "bad_request");
         let refused = switch_for("link.extend", &json!({"on": true})).unwrap();
         assert_eq!(refused.unwrap_err().code, "bad_request");
-        let refused = switch_for("link.pointer", &json!({"on": true})).unwrap();
+        let refused = switch_for("link.webcam", &json!({"on": true})).unwrap();
         assert_eq!(refused.unwrap_err().code, "bad_request");
         assert!(switch_for("link.pair", &json!({})).is_none());
     }

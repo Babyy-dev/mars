@@ -130,7 +130,7 @@ and the service's owner, and passes on the signals and verbs that are its.
   while `ui.shown` has the surface `devices` (the panel) or `devices.shelf` (the shelf): either
   one keeps it live, so closing one doesn't starve the other. Becoming shown publishes at once
   from what is held, then sends `AskDeviceInfo` and reads `DeviceInfo`, `CameraSource`,
-  `MicrophoneSource` and `PointerSharing`; while hidden their signals are dropped. The hot
+  `MicrophoneSource`; while hidden their signals are dropped. The hot
   battery line is `util::charge::HOT_AT_CELSIUS` (40 °C), beside the low (Lock & Sleep's
   `warn_at`, idle/CONTEXT.md) and critical levels. The panel's
   value stays as last built while hidden (no flash of empty rows on open).
@@ -149,9 +149,9 @@ and the service's owner, and passes on the signals and verbs that are its.
   "app" while the device has no `display` in `arrangement` (it never told its screen), so
   `extend.able` is always `blocked.extend == null`. The pointer has no app gate; it is
   "route" while its `arrangement` row says `pointer_able` false (no cable or Bluetooth way in).
-- `PointerSharing()` gives the keys the pointer may cross to (per device): read when shown, on
-  `PointersChanged` while shown (mars-link sends it after `SetPointerSharing`) and set from our
-  own call's success, so the reply never waits on the signal.
+- `pointer` is the `arrangement` row's `pointer` (false with no row; `blocked.pointer` is then
+  "app", as for Extend): one switch with Settings > Arrangement, so the panel never holds its
+  own copy of `PointerSharing` and has no pointer verb. The tile calls `arrangement.device`.
 - Transfers: `Transfers()` at start and on a new owner, then `TransferChanged`. Rows only carry
   ids and bytes, so a file's name comes from what `link.send` sent (the reply's id may arrive
   after the first row: names wait for their row) or, received, from the saved path. Rows the

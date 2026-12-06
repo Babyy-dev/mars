@@ -181,6 +181,13 @@ note left alone leaves it extended.
   `SetBluetoothAudio` inline and publishes nothing itself: mars-link's `PointersChanged` brings
   the new list. A false answer is `unavailable`. `pointer` and `bluetooth_audio` are separate
   asks; `pointer` wins when both come.
+- `pointer` is one switch over two places: the saved choice (which devices `PlacePointers`
+  gets) and mars-link's `PointerSharing()` (memory only, and off for every device after a
+  capture that was cut short), read wherever `Pointers()` is. A device shows `pointer` true
+  only when both say so (an older mars-link without the method counts as sharing), and
+  `arrangement.device {id, pointer}` writes the choice, then calls `SetPointerSharing`, so
+  either one being off reads as off and turning it on clears both. The Devices panel's Pointer
+  tile reads and calls this same switch.
 - A device's second line is the UI's (`Format.linkName(link)`, plus "Pointer over Bluetooth"
   for that `route`); core sends `link` and `route`, never words for them.
 - Every row is shown, with or without a route (a linked device nearby belongs in the picture;

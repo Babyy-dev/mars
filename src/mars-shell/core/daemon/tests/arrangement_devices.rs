@@ -620,6 +620,46 @@ fn a_paired_device_can_be_allowed_to_play_its_sound_on_the_laptop() {
 }
 
 #[test]
+fn the_pointer_is_on_only_while_mars_link_shares_with_the_device_and_one_switch_sets_both() {
+    let Linked {
+        screens,
+        rt,
+        fake,
+        core,
+    } = linked("devices-pointer-sharing", vec![landscape_tablet()]);
+    fake.state.lock().unwrap().pointer_withheld = Some(vec![TABLET.into()]);
+    rt.block_on(fake.set_pointers(vec![landscape_tablet()]));
+    eventually(LONG_WAIT, || device(&core, TABLET)["pointer"] == false);
+    assert!(!arranged(&screens).contains("pointer = false"));
+
+    let mut ui = core.client(Role::Ui);
+    ask(
+        &mut ui,
+        "arrangement.device",
+        json!({"id": TABLET, "pointer": true}),
+    )
+    .unwrap();
+    assert!(
+        fake.calls()
+            .contains(&format!("SetPointerSharing {TABLET} true"))
+    );
+    eventually(LONG_WAIT, || device(&core, TABLET)["pointer"] == true);
+
+    ask(
+        &mut ui,
+        "arrangement.device",
+        json!({"id": TABLET, "pointer": false}),
+    )
+    .unwrap();
+    assert!(
+        fake.calls()
+            .contains(&format!("SetPointerSharing {TABLET} false"))
+    );
+    assert_eq!(device(&core, TABLET)["pointer"], false);
+    assert!(arranged(&screens).contains("pointer = false"));
+}
+
+#[test]
 fn bluetooth_audio_is_refused_for_what_mars_link_has_no_bond_for() {
     let Linked {
         screens: _screens,

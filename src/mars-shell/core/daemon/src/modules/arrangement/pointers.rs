@@ -70,6 +70,7 @@ pub(super) enum Seen {
     Displays(Vec<Display>),
     Faces(Vec<Face>),
     BluetoothAudio(Vec<DeviceKey>),
+    PointerSharing(Option<Vec<DeviceKey>>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -279,6 +280,16 @@ async fn bluetooth_audio_now(service: &Service) -> Vec<DeviceKey> {
     }
 }
 
+async fn pointer_sharing_now(service: &Service) -> Option<Vec<DeviceKey>> {
+    match service.pointer_sharing().await {
+        Ok(keys) => Some(keys.into_iter().map(DeviceKey).collect()),
+        Err(error) => {
+            log::debug!("arrangement: mars-link's PointerSharing: {error}");
+            None
+        }
+    }
+}
+
 async fn place_pointers(service: &Service, rows: &[PlaceRow]) {
     if let Err(error) = service.place_pointers(rows).await {
         log::debug!("arrangement: mars-link's PlacePointers: {error}");
@@ -335,6 +346,11 @@ impl Follower {
                 bluetooth_audio_now(service).await
             } else {
                 Vec::new()
+            }));
+            seen.push(Seen::PointerSharing(if owned {
+                pointer_sharing_now(service).await
+            } else {
+                None
             }));
         }
         if stale.displays {
@@ -418,6 +434,14 @@ pub(super) async fn set_bluetooth_audio(key: &str, on: bool) -> Result<bool, Cal
     Service::new(&connection)
         .await?
         .set_bluetooth_audio(key, on)
+        .await
+}
+
+pub(super) async fn set_pointer_sharing(key: &str, on: bool) -> Result<(), CallError> {
+    let connection = Connection::session().await?;
+    Service::new(&connection)
+        .await?
+        .set_pointer_sharing(key, on)
         .await
 }
 

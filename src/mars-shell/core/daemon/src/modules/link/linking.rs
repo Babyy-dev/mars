@@ -236,8 +236,7 @@ impl Linking {
             Said::PairingCodeChanged { code } => self.recode(code),
             Said::SetupChanged(status) => self.setup_changed(status),
             Said::GroupStateChanged => self.ask_group(),
-            Said::PointersChanged => self.reach.pointers_changed(),
-            Said::DisplaysChanged | Said::FacesChanged | Said::Other => {}
+            Said::PointersChanged | Said::DisplaysChanged | Said::FacesChanged | Said::Other => {}
         }
     }
 

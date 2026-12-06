@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
@@ -19,7 +19,6 @@ pub(super) struct Seen<'a> {
     pub speakers_on: &'a [String],
     pub camera: &'a str,
     pub microphone: &'a str,
-    pub pointer_shared: &'a BTreeSet<String>,
     pub used: &'a HashMap<String, u64>,
     pub warn_at: i64,
 }
@@ -72,7 +71,10 @@ fn reachable_json(seen: &Seen<'_>, device: &Device) -> Value {
         ("sound", json!(seen.speakers_on.contains(&device.key))),
         ("webcam", json!(seen.camera == device.key)),
         ("microphone", json!(seen.microphone == device.key)),
-        ("pointer", json!(seen.pointer_shared.contains(&device.key))),
+        (
+            "pointer",
+            json!(arranged.is_some_and(|a| a["pointer"] == true)),
+        ),
         ("used", json!(seen.used.get(&device.key))),
         ("blocked", blocked),
     ] {
@@ -87,7 +89,9 @@ fn blocked(info: &Info, arranged: Option<&Value>) -> Value {
     let blocked: serde_json::Map<String, Value> = CONTROLS
         .into_iter()
         .map(|control| {
-            let cannot = info.app_cannot(control) || (control == "extend" && told_no_screen);
+            let cannot = info.app_cannot(control)
+                || (control == "extend" && told_no_screen)
+                || (control == "pointer" && arranged.is_none());
             let reason = if cannot {
                 Some(APP_TOO_OLD)
             } else {
@@ -159,7 +163,6 @@ mod tests {
             speakers_on: &["tab".to_string()],
             camera: "phone",
             microphone: "",
-            pointer_shared: &BTreeSet::from(["phone".to_string()]),
             used,
             warn_at: Levels::default().warn_at,
         })
@@ -215,10 +218,11 @@ mod tests {
     }
 
     #[test]
-    fn what_the_app_cannot_do_is_blocked_and_pointer_sharing_is_per_device() {
-        let arrangement = json!({"devices": [{
-            "id": "tab", "display": {"able": true, "state": "off", "detail": ""},
-        }]});
+    fn what_the_app_cannot_do_is_blocked_and_the_pointer_is_the_arrangements() {
+        let arrangement = json!({"devices": [
+            {"id": "tab", "display": {"able": true, "state": "off", "detail": ""}, "pointer": false},
+            {"id": "phone", "display": {"able": false, "state": "off", "detail": ""}, "pointer": true},
+        ]});
         let info = HashMap::from([(
             "tab".to_string(),
             info_row(&[(

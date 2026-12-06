@@ -29,6 +29,7 @@ use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::modules::claude::awake::shell_runtime_dir;
 use crate::modules::hypr::socket;
+use crate::util::system_root;
 
 const SETTLE: Duration = Duration::from_secs(1);
 const RECONNECT_AFTER: Duration = Duration::from_secs(2);
@@ -84,6 +85,7 @@ pub(super) struct Arranging {
     pub displays: Vec<Display>,
     pub faces: Vec<Face>,
     pub bluetooth_audio: Vec<DeviceKey>,
+    pub pointer_shared: Option<Vec<DeviceKey>>,
     pub known_screens: Vec<KnownScreen>,
     pub pair_asked: Vec<(DeviceKey, Bluetooth)>,
     pub place_rows: PlaceRows,
@@ -160,7 +162,7 @@ impl Arranging {
         .await?;
         Ok(Arranging {
             ctx,
-            root: machine::system_root(),
+            root: system_root(),
             smooth_file,
             trying_marker,
             monitors_lua_unreadable: false,
@@ -177,6 +179,7 @@ impl Arranging {
             displays: Vec::new(),
             faces: Vec::new(),
             bluetooth_audio: Vec::new(),
+            pointer_shared: None,
             known_screens: Vec::new(),
             pair_asked: Vec::new(),
             place_rows,

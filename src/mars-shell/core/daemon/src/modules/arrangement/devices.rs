@@ -71,10 +71,17 @@ impl Arranging {
                 let mut shown =
                     things::device(pointer, device, place, self.display(&device.key), &reach);
                 shown["bluetooth_audio"] = json!(self.bluetooth_audio.contains(&device.key));
+                shown["pointer"] = json!(place.pointer && self.shared_with(&device.key));
                 shown["face"] = things::face(self.faces.iter().find(|face| face.key == device.key));
                 Some(shown)
             })
             .collect()
+    }
+
+    fn shared_with(&self, key: &DeviceKey) -> bool {
+        self.pointer_shared
+            .as_ref()
+            .is_none_or(|shared| shared.contains(key))
     }
 
     fn switched_off_above(&self, device: &Placed, placed: &[Placed]) -> Option<String> {
@@ -122,6 +129,10 @@ impl Arranging {
             }
             Seen::BluetoothAudio(keys) => {
                 self.bluetooth_audio = keys;
+                self.publish();
+            }
+            Seen::PointerSharing(keys) => {
+                self.pointer_shared = keys;
                 self.publish();
             }
         }
