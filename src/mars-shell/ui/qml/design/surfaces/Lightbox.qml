@@ -10,6 +10,7 @@ Item {
     property Item hero: null
     default property alias content: column.data
     readonly property int gap: 20
+    readonly property size room: Qt.size(boxLayer.width, boxLayer.height)
 
     signal keyPressed(var event)
 

@@ -89,6 +89,15 @@ Painted items and the singletons QML styles itself with.
   the lines from there on and add or drop lines at the end, so the view never resets for them
   (a reset rebuilds every delegate). Only `across` or a source reset resets it.
 
+- `WholeTextEdit`: the TextEdit under `ReadText`, which draws rich text whole. Qt's TextEdit
+  draws only the blocks inside its Flickable once its text passes 10,000 characters, and
+  scrolling back up can't step over a table (a nested frame): the search for the first block in
+  view stops at the table, starts below it, and draws nothing until the table is on screen
+  again (Qt 6.12, still in Qt's dev branch). So rich text clears `ItemObservesViewport` at the
+  polish after each text or format change, which runs after `setText` raises the flag. Plain
+  text has no tables and keeps the culling. A 256 KB README drawn whole costs about 55 MB more
+  than culled, only while it is shown.
+
 ## CoffeeCup
 
 The Stay Awake cup. It is drawn on the icon font's
@@ -180,6 +189,11 @@ item between, its own and the container's width and height, the container's radi
 parent of itself and every item between (a new parent means a new search). Distances add up x
 and y, so a scale or other transform on the way doesn't change the corners. Nothing runs at rest.
 `cornersChanged` (all five corner properties) fires only when one of them changed.
+
+A container's bounds are its item's, unless it is given others (`setBounds`, in its item's
+coordinates): `BarLayout` makes each bar piece a container with its island's box, since a piece
+is not a child of the pill drawn under it and moves on its own. The radius goes back to unset
+when the islands are not drawn.
 
 An item with no parent keeps its corners and does nothing until it gets one. An item being
 destroyed loses its parent inside `~QQuickItem`, after its subclass's destructor ran: a recompute

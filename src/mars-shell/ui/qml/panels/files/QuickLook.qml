@@ -14,7 +14,28 @@ Lightbox {
                                      lookedHere ? looked.dimensions : ""]
                                     .filter(part => part !== "").join(" · ")
 
+    property int size: Tokens.pickerQuickLook
+    property real pictureRatio: 1
+
     bright: false
+
+    function shape(): void {
+        if (!details)
+            return
+        const ratio = details.width && details.height && !looked.plays ? details.width / details.height : 0
+        pictureRatio = ratio || 1
+        size = ratio === 0 ? Tokens.pickerQuickLook : Math.max(Tokens.pickerQuickLook, Math.min(ownLongSide(), longSideFitting(ratio)))
+    }
+    function ownLongSide(): real {
+        return Math.max(details.width, details.height) / Shell.devicePixelRatio(fileShow)
+    }
+    function longSideFitting(ratio: real): real {
+        const widest = room.width * Tokens.pickerQuickLookOfOutput
+        const tallest = room.height * Tokens.pickerQuickLookOfOutput - gap - caption.height
+        return ratio >= 1 ? Math.min(widest, tallest * ratio) : Math.min(tallest, widest / ratio)
+    }
+    onDetailsChanged: shape()
+    onRoomChanged: shape()
 
     function show(chosen: var, source: Item): void {
         file = chosen
@@ -31,21 +52,23 @@ Lightbox {
     FileShow {
         id: fileShow
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Tokens.pickerQuickLook
+        width: look.size
         looked: look.looked
         file: look.file
         nearby: look.nearby
-        size: Tokens.pickerQuickLook
+        size: look.size
+        pictureRatio: look.pictureRatio
         quick: true
         live: look.showing
     }
     Row {
+        id: caption
         anchors.horizontalCenter: parent.horizontalCenter
         spacing: Tokens.iconGap
         Txt {
             id: name
             role: "strong"
-            width: Math.min(implicitWidth, Tokens.pickerQuickLook)
+            width: Math.min(implicitWidth, look.size)
             elide: Text.ElideMiddle
             text: look.file.name ?? ""
         }

@@ -123,6 +123,7 @@ qt_add_qml_module(mars-ui
         src/design/softstrip.h src/design/softstrip.cpp
         src/design/inkstroke.h src/design/inkstroke.cpp
         src/design/columnfit.h src/design/columnfit.cpp
+        src/design/barlayout.h src/design/barlayout.cpp
         src/design/columnmath.h src/design/columnmath.cpp
         src/design/cornermath.h src/design/cornermath.cpp
         src/design/concentric.h src/design/concentric.cpp
@@ -134,6 +135,7 @@ qt_add_qml_module(mars-ui
         src/design/pixelsnap.h src/design/pixelsnap.cpp
         src/design/onscreen.h src/design/onscreen.cpp
         src/design/terminalpicture.h src/design/terminalpicture.cpp
+        src/design/wholetextedit.h src/design/wholetextedit.cpp
         src/motion/zoom.h src/motion/zoom.cpp
         src/overview/dmabufplanes.h
         src/overview/capturesession.h src/overview/capturesession.cpp
@@ -154,7 +156,7 @@ qt_add_qml_module(mars-ui
 )
 
 qt_add_resources(mars-ui "feels" PREFIX "/" FILES feels.json)
-qt_add_resources(mars-ui "fonts" PREFIX "/" FILES fonts/NunitoBlack-Digits.ttf
+qt_add_resources(mars-ui "fonts" PREFIX "/" FILES fonts/NunitoBlack-Digits.ttf fonts/MarsIcons.ttf
     fonts/PromptSymbols-Regular.ttf fonts/PromptSymbols-Bold.ttf)
 
 set(corners_file "${CMAKE_CURRENT_SOURCE_DIR}/../../../theme/corners.toml")

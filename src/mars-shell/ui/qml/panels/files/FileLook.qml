@@ -10,7 +10,11 @@ QtObject {
     readonly property string path: wanted ? file?.path ?? "" : ""
     property string source: ""
     property var details: null
+    property bool whole: false
     property string peek: ""
+    property bool peekWhole: false
+    property bool peekMore: false
+    property bool markdown: false
     property string page: ""
     property bool peeking: false
     readonly property string kind: details?.kind ?? file?.kind ?? ""
@@ -35,7 +39,23 @@ QtObject {
         if (peeking)
             return
         peeking = true
-        Core.call("files.peek", { path: from }, (ok, reply) => { if (ok && fileLook.path === asked) fileLook.peek = reply.text })
+        askPeek(asked, from)
+    }
+    function askPeek(asked: string, from: string): void {
+        const wholeAsked = whole
+        Core.call("files.peek", { path: from, whole: wholeAsked }, (ok, reply) => {
+            if (!ok || fileLook.path !== asked || (fileLook.peekWhole && !wholeAsked))
+                return
+            fileLook.markdown = reply.markdown
+            fileLook.peek = reply.text
+            fileLook.peekMore = reply.more
+            fileLook.peekWhole = wholeAsked
+        })
+    }
+    function openLink(link: string): void {
+        const folder = source.slice(0, source.lastIndexOf("/") + 1)
+        const target = /^[a-z][a-z0-9+.-]*:/i.test(link) ? link : "file://" + folder + link
+        Launch.call("spawn.open", { uri: target }, Core.logged("files: open a link"))
     }
     function readPage(asked: string, from: string): void {
         Core.call("files.page", { path: from }, (ok, reply) => { if (ok && fileLook.path === asked) fileLook.page = reply.picture })
@@ -57,9 +77,16 @@ QtObject {
             readPage(asked, from)
     }
 
+    onWholeChanged: {
+        if (whole && peeking && !peekWhole)
+            askPeek(path, source)
+    }
     onPathChanged: {
         details = null
         peek = ""
+        peekWhole = false
+        peekMore = false
+        markdown = false
         page = ""
         source = ""
         peeking = false

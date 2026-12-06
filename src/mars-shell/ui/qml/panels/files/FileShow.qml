@@ -17,7 +17,11 @@ Item {
     readonly property string played: here && live && looked.plays ? looked.source : ""
 
     implicitWidth: size
-    implicitHeight: played !== "" ? media.implicitHeight : peek !== "" ? text.implicitHeight : picture.height
+    implicitHeight: played !== "" ? media.implicitHeight
+                  : peek === "" ? picture.height
+                  : quick ? size
+                  : looked.markdown ? page.height
+                  : text.implicitHeight
 
     onPlayedChanged: {
         media.source = ""
@@ -27,9 +31,9 @@ Item {
 
     MouseArea {
         id: keepsOpenOnClick
-        anchors.fill: picture
+        anchors.fill: show.peek !== "" ? wholeText : picture
         enabled: show.quick
-        visible: picture.visible
+        visible: picture.visible || wholeText.visible
         acceptedButtons: Qt.AllButtons
     }
     ZoomablePicture {
@@ -49,17 +53,60 @@ Item {
     Txt {
         id: text
         width: show.width
-        visible: show.played === "" && show.peek !== ""
+        visible: !show.quick && !show.looked.markdown && show.played === "" && show.peek !== ""
         mono: true
         role: "sub"
-        wrapMode: Text.WrapAnywhere
+        wrapMode: Text.Wrap
         maximumLineCount: Tokens.pickerPeekLines
         elide: Text.ElideRight
         text: show.peek
+    }
+    ReadText {
+        id: page
+        width: show.width
+        height: Math.min(contentHeight, Tokens.pickerPeekLines * pageLine.lineSpacing)
+        clip: true
+        enabled: false
+        visible: !show.quick && show.looked.markdown && show.played === "" && show.peek !== ""
+        shown: visible ? show.peek : ""
+        markdown: true
+        size: Tokens.secondary
+        color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+    }
+    FontMetrics {
+        id: pageLine
+        font: page.font
+    }
+    ScrollBox {
+        id: wholeText
+        width: show.width
+        height: show.size
+        visible: show.quick && show.played === "" && show.peek !== ""
+        spacing: Tokens.iconGap
+        ReadText {
+            width: parent.width
+            rightPadding: wholeText.indicatorRoom
+            shown: wholeText.visible ? show.peek : ""
+            markdown: show.looked.markdown
+            size: Tokens.secondary
+            font.family: markdown ? Tokens.fontText : Tokens.fontMono
+            onLinkActivated: link => show.looked.openLink(link)
+        }
+        Txt {
+            visible: show.looked.peekMore
+            role: "caption"
+            text: "Only the beginning of this file is shown"
+        }
     }
     Loader {
         id: media
         width: show.width
         visible: show.played !== ""
+    }
+    Binding {
+        target: media.item
+        property: "size"
+        value: show.size
+        when: media.item !== null
     }
 }
