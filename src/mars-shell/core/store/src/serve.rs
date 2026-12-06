@@ -102,6 +102,7 @@ struct Server {
     waiting_plans: Vec<(u64, Value)>,
     job: Option<RunningJob>,
     jobs_made: u64,
+    runner_running: bool,
     core_listening: bool,
 }
 
@@ -109,7 +110,12 @@ struct RunningJob {
     id: String,
     cancel: CancelSwitch,
     shown: Value,
-    ended: bool,
+}
+
+impl RunningJob {
+    fn has_ended(&self) -> bool {
+        !self.shown["ended"].is_null()
+    }
 }
 
 pub(crate) fn run() -> io::Result<()> {
@@ -201,6 +207,7 @@ impl Server {
             waiting_plans: Vec::new(),
             job: None,
             jobs_made: 0,
+            runner_running: false,
             core_listening: true,
         }
     }
@@ -470,7 +477,7 @@ impl Server {
     }
 
     fn run_plan(&mut self, id: u64, args: &Value) -> io::Result<()> {
-        if self.job.as_ref().is_some_and(|job| !job.ended) {
+        if self.runner_running {
             return self.send(&Up::Failed {
                 id,
                 code: "busy".to_string(),
@@ -518,8 +525,8 @@ impl Server {
             id: job_id.clone(),
             cancel,
             shown: shown.clone(),
-            ended: false,
         });
+        self.runner_running = true;
         self.note(JOB, Push::Snap(shown))?;
         self.send(&Up::Done {
             id,
@@ -553,7 +560,7 @@ impl Server {
             .job
             .as_ref()
             .filter(|job| Some(job.id.as_str()) == asked);
-        if named.is_some_and(|job| !job.ended) {
+        if named.is_some_and(|job| !job.has_ended()) {
             return self.send(&Up::Failed {
                 id,
                 code: "busy".to_string(),
@@ -571,20 +578,24 @@ impl Server {
     }
 
     fn job_reported(&mut self, report: Report) -> io::Result<()> {
-        let (shown, ended) = match report {
-            Report::Progress(shown) => (shown, false),
+        let shown = match report {
+            Report::Progress(shown) => shown,
             Report::Ended { job, live } => {
+                self.runner_running = false;
                 if let Some(read) = live {
                     self.live_read(read)?;
                 }
-                (job, true)
+                job
             }
         };
-        let Some(job) = &mut self.job else {
+        let Some(job) = self
+            .job
+            .as_mut()
+            .filter(|job| job.shown["id"] == shown["id"] && job.shown != shown)
+        else {
             return Ok(());
         };
         job.shown = shown.clone();
-        job.ended = ended;
         self.note(JOB, Push::Snap(shown))
     }
 
@@ -594,7 +605,7 @@ impl Server {
     }
 
     fn may_exit(&self) -> bool {
-        !self.core_listening && self.job.as_ref().is_none_or(|job| job.ended)
+        !self.core_listening && !self.runner_running
     }
 
     fn news_read(&mut self, id: u64, args: &Value) -> io::Result<()> {

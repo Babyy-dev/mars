@@ -32,8 +32,19 @@ dotfiles); its line protocol is the contract this folder follows.
 - Cancel writes `cancel\n` to the helper's stdin (the user can't signal a root process); the
   helper ignores it once pacman has begun changing files, which is when `cancellable` turns
   false.
-- The live pacman data is read again on the job's thread before `done` is published, so a row
-  never shows the finished job beside the old Install button.
+- A job counts as ended the moment its published state has an end stage (`ended` is set in
+  the same snapshot), so `store.dismiss` is accepted then; a new `store.run` stays `busy` until
+  the runner's thread has reported `Ended`. The runner's
+  thread still waits for the helper to exit and reads the live pacman data again; that read
+  lands later, applied whether or not the job is still listed, and its reports are matched to
+  the listed job by id. mars-store exits only once the runner has ended; a runner that stops
+  without reporting its end (a panic) reports it as it unwinds: the end the helper told (`done`
+  stays `done`), `failed` if it told none, and no live read (a read can't be risked while
+  unwinding, where a second panic aborts; the packages thread reads again after pacman's
+  transaction anyway). A panic inside the end report itself is not reported again. It reports
+  only after the helper has gone: the helper's process is killed and waited for as it drops
+  (before the Mars lock is let go). Once pkexec has become the root helper the kill is refused
+  (EPERM), an expected case, so it waits without a warning until the helper ends by itself.
 - Window gone (serve's stdin closed): the job runs to its end and nothing more is written to
   stdout (core no longer reads it), then mars-store exits. The helper's stdin is a separate pipe,
   so its closing never cancels anything.

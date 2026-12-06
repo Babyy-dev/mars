@@ -2,9 +2,10 @@ use std::fs::File;
 use std::io;
 use std::io::BufRead;
 use std::io::BufReader;
+use std::io::Read;
 use std::io::Write;
+use std::process::Child;
 use std::process::ChildStdin;
-use std::process::ChildStdout;
 use std::process::Command;
 use std::process::Stdio;
 use std::sync::mpsc;
@@ -46,10 +47,22 @@ pub(crate) struct CancelSwitch {
     asks: Sender<()>,
 }
 
-struct Run<R> {
+struct HelperProcess {
+    child: Child,
+}
+
+struct Run<R: Fn(Report)> {
     progress: Progress,
     shown: Value,
     report: R,
+    reached: Reached,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Reached {
+    Running,
+    ReportingEnd,
+    EndReported,
 }
 
 impl CancelSwitch {
@@ -71,13 +84,11 @@ pub(crate) fn started(
                 shown: progress.to_json(),
                 progress,
                 report,
+                reached: Reached::Running,
             };
             run.through(&call, asked);
             let live = run.progress.changed_system().then(live::read_now);
-            (run.report)(Report::Ended {
-                job: run.progress.to_json(),
-                live,
-            });
+            run.report_end(live);
         })
         .map(|_| CancelSwitch { asks })
 }
@@ -150,20 +161,28 @@ impl<R: Fn(Report)> Run<R> {
             .stdout(Stdio::piped())
             .spawn();
         let mut helper = match spawned {
-            Ok(helper) => helper,
+            Ok(child) => HelperProcess { child },
             Err(error) => {
                 log::warn!("starting {PKEXEC} {HELPER}: {error}");
                 self.progress.helper_exited(None);
                 return;
             }
         };
-        let input = helper.stdin.take().expect("the helper's stdin is piped");
-        let output = helper.stdout.take().expect("the helper's stdout is piped");
+        let input = helper
+            .child
+            .stdin
+            .take()
+            .expect("the helper's stdin is piped");
+        let output = helper
+            .child
+            .stdout
+            .take()
+            .expect("the helper's stdout is piped");
         if let Err(error) = cancels_forwarded(asked, input) {
             log::warn!("this job can't be canceled: {error}");
         }
         self.followed(output);
-        let exit_code = match helper.wait() {
+        let exit_code = match helper.child.wait() {
             Ok(status) => status.code(),
             Err(error) => {
                 log::warn!("waiting for {HELPER}: {error}");
@@ -173,7 +192,7 @@ impl<R: Fn(Report)> Run<R> {
         self.progress.helper_exited(exit_code);
     }
 
-    fn followed(&mut self, output: ChildStdout) {
+    fn followed(&mut self, output: impl Read) {
         for line in BufReader::new(output).lines() {
             let line = match line {
                 Ok(line) => line,
@@ -190,6 +209,15 @@ impl<R: Fn(Report)> Run<R> {
         }
     }
 
+    fn report_end(&mut self, live: Option<Result<Live, PackageDbsError>>) {
+        self.reached = Reached::ReportingEnd;
+        (self.report)(Report::Ended {
+            job: self.progress.to_json(),
+            live,
+        });
+        self.reached = Reached::EndReported;
+    }
+
     fn show(&mut self) {
         let now = self.progress.to_json();
         if now == self.shown {
@@ -197,6 +225,37 @@ impl<R: Fn(Report)> Run<R> {
         }
         self.shown = now.clone();
         (self.report)(Report::Progress(now));
+    }
+}
+
+impl Drop for HelperProcess {
+    fn drop(&mut self) {
+        if self.child.try_wait().is_ok_and(|ended| ended.is_some()) {
+            return;
+        }
+        match self.child.kill() {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                log::info!("{HELPER} runs as root and outlived its job, so the job waits for it");
+            }
+            Err(error) => log::warn!(
+                "{HELPER} outlived its job and can't be stopped, so the job waits: {error}"
+            ),
+        }
+        if let Err(error) = self.child.wait() {
+            log::warn!("waiting for {HELPER} after its job stopped: {error}");
+        }
+    }
+}
+
+impl<R: Fn(Report)> Drop for Run<R> {
+    fn drop(&mut self) {
+        match self.reached {
+            Reached::Running => {}
+            Reached::ReportingEnd | Reached::EndReported => return,
+        }
+        self.progress.helper_exited(None);
+        self.report_end(None);
     }
 }
 
@@ -211,4 +270,127 @@ fn cancels_forwarded(asked: Receiver<()>, mut input: ChildStdin) -> io::Result<(
             }
         })
         .map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use super::*;
+
+    const INSTALL_THAT_ENDS_DONE: &str = concat!(
+        "{\"started\": true}\n",
+        "{\"stage\": \"install\"}\n",
+        "{\"changing\": true}\n",
+        "{\"done\": {\"unchanged\": false}}\n",
+        "{\"log\": \"warning: /etc/gimp/gimprc installed as /etc/gimp/gimprc.pacnew\"}\n",
+    );
+
+    #[test]
+    fn an_end_stage_is_shown_live_and_always_with_its_end_time() {
+        let plan = json!({"id": "plan-1", "kind": "install", "title": "GIMP"});
+        let progress = Progress::for_plan("job-1".to_string(), &plan);
+        let stages_shown = RefCell::new(Vec::new());
+        let mut run = Run {
+            shown: progress.to_json(),
+            progress,
+            report: |report| {
+                if let Report::Progress(shown) = report {
+                    stages_shown.borrow_mut().push(shown);
+                }
+            },
+            reached: Reached::Running,
+        };
+        run.followed(INSTALL_THAT_ENDS_DONE.as_bytes());
+        drop(run);
+        let stages_shown = stages_shown.into_inner();
+        let stages: Vec<&str> = stages_shown
+            .iter()
+            .map(|shown| shown["stage"].as_str().unwrap_or_default())
+            .collect();
+        assert_eq!(stages, ["plan", "install", "install", "done", "done"]);
+        for shown in &stages_shown {
+            let has_end_stage = shown["stage"] == "done";
+            assert_eq!(has_end_stage, !shown["ended"].is_null());
+        }
+        assert_eq!(stages_shown[4]["outcome"]["pacnew"], 1);
+    }
+
+    #[test]
+    fn a_helper_that_outlives_its_job_is_stopped_and_reaped() {
+        let child = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        drop(HelperProcess { child });
+        assert!(!Path::new(&format!("/proc/{pid}")).exists());
+    }
+
+    #[test]
+    fn a_job_thread_that_stops_early_still_reports_a_failed_end() {
+        let plan = json!({"id": "plan-1", "kind": "install", "title": "GIMP"});
+        let progress = Progress::for_plan("job-1".to_string(), &plan);
+        let ends_reported = RefCell::new(Vec::new());
+        let run = Run {
+            shown: progress.to_json(),
+            progress,
+            report: |report| {
+                if let Report::Ended { job, .. } = report {
+                    ends_reported.borrow_mut().push(job);
+                }
+            },
+            reached: Reached::Running,
+        };
+        drop(run);
+        let ends_reported = ends_reported.into_inner();
+        assert_eq!(ends_reported.len(), 1);
+        assert_eq!(ends_reported[0]["stage"], "failed");
+        assert!(!ends_reported[0]["ended"].is_null());
+    }
+
+    #[test]
+    fn a_job_that_stops_after_its_helper_said_done_still_reports_done() {
+        let plan = json!({"id": "plan-1", "kind": "install", "title": "GIMP"});
+        let progress = Progress::for_plan("job-1".to_string(), &plan);
+        let ends_reported = RefCell::new(Vec::new());
+        let mut run = Run {
+            shown: progress.to_json(),
+            progress,
+            report: |report| {
+                if let Report::Ended { job, .. } = report {
+                    ends_reported.borrow_mut().push(job);
+                }
+            },
+            reached: Reached::Running,
+        };
+        run.followed(INSTALL_THAT_ENDS_DONE.as_bytes());
+        drop(run);
+        let ends_reported = ends_reported.into_inner();
+        assert_eq!(ends_reported.len(), 1);
+        assert_eq!(ends_reported[0]["stage"], "done");
+    }
+
+    #[test]
+    fn an_end_report_that_panics_is_not_made_again_as_it_unwinds() {
+        let plan = json!({"id": "plan-1", "kind": "install", "title": "GIMP"});
+        let progress = Progress::for_plan("job-1".to_string(), &plan);
+        let (ends, ended) = mpsc::channel();
+        let job = thread::spawn(move || {
+            let mut run = Run {
+                shown: progress.to_json(),
+                progress,
+                report: move |report| {
+                    if let Report::Ended { .. } = report {
+                        ends.send(()).unwrap();
+                        panic!("the end can't be reported");
+                    }
+                },
+                reached: Reached::Running,
+            };
+            run.report_end(None);
+        });
+        assert!(job.join().is_err());
+        assert_eq!(ended.iter().count(), 1);
+    }
 }
