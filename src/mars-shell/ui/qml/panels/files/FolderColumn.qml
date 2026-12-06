@@ -18,6 +18,11 @@ Item {
 
     Topic { id: listing; name: column.browser.folderTopic(column.path) }
 
+    FileCarry {
+        anchors.fill: parent
+        browser: column.browser
+        into: column.current || column.browser.inArchive ? "" : column.path
+    }
     ScrollList {
         id: scroller
         x: Tokens.relatedGap

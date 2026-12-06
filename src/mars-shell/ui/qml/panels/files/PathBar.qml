@@ -15,9 +15,9 @@ Item {
     readonly property var visibleCrumbs: foldCount > 0 ? [crumbs[0], ellipsis].concat(crumbs.slice(1 + foldCount)) : crumbs
     property real hereRoom: Tokens.pickerCrumbMost
     readonly property var views: [
-        { key: "list", glyph: Tokens.glyphListView, tip: "List (Ctrl+1)" },
-        { key: "grid", glyph: Tokens.glyphGridView, tip: "Grid (Ctrl+2)" },
-        { key: "columns", glyph: Tokens.glyphColumnsView, tip: "Columns (Ctrl+3)" },
+        { key: "list", glyph: Tokens.glyphListView, tip: "List", keys: "Ctrl+1" },
+        { key: "grid", glyph: Tokens.glyphGridView, tip: "Grid", keys: "Ctrl+2" },
+        { key: "columns", glyph: Tokens.glyphColumnsView, tip: "Columns", keys: "Ctrl+3" },
     ]
     signal searched(string text)
 
@@ -92,7 +92,8 @@ Item {
 
         GlyphButton {
             glyph: Tokens.glyphParent
-            tip: "Up (Ctrl+↑)"
+            tip: "Up"
+            tipKeys: "Ctrl+↑"
             enabled: bar.crumbs.length > 1
             onClicked: bar.browser.goUp()
         }
@@ -109,6 +110,8 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property bool here: index === bar.visibleCrumbs.length - 1
+                    readonly property string folder: crumb.modelData.path ?? ""
+                    readonly property var choices: bar.browser.fileMenu.crumbChoices(folder)
                     Glyph {
                         visible: crumb.index > 0
                         anchors.verticalCenter: parent.verticalCenter
@@ -120,7 +123,7 @@ Item {
                         id: crumbButton
                         text: bar.homeBare && crumb.modelData.home === true ? "" : crumb.modelData.name
                         glyph: crumb.modelData.glyph ? Tokens.placeGlyph(crumb.modelData.glyph) : ""
-                        checked: crumb.here
+                        checked: crumb.here || carry.hot
                         tip: crumbButton.text === "" ? crumb.modelData.name : ""
                         most: crumb.here ? bar.hereRoom : Tokens.pickerCrumbMost
                         onClicked: {
@@ -128,6 +131,18 @@ Item {
                                 bar.browser.menu.under(crumbButton, bar.folded.map(folder => [folder.name, () => bar.browser.goTo(folder.path)]), "")
                             else if (!crumb.here)
                                 bar.browser.goTo(crumb.modelData.path)
+                        }
+                        FileCarry {
+                            id: carry
+                            anchors.fill: parent
+                            browser: bar.browser
+                            file: crumb.choices.length > 0 ? { path: crumb.folder, name: crumb.modelData.name, kind: "folder" } : null
+                            choosable: false
+                            into: crumb.here || crumb.choices.length === 0 ? "" : crumb.folder
+                        }
+                        SecondaryTap {
+                            enabled: crumb.choices.length > 0
+                            onAsked: (x, y) => bar.browser.menu.popup(crumbButton, x, y, crumb.choices, "")
                         }
                     }
                 }
@@ -153,6 +168,7 @@ Item {
                         required property var modelData
                         glyph: modelData.glyph
                         tip: modelData.tip
+                        tipKeys: modelData.keys
                         filled: bar.browser.view === modelData.key
                         enabled: bar.browser.folder !== "" || modelData.key !== "columns"
                         onClicked: bar.browser.setView(modelData.key)
@@ -171,7 +187,8 @@ Item {
             }
             GlyphButton {
                 glyph: Tokens.glyphNewFolder
-                tip: "New folder (Ctrl+Shift+N)"
+                tip: "New folder"
+                tipKeys: "Ctrl+Shift+N"
                 enabled: bar.browser.canChange
                 onClicked: bar.browser.newFolder()
             }
@@ -182,7 +199,8 @@ Item {
             GlyphButton {
                 visible: bar.compact
                 glyph: Tokens.glyphSearch
-                tip: "Search (Ctrl+F)"
+                tip: "Search"
+                tipKeys: "Ctrl+F"
                 onClicked: bar.focusSearch()
             }
         }

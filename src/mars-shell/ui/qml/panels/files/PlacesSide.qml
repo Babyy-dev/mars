@@ -43,14 +43,14 @@ RowGroup {
                 required property var modelData
                 required property int index
                 readonly property bool pinned: modelData.kind === "pinned"
-                readonly property bool hintShown: pinned && !side.browser.carries && modelData.places.length === 0
+                readonly property bool hintShown: pinned && modelData.places.length === 0
                 width: side.rowWidth
                 height: rows.height
 
                 DropZone {
                     anchors.fill: parent
                     bare: true
-                    enabled: section.pinned && !side.browser.carries
+                    enabled: section.pinned
                     onDropped: path => side.browser.pin(path)
                 }
                 Column {

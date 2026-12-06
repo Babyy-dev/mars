@@ -49,6 +49,15 @@ Item {
         return out
     }
 
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onPressed: mouse => {
+            if (mouse.button === Qt.RightButton && pane.chosenRows.length > 0)
+                pane.browser.menu.popup(pane, mouse.x, mouse.y, pane.browser.fileMenu.choicesFor(pane.chosenRows[0]), "")
+        }
+    }
+
     Txt {
         anchors.centerIn: parent
         width: pane.width - 2 * Tokens.cardPad

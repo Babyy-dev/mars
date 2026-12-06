@@ -73,7 +73,8 @@ Item {
         anchors.fill: parent
         z: 1
         browser: fileItem.browser
-        file: fileItem.ancestor || fileItem.file.id === "" ? null : fileItem.file
+        file: fileItem.file.id === "" ? null : fileItem.file
+        choosable: !fileItem.ancestor
         into: fileItem.file.kind === "folder" && !fileItem.browser.inArchive ? fileItem.file.path : ""
     }
     HoverHandler { id: hover }
