@@ -199,6 +199,9 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   (at least `roomyRow` tall, `roomyRowRoom` around the words; details inherit it). Panels stay dense.
   `fitsTrail` grows the row to its trailing control plus `roomyRowRoom` above and below (a row
   of pictures); otherwise a trail is centred in the row as it is.
+- SwitchRow: every keyed switch row; its Switch shows `values[key]`, sends `act({[key]: on},
+  done)`, the change a `*.set` command takes as it is. `enabled` false is the one "can't switch
+  now": the row's words fade and its Switch holds.
 - InlineEdit puts its one inline `Field` in `slot` (a SettingsRow's `editSlot`, or any Item;
   changing `slot` mid-edit moves it) only while `editing`. `textAlign` 0/0.5/1: left/centre/right;
   `textSize` matches the words it replaces (Field's own `textSize`, default body).

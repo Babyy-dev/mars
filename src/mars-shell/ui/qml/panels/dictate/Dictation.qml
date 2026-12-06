@@ -69,17 +69,12 @@ AppWindow {
             Button { kind: "icon"; glyph: Tokens.glyphClose; onClicked: removable.removed() }
         }
     }
-    component SwitchRow: SettingsRow {
-        id: switchRow
-        required property string key
+    component SettingSwitch: SwitchRow {
+        id: settingSwitch
         size: "tall"
-        trail: Component {
-            Switch {
-                checked: !!win.settings[switchRow.key]
-                enabled: win.settings[switchRow.key] !== undefined
-                act: (on, done) => win.setSetting(switchRow.key, on, done)
-            }
-        }
+        values: win.settings
+        act: (change, done) => win.setSetting(settingSwitch.key, change[settingSwitch.key], done)
+        enabled: win.settings[settingSwitch.key] !== undefined
     }
     component ChoiceRow: SettingsRow {
         id: choiceRow
@@ -234,7 +229,7 @@ AppWindow {
                         width: parent.width
                         Repeater {
                             model: section.modelData[1]
-                            SwitchRow { required property var modelData; key: modelData[0]; title: modelData[1]; sub: modelData[2] }
+                            SettingSwitch { required property var modelData; key: modelData[0]; title: modelData[1]; sub: modelData[2] }
                         }
                         ChoiceRow { visible: section.index === 0; key: "lower"; options: win.lowerChoices; title: "Lower other sound"; sub: "So the mic doesn't hear it; headphones don't need it" }
                     }
@@ -243,7 +238,7 @@ AppWindow {
             Header { text: "Privacy and Memory" }
             Group {
                 width: parent.width
-                SwitchRow { key: "history"; title: "Keep history"; sub: "7 days, on this laptop only" }
+                SettingSwitch { key: "history"; title: "Keep history"; sub: "7 days, on this laptop only" }
                 ChoiceRow { key: "unload_after"; options: win.unloadChoices; title: "Free memory when unused"; sub: "Speech to text takes ~1 GB; it's back in ~3 s" }
             }
             Footer { text: "Changes count from your next dictation." }

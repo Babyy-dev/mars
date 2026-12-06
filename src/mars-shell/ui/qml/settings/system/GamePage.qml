@@ -46,19 +46,9 @@ SettingsPage {
     Topic { id: gameTopic; name: "gamemode" }
     Component.onCompleted: run("gamemode.recount", {}, null)
 
-    component ChoiceSwitch: SettingsRow {
-        id: choiceRow
-        required property string key
-        trail: Component {
-            Switch {
-                checked: !!page.choices[choiceRow.key]
-                act: (on, done) => {
-                    const change = {}
-                    change[choiceRow.key] = on
-                    page.set(change, done)
-                }
-            }
-        }
+    component ChoiceSwitch: SwitchRow {
+        values: page.choices
+        act: (change, done) => page.set(change, done)
     }
 
     PageNote {
