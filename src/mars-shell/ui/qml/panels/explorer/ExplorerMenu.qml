@@ -24,7 +24,8 @@ QtObject {
                            .map(entry => [browser.menu.keyed(entry.name, entry.keys), () => browser.setView(entry.view), view === entry.view ? "current" : ""])
         const sorts = orders.map(entry => [entry.name, () => browser.setOrder(entry.order), browser.order === entry.order ? "current" : ""])
         return shown.concat([null], sorts, [null, choices.hiddenEntry(),
-                            [choices.keyed("Preview pane", "previewPane"), () => previewOn = !previewOn, browser.inColumns ? "disabled" : choices.marked(previewOn)]])
+                            [choices.keyed("Preview pane", "previewPane"), () => previewOn = !previewOn, browser.inColumns ? "disabled" : choices.marked(previewOn)],
+                            null, choices.jumpEntry()])
     }
 
     function open(files: list<var>): void {

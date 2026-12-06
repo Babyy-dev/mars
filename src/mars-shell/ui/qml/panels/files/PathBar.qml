@@ -29,12 +29,23 @@ Item {
     property bool homeBare: false
 
     function clearSearch(): void {
+        searchWait.stop()
         search.clear()
         searchOpen = false
     }
     function settleSearch(): void {
         searchWait.stop()
         searched(search.text.trim())
+    }
+    function asksPath(text: string): bool { return text.startsWith("/") || text.startsWith("~/") }
+    function searchEdited(): void {
+        const typed = search.text.trim()
+        if (!asksPath(typed)) {
+            searchWait.restart()
+            return
+        }
+        browser.clearSearch()
+        browser.jump(typed)
     }
     function focusSearch(): void {
         searchOpen = true
@@ -86,6 +97,7 @@ Item {
     }
 
     Row {
+        id: lead
         x: Tokens.pad
         anchors.verticalCenter: parent.verticalCenter
         spacing: Tokens.relatedGap
@@ -148,6 +160,13 @@ Item {
                 }
             }
         }
+    }
+
+    Item {
+        x: lead.x + trail.x + Math.min(trail.implicitWidth, trail.width)
+        width: tools.x - Tokens.relatedGap - x
+        height: bar.height
+        TapHandler { onTapped: bar.browser.jumpFromHere() }
     }
 
     Row {
@@ -215,7 +234,7 @@ Item {
         kind: "search"
         width: bar.compact ? tools.width : Tokens.pickerSearchWidth
         placeholder: `Search “${bar.browser.searchPlaceName}”`
-        onEdited: searchWait.restart()
+        onEdited: bar.searchEdited()
         onAccepted: {
             if (searchWait.running)
                 bar.settleSearch()

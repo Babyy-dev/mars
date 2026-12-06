@@ -52,6 +52,10 @@ FocusScope {
     readonly property string homeFolder: home?.path ?? "/"
     readonly property string searchRoot: folder !== "" ? folder : homeFolder
     readonly property string searchPlaceName: placeName(searchRoot)
+    readonly property string jumpStart: {
+        const from = Shell.shownPath(folder === "" ? homeFolder : inArchive ? Shell.parentPath(archive.path) : folder)
+        return from.endsWith("/") ? from : from + "/"
+    }
     readonly property bool canChange: folder !== "" && (inArchive ? archiveWritable : place.data.writable ?? false)
     readonly property bool canRename: chosen.length === 1 && !searching && canChange
     readonly property bool canRenameMany: renamesMany !== null && chosen.length > 1 && !inArchive && !elsewhere
@@ -155,6 +159,7 @@ FocusScope {
         return allPlaces.find(entry => entry.path === path)?.name ?? (Format.baseName(path) || path)
     }
     function jump(startText: string): void { pathJump.show(startText) }
+    function jumpFromHere(): void { pathJump.showHere() }
     function goUp(): void {
         const crumbs = place.data.crumbs ?? []
         if (crumbs.length > 1)
@@ -382,6 +387,12 @@ FocusScope {
         if (revealing !== "")
             revealListed()
     }
+    onFileCountChanged: {
+        if (revealing !== "")
+            revealListed()
+    }
+
+    Keys.onPressed: event => event.accepted = fileKeys.anywhere(event)
 
     InlineEdit {
         id: renameEdit

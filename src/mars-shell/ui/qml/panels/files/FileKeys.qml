@@ -24,6 +24,13 @@ QtObject {
         return control ? withControl(event) : withoutControl(event, across)
     }
 
+    function anywhere(event: KeyEvent): bool {
+        if (event.key !== Qt.Key_L || event.modifiers !== Qt.ControlModifier)
+            return false
+        browser.jumpFromHere()
+        return true
+    }
+
     function withControl(event: KeyEvent): bool {
         const shift = event.modifiers & Qt.ShiftModifier
         if (views[event.key] !== undefined)

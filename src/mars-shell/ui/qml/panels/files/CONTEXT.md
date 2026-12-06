@@ -28,6 +28,24 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   into view when its row lists (`revealing`). `pickable` needs a listed row for every chosen
   path, so a hidden or unloaded file never turns Open on; the save box fills its name from
   `chosenFiles` (once per file, `namedAfter`), so it fills when the row appears.
+  PathJump opens four ways: `~` or `/` typed in the list (`show`, the key as its text), and
+  Ctrl+L anywhere in the browser (`FileKeys.anywhere`, from the browser's own key handler, so it
+  also works from the search field and the sidebar), a tap on the path bar's empty space after the crumbs, or the
+  explorer's More menu (`showHere`: the shown folder's path, selected, so typing replaces it; the
+  home folder from Recents and other places, the archive's folder inside one). A search text
+  starting with `/` or `~/` is no name search (a name holds no `/`): the search clears and the text
+  moves to PathJump. Enter waits for the answer to the text in the field (`goesWhenAnswered`), so
+  a pasted path followed at once by Enter never goes where the text before it pointed. A path
+  whose end isn't there goes to the deepest folder that is and says what it couldn't find in `notice` ("Couldn't
+  find", not "There's no": an unreadable folder or two names differing only by case also end here).
+  `goToFile` reveals once the row lists and `fileCount` has caught up (`onFileCountChanged`): the
+  chosen row arrives one binding before the count, and a reveal tried then is refused.
+  The empty-space tap keeps the default `DragThreshold` policy: a press that moves still moves
+  the picker's window.
+  Closing it focuses the list, not the browser scope: the scope's remembered focus item is the
+  card's own field, hidden by then, so keys would go nowhere. Its field keeps its selection
+  without focus (`persistentSelection`): a menu holds the keys while it fades after "Go to
+  Path…", and the selected path must still be replaced by what is typed next.
   Recents and search may end with a status row `{id: ""}` (`partial`: a drive was too slow;
   `capped`: the walk stopped early). `fileCount` leaves it out; it is never chosen, drawn or
   walked by the keys, and `endNote` words it under the view.

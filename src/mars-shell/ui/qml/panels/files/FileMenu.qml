@@ -17,7 +17,7 @@ Item {
         goIn: ["Ctrl", "↓"], enter: ["Enter"], newWindow: ["Ctrl", "Enter"], preview: ["Space"],
         cut: ["Ctrl", "X"], copy: ["Ctrl", "C"], copyPath: ["Ctrl", "Shift", "C"], paste: ["Ctrl", "V"],
         rename: ["F2"], newFolder: ["Ctrl", "Shift", "N"], trash: ["Delete"], deleteForever: ["Shift", "Delete"],
-        properties: ["Alt", "Enter"], hidden: ["Ctrl", "Shift", "."], previewPane: ["Ctrl", "P"]
+        properties: ["Alt", "Enter"], hidden: ["Ctrl", "Shift", "."], previewPane: ["Ctrl", "P"], jump: ["Ctrl", "L"]
     })
 
     function keyed(label: string, key: string): var { return menuItem.keyed(label, keys[key]) }
@@ -145,6 +145,7 @@ Item {
     function hiddenEntry(): var {
         return [keyed("Show hidden files", "hidden"), () => browser.showHidden(!browser.hiddenShown), marked(browser.hiddenShown)]
     }
+    function jumpEntry(): var { return [keyed("Go to Path…", "jump"), () => browser.jumpFromHere()] }
     function pinEntry(path: string): var {
         return browser.pinned.indexOf(path) >= 0 ? ["Unpin from the sidebar", () => browser.unpin(path)]
                                                  : ["Pin to the sidebar", () => browser.pin(path)]
