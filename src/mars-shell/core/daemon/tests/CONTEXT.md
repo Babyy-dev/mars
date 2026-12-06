@@ -307,8 +307,9 @@ file `list-units` prints; `wg-quick@broken` fails; a `deny` file makes the kill 
 ## hotspot.rs
 
 wifi over a private system bus with no iwd. Fake `systemctl` writes state.json "on" for a
-start (nothing with a `stuck` file, so the 8 s "Couldn't start" runs; "not found" with a
-`missing` file) and removes it for a stop; fake `iw` prints a two-station dump; leases and
+start (nothing with a `stuck` file, so the 8 s "Couldn't start" runs, past an earlier run's
+"failed" state; "not found" with a `missing` file; a "failed" state saying "No Wi-Fi adapter"
+with a `refused` file) and removes it for a stop; fake `iw` prints a two-station dump; leases and
 the bound passes file are the test's. The real `qrencode` draws the code. USER is `tester`.
 Every core gets a private session bus; the doorbell test serves a fake notification server
 there that logs Notify and CloseNotification and emits ActionInvoked.

@@ -258,7 +258,7 @@ async fn follow_notifications(mut signals: MessageStream, news: UnboundedSender<
 
 impl Watcher {
     pub(super) fn ring_doorbell(&mut self) {
-        let waiting = waiting_devices(&self.hotspot);
+        let waiting = waiting_devices(&self.hotspot.shown);
         if let Some(doorbell) = self.doorbell.as_mut() {
             doorbell.ring(&self.ctx, &waiting);
         }

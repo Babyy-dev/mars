@@ -5,6 +5,7 @@ mod bluetooth_channel;
 mod bus;
 mod cable;
 mod cameras;
+mod claim_watch;
 mod clipboard;
 mod desktop_notice;
 mod device_info;
@@ -14,22 +15,27 @@ mod displays;
 mod faces;
 mod features;
 mod files;
+mod group_check;
 mod group_state;
 mod group_unit;
+mod hold_release;
 mod marker;
 mod media;
 mod network_events;
 mod open_url;
 mod packet;
 mod pairing_request;
+mod path_watch;
 mod pointers;
 mod reach;
 mod readable_fd;
+mod root_state;
 mod send_command;
 mod setup;
 mod single_instance;
 mod sound;
 mod state_files;
+mod station_watch;
 mod systemd;
 mod universal;
 
@@ -254,7 +260,7 @@ async fn reach_and_setup(
 ) -> (Reach, Setup, Option<Following>) {
     let user = user_name();
     let group = system.clone().map(|system| GroupUnit::new(system, &user));
-    let (reach, woken) = Reach::new(group);
+    let (reach, woken) = Reach::new(group, &user);
     let following = match &system {
         Some(system) => Some(Following {
             woken,

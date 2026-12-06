@@ -43,7 +43,19 @@ approve: a device that isn't in "allowed" (or bound to a pass) gets an address b
 further than the laptop; STATE's "pending" lists those connected, for the panel and the
 bar's notification to ask about.
 
-State for the panel is STATE (world-readable), clients' names are dnsmasq's LEASES.
+State for the panel is STATE (world-readable), clients' names are dnsmasq's LEASES. Its
+"state" is "starting", "on", "waiting" or "error" (with "detail") while a run goes on, and
+"failed" for a run that ended itself: "detail" says why, "since" when (Unix seconds), so a
+reader tells it from an earlier run's by comparing "since" with when it started the unit.
+"user" names whose run wrote it: a run folder is the machine's, not a user's, so readers skip
+another user's STATE, and a run turned away because another user's run of the same kind has
+ap0 writes none (that folder is the other run's); its exit status says it was refused. The
+run folders are made at boot (/etc/tmpfiles.d/mars-hotspot.conf) and emptied, never removed,
+so a watch on one lasts. A run that gave up exits
+REFUSED (turned away for a reason the user can fix: no Wi-Fi adapter, ap0 in use; the units
+count it as success, so nothing stays in `systemctl --failed`) or SET_UP_FAILED, and only then
+does clean (told by systemd's EXIT_CODE and EXIT_STATUS) keep its STATE; a stopped or crashed
+run leaves the folder empty.
 
 link: the same access point for mars-link's paired phones and tablets, which join it through
 Android's Wi-Fi Direct API (with the name and passphrase their pairing code gave them) and keep
@@ -116,6 +128,9 @@ SETUP_S = 630                   # the daemon closes it at 600; this is for a dae
 PORTAL = "192.0.2.1"
 LINK_PORTS = range(41000, 41256)  # the daemon's page listens in mars-link's ports (ufw opens them)
 CLAIM = Path("/run/mars-ap")   # "KIND USER" of whoever last had ap0, flocked while their run lives
+REFUSED = 3                     # exit status of a run turned away: the units' SuccessExitStatus
+SET_UP_FAILED = 4               # exit status of a run that couldn't make ap0
+GAVE_UP = (REFUSED, SET_UP_FAILED)
 
 
 class Kind(NamedTuple):
@@ -572,8 +587,52 @@ def docker() -> None:
             sh("iptables", "-I", "DOCKER-USER", *tagged)
 
 
-def undo(kind: str) -> None:
-    """Whatever a run of kind left: its table, ap0, ip_forward as it found it, its run folder."""
+def write_state(path: Path, state: dict) -> None:
+    """STATE for the panel, world-readable, swapped in whole."""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, path)
+
+
+def empty(run: Path, keep: str | None = None) -> None:
+    """Everything in a run folder but the file named keep; the folder stays."""
+    try:
+        entries = list(run.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        if entry.name == keep:
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)
+
+
+def gave_up_in(run: Path) -> bool:
+    """run's STATE says its last run gave up: why stays for that kind's readers."""
+    try:
+        fd = os.open(run / "state.json", os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return False
+    with os.fdopen(fd) as f:
+        try:
+            state = json.load(f)
+        except ValueError:
+            return False
+    return isinstance(state, dict) and state.get("state") == "failed"
+
+
+def gave_up_by_exit() -> bool:
+    """In the units' ExecStopPost: the run's main process ended itself with a GAVE_UP status."""
+    return (os.environ.get("EXIT_CODE") == "exited"
+            and os.environ.get("EXIT_STATUS") in {str(code) for code in GAVE_UP})
+
+
+def undo(kind: str, gave_up: bool) -> None:
+    """Whatever a run of kind left: its table, ap0, ip_forward as it found it, its run folder's
+    files (but STATE, when the run gave up: the panel still has to read why)."""
     run, table = KINDS[kind].run, KINDS[kind].table
     sh("nft", "delete", "table", "inet", table)
     if kind == "run":
@@ -592,7 +651,7 @@ def undo(kind: str) -> None:
         forward.unlink()
     except OSError:
         pass
-    shutil.rmtree(run, ignore_errors=True)
+    empty(run, keep="state.json" if gave_up else None)
 
 
 # ── one access point at a time, whoever's it is ──
@@ -628,25 +687,26 @@ def take_ap(kind: str, user: str) -> tuple[str, str] | None:
         os.pwrite(fd, text, 0)
         os.ftruncate(fd, len(text))
     if owner:  # a run of ours that was never cleaned up after (one outside the unit, killed)
-        undo(kind)
+        undo(kind, gave_up=False)
     return None
 
 
-def clean(kind: str, user: str | None) -> None:
+def clean(kind: str, user: str | None, gave_up: bool) -> None:
     """After a run of kind for user (the units' ExecStopPost):
     - another user's run owns ap0: this one was refused, and its error stays for the panel
-    - this run owned it: undo it, and the refusals other kinds showed while it ran
+    - this run owned it: undo it, and empty the other kinds' folders but a refusal one shows
+      while it ran (its STATE says "failed": that kind's own next run empties it)
     - nobody owns it: undo whatever this kind left
     Without a user (a unit from before CLAIM), as if this run owned it."""
     with claim() as fd:
         owner = owner_in(fd)
         if user and owner and owner != (kind, user):
             return
-        undo(kind)
+        undo(kind, gave_up)
         if owner:
             for other, k in KINDS.items():
                 if other != kind:
-                    shutil.rmtree(k.run, ignore_errors=True)
+                    empty(k.run, keep="state.json" if gave_up_in(k.run) else None)
             os.ftruncate(fd, 0)
 
 
@@ -705,11 +765,13 @@ class Hotspot:
             return
         new["since"] = self.state["since"] if self.state.get("state") == state else time.time()
         self.state = new
-        tmp = STATE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(new))
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, STATE)
+        write_state(STATE, new)
         log(f"state: {state} {detail}".rstrip())
+
+    def give_up(self, why: str, code: int) -> int:
+        """The run ends here with code (one of GAVE_UP), and why stays for the panel."""
+        self.publish("failed", why)
+        return code
 
     def republish(self) -> None:
         if self.state:
@@ -863,16 +925,15 @@ class Hotspot:
         log(f"ap0: {why}")
         if kind != self.kind:
             RUN.mkdir(mode=0o755, exist_ok=True)
-            self.publish("error", why)
-        return 1
+            self.publish("failed", why)
+        return REFUSED
 
     def run_owning_ap(self) -> int:
         RUN.mkdir(mode=0o755, exist_ok=True)
         os.chmod(RUN, 0o755)
         found = station()
         if not found:
-            self.publish("error", "No Wi-Fi adapter")
-            return 1
+            return self.give_up("No Wi-Fi adapter", REFUSED)
         self.ifname, self.phy = found
         self.read_settings()
         try:
@@ -881,8 +942,7 @@ class Hotspot:
             if not self.link:
                 forwarding_on()
         except (subprocess.CalledProcessError, OSError) as e:
-            self.publish("error", f"Couldn't set up {AP}: {e}")
-            return 1
+            return self.give_up(f"Couldn't set up {AP}: {e}", SET_UP_FAILED)
         self.start_dhcp()
         self.events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE)
         self.sel.register(self.events.stdout, selectors.EVENT_READ,
@@ -1108,7 +1168,7 @@ def main(args: list[str]) -> int:
         kind = args[1] if len(args) >= 2 else "run"
         user = args[2] if len(args) == 3 else None
         if kind in KINDS and (user is None or user_ok(user)):
-            clean(kind, user)
+            clean(kind, user, gave_up_by_exit())
             return 0
     elif (len(args) in (2, 3) and args[0] in KINDS and user_ok(args[1])
           and (len(args) == 2 or re.fullmatch(r"[0-9]{1,6}(\.[0-9]+)?", args[2]))):
@@ -1117,11 +1177,13 @@ def main(args: list[str]) -> int:
             own_paths(kind)
         seconds = float(args[2]) if len(args) == 3 else None
         hotspot = Hotspot(args[1], seconds, kind)
+        code = 1
         try:
-            return hotspot.run()
+            code = hotspot.run()
+            return code
         finally:
             if seconds:  # a test run outside the unit cleans up after itself
-                clean(kind, args[1])
+                clean(kind, args[1], code in GAVE_UP)
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2
 

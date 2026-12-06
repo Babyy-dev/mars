@@ -16,7 +16,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use common::{Bus, BusKind, Core, calls, eventually, logging_script, snap};
 use mars_core_proto::Role;
@@ -29,6 +29,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
 const USER: &str = "tester";
+const REASON_COMES_WITHIN: Duration = Duration::from_secs(3);
 const PHONE: &str = "aa:bb:cc:00:00:01";
 const TABLET: &str = "aa:bb:cc:00:00:02";
 const START: &str = "systemctl start --no-block --no-ask-password mars-hotspot@tester.service";
@@ -83,7 +84,9 @@ impl World {
             &format!(
                 r#"[ -e {bin}/missing ] && {{ echo "Failed to start $3: Unit $3 not found." >&2; exit 5; }}
 case "$1" in
-  start) [ -e {bin}/stuck ] || echo '{on}' > {state};;
+  start) if [ -e {bin}/refused ]; then
+      printf '{{"state": "failed", "detail": "No Wi-Fi adapter", "user": "tester", "since": %s}}' "$(date +%s.%N)" > {state}
+    elif [ ! -e {bin}/stuck ]; then echo '{on}' > {state}; fi;;
   stop) rm -f {state};;
 esac"#,
                 bin = bin.display(),
@@ -352,11 +355,55 @@ fn says_why_it_did_not_start(world: &World, c: &mut Client) {
     );
     fs::remove_file(bin.join("missing")).unwrap();
     fs::write(bin.join("stuck"), "").unwrap();
+    write_state(
+        world,
+        &json!({"state": "failed", "detail": "No Wi-Fi adapter", "since": now() - 60.0}),
+    );
     assert_eq!(
         failure(c, "hotspot.power", json!({"on": true})),
         ("failed".into(), "Couldn't start".into()),
-        "nothing came up within 8 s"
+        "nothing came up within 8 s, and the reason an earlier run left is not this one's"
     );
+    fs::remove_file(bin.join("stuck")).unwrap();
+    fs::remove_file(world.state_file()).unwrap();
+    fs::write(bin.join("refused"), "").unwrap();
+    let asked = Instant::now();
+    assert_eq!(
+        failure(c, "hotspot.power", json!({"on": true})),
+        ("failed".into(), "No Wi-Fi adapter".into())
+    );
+    assert!(
+        asked.elapsed() < REASON_COMES_WITHIN,
+        "took {:?}",
+        asked.elapsed()
+    );
+}
+
+fn shows_why_a_run_gave_up_whoever_started_it(world: &World, core: &Core) {
+    eventually(Duration::from_secs(3), || {
+        hotspot(core)["error"] == "No Wi-Fi adapter"
+    });
+    let h = hotspot(core);
+    assert_eq!(
+        (&h["state"], &h["running"], &h["subtitle"]),
+        (&json!("off"), &json!(false), &json!("Off"))
+    );
+    write_state(
+        world,
+        &json!({"state": "starting", "user": USER, "since": now()}),
+    );
+    eventually(Duration::from_secs(3), || {
+        let h = hotspot(core);
+        h["running"] == true && h["error"].is_null()
+    });
+    write_state(
+        world,
+        &json!({"state": "failed", "detail": "Couldn't set up ap0: busy", "user": USER,
+                "since": now()}),
+    );
+    eventually(Duration::from_secs(3), || {
+        hotspot(core)["error"] == "Couldn't set up ap0: busy"
+    });
 }
 
 #[test]
@@ -373,6 +420,24 @@ fn the_hotspot_page_acts_through_systemd_and_its_settings_file() {
     draws_join_codes(&mut c);
     turns_off(&world, &core, &mut c);
     says_why_it_did_not_start(&world, &mut c);
+    shows_why_a_run_gave_up_whoever_started_it(&world, &core);
+}
+
+#[test]
+fn a_run_that_gave_up_before_the_core_started_shows_no_reason() {
+    let world = World::made_up("stale");
+    write_state(
+        &world,
+        &json!({"state": "failed", "detail": "No Wi-Fi adapter", "user": USER,
+                "since": now() - 60.0}),
+    );
+    let bus = Bus::start(BusKind::System);
+    let core = world.start_core(&bus, &[]);
+    let h = hotspot(&core);
+    assert_eq!(
+        (&h["state"], &h["running"], &h["error"]),
+        (&json!("off"), &json!(false), &Value::Null)
+    );
 }
 
 #[test]

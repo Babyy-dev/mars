@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
@@ -13,6 +14,7 @@ use super::view::{band, duration};
 use super::{HOTSPOT_INTERFACE, Watcher, hotspot_settings_path, hotspot_state_path};
 use crate::args;
 use crate::mailbox::{Cmd, CmdError, Reply};
+use crate::util::inotify::{self, Event, Happened, Inotify};
 use crate::util::{now_s, py, qr, random_hex, system_root};
 
 pub(super) const START_WAIT: Duration = Duration::from_secs(8);
@@ -25,6 +27,7 @@ const NAME_MAX_BYTES: usize = 32;
 const PASSWORD_LENGTHS: std::ops::RangeInclusive<usize> = 8..=63;
 const NOT_INSTALLED: &str = "The hotspot isn't installed yet: run setup (Super+Shift+R).";
 const COULDNT_START: &str = "Couldn't start";
+const FAILED: &str = "failed";
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Station {
@@ -327,6 +330,137 @@ impl Asked {
     }
 }
 
+pub(super) struct StateFolder {
+    folder: PathBuf,
+    watch: Option<i32>,
+}
+
+impl StateFolder {
+    pub(super) fn follow(inotify: &Inotify) -> Self {
+        let state_path = hotspot_state_path();
+        let folder = state_path.parent().map(PathBuf::from).unwrap_or_default();
+        let watch = inotify
+            .add(&folder, inotify::dir_changes())
+            .inspect_err(|e| {
+                log::warn!(
+                    "wifi: the hotspot's state isn't followed yet: {}: {e}",
+                    folder.display()
+                );
+            })
+            .ok();
+        Self { folder, watch }
+    }
+
+    pub(super) fn is_followed(&self) -> bool {
+        self.watch.is_some()
+    }
+
+    pub(super) fn follow_again(&mut self, inotify: &Inotify) -> bool {
+        self.watch = inotify.add(&self.folder, inotify::dir_changes()).ok();
+        if self.watch.is_some() {
+            log::info!("wifi: the hotspot's state is followed again");
+        }
+        self.watch.is_some()
+    }
+
+    pub(super) fn heard(&mut self, events: &[Event]) {
+        let ended = events
+            .iter()
+            .any(|event| Some(event.wd) == self.watch && event.flags.contains(Happened::IGNORED));
+        if ended {
+            log::warn!(
+                "wifi: {} went away: the hotspot's state is looked for again",
+                self.folder.display()
+            );
+            self.watch = None;
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct StateFile {
+    state: String,
+    #[serde(default)]
+    detail: String,
+    #[serde(default)]
+    user: Option<String>,
+    #[serde(default)]
+    since: Option<f64>,
+}
+
+#[derive(Debug, PartialEq)]
+struct GaveUp {
+    reason: String,
+    since: f64,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct HotspotState {
+    pub(super) shown: Map<String, Value>,
+    gave_up: Option<GaveUp>,
+    held_by: Option<String>,
+}
+
+impl HotspotState {
+    #[must_use]
+    pub(super) fn off() -> Self {
+        let mut shown = Map::new();
+        shown.insert("state".into(), "off".into());
+        Self {
+            shown,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub(super) fn read(text: &str) -> Self {
+        Self::read_for(text, &user())
+    }
+
+    fn read_for(text: &str, own_user: &str) -> Self {
+        let (Ok(written), Ok(file)) = (
+            serde_json::from_str::<Map<String, Value>>(text),
+            serde_json::from_str::<StateFile>(text),
+        ) else {
+            return Self::off();
+        };
+        let writer = file.user.filter(|writer| writer != own_user);
+        match (file.state.as_str(), writer) {
+            (FAILED, None) => Self {
+                gave_up: file.since.map(|since| GaveUp {
+                    reason: file.detail,
+                    since,
+                }),
+                ..Self::off()
+            },
+            (FAILED, Some(_)) => Self::off(),
+            (_, Some(other)) => Self {
+                held_by: Some(other),
+                ..Self::off()
+            },
+            (_, None) => Self {
+                shown: written,
+                ..Self::default()
+            },
+        }
+    }
+
+    #[must_use]
+    pub(super) fn failed_since(&self, unix_seconds: f64) -> Option<String> {
+        self.gave_up
+            .as_ref()
+            .filter(|gave_up| !gave_up.reason.is_empty() && gave_up.since >= unix_seconds)
+            .map(|gave_up| gave_up.reason.clone())
+    }
+
+    #[must_use]
+    pub(super) fn in_use_by(&self) -> Option<String> {
+        self.held_by
+            .as_ref()
+            .map(|other| format!("In use by {other}'s hotspot"))
+    }
+}
+
 fn state_word(state: &Map<String, Value>) -> &str {
     state.get("state").and_then(Value::as_str).unwrap_or("off")
 }
@@ -346,6 +480,7 @@ pub(super) struct Shown<'a> {
     pub stations: &'a [Station],
     pub bound: &'a Map<String, Value>,
     pub summary: String,
+    pub failed: Option<String>,
 }
 
 fn subtitle(state: &Map<String, Value>, running: bool, asked: Option<Power>) -> String {
@@ -464,12 +599,16 @@ pub(super) fn topic(shown: &Shown) -> Value {
     } else {
         Vec::new()
     };
-    let error = (running && state_word(state) == "error").then(|| {
-        state
-            .get("detail")
-            .filter(|d| py::truthy(d))
-            .map_or_else(|| "Something went wrong".to_string(), py::stringify)
-    });
+    let error = if running && state_word(state) == "error" {
+        Some(
+            state
+                .get("detail")
+                .filter(|d| py::truthy(d))
+                .map_or_else(|| "Something went wrong".to_string(), py::stringify),
+        )
+    } else {
+        shown.failed.clone()
+    };
     let mut out = json!({
         "state": state_word(state), "running": running,
         "subtitle": subtitle(state, running, shown.asked), "summary": shown.summary,
@@ -556,8 +695,12 @@ impl Watcher {
             return cmd.reply.err(failed(&e));
         }
         let power = if on { Power::Start } else { Power::Stop };
+        let asked_at_unix_seconds = now_s();
         if let Err(why) = systemctl(power).await {
             return cmd.reply.err(CmdError::new("failed", why));
+        }
+        if power == Power::Start {
+            self.hotspot_failures_from = asked_at_unix_seconds;
         }
         if let Some(earlier) = self.hotspot_asked.take() {
             earlier.reply.ok(json!({}));
@@ -575,9 +718,18 @@ impl Watcher {
         let Some(asked) = self.hotspot_asked.take() else {
             return;
         };
-        let agrees = running(&self.hotspot, None) == (asked.power == Power::Start);
+        let agrees = running(&self.hotspot.shown, None) == (asked.power == Power::Start);
         if agrees {
             return asked.reply.ok(json!({}));
+        }
+        let refused = self
+            .hotspot
+            .failed_since(self.hotspot_failures_from)
+            .or_else(|| self.hotspot.in_use_by());
+        if asked.power == Power::Start
+            && let Some(why) = refused
+        {
+            return asked.reply.err(CmdError::new("failed", why));
         }
         if now < asked.deadline() {
             self.hotspot_asked = Some(asked);
@@ -701,4 +853,90 @@ async fn change_settings(args: &Value) -> Result<Value, CmdError> {
         })
         .await,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OWN_USER: &str = "alice";
+
+    fn read(state: &Value) -> HotspotState {
+        HotspotState::read_for(&state.to_string(), OWN_USER)
+    }
+
+    fn shown_with(state: &HotspotState, failed: Option<String>) -> Value {
+        topic(&Shown {
+            state: &state.shown,
+            asked: None,
+            settings: None,
+            stations: &[],
+            bound: &Map::new(),
+            summary: "Off".into(),
+            failed,
+        })
+    }
+
+    #[test]
+    fn a_run_that_failed_reads_as_off_and_its_reason_counts_only_from_a_start_before_it() {
+        let state = read(&json!({"state": "failed", "detail": "No Wi-Fi adapter",
+                                 "user": "alice", "since": 100.0}));
+        assert!(!running(&state.shown, None));
+        assert_eq!(
+            state.failed_since(99.5),
+            Some("No Wi-Fi adapter".to_string())
+        );
+        assert_eq!(state.failed_since(100.5), None, "left from an earlier run");
+        let shown = shown_with(&state, state.failed_since(99.5));
+        assert_eq!(
+            (&shown["state"], &shown["running"], &shown["error"]),
+            (&json!("off"), &json!(false), &json!("No Wi-Fi adapter"))
+        );
+        assert_eq!(shown_with(&state, None)["error"], Value::Null);
+    }
+
+    #[test]
+    fn a_run_that_is_still_going_shows_its_own_error_over_an_older_failure() {
+        let state = read(&json!({"state": "error", "detail": "Can't share channel 6"}));
+        let shown = shown_with(&state, Some("No Wi-Fi adapter".into()));
+        assert_eq!(shown["error"], json!("Can't share channel 6"));
+    }
+
+    #[test]
+    fn a_run_that_is_on_or_stopped_has_no_reason_to_give() {
+        for state in [
+            json!({"state": "on", "since": 100.0}),
+            json!({"state": "error", "detail": "Can't share channel 6", "since": 100.0}),
+            json!({"state": "failed", "detail": "", "since": 100.0}),
+            json!({"state": "failed", "detail": "No Wi-Fi adapter"}),
+        ] {
+            assert_eq!(read(&state).failed_since(0.0), None, "{state}");
+        }
+    }
+
+    #[test]
+    fn another_users_run_reads_as_off_and_names_who_has_the_card() {
+        let theirs = read(&json!({"state": "on", "user": "bob", "freq": 2437, "since": 100.0}));
+        assert_eq!(theirs.shown, HotspotState::off().shown);
+        assert_eq!(
+            theirs.in_use_by(),
+            Some("In use by bob's hotspot".to_string())
+        );
+        let their_failure = read(&json!({"state": "failed", "detail": "No Wi-Fi adapter",
+                                         "user": "bob", "since": 100.0}));
+        assert_eq!(their_failure, HotspotState::off());
+        let ours = read(&json!({"state": "on", "user": "alice"}));
+        assert_eq!((state_word(&ours.shown), ours.in_use_by()), ("on", None));
+    }
+
+    #[test]
+    fn what_is_not_a_state_reads_as_off() {
+        for text in ["", "{", "[]", r#"{"detail": "x"}"#] {
+            assert_eq!(
+                HotspotState::read_for(text, OWN_USER),
+                HotspotState::off(),
+                "{text}"
+            );
+        }
+    }
 }

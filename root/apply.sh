@@ -283,6 +283,8 @@ if [ "$mode" = check ]; then
   mimeapps_changed && pending+=("$mimeapps_dest (Files opens folders and archives, mpv video and music, until other apps are chosen)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
   [ -e /run/ufw.lock ] && [ -e /run/xtables.lock ] || pending+=("/run/ufw.lock, /run/xtables.lock (the firewall's locks, for Settings > Firewall)")
+  [ -d /run/mars-hotspot ] && [ -d /run/mars-link-setup ] && [ -d /run/mars-link-group ] ||
+    pending+=("/run/mars-hotspot, /run/mars-link-setup, /run/mars-link-group (the hotspot's state folders, which the shell and mars-link watch)")
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
     pending+=("enable linux-modules-cleanup (the old kernel's modules go after the restart)")
@@ -634,6 +636,8 @@ done
 # at the next boot, since the RAM disk can't come off while programs are using it.
 store_dirs=0
 changed root/etc/tmpfiles.d/mars-store.conf && store_dirs=1
+hotspot_dirs=0
+changed root/etc/tmpfiles.d/mars-hotspot.conf && hotspot_dirs=1
 for src in root/etc/tmpfiles.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
@@ -654,6 +658,12 @@ fi
 # and the boot unit that counts a trial's boots (/etc/mars/drivers, the pacman hooks above)
 if [ ! -d /var/lib/mars-drivers ]; then
   systemd-tmpfiles --create /etc/tmpfiles.d/mars-drivers.conf || pkg_failed=1
+fi
+# The hotspot helper's run folders (root/etc/tmpfiles.d/mars-hotspot.conf): mars-core and
+# mars-link watch them from the session's start, so they are needed now, not at the next boot
+if [ $hotspot_dirs = 1 ] || [ ! -d /run/mars-hotspot ] || [ ! -d /run/mars-link-setup ] ||
+  [ ! -d /run/mars-link-group ]; then
+  systemd-tmpfiles --create /etc/tmpfiles.d/mars-hotspot.conf || pkg_failed=1
 fi
 systemctl is-enabled -q mars-drivers-boot.service || systemctl enable -q mars-drivers-boot.service || pkg_failed=1
 # kernel-modules-hook keeps the running kernel's modules after a kernel update until the

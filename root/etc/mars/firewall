@@ -135,8 +135,9 @@ EVERY_INTERFACE = "+"
 BLOCK_ALL_FROM = ["deny", "in", "on", EVERY_INTERFACE, "from"]
 UNBLOCK = ["delete", *BLOCK_ALL_FROM, "any"]
 DENY_ROUTED = ["default", "deny", "routed"]
-TURN_ON = (["default", "deny", "incoming"], ["default", "allow", "outgoing"], DENY_ROUTED,
-           ["--force", "enable"])
+TURN_ON_DEFAULTS = (["default", "deny", "incoming"], ["default", "allow", "outgoing"], DENY_ROUTED)
+ENABLE = ["--force", "enable"]
+SETTINGS = f"{UFW_DIR}/ufw.conf"
 DENIED = "denied"
 NOT_INSTALLED = "ufw is not installed"
 REQUEST_BYTES = 64
@@ -410,10 +411,34 @@ def changes(rules: list[Rule]) -> list[Step]:
     return steps
 
 
+def own_kernel() -> bool:
+    """False in a container (building an image), whose kernel and its tables are the host's."""
+    return subprocess.run(["systemd-detect-virt", "-q", "--container"],
+                          check=False).returncode != 0
+
+
+def on_from_boot() -> str:
+    """ufw on from the next boot, its tables untouched: ENABLED=yes in ufw.conf, what ufw's
+    enable writes and ufw.service reads."""
+    try:
+        lines = Path(SETTINGS).read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        return f"{SETTINGS} not read: {error.strerror}"
+    lines = [line for line in lines if not line.startswith("ENABLED=")] + ["ENABLED=yes"]
+    try:
+        Path(SETTINGS).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError as error:
+        return f"{SETTINGS} not written: {error.strerror}"
+    return "ok"
+
+
 def turn_on() -> str:
-    """The first turning on, once Mars's allowances are in place: Mars's defaults, ufw on,
-    ufw.service enabled, then ROUTED_DENIED and TURNED_ON."""
-    said = ufw_until_one_fails(list(TURN_ON))
+    """The first turning on, once Mars's allowances are in place: Mars's defaults, ufw on
+    (from the next boot in a container), ufw.service enabled, then ROUTED_DENIED and
+    TURNED_ON."""
+    said = ufw_until_one_fails(list(TURN_ON_DEFAULTS))
+    if said == "ok":
+        said = ufw(ENABLE) if own_kernel() else on_from_boot()
     if said == "ok" and not service_enabled():
         said = enable_service()
     if said == "ok":
@@ -530,7 +555,7 @@ def after_allowances(rules: list[Rule]) -> list[Step]:
                           needs_allowances=True))
     elif not service_enabled():
         steps.append(Step("firewall: enable ufw.service (its rules at every boot)", enable_service))
-    return steps + profiles_update()
+    return profiles_update() + steps
 
 
 def profiles_update() -> list[Step]:

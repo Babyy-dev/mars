@@ -15,8 +15,19 @@ Golden-tested by `goldens/wifi.jsonl` (made-up iwd objects).
   `wifi.details` shows. An empty diagnostics answer counts as none.
 - The joined network's addresses come from `ip -j addr`, `ip -j route` and
   `resolvectl dns IFNAME`, once per connection.
-- The hotspot: `/run/mars-hotspot/state.json` (`MARS_HOTSPOT_STATE` in tests) through inotify,
-  missing reads as `{"state": "off"}`; the name from
+- The hotspot: `/run/mars-hotspot/state.json` (`MARS_HOTSPOT_STATE` in tests) through inotify on
+  its folder, missing reads as `{"state": "off"}`. The folder is made at boot
+  (`root/etc/tmpfiles.d/mars-hotspot.conf`) and the helper empties it, never removes it, so the
+  watch is normally taken once. One that can't be taken (the folder isn't there yet: a first
+  deploy before apply.sh ran tmpfiles) or that ends (IN_IGNORED) is taken again every 30 s
+  (`REWATCH`) while it is missing, rather than a watch on `/run` itself, whose churn would wake
+  the module all day. A run
+  that ended itself leaves `"failed"` with the reason in `detail` and when in `since` (the
+  helper's docstring). `HotspotState` is the one typed read of the file: the state as shown,
+  the reason of a run that gave up (shown as `"off"`), and who holds the card. The folder is the
+  machine's, not a user's: a state whose `user` names someone else (the helper writes the name
+  core knows as `$USER`) is another user's run, read as `"off"` with no reason, since that run
+  owns the folder and a refused run of this user leaves nothing there. The name from
   `~/.config/mars/hotspot.json` (never its password); `iw dev ap0 station dump` for who is on
   it, while it's on and the panel shows.
 
@@ -106,7 +117,13 @@ The hub routes `hotspot.*` here. Topic `hotspot` is the page as the panel shows 
 the password (5.4). `hotspot.power` runs `systemctl start|stop --no-block
 mars-hotspot@USER.service` (the polkit rule allows it for the user at the seat) and answers once
 state.json agrees, or after 8 s: `failed` "Couldn't start" for a start, `{}` for a stop;
-meanwhile `running` and the subtitle follow the ask. Settings edits re-read
+meanwhile `running` and the subtitle follow the ask. A `"failed"` state is fresh when written
+since the last start core asked for, or since core started following (whoever started that run:
+core, mars-link, a terminal); an older one is an earlier run's. A fresh one's reason is the
+topic's `error` until the next run writes its own state, and a start ask answers `failed` with it
+("No Wi-Fi adapter") as soon as it shows. While another user's run holds the card, a start
+answers `failed` "In use by NAME's hotspot" at once: the helper turns it away (exit 3) without
+writing anything this user could read. Settings edits re-read
 `~/.config/mars/hotspot.json` first (the doorbell writes it too), made with the machine's
 name and a new password on first use, written 0600 through a temp file; the root side picks
 them up. Devices come from `iw dev ap0 station dump` with `/run/mars-hotspot/leases` and

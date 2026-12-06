@@ -26,11 +26,18 @@ Android's "Sign in to network" sheet. The root half is `/etc/mars/hotspot setup 
   opened again, and the change goes out as `PairingCodeChanged`, not `PairingEnded`), then
   starts the unit under reach's lock (it conflicts with the group's, which systemd stops first).
   It ends when a device not paired at the start appears (paired), after 10 minutes (timeout),
-  on `StopSetup` (stopped), or when the unit is gone (failed: the helper's last words in
-  `detail`; the unit gets 20 s to come up). Ending stops the unit, deletes `setup.json`, gives
-  the card back to reach (the group returns if wanted) and closes a pairing setup opened. The
+  on `StopSetup` (stopped), or when the helper gives up or the unit is gone (failed: the
+  helper's last words in `detail`; the unit gets 20 s to come up). Only this user's
+  state.json counts (`../root_state.rs`): another user's setup run owns the folder. A helper
+  that gave up (`GaveUp`) ends the run on the next read with its reason; a unit found down
+  whose main process started after the ask and exited 3 or 4 ends it at once, with the file's
+  reason or the exit's own words (a same-kind refusal writes nothing of ours). The daemon holds
+  a reference on the unit (`Unit.Ref`, taken at start) so systemd keeps that exit status after
+  the unit goes inactive (`../CONTEXT.md`, "Gave up"). Ending stops
+  the unit, deletes `setup.json`, gives the card back to reach (the group returns if wanted) and
+  closes a pairing setup opened. The
   helper stops itself after 630 s and the unit after 11 min, for a daemon that is gone; a
   daemon that starts stops a setup unit left running.
-- Progress comes from the helper's `/run/mars-link-setup/state.json` (read every second:
+- Progress comes from the helper's `/run/mars-link-setup/state.json` (this user's, read every second:
   "on", its detail while not, `stations`) and from the page's sends. Logged: up, a phone
   joined, the app downloaded, closed and why. Never addresses, names or user agents.

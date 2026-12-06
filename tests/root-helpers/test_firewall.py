@@ -92,6 +92,7 @@ class FirewallCase(unittest.TestCase):
                             ("TURNED_ON", str(self.turned_on)),
                             ("ROUTED_DENIED", str(self.routed_denied)),
                             ("PROFILES_UPDATED", str(self.profiles_updated)),
+                            ("SETTINGS", str(root / "ufw.conf")),
                             ("LOCK", str(root / "lock"))):
             patcher = mock.patch.object(firewall, name, value)
             patcher.start()
@@ -105,6 +106,7 @@ class FirewallCase(unittest.TestCase):
         self.commands = Commands({
             ("ufw", "status"): (0, lambda argv: "Status: active\n" if self.running else "Status: inactive\n"),
             ("pkcheck", "--action-id"): (lambda argv: 0 if self.authorized else 3, ""),
+            ("systemd-detect-virt", "-q"): (1, ""),
             ("pacman", "-Qq"): (0, lambda argv: "".join(
                 f"{name}\n" for name in self.packages.split() if name in argv)),
         })
@@ -299,9 +301,21 @@ class Changing(FirewallCase):
         self.assertEqual(self.asked("on\n"), "ok")
         self.assertEqual(self.ufw_runs(), [
             *ADD_HOTSPOT,
-            *firewall.TURN_ON,
+            *firewall.TURN_ON_DEFAULTS, firewall.ENABLE,
         ])
         self.assertIn(["systemctl", "enable", "-q", "ufw.service"], self.commands.argvs)
+        self.assertTrue(self.turned_on.exists())
+
+    def test_in_a_container_the_first_turning_on_leaves_ufw_on_from_the_next_boot(self):
+        self.keep(LINK)
+        self.running = False
+        self.turned_on.unlink()
+        settings = Path(firewall.SETTINGS)
+        settings.write_text("# ufw.conf\nENABLED=no\nLOGLEVEL=low\n")
+        self.commands.answers[("systemd-detect-virt", "-q")] = (0, "")
+        self.assertEqual(self.asked("on\n"), "ok")
+        self.assertEqual(self.ufw_runs(), [*ADD_HOTSPOT, *firewall.TURN_ON_DEFAULTS])
+        self.assertEqual(settings.read_text(), "# ufw.conf\nLOGLEVEL=low\nENABLED=yes\n")
         self.assertTrue(self.turned_on.exists())
 
     def test_the_first_turning_on_is_refused_while_an_allowance_fails(self):
@@ -562,6 +576,19 @@ class Allowances(FirewallCase):
         self.commands.argvs.clear()
         self.run_main("apply")
         self.assertEqual(self.ufw_runs(), ADD_HOTSPOT)
+
+    def test_a_first_apply_in_a_container_updates_the_rules_before_ufw_is_on_from_boot(self):
+        self.keep(LINK)
+        self.turned_on.unlink()
+        self.profiles_updated.unlink()
+        settings = Path(firewall.SETTINGS)
+        settings.write_text("ENABLED=no\n")
+        self.commands.answers[("systemd-detect-virt", "-q")] = (0, "")
+        self.assertEqual(self.run_main("apply")[0], 0)
+        self.assertEqual(self.ufw_runs(), [
+            *ADD_HOTSPOT, ["app", "update", "all"], *firewall.TURN_ON_DEFAULTS,
+        ])
+        self.assertEqual(settings.read_text(), "ENABLED=yes\n")
 
     def test_turning_on_that_fails_is_tried_again(self):
         self.keep(LINK + HOTSPOT)

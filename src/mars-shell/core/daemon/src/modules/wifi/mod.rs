@@ -29,6 +29,7 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
 use crate::modules::media::mpris::json_of;
 use crate::util::inotify::{self, Inotify};
+use crate::util::now_s;
 use crate::util::objmgr::{self, Objects};
 use crate::util::py;
 use crate::util::sleep_until;
@@ -87,17 +88,11 @@ fn hotspot_settings_path() -> PathBuf {
     xdg::config().join("mars/hotspot.json")
 }
 
-async fn hotspot_state(path: &Path) -> Map<String, Value> {
-    let parsed = fs::read_to_string(path)
-        .await
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    if let Some(Value::Object(state)) = parsed {
-        return state;
+async fn hotspot_state(path: &Path) -> hotspot::HotspotState {
+    match fs::read_to_string(path).await {
+        Ok(text) => hotspot::HotspotState::read(&text),
+        Err(_) => hotspot::HotspotState::off(),
     }
-    let mut off = Map::new();
-    off.insert("state".into(), "off".into());
-    off
 }
 
 fn watch_hotspot_settings(inotify: &Inotify) {
@@ -235,10 +230,11 @@ struct Watcher {
     panel: Panel,
     levels_asked: bool,
     was_scanning: bool,
-    hotspot: Map<String, Value>,
+    hotspot: hotspot::HotspotState,
     stations: Vec<hotspot::Station>,
     bound: Map<String, Value>,
     hotspot_asked: Option<hotspot::Asked>,
+    hotspot_failures_from: f64,
     acting: Acting,
     finished: UnboundedReceiver<Finished>,
     agent_requests: UnboundedReceiver<AgentRequest>,
@@ -294,6 +290,7 @@ impl Watcher {
             stations: Vec::new(),
             bound: Map::new(),
             hotspot_asked: None,
+            hotspot_failures_from: now_s(),
             acting: Acting::new(finished_tx),
             finished,
             agent_requests,
@@ -309,9 +306,8 @@ impl Watcher {
         let mut shown_rx = self.ctx.shown();
         self.panel = Panel::from_shown(&shown_rx.borrow());
         let state_path = hotspot_state_path();
-        let state_dir = state_path.parent().map(PathBuf::from).unwrap_or_default();
         let inotify = Inotify::new()?;
-        let mut watching = inotify.add(&state_dir, inotify::dir_changes()).is_ok();
+        let mut state_folder = hotspot::StateFolder::follow(&inotify);
         watch_hotspot_settings(&inotify);
         let mut link_at: Option<Instant> = None;
         self.ring_doorbell();
@@ -325,16 +321,15 @@ impl Watcher {
                         link_at.get_or_insert_with(Instant::now);
                     }
                 }
-                events = inotify.events(), if watching => {
-                    events?;
+                events = inotify.events() => {
+                    state_folder.heard(&events?);
                     self.reread_hotspot(&state_path).await;
                 }
                 () = sleep_until(self.hotspot_asked.as_ref().map(hotspot::Asked::deadline)) => {
                     self.reread_hotspot(&state_path).await;
                 }
-                () = time::sleep(REWATCH), if !watching => {
-                    watching = inotify.add(&state_dir, inotify::dir_changes()).is_ok();
-                    if watching {
+                () = time::sleep(REWATCH), if !state_folder.is_followed() => {
+                    if state_folder.follow_again(&inotify) {
                         self.reread_hotspot(&state_path).await;
                     }
                 }
@@ -528,17 +523,17 @@ impl Watcher {
     }
 
     fn hotspot_on(&self) -> bool {
-        self.hotspot.get("state").and_then(Value::as_str) == Some("on")
+        self.hotspot.shown.get("state").and_then(Value::as_str) == Some("on")
     }
 
     async fn publish(&mut self) {
         let s = view::read(self.objs.as_ref(), &self.signals);
         let asked = self.hotspot_asked_power();
-        let running = hotspot::running(&self.hotspot, asked);
+        let running = hotspot::running(&self.hotspot.shown, asked);
         let summary = match (running, self.hotspot_on()) {
             (false, _) => "Off".to_string(),
             (true, false) if asked.is_some() => "Starting…".to_string(),
-            _ => view::hotspot_summary(&self.hotspot, self.stations.len()),
+            _ => view::hotspot_summary(&self.hotspot.shown, self.stations.len()),
         };
         let (mut main, mut rows) = view::main(&s, self.diag.as_ref(), &summary, &mut self.order);
         self.acting.overlay(&s, &mut main, &mut rows);
@@ -565,25 +560,40 @@ impl Watcher {
                 self.uplink,
             ),
         );
+        self.publish_hotspot(on, running, asked, summary).await;
+    }
+
+    async fn publish_hotspot(
+        &self,
+        on: bool,
+        running: bool,
+        asked: Option<hotspot::Power>,
+        summary: String,
+    ) {
         let settings = hotspot::settings().await;
         let pending = if on {
-            self.hotspot.get("pending").cloned().unwrap_or(json!([]))
+            self.hotspot
+                .shown
+                .get("pending")
+                .cloned()
+                .unwrap_or(json!([]))
         } else {
             json!([])
         };
         let name = settings.as_ref().and_then(|s| s.get("name")).cloned();
         self.ctx.state(
             "wifi.hotspot",
-            json!({"state": self.hotspot.get("state"), "running": running,
+            json!({"state": self.hotspot.shown.get("state"), "running": running,
                    "summary": summary, "name": name, "pending": pending, "clients": self.stations.len()}),
         );
         let shown = hotspot::Shown {
-            state: &self.hotspot,
+            state: &self.hotspot.shown,
             asked,
             settings: settings.as_ref(),
             stations: &self.stations,
             bound: &self.bound,
             summary,
+            failed: self.hotspot.failed_since(self.hotspot_failures_from),
         };
         self.ctx.state("hotspot", hotspot::topic(&shown));
     }

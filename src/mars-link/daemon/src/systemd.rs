@@ -1,3 +1,7 @@
+use std::time::Duration;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
 use futures_lite::Stream;
 use futures_lite::StreamExt;
 use serde::Serialize;
@@ -14,6 +18,7 @@ const SYSTEMD: &str = "org.freedesktop.systemd1";
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
+const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const REPLACE: &str = "replace";
 const FAIL: &str = "fail";
 const DESTRUCTIVE: &str = "org.freedesktop.systemd1.TransactionIsDestructive";
@@ -22,6 +27,16 @@ const RUNNING: [&str; 2] = ["active", "activating"];
 const STOPPED: [&str; 2] = ["inactive", "failed"];
 const MAIN_PROCESS: &str = "main";
 const ACTIVE_STATE: &str = "ActiveState";
+const MAIN_EXIT_CODE: &str = "ExecMainCode";
+const MAIN_EXIT_STATUS: &str = "ExecMainStatus";
+const MAIN_STARTED: &str = "ExecMainStartTimestamp";
+const CLD_EXITED: i32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MainExit {
+    pub(crate) status: i32,
+    pub(crate) started: SystemTime,
+}
 
 #[derive(Clone)]
 pub(crate) struct Systemd {
@@ -61,6 +76,41 @@ impl Systemd {
             .ok()
             .and_then(|state| String::try_from(state).ok())
             .is_some_and(|state| RUNNING.contains(&state.as_str()))
+    }
+
+    pub(crate) async fn keep_loaded(&self, unit: &str) -> zbus::Result<()> {
+        let path = self.unit_path("LoadUnit", unit).await?;
+        self.system
+            .call_method(Some(SYSTEMD), path.as_str(), Some(UNIT), "Ref", &())
+            .await?;
+        Ok(())
+    }
+
+    pub(crate) async fn last_exit(&self, unit: &str) -> zbus::Result<Option<MainExit>> {
+        let properties = self.unit_properties("GetUnit", unit).await?;
+        let state: String = properties
+            .get(InterfaceName::from_static_str_unchecked(UNIT), ACTIVE_STATE)
+            .await?
+            .try_into()?;
+        if !STOPPED.contains(&state.as_str()) {
+            return Ok(None);
+        }
+        let service = InterfaceName::from_static_str_unchecked(SERVICE);
+        let code: i32 = properties
+            .get(service.clone(), MAIN_EXIT_CODE)
+            .await?
+            .try_into()?;
+        let status: i32 = properties
+            .get(service.clone(), MAIN_EXIT_STATUS)
+            .await?
+            .try_into()?;
+        let started_micros: u64 = properties.get(service, MAIN_STARTED).await?.try_into()?;
+        Ok(
+            (code == CLD_EXITED && started_micros > 0).then(|| MainExit {
+                status,
+                started: UNIX_EPOCH + Duration::from_micros(started_micros),
+            }),
+        )
     }
 
     pub(crate) async fn subscribe(&self) -> zbus::Result<()> {

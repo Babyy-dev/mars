@@ -2289,7 +2289,9 @@ placeholder. Nothing runs while the list is empty.
 - **As built:** the `wifi` module owns it; the hub routes `hotspot.*` there. `wifi.hotspot` is the
   short form (no password) for the main page and the launcher. **As built (acting):** topic `hotspot {state, running, subtitle, summary, error?, pending, clients,
   blocked, name?, password?, vpn?, approve?, passes?}` (the last five once the settings file
-  exists); `hotspot.power {on}` answers once state.json agrees or after 8 s; `hotspot.set`,
+  exists; `error` is also, while off, why a run since the last start gave up, whoever started
+  it); `hotspot.power {on}` answers once state.json agrees, with that reason, or after 8 s;
+  `hotspot.set`,
   `allow|block|unblock {mac}`, `pass_new` -> `{id}`, `pass_remove {id}`, `random_password` ->
   `{password}`, `hotspot.qr {text}` -> `{rows}` (was `util.qr`). `installed` isn't published.
 

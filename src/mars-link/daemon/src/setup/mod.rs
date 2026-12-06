@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io;
+use std::mem;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,7 +18,6 @@ use std::time::SystemTime;
 
 use mars_link_core::NodeHandle;
 use mars_link_core::PairingUnavailable;
-use serde::Deserialize;
 use tokio::sync::mpsc;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -30,6 +30,10 @@ use self::status::Closed;
 pub(crate) use self::status::SetupStatus;
 use crate::group_unit::hotspot_unit;
 use crate::reach::Reach;
+use crate::root_state;
+use crate::root_state::GaveUpWith;
+use crate::root_state::RootRun;
+use crate::root_state::RunState;
 use crate::systemd::Systemd;
 
 const SETUP_OPEN_FOR: Duration = Duration::from_mins(10);
@@ -80,6 +84,7 @@ struct Shared {
     systemd: Option<Systemd>,
     unit: String,
     hotspot: String,
+    user: String,
     laptop: String,
     setup_file: PathBuf,
     app: PathBuf,
@@ -87,6 +92,13 @@ struct Shared {
     pairing_code: watch::Sender<Option<String>>,
     run: Mutex<Option<Run>>,
     starting: tokio::sync::Mutex<()>,
+}
+
+struct RunSoFar {
+    started: Instant,
+    asked_at: SystemTime,
+    seen_root: bool,
+    last_detail: String,
 }
 
 struct Run {
@@ -103,15 +115,6 @@ impl Drop for Run {
     }
 }
 
-#[derive(Deserialize)]
-struct RootState {
-    state: String,
-    #[serde(default)]
-    detail: String,
-    #[serde(default)]
-    stations: u32,
-}
-
 impl Setup {
     pub(crate) async fn new(parts: SetupParts<'_>) -> Self {
         let setup = Self {
@@ -121,6 +124,7 @@ impl Setup {
                 systemd: parts.systemd,
                 unit: format!("mars-link-setup@{}.service", parts.user),
                 hotspot: hotspot_unit(parts.user),
+                user: parts.user.to_owned(),
                 laptop: parts.laptop,
                 setup_file: parts.state_dir.join(SETUP_FILE),
                 app: app_path(),
@@ -167,6 +171,7 @@ impl Setup {
             .map_err(SetupUnavailable::Network)?;
         let known_devices = self.device_keys().await?;
         let (code, opened_pairing) = self.pairing_code_for_setup().await?;
+        let asked_at = SystemTime::now();
         let started = self
             .shared
             .reach
@@ -186,7 +191,7 @@ impl Setup {
         };
         let tasks = vec![
             tokio::spawn(portal::serve(listener, portal)),
-            tokio::spawn(self.clone().watch(systemd, sent)),
+            tokio::spawn(self.clone().watch(systemd, asked_at, sent)),
         ];
         let closes_at = SystemTime::now() + SETUP_OPEN_FOR;
         self.shared
@@ -283,6 +288,11 @@ impl Setup {
         let Some(systemd) = &self.shared.systemd else {
             return;
         };
+        if let Err(error) = systemd.keep_loaded(&self.shared.unit).await {
+            log::warn!(
+                "a setup network that ends at once may be reported without its reason: {error}"
+            );
+        }
         if systemd.is_up(&self.shared.unit).await {
             log::info!("stopping a setup network left from before");
             if let Err(error) = systemd.stop(&self.shared.unit).await {
@@ -291,11 +301,19 @@ impl Setup {
         }
     }
 
-    async fn watch(self, systemd: Systemd, mut sent: mpsc::UnboundedReceiver<Sent>) {
-        let started = Instant::now();
-        let deadline = started + SETUP_OPEN_FOR;
-        let mut seen_root = false;
-        let mut last_detail = String::new();
+    async fn watch(
+        self,
+        systemd: Systemd,
+        asked_at: SystemTime,
+        mut sent: mpsc::UnboundedReceiver<Sent>,
+    ) {
+        let deadline = Instant::now() + SETUP_OPEN_FOR;
+        let mut run = RunSoFar {
+            started: Instant::now(),
+            asked_at,
+            seen_root: false,
+            last_detail: String::new(),
+        };
         let mut ticks = time::interval(STATE_POLL);
         loop {
             tokio::select! {
@@ -304,26 +322,54 @@ impl Setup {
                 }
                 Some(progress) = sent.recv() => self.downloading(progress),
                 _ = ticks.tick() => {
-                    if let Some(root) = read_root_state() {
-                        seen_root = true;
-                        last_detail.clone_from(&root.detail);
-                        self.root_changed(&root);
-                    }
-                    let may_be_up = !seen_root && started.elapsed() < UNIT_START_GRACE;
-                    if !may_be_up && !systemd.is_up(&self.shared.unit).await {
-                        return self.finish(Closed::Failed, last_detail);
+                    if let Some(why) = self.looked_again(&systemd, &mut run).await {
+                        return self.finish(Closed::Failed, why);
                     }
                 }
             }
         }
     }
 
-    fn root_changed(&self, root: &RootState) {
-        let on = root.state == "on";
+    async fn looked_again(&self, systemd: &Systemd, run: &mut RunSoFar) -> Option<String> {
+        let state_file = Path::new(ROOT_STATE);
+        match root_state::read_since(state_file, &self.shared.user, run.asked_at) {
+            Some(RootRun::GaveUp { reason }) => return Some(reason),
+            Some(RootRun::Going(state)) => {
+                run.seen_root = true;
+                run.last_detail.clone_from(&state.detail);
+                self.root_changed(&state);
+            }
+            None => {}
+        }
+        if systemd.is_up(&self.shared.unit).await {
+            return None;
+        }
+        let ended = systemd
+            .last_exit(&self.shared.unit)
+            .await
+            .inspect_err(|error| log::debug!("can't tell how the setup network ended: {error}"))
+            .ok()
+            .flatten()
+            .filter(|exit| exit.started >= run.asked_at);
+        let Some(exit) = ended else {
+            let may_be_up = !run.seen_root && run.started.elapsed() < UNIT_START_GRACE;
+            return (!may_be_up).then(|| mem::take(&mut run.last_detail));
+        };
+        let Some(gave_up) = GaveUpWith::from_exit_status(exit.status) else {
+            return Some(mem::take(&mut run.last_detail));
+        };
+        Some(
+            root_state::reason_since(state_file, &self.shared.user, exit.started)
+                .unwrap_or_else(|| gave_up.unexplained().to_owned()),
+        )
+    }
+
+    fn root_changed(&self, run: &RunState) {
+        let on = run.is_on();
         self.shared.status.send_if_modified(|status| {
             let was_on = status.is_on();
             let phones_before = status.phones;
-            let changed = status.network_changed(on, &root.detail, root.stations);
+            let changed = status.network_changed(on, &run.detail, run.stations);
             if on && !was_on {
                 log::info!("the setup network is up");
             }
@@ -377,11 +423,6 @@ async fn tear_down(shared: Arc<Shared>, cancel_pairing: bool) {
     if cancel_pairing {
         shared.node.cancel_pairing().await.ok();
     }
-}
-
-fn read_root_state() -> Option<RootState> {
-    let bytes = fs::read(ROOT_STATE).ok()?;
-    serde_json::from_slice(&bytes).ok()
 }
 
 pub(crate) fn app_path() -> PathBuf {

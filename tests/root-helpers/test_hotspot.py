@@ -907,7 +907,7 @@ class Arguments(unittest.TestCase):
             with self.subTest(kind=kind, claim=claim):
                 self.module.CLAIM.write_text(claim)
                 code, err = self.main(kind, "alice")
-                self.assertEqual(code, 1)
+                self.assertEqual(code, self.module.REFUSED)
                 self.assertIn(f"ap0: In use by {claim.split()[1]}'s", err)
                 self.assertEqual(self.module.CLAIM.read_text(), claim)
                 self.assertEqual(self.commands.argvs, [])
@@ -915,20 +915,21 @@ class Arguments(unittest.TestCase):
                 if shown is None:
                     self.assertFalse((self.module.KINDS[kind].run / "state.json").exists())
                 else:
-                    self.assertEqual((self.state(kind)["state"], self.state(kind)["detail"]), ("error", shown))
+                    self.assertEqual((self.state(kind)["state"], self.state(kind)["detail"]), ("failed", shown))
+                    self.assertEqual(self.state(kind)["user"], "alice", "whose run it was, for readers")
 
     def test_a_run_of_the_same_user_and_kind_left_from_before_is_undone_and_ap0_taken(self):
         self.as_alice()
         self.module.CLAIM.write_text("run alice\n")
-        self.assertEqual(self.main("run", "alice")[0], 1)
+        self.assertEqual(self.main("run", "alice")[0], self.module.REFUSED)
         self.assertEqual(self.commands.argvs[0], ["nft", "delete", "table", "inet", "mars_hotspot"])
         self.assertEqual(self.module.CLAIM.read_text(), "run alice\n")
-        self.assertEqual(self.state("run")["detail"], "No Wi-Fi adapter")
+        self.assertEqual((self.state("run")["detail"], self.state("run")["user"]), ("No Wi-Fi adapter", "alice"))
 
     def test_a_free_ap0_is_claimed_for_the_run(self):
         self.as_alice()
         self.addCleanup(os.umask, os.umask(0))
-        self.assertEqual(self.main("setup", "alice")[0], 1)
+        self.assertEqual(self.main("setup", "alice")[0], self.module.REFUSED)
         self.assertEqual(self.module.CLAIM.read_text(), "setup alice\n")
         self.assertEqual(stat.S_IMODE(self.module.CLAIM.stat().st_mode), 0o644)
 
@@ -978,9 +979,41 @@ class Arguments(unittest.TestCase):
         self.assertEqual(ip.ours(), [])
         self.assertEqual(set(holes.values()), {0})
         self.assertIn(["iw", "dev", "ap0", "del"], self.commands.argvs)
-        self.assertFalse(run.exists())
-        self.assertFalse(link.exists())
+        self.assertEqual((list(run.iterdir()), list(link.iterdir())), ([], []), "emptied, not removed")
         self.assertEqual(self.module.CLAIM.read_text(), "")
+
+    def test_clean_of_the_run_that_had_ap0_leaves_another_kinds_refusal_for_its_readers(self):
+        self.module.own_paths("run")
+        setup, link = self.module.KINDS["setup"].run, self.module.KINDS["link"].run
+        setup.mkdir()
+        link.mkdir()
+        refused = {"state": "failed", "detail": "In use by alice's hotspot", "since": 5.0}
+        (setup / "state.json").write_text(json.dumps(refused))
+        (setup / "leases").write_text("")
+        (link / "state.json").write_text(json.dumps({"state": "error", "detail": "No region"}))
+        self.module.CLAIM.write_text("run alice\n")
+        self.assertEqual(self.main("clean", "run", "alice")[0], 0)
+        self.assertEqual(sorted(p.name for p in setup.iterdir()), ["state.json"])
+        self.assertEqual(self.state("setup"), refused)
+        self.assertEqual(list(link.iterdir()), [], "a run's state that didn't give up goes")
+
+    def test_a_refusal_state_reached_through_a_symlink_is_not_read(self):
+        self.module.own_paths("run")
+        setup = self.module.KINDS["setup"].run
+        setup.mkdir()
+        elsewhere = self.top / "elsewhere.json"
+        elsewhere.write_text(json.dumps({"state": "failed", "detail": "x", "since": 5.0}))
+        (setup / "state.json").symlink_to(elsewhere)
+        self.module.CLAIM.write_text("run alice\n")
+        self.assertEqual(self.main("clean", "run", "alice")[0], 0)
+        self.assertEqual(list(setup.iterdir()), [])
+        self.assertTrue(elsewhere.exists())
+
+    def test_the_run_folders_are_made_at_boot_root_owned_and_world_readable(self):
+        lines = (support.REPO / "root/etc/tmpfiles.d/mars-hotspot.conf").read_text().splitlines()
+        made = [line.split() for line in lines if line and not line.startswith("#")]
+        self.assertEqual(sorted(made), sorted(["d", str(k.run), "0755", "root", "root", "-"]
+                                              for k in support.load("hotspot").KINDS.values()))
 
     def test_ip_forward_that_was_on_before_the_run_stays_on(self):
         self.module.own_paths("run")
@@ -991,6 +1024,59 @@ class Arguments(unittest.TestCase):
         self.assertEqual(self.main("clean", "run", "alice")[0], 0)
         self.assertEqual(proc.read_text(), "1\n")
         self.assertNotIn(["iw", "dev", "ap0", "del"], self.commands.argvs)
+
+    def test_a_run_without_a_wi_fi_adapter_leaves_only_why_after_clean(self):
+        self.as_alice()
+        for kind in ("run", "link", "setup"):
+            with self.subTest(kind=kind):
+                self.module.own_paths(kind)
+                run = self.module.KINDS[kind].run
+                self.assertEqual(self.main(kind, "alice")[0], self.module.REFUSED)
+                with mock.patch.dict(os.environ, {"EXIT_CODE": "exited", "EXIT_STATUS": "3"}):
+                    self.assertEqual(self.main("clean", kind, "alice")[0], 0)
+                self.assertEqual(sorted(p.name for p in run.iterdir()), ["state.json"])
+                self.assertEqual(stat.S_IMODE((run / "state.json").stat().st_mode), 0o644)
+                state = self.state(kind)
+                self.assertEqual((state["state"], state["detail"], state["user"]),
+                                 ("failed", "No Wi-Fi adapter", "alice"))
+                self.assertEqual(self.module.CLAIM.read_text(), "")
+
+    def test_only_a_run_that_ended_itself_by_giving_up_keeps_its_state(self):
+        self.module.own_paths("run")
+        run = self.module.KINDS["run"].run
+        failed = {"state": "failed", "detail": "No Wi-Fi adapter", "user": "alice", "since": 5.0}
+        for exit_code, exit_status, kept in (("exited", "3", True), ("exited", "4", True),
+                                             ("exited", "0", False), ("exited", "1", False),
+                                             ("killed", "TERM", False), ("dumped", "3", False),
+                                             (None, None, False)):
+            with self.subTest(exit_code=exit_code, exit_status=exit_status):
+                (run / "hostapd").mkdir(parents=True, exist_ok=True)
+                (run / "hostapd" / "ap0").write_text("")
+                (run / "leases").write_text("1 aa:bb:cc:dd:ee:ff 10.42.0.10 phone *\n")
+                (run / "state.json").write_text(json.dumps(failed))
+                told = {"EXIT_CODE": exit_code, "EXIT_STATUS": exit_status} if exit_code else {}
+                with mock.patch.dict(os.environ, told):
+                    if not told:
+                        os.environ.pop("EXIT_CODE", None)
+                        os.environ.pop("EXIT_STATUS", None)
+                    self.assertEqual(self.main("clean", "run", "alice")[0], 0)
+                self.assertEqual(sorted(p.name for p in run.iterdir()), ["state.json"] if kept else [])
+                if kept:
+                    self.assertEqual(self.state("run"), failed)
+
+    def test_a_test_run_that_gave_up_cleans_up_after_itself_but_keeps_why(self):
+        self.as_alice()
+        self.assertEqual(self.main("run", "alice", "1")[0], self.module.REFUSED)
+        run = self.module.KINDS["run"].run
+        self.assertEqual(sorted(p.name for p in run.iterdir()), ["state.json"])
+        self.assertEqual(self.state("run")["state"], "failed")
+
+    def test_every_unit_counts_a_refused_run_as_success(self):
+        units = support.REPO / "root/etc/systemd/system"
+        for unit in ("mars-hotspot@.service", "mars-link-group@.service", "mars-link-setup@.service"):
+            with self.subTest(unit=unit):
+                lines = (units / unit).read_text().splitlines()
+                self.assertIn(f"SuccessExitStatus={self.module.REFUSED}", lines)
 
     def test_clean_of_the_link_group_leaves_the_hotspots_rules_and_docker_alone(self):
         self.assertEqual(self.main("clean", "link", "alice")[0], 0)

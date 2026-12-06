@@ -22,16 +22,21 @@ pub(crate) struct NetworkEvents {
 
 impl NetworkEvents {
     pub(crate) fn open() -> io::Result<Self> {
+        Self::of_groups(group_bit(RTNLGRP_LINK) | group_bit(RTNLGRP_IPV4_IFADDR))
+    }
+
+    pub(crate) fn of_links() -> io::Result<Self> {
+        Self::of_groups(group_bit(RTNLGRP_LINK))
+    }
+
+    fn of_groups(groups: u32) -> io::Result<Self> {
         let socket = net::socket_with(
             AddressFamily::NETLINK,
             SocketType::RAW,
             SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
             None,
         )?;
-        net::bind(
-            &socket,
-            &SocketAddrNetlink::new(0, group_bit(RTNLGRP_LINK) | group_bit(RTNLGRP_IPV4_IFADDR)),
-        )?;
+        net::bind(&socket, &SocketAddrNetlink::new(0, groups))?;
         Ok(Self {
             socket: readable_fd(socket)?,
         })

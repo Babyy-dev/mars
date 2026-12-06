@@ -3,7 +3,8 @@
 // ~/.local/state/mars-link/group.json) without a password, as it follows which paired devices
 // are in reach, and asks it to try its channel again (a signal: "kill") when they press Look
 // again, and their own setup network (mars-link-setup@USER.service,
-// ~/.local/state/mars-link/setup.json) when they ask for it.
+// ~/.local/state/mars-link/setup.json) when they ask for it. It also keeps both loaded ("ref",
+// held while its bus connection lives), so how a run ended can still be read once it stopped.
 // A session not in front (SSH, after a VT switch) gets systemd's admin prompt.
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
@@ -12,7 +13,7 @@ polkit.addRule(function (action, subject) {
     var own = ["mars-link-group@", "mars-link-setup@"].some(function (prefix) {
         return unit === prefix + subject.user + ".service";
     });
-    if (own && ["start", "stop", "restart", "try-restart", "kill"].indexOf(verb) >= 0 &&
+    if (own && ["start", "stop", "restart", "try-restart", "kill", "ref"].indexOf(verb) >= 0 &&
         subject.local && subject.active) {
         return polkit.Result.YES;
     }

@@ -109,29 +109,78 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
   checked on every `DevicesChanged`, at pairing's end, whenever the hotspot's or the group's unit
   becomes inactive or failed (`ap0_released`: systemd `Subscribe` plus the units'
   `PropertiesChanged`, so the group is back as soon as `ap0` is free), and every 30 s, which also
-  sets that watch up again if it failed. Never the group while the
-  setup network runs: the flag and the group's start or stop share one lock, so a check can't
-  start the group (whose unit would stop setup's) in the moment setup takes the card.
-  `StartPairing` answers at once and only wakes the check: the code goes out without the group's
+  sets that watch up again if it failed (its warning is logged once, and once when it works
+  again). The group's own check is `group_check.rs`, which owns the gave-up latch. Never the
+  group while the setup network runs: the flag and the group's start or stop share one lock, so
+  a check can't start the group (whose unit would stop setup's) in the moment setup takes the
+  card.
+- Gave up: decided from the user's own unit, never from the shared run folder (another user's
+  run of the same kind owns that folder, so its "on" would read as ours). Before each start the
+  check asks systemd how `mars-link-group@USER` last ended (`Systemd::last_exit`: the Service's
+  `ExecMainCode`, `ExecMainStatus`, `ExecMainStartTimestamp`, only while the unit is inactive or
+  failed). A main process that started after the check's last start and exited 3 (refused: no
+  adapter, ap0 in use) or 4 (couldn't set up ap0) gave up; exit 3 counts as success, so the unit
+  just goes inactive and wakes the check, and starting it again would loop. systemd unloads an
+  inactive unit nobody references, and that status with it, so the first start takes a
+  reference (`Unit.Ref`, polkit verb `ref`, allowed by `50-mars-link.rules` for the user's own
+  units, held while our bus connection lives, as `systemctl --wait` does). Without it (a session
+  not in front) the check warns and a run that gives up may be started again. The reason is the state
+  file's `detail` when it is this user's "failed" since that start, else the exit's own words
+  (`GaveUpWith::unexplained`: a refusal with nothing written is another user's run of the same
+  kind holding ap0).
+- The latch (reason, release baseline) outlives the group being unwanted, so a reachability
+  flap doesn't start it again. It is cleared only by an explicit ask (`asked_again`:
+  `StartPairing`, `LookNow`, setup's end or failed start), by a hold release, or by the unit
+  being found up (someone started it). While wanted and latched the group is held back: its
+  status is "error" with the reason, and `hold_release.rs` watches for what the helper needed
+  (a part that can't be opened or fails is tried again at the next check):
+  - a new Wi-Fi station interface (`station_watch.rs`): the helper gives up when `iw dev` lists
+    no managed interface but `ap0` (before iwd made `wlan0`, after iwd restarted). Route
+    netlink's link events, then `/sys/class/net`: a `phy80211` link and link type 1 (a monitor
+    interface has another), other than `ap0`. Managed and AP look alike there; nl80211 would
+    tell them apart, not worth a generic netlink client.
+  - ap0 freed (`claim_watch.rs`): `/run/mars-ap` (the helper's CLAIM, "KIND USER",
+    world-readable) truncated to empty, which only the run that had ap0 does as it is cleaned
+    up. A run of ours that gave up for want of an adapter had claimed it and truncated it before
+    its unit went inactive, so an empty claim alone proves nothing then: only a MODIFY seen
+    later counts. When the claim named another run at the latch, or the refusal was unexplained,
+    an empty claim found on opening releases at once (it was freed before the watch opened).
+  Both compare with a baseline taken at the latch (the station set, whether another run held
+  ap0), not with what is there when the watch (re)opens, so what turns up in between counts.
+  Both read sysfs and the claim with `std::fs` in the same poll that drained their events, so
+  being dropped inside a `select!` never loses one. Left open: an interface that turns up in
+  the milliseconds between the helper's `iw dev` and the latch is in the baseline, so only an
+  explicit ask lifts that hold.
+- `StartPairing` answers at once and only wakes the check: the code goes out without the group's
   address, and once the group's `ap0` is up the core sends `PairingCodeChanged` with it (core
   CONTEXT.md, "Pairing"), passed on as the signal, so the QR code redraws.
 - Each check names `ap0` (`GROUP_INTERFACE`) to the core while the group's unit is up, `None`
   otherwise; a link whose own end is on it is `wifi_direct`. The hotspot and setup share `ap0`
   and its subnet, never with the group up (a hotspot start removes `ap0`, ending those links
   first). A device linked through the group keeps it wanted.
-- `group_state.rs`: the group script's own state file, `/run/mars-link-group/state.json`
-  (`state` "starting", "on", "waiting" or "error", and `detail`; world-readable, replaced
-  atomically). It is followed with inotify, never polled, and only while the check finds the
-  group's unit up: the watch starts with it and ends (state and detail back to empty) with it. A
-  missing directory is waited for by watching `/run` for its creation. `GroupState() -> (ss)`
-  is `(state, detail)`, both "" while no group runs or the file is unreadable, and
-  `GroupStateChanged()` says to ask again. A group that sits in "error" is how a dead group
-  shows to the person (the shell's Phones & Tablets page).
+- `group_state.rs`: the group's `/run/mars-link-group/state.json` (`state`, `detail`;
+  world-readable, replaced atomically), followed with inotify from each start the check makes
+  (the time taken just before `StartUnit`, so a run that gives up within milliseconds still
+  counts) or from when it first finds the unit up, until the group is unwanted, down or held
+  back. The folder is made at boot (`root/etc/tmpfiles.d/mars-hotspot.conf`) and only emptied,
+  so it is normally watched once (`path_watch.rs`); a watch that can't be set or ends
+  (IN_IGNORED) ends its task, and the next check starts it again from the same start time,
+  warning once per failure and saying when it works again.
+  `GroupState() -> (ss)` is `(state, detail)`, both "" while no group runs or the file is
+  unreadable or another user's; `GroupStateChanged()` says to ask again. "error" is how a dead
+  group shows (the shell's Phones & Tablets page shows the row only then); a held-back group
+  shows the same way (`DEAD_GROUP`), with its reason.
+- `root_state.rs`: the one reader of the helper's state.json (its docstring is the contract)
+  and exit statuses (`GaveUpWith`), for the group and setup. A file whose `user` names someone
+  else reads as nothing. `Going`: "starting", "on", "waiting" or "error" with `detail`, and
+  setup's `stations`. `GaveUp`: "failed" (kept after the unit's cleanup, reason in `detail`,
+  `since` when) written after the reader's `StartUnit`; an older one reads as nothing.
 - `LookNow()` (a person pressed Look again in the shell): the core announces at once (core
   CONTEXT.md, `look_now`), the check runs now, and a running group gets SIGUSR1 through
   systemd's `KillUnit` (polkit lets wheel or the seat user signal their own group unit): the script's
   resume path, which forgets a channel it gave up on and works out the region again.
-- `systemd.rs`: start, stop, signal and "is it up" for system units, shared by the group and setup.
+- `systemd.rs`: start, stop, signal, "is it up", a reference and the last exit for system
+  units, shared by the group and setup.
 - `app_log.rs`: `mars.debug.log` (`{lines: [...]}`) is the app's ring log of how it found and
   joined the group, sent once per link with what is new; each line goes to the journal at info as
   `<device> app: <line>` (at most 200 lines of 300 characters, control characters dropped).

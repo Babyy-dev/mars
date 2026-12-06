@@ -164,7 +164,7 @@ ScrollBox {
     Footer {
         visible: text !== ""
         tone: "danger"
-        text: page.error !== "" ? page.error : page.running && page.st === "error" ? (page.hs.error ?? "Something went wrong") : ""
+        text: page.error !== "" ? page.error : (page.hs.error ?? "")
     }
 
     Grow {
