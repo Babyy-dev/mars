@@ -90,7 +90,7 @@ Nudge {
                 text: key.text
                 size: key.labelSize
                 num: key.isDigit
-                font.family: key.glyphLabel ? Tokens.fontGlyph : Tokens.fontText
+                font.family: key.glyphLabel ? Tokens.glyphFamily(key.text) : Tokens.fontText
                 font.weight: key.isEquals ? Font.Medium : Tokens.weight
                 color: key.isEquals ? Theme.bg : key.on ? Theme.accent : Theme.fg
             }

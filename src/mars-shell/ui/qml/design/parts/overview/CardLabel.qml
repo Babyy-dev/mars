@@ -29,7 +29,7 @@ Item {
         id: words
         anchors.centerIn: parent
         text: label.text
-        font.family: Tokens.isGlyph(label.text) ? Tokens.fontGlyph : Tokens.fontMono
+        font.family: Tokens.isGlyph(label.text) ? Tokens.glyphFamily(label.text) : Tokens.fontMono
         font.pixelSize: Tokens.body
         font.weight: Tokens.weight
         renderType: Text.QtRendering

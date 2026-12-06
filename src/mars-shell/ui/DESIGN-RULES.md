@@ -213,6 +213,9 @@ Where feels.json's `means` and a rule here disagree, `means` wins and this file 
 - Every label is `Txt` with a `role` (figure, display, headline, title, strong, sub/meta, caption,
   header, minor, empty, error/danger, accent, body) or `Glyph`. A panel names what a line is; it
   never sets a pixel size or weight. Sizes are the seven tokens; nothing between them.
+- An icon the Nerd Font lacks (our own mark, a one-colour custom icon) joins Mars Icons
+  (`fonts/marsicons.py`) and is shown with `Glyph`, never as an `Image`. `Image` is for pictures
+  that come at runtime: app icons, album art, wallpapers, thumbnails.
 - Numbers that change or line up use `num` (tabular figures).
 - Colours only from `Theme` roles, and fg/bg with a token alpha (`Theme.alpha(Theme.fg,
   Tokens.selected)`). No hex and no raw alpha in a panel. A new colour need becomes a role or
