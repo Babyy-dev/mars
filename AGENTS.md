@@ -55,10 +55,37 @@ Hyprland (0.57+) is configured in Lua: `hypr/.config/hypr/hyprland.lua` and the 
 
 Other machines get a change only once it is committed and pushed.
 
+## Before changing code
+
+- Under `src/mars-shell/`, read `src/mars-shell/AGENTS.md` first; an agent started at the repo
+  root may not load it. Rust in `core/` follows `core/RUST-RULES.md`, and `ui/` follows
+  `ui/UI-RULES.md` and `ui/DESIGN-RULES.md`.
+- Before touching anything that runs as root or decides who may (`root/`, group membership,
+  polkit, sudoers, udev, daemons and sockets in `packages.txt`, a user process talking to
+  root), read `docs/PRIVILEGE-RULES.md`.
+- After changing a root helper (`root/etc/mars/`), run `tests/root-helpers/run` (under a
+  minute, no root); a helper's new behaviour gets a test there.
+- Skills for work in this repo are in `.agents/skills/`; `./dev-skill-setup.sh` links them
+  for agents that don't read that folder themselves.
+
+## Several sessions share this tree
+
+Other agents and the user edit this working tree at the same time, and the user deploys from
+it whenever they like.
+
+- Never `git stash`, `reset`, `checkout` or `restore` files you didn't change: it takes their
+  work with it.
+- The index is shared too. Stage only your own files, and commit by path
+  (`git commit -- PATH...`), never `git commit -a` or `git add -A`.
+- Builds and test hooks go in a private copy (`src/mars-shell/tools/slot claim LABEL`), never
+  in the shared tree or its build folders, so nothing half-made gets deployed.
+- Subagents don't build. They sweep, review and change code; the session that spawned them
+  builds once per batch, in one slot, and runs the functional and bug checks there. Look and
+  feel is checked by the user on the live desktop, not by agents.
+
 ## Glossary
 
-Each project under `src/` keeps its words in its own `GLOSSARY.md`, listed in the root
+A project's words go in its own `src/<project>/GLOSSARY.md`, listed in the root
 `GLOSSARY-MAP.md`; hard-to-reverse decisions go in `docs/adr/` (or `src/<project>/docs/adr/`).
 Read the ones for the area before working in it, use their terms, and add a term the moment a
-session settles it. Rules: the `domain-modeling` skill in `.agents/skills/`
-(`./dev-skill-setup.sh` links the repo's skills for your agent).
+session settles it. Rules: the `domain-modeling` skill.

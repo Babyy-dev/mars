@@ -112,6 +112,7 @@ skills-lock.json
 # Pi reads skills from .pi/skills: dev-skill-setup.sh links them there
 .pi/
 *.plan.md
+*.tmp.md
 
 # Playwright MCP console logs and page snapshots
 .playwright-mcp/
