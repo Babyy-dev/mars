@@ -20,11 +20,12 @@ QtObject {
 
     property Item owner: null
     property string text
+    property string keys
     property point pointer: Qt.point(0, 0)
     property bool showing: false
     property bool browsing: false
 
-    function hover(item: Item, text: string, px: real, py: real): void {
+    function hover(item: Item, text: string, keys: string, px: real, py: real): void {
         if (!text) {
             leave(item)
             return
@@ -32,11 +33,13 @@ QtObject {
         const same = owner === item
         if (showing && same) {
             tip.text = text
+            tip.keys = keys
             return
         }
         showing = false
         owner = item
         tip.text = text
+        tip.keys = keys
         pointer = isNaN(px) || isNaN(py) ? Qt.point(item.width / 2, item.height / 2) : Qt.point(px, py)
         delay.interval = browsing ? browseMs : hoverMs
         delay.restart()
@@ -99,7 +102,7 @@ QtObject {
 
         GlassFace {
             id: box
-            width: Math.ceil(label.width) + 2 * tip.padX + 2 * hairline
+            width: Math.ceil(label.width + hint.width) + 2 * tip.padX + 2 * hairline
             height: label.implicitHeight + 2 * tip.padY + 2 * hairline
             radius: Tokens.control
             ground: 1
@@ -114,6 +117,17 @@ QtObject {
                 wrapMode: Text.Wrap
                 maximumLineCount: tip.mostLines
                 elide: Text.ElideRight
+            }
+            Txt {
+                id: hint
+                visible: tip.keys !== ""
+                x: label.x + label.width
+                y: label.y + label.implicitHeight - implicitHeight
+                width: visible ? implicitWidth : 0
+                leftPadding: Tokens.controlGap + Tokens.keycapGap
+                text: tip.keys
+                size: Tokens.secondary
+                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
             }
             FontMetrics { id: metrics; font: label.font }
         }

@@ -12,6 +12,7 @@ Nudge {
     property bool filled: false
     property bool turning: false
     property string tip
+    property string tipKeys
     signal clicked()
 
     readonly property real faded: Tokens.quietAlpha
@@ -28,6 +29,7 @@ Nudge {
     }
     Accessible.role: Accessible.Button
     Accessible.name: button.tip
+    Accessible.description: button.tipKeys
     Accessible.onPressAction: if (button.enabled) button.clicked()
     implicitWidth: Tokens.iconButton
     implicitHeight: Tokens.iconButton
@@ -63,6 +65,7 @@ Nudge {
             id: hover
             parent: button.hits
             text: button.tip
+            keys: button.tipKeys
             cursorShape: Qt.PointingHandCursor
         }
         TapHandler {
