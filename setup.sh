@@ -71,6 +71,11 @@ problem() {
   echo "setup.sh: $1${2:+ ($2)}" >&2
   notifier_up && notify-send -a Setup -u critical "setup.sh: $1" "$2"
 }
+notice() {
+  echo "setup.sh: $1: $2" >&2
+  notifier_up && notify-send -a Setup -u critical "$1" "$2"
+  return 0
+}
 step "Checking what changed"
 
 # projects/ is src/ now (2026-11-14). A pull moves the code, and leaves behind what git
@@ -178,12 +183,12 @@ if [ $system_half = 1 ]; then
     126|127) problem "skipped system changes" "$pending" ;;
     *) problem "system changes failed" "see ${XDG_CACHE_HOME:-~/.cache}/mars-setup-root.log" ;;
   esac
-  [ "$(pacman -Q hyprland 2>/dev/null)" != "$hypr_before" ] &&
-    notify-send -u critical "Hyprland was updated" "Log out and back in: the plugins are built for the new version."
+  [ -n "$hypr_before" ] && [ "$(pacman -Q hyprland 2>/dev/null)" != "$hypr_before" ] &&
+    notice "Hyprland was updated" "Log out and back in: the plugins are built for the new version."
   step "Linking configs and restarting what changed"
 fi
 id -nG "$USER" | tr ' ' '\n' | grep -qx input && ! id -nG | tr ' ' '\n' | grep -qx input &&
-  notify-send -u critical "Log out and back in" "Touchpad gestures and key sounds need the input group, which this login started without."
+  notice "Log out and back in" "Touchpad gestures and key sounds need the input group, which this login started without."
 # Once every AUR package is installed, what makepkg downloaded and made goes (5 GB for
 # Proton); the clones stay for the next update
 if [ ${#aur_todo[@]} -eq 0 ] || pacman -T "${aur_todo[@]}" >/dev/null; then
@@ -195,12 +200,12 @@ fi
 # Render the chosen theme scheme first: the configs stowed below import its output.
 if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
   echo "$err" >&2
-  notify-send -u critical "setup.sh aborted" "$err"
+  notifier_up && notify-send -a Setup -u critical "setup.sh aborted" "$err"
   exit 1
 fi
 # GTK's interface fonts follow the chosen fonts (the fontconfig file is in the render above)
 if ! err=$(./mars/.local/share/mars/bin/mars-theme gsettings 2>&1 >/dev/null); then
-  notify-send "setup.sh: GTK fonts not set" "$err"
+  problem "GTK fonts not set" "$err"
 fi
 
 # The session's variables (uwsm/env, PATH aside) as NAME=VALUE lines, shell-quoted
