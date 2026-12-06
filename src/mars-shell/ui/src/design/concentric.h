@@ -2,10 +2,13 @@
 
 #include <QMetaObject>
 #include <QObject>
+#include <QPointer>
 #include <QQuickItem>
+#include <QRectF>
 #include <QtQml/qqmlregistration.h>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 class Concentric : public QObject
@@ -33,6 +36,8 @@ public:
     void setRadius(qreal radius);
     qreal minimum() const { return m_minimum; }
     void setMinimum(qreal minimum);
+    QRectF bounds() const;
+    void setBounds(const QRectF &bounds);
     qreal topLeft() const { return m_corners[TopLeft]; }
     qreal topRight() const { return m_corners[TopRight]; }
     qreal bottomRight() const { return m_corners[BottomRight]; }
@@ -44,6 +49,7 @@ public:
 Q_SIGNALS:
     void radiusChanged();
     void minimumChanged();
+    void boundsChanged();
     void cornersChanged();
 
 private:
@@ -61,8 +67,9 @@ private:
     void link(const Sender *sender, Signal signal, void (Concentric::*slot)());
 
     QQuickItem *m_item;
-    Concentric *m_container = nullptr;
+    QPointer<Concentric> m_container;
     std::vector<QMetaObject::Connection> m_links;
+    std::optional<QRectF> m_bounds;
     qreal m_radius = -1;
     qreal m_minimum = -1;
     Radii m_corners{};
