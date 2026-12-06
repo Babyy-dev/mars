@@ -55,8 +55,9 @@ QtObject {
 
     function spreadOut(gesture: int): void {
         take(gesture, 0)
-        const card = state.refresh(gesture) === PinchState.Current ? stage.hit(state.from.x, state.from.y) : null
-        into = card ? card.num : overview.model.active
+        const current = state.refresh(gesture) === PinchState.Current
+        const card = current && overview.pointed ? stage.hit(state.from.x, state.from.y) : null
+        into = card ? card.num : overview.selected !== -1 ? overview.selected : overview.model.active
         overview.zoomWs = into
         overview.pinching = true
     }

@@ -1,8 +1,9 @@
 # mars-pinch
 
 Pinch four or five fingers in on the touchpad and the desktop shrinks, under your fingers,
-into its card in the workspace overview. Spread them with the overview open and the card under
-the pointer grows back into the screen.
+into its card in the workspace overview. Spread them with the overview open and the card
+pointed at grows back into the screen: the one under the pointer once it has been moved, until
+then the one the overview was opened from.
 
 How it behaves:
 - **Starts on the first touchpad frame.** The plugin draws the start itself, from the live
@@ -23,7 +24,7 @@ How it behaves:
   The speed is the zoom's over the last 70 ms. A pinch libinput cancels goes back. Opening takes
   up to 260 ms and going back up to 240 ms (ease-out quart, shorter the less there is to go).
 - **Spreading in.** With the overview open, spreading four or five fingers zooms into the card
-  under the pointer (the shell draws it; the plugin only reads the fingers). Let go past 35% of
+  pointed at (the shell picks and draws it; the plugin only reads the fingers). Let go past 35% of
   the way, or spread out fast, and that workspace opens; otherwise the overview stays.
 - **Only four and five fingers.** Two- and three-finger pinches reach apps and Hyprland as
   before. Four- and five-finger ones never do while it is on. The four-finger swipe up still

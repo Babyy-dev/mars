@@ -10,8 +10,16 @@ MouseArea {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
 
+    function seenAt(x: real, y: real): void {
+        const rest = overview.pointerRest
+        if (!rest)
+            overview.pointerRest = Qt.point(x, y)
+        else if (Math.hypot(x - rest.x, y - rest.y) > Tokens.overviewPointedPx)
+            overview.pointed = true
+    }
+
     function hoverAt(x: real, y: real): void {
-        if (!overview.interactive)
+        if (!overview.interactive || !overview.pointed)
             return
         const found = scene.hit(x, y)
         overview.hover = found ? found.num : -1
@@ -40,6 +48,7 @@ MouseArea {
     }
 
     onPositionChanged: mouse => {
+        seenAt(mouse.x, mouse.y)
         if (!scene.press) {
             hoverAt(mouse.x, mouse.y)
             return

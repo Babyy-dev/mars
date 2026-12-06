@@ -684,6 +684,7 @@ QtObject {
     readonly property int overviewLiveFps: 30
     readonly property int overviewOthersFps: 10
     readonly property int overviewDragPx: 8
+    readonly property int overviewPointedPx: 18
     readonly property int overviewMovedReadMs: 120
     readonly property real overviewTravelMm: 30
     readonly property real overviewFlickMmS: 100

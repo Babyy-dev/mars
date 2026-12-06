@@ -13,6 +13,8 @@ LayerSurface {
     property int hover: -1
     property string hoverWindow: ""
     property int selected: -1
+    property var pointerRest: null
+    property bool pointed: false
     property string swipe: ""
     property string arrival: ""
     property string asked: ""
@@ -44,6 +46,8 @@ LayerSurface {
         hover = -1
         hoverWindow = ""
         selected = -1
+        pointerRest = null
+        pointed = false
         arrival = ""
         camera.jump(0)
         Core.call("hypr.overview", { monitor: asked }, (ok, model) => {

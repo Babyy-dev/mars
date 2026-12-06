@@ -79,10 +79,19 @@ moves in one write (its touchpad thread drains a backlog when the machine is bus
 move seen of a swipe stands for its begin. An `end` with no move seen before it is the snapshot
 a new subscription gets, never a swipe to act on.
 
+## Pointing
+
+The pointer lies wherever it was when the overview opened, so the card under it means nothing
+until the pointer is moved on purpose. `Overview.pointed` turns true once it is more than
+`Tokens.overviewPointedPx` from where it was first seen after opening (`pointerRest`); fingers
+landing for a gesture nudge it by a few pixels, less than that. Until then no card is
+highlighted, and a spread goes back into the keyboard's pick or the workspace the overview was
+opened from. A click acts where it lands either way.
+
 ## Pinch
 
 `OverviewPinch`: four or five fingers pinched in shrink the desktop into the overview, a spread
-with it open zooms into the card under the pointer. The `mars-pinch` Hyprland plugin
+with it open zooms into the card pointed at (below). The `mars-pinch` Hyprland plugin
 (`src/hypr/plugins/mars-pinch`) reads the fingers and draws the start; core's `hypr.pinch`
 topic says only when a gesture starts and lifts (`serial`, `kind`, `monitor`, `down`).
 Everything else is in the plugin's shared memory, read through `PinchState` (src/overview).
