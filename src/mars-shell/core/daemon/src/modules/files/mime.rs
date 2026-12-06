@@ -7,6 +7,7 @@ use crate::util::desktop;
 pub(crate) const FOLDER: &str = "inode/directory";
 pub(super) const BROKEN_LINK: &str = "inode/symlink";
 pub(super) const UNKNOWN: &str = "application/octet-stream";
+pub(super) const MARKDOWN: &str = "text/markdown";
 const NO_GLOBS: &str = "__NOGLOBS__";
 
 #[derive(Clone, Copy)]
@@ -318,7 +319,7 @@ const ARCHIVES: &[&str] = &[
     "application/x-lzma",
     "application/x-compress",
 ];
-const TEXTS: &[&str] = &["text/plain", "text/markdown"];
+const TEXTS: &[&str] = &["text/plain", MARKDOWN];
 
 impl Kind {
     fn of(lineage: &[&str]) -> Kind {
