@@ -14,6 +14,7 @@
 
 #include "corehandle.h"
 #include "qwayland-xdg-activation-v1.h"
+#include "shell.h"
 
 using namespace Qt::StringLiterals;
 
@@ -73,7 +74,10 @@ void withActivationToken(const std::function<void(const QString &)> &use)
         use({});
         return;
     }
-    auto *request = new TokenRequest(Activation::get()->get_activation_token(), use);
+    auto *request =
+        new TokenRequest(Activation::get()->get_activation_token(), [use](const QString &token) {
+            Shell::instance()->afterLeavingLayersReleaseKeyboard([use, token] { use(token); });
+        });
     request->set_serial(wayland->lastInputSerial(), wayland->lastInputSeat());
     if (::wl_surface *surface = lastInputSurface())
         request->set_surface(surface);

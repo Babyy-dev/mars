@@ -37,6 +37,7 @@ class LayerSurface : public SurfaceItems, public QQmlParserStatus
     Q_PROPERTY(int implicitWidth READ implicitWidth WRITE setImplicitWidth NOTIFY implicitSizeChanged)
     Q_PROPERTY(int implicitHeight READ implicitHeight WRITE setImplicitHeight NOTIFY implicitSizeChanged)
     Q_PROPERTY(Keyboard keyboard READ keyboard WRITE setKeyboard NOTIFY configChanged)
+    Q_PROPERTY(bool leaving READ leaving WRITE setLeaving NOTIFY leavingChanged)
     Q_PROPERTY(QString output READ output WRITE setOutput NOTIFY outputChanged)
     Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged)
     Q_PROPERTY(bool inputTransparent READ inputTransparent WRITE setInputTransparent NOTIFY configChanged)
@@ -80,6 +81,10 @@ public:
     void setImplicitHeight(int h);
     Keyboard keyboard() const { return m_keyboard; }
     void setKeyboard(Keyboard k);
+    bool leaving() const { return m_leaving; }
+    void setLeaving(bool leaving);
+    void releaseKeyboardIfLeaving();
+    bool holdsKeyboardWhileLeaving() const { return m_holdsKeyboardWhileLeaving; }
     QString output() const { return m_output; }
     void setOutput(const QString &o);
     bool shown() const { return m_shown; }
@@ -107,6 +112,7 @@ public:
 
 Q_SIGNALS:
     void configChanged();
+    void leavingChanged();
     void marginsChanged();
     void implicitSizeChanged();
     void outputChanged();
@@ -131,6 +137,7 @@ private:
     void followInput();
     std::optional<QRegion> inputRegion() const;
     void keyboardArrived();
+    void updateHoldsKeyboardWhileLeaving();
 
     QString m_name, m_output;
     Layer m_layer = Overlay;
@@ -140,6 +147,9 @@ private:
     QSize m_size;
     Keyboard m_keyboard = KeyboardNone;
     bool m_takingKeyboard = false;
+    bool m_leaving = false;
+    bool m_keyboardReleased = false;
+    bool m_holdsKeyboardWhileLeaving = false;
     bool m_keepWindow = false;
     bool m_lowLatency = false;
     bool m_shown = false, m_inputTransparent = false, m_complete = false, m_swapped = false;

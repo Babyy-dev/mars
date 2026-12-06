@@ -290,6 +290,23 @@ void Shell::removeSurface(LayerSurface *surface)
     m_surfaces.remove(surface);
 }
 
+void Shell::afterLeavingLayersReleaseKeyboard(const std::function<void()> &then)
+{
+    for (LayerSurface *surface : std::as_const(m_surfaces))
+        surface->releaseKeyboardIfLeaving();
+    if (std::ranges::none_of(m_surfaces, &LayerSurface::holdsKeyboardWhileLeaving)) {
+        then();
+        return;
+    }
+    connect(this, &Shell::leavingLayersReleasedKeyboard, this, then, Qt::SingleShotConnection);
+}
+
+void Shell::leavingLayerLostKeyboard()
+{
+    if (std::ranges::none_of(m_surfaces, &LayerSurface::holdsKeyboardWhileLeaving))
+        Q_EMIT leavingLayersReleasedKeyboard();
+}
+
 void Shell::forwardKey(QQuickItem *target, QObject *event)
 {
     if (!target || !event)

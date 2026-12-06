@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 class KeptSelection;
 class LayerSurface;
@@ -98,6 +99,8 @@ public:
 
     void addSurface(LayerSurface *surface);
     void removeSurface(LayerSurface *surface);
+    void afterLeavingLayersReleaseKeyboard(const std::function<void()> &then);
+    void leavingLayerLostKeyboard();
     QString namespacePrefix() const { return QStringLiteral("mars-"); }
 
 Q_SIGNALS:
@@ -106,6 +109,7 @@ Q_SIGNALS:
     void shownChanged();
     void barVisibleChanged();
     void requested(const QString &verb, const QString &panel, const QStringList &args);
+    void leavingLayersReleasedKeyboard();
 
 private:
     explicit Shell(QObject *parent = nullptr);

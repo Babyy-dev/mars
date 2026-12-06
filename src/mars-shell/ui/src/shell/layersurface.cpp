@@ -4,6 +4,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScreen>
+#include <utility>
 
 #include "backgroundeffect.h"
 #include "framepacer.h"
@@ -48,6 +49,32 @@ void LayerSurface::setKeyboard(Keyboard k)
     if (k == KeyboardNone)
         m_takingKeyboard = false;
     setConfig(m_keyboard, k);
+}
+
+void LayerSurface::setLeaving(bool leaving)
+{
+    if (leaving == m_leaving)
+        return;
+    m_leaving = leaving;
+    if (!leaving && std::exchange(m_keyboardReleased, false))
+        configure();
+    updateHoldsKeyboardWhileLeaving();
+    Q_EMIT leavingChanged();
+}
+
+void LayerSurface::releaseKeyboardIfLeaving()
+{
+    if (!m_leaving || m_keyboardReleased)
+        return;
+    m_keyboardReleased = true;
+    configure();
+}
+
+void LayerSurface::updateHoldsKeyboardWhileLeaving()
+{
+    const bool holds = m_leaving && m_window && m_window->isActive();
+    if (std::exchange(m_holdsKeyboardWhileLeaving, holds) && !holds)
+        Shell::instance()->leavingLayerLostKeyboard();
 }
 
 void LayerSurface::takeKeyboard()
@@ -318,6 +345,8 @@ void LayerSurface::createWindow()
     connect(m_window, &QQuickWindow::frameSwapped, this, &LayerSurface::followInput,
             Qt::QueuedConnection);
     connect(m_window, &QWindow::activeChanged, this, &LayerSurface::keyboardArrived);
+    connect(m_window, &QWindow::activeChanged, this,
+            &LayerSurface::updateHoldsKeyboardWhileLeaving);
     FrameTiming::attach(m_window, m_name);
     FrameClock::attach(m_window);
     FramePacer::attachIf(m_window,
@@ -341,11 +370,13 @@ void LayerSurface::destroyWindow()
     QQuickWindow *window = std::exchange(m_window, nullptr);
     m_layerWin = nullptr;
     m_takingKeyboard = false;
+    m_keyboardReleased = false;
     m_screen = nullptr;
     m_target = nullptr;
     delete window;
     contentItem()->setSize(QSizeF(width(), height()));
     Shell::instance()->scheduleTrim();
+    updateHoldsKeyboardWhileLeaving();
     Q_EMIT windowChanged();
     Q_EMIT sizeChanged();
 }
@@ -360,7 +391,8 @@ void LayerSurface::configure()
     m_layerWin->setMargins(m_margins);
     m_layerWin->setExclusiveZone(m_zone);
     const Keyboard asked = m_takingKeyboard ? KeyboardExclusive : m_keyboard;
-    const Keyboard keyboard = Shell::instance()->dev() ? KeyboardNone : asked;
+    const Keyboard keyboard =
+        Shell::instance()->dev() || m_keyboardReleased ? KeyboardNone : asked;
     m_layerWin->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivity(keyboard));
     m_layerWin->setActivateOnShow(false);
     m_layerWin->setCloseOnDismissed(false);

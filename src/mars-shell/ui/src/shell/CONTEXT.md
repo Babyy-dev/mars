@@ -130,6 +130,23 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   icon, the peek's "Open Inbox"), so no toplevel of ours holds focus for Qt to source a serial
   from, and the request is dropped. The token carries the triggering click's serial, so an open
   always brings the window forward, even when reopening.
+- Hyprland refuses to focus any window while a layer surface holds the keyboard exclusively, and
+  uses the token up doing so. A popover stays mapped, and exclusive, while it animates closed,
+  so it is `leaving` from the moment it starts to close, and a token is handed to its user
+  (`activateWindow`, `Launch.call`) only after every leaving surface has let the keyboard go
+  (`Shell::afterLeavingLayersReleaseKeyboard`): each is asked for no keyboard, and the token
+  waits for the keyboard leave. Hyprland sends that leave in the same step that takes the
+  layer off its exclusive list and refocuses the last window, so whatever the token activates
+  comes after both. The wait ends with the leave, the unmap or a reopen, so it can't outlive
+  the close.
+- Waiting for the leave, not sending the change and going on: the change takes effect with the
+  surface's next commit, and Hyprland holds a surface's commits behind an earlier one whose
+  buffer is still being drawn, while a token's answer is back within a millisecond.
+- Only when a token is handed out, not on every close: a leaving popover that let the keyboard
+  go at once would send it to the window underneath for a frame or two each time one panel
+  replaces another. When the token arrives, not when it is asked for: callers close their panel
+  before or after the call in the same turn, and the answer comes after both. A panel that
+  closes only in the call's reply (the launcher) is still open then and keeps the keyboard.
 
 ## Frame pacing (FramePacer)
 

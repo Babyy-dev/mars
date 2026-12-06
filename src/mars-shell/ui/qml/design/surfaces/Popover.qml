@@ -29,6 +29,7 @@ LayerSurface {
     anchors: LayerSurface.AnchorTop | LayerSurface.AnchorBottom | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
     exclusiveZone: -1
     keyboard: LayerSurface.KeyboardExclusive
+    leaving: !isOpen
 
     function toggle(a: var): void { isOpen ? close() : open(a) }
     function open(a: var): void {
