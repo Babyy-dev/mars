@@ -41,6 +41,11 @@ name = "store-images"
 folder = "mars/store/images"
 max_megabytes = 250
 
+[[job]]
+name = "pointers"
+folder = "mars/pointers"
+max_age_days = 7
+
 [[unused_file]]
 name = "depth-model"
 folder = "mars/models"
