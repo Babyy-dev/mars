@@ -2,7 +2,7 @@
 
 `vpn` (INTERFACE 3.15) is mars-vpn: what the VPN is doing and how the bar and the
 panel show it, the panel's and the CLI's verbs, and the background half that keeps the
-tunnel up. `model.rs` is pure: `Files` is everything read at
+tunnel up. `model/` is pure: `Files` is everything read at
 one moment, `now` the clock. Golden-tested by `goldens/vpn.jsonl`.
 
 ## What it reads
@@ -19,6 +19,9 @@ one moment, `now` the clock. Golden-tested by `goldens/vpn.jsonl`.
 - `/run/mars-vpn/lan`: there while Local Network is in effect.
 - `/etc/mars/vpn-helper`: present means the helper is set up; missing gives NO_HELPER.
 - All system paths sit under `MARS_SYSROOT` (default `/`); tests point it at a made-up tree.
+  A release build ignores `MARS_SYSROOT` and always uses `/`, because `helper` is a `pkexec`
+  target: the user's own service environment is writable, so honouring it in production would
+  let a local process redirect the root prompt at a binary of its choosing.
 
 Reading runs no wg, ip, nft, systemctl, journalctl, pkexec or network; only the acting verbs
 and the keeper run programs (below).
@@ -71,13 +74,19 @@ password never stands as `error`.
 ## Local Network
 
 While it's on, local addresses (other subnets behind the router, link-local, multicast: the
-ranges in `root/etc/mars/vpn-lib.sh`, which the kill switch lets through too) skip a tunnel
-that carries everything. The root side is `/etc/mars/vpn-lan` (its header says how):
-`mars-vpn-lan.service` is the switch, and a wg-quick@ drop-in redoes the routes after every
-tunnel start and stop, so a tunnel brought up by anything gets them. Core only starts and stops
-the unit: `vpn.lan` (saved as `lan`, on unless false) and the keeper's start (the unit is gone
-after a reboot, the setting isn't). The panel's `lan` is the unit's mark
+ranges in `root/etc/mars/vpn-lib.sh`) skip a tunnel that carries everything. The root side is
+`/etc/mars/vpn-lan` (its header says how): `mars-vpn-lan.service` is the switch, and a wg-quick@
+drop-in redoes the routes after every tunnel start and stop, so a tunnel brought up by anything
+gets them. Core only starts and stops the unit: `vpn.lan` (saved as `lan`, on unless false) and
+the keeper's start (the unit is gone after a reboot, the setting isn't); `set_lan` also reloads
+any active kill switch so it picks up the new mode at once. The panel's `lan` is the unit's mark
 (`/run/mars-vpn/lan`), so it reads Off while the unit isn't installed or failed.
+
+- The kill switch reads the same mark: while Local Network is on it lets the lan4/lan6 ranges
+  through (as they go around the tunnel anyway); while it's off, or the mark can't be read, it
+  allows only the attached subnet and rejects the other private ranges. Either way it rejects
+  DNS and LLMNR (ports 53, 5355) to any local address except the profile's own DNS servers, so
+  a down tunnel never leaks a lookup to the router's resolver.
 
 - The attached subnet always skipped wg-quick's tunnel (its route in main wins over the
   tunnel's default); the switch adds the rest. Off is how it always was.

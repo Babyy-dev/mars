@@ -410,7 +410,11 @@ fn local_network_starts_and_stops_its_unit(world: &World, core: &Core, c: &mut C
     act(c, "vpn.lan", json!({"on": true})).unwrap();
     assert_eq!(world.vpn_json()["lan"], true);
     lan_shown(true);
-    assert_eq!(world.calls_since(before), [lan("stop"), lan("start")]);
+    let listed = LIST_KILLSWITCHES.to_string();
+    assert_eq!(
+        world.calls_since(before),
+        [lan("stop"), listed.clone(), lan("start"), listed]
+    );
 
     fs::write(world.bin().join("deny"), "").unwrap();
     assert_eq!(

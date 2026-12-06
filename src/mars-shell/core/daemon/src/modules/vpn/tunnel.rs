@@ -67,7 +67,7 @@ pub(super) fn raise_killswitch(name: &str) -> Result<(), VpnError> {
     systemctl("reload-or-restart", &[killswitch_unit(name)])
 }
 
-pub(super) fn lower_killswitches(keep: Option<&str>) -> Result<(), VpnError> {
+fn active_killswitches() -> io::Result<Vec<String>> {
     let listing = run(
         "systemctl",
         &[
@@ -78,14 +78,24 @@ pub(super) fn lower_killswitches(keep: Option<&str>) -> Result<(), VpnError> {
             "mars-vpn-killswitch@*.service",
         ],
     )?;
-    let kept = keep.map(killswitch_unit);
-    let units: Vec<String> = String::from_utf8_lossy(&listing.stdout)
+    Ok(String::from_utf8_lossy(&listing.stdout)
         .lines()
         .filter_map(|line| line.split_whitespace().next())
-        .filter(|unit| kept.as_deref() != Some(*unit))
         .map(String::from)
+        .collect())
+}
+
+pub(super) fn lower_killswitches(keep: Option<&str>) -> Result<(), VpnError> {
+    let kept = keep.map(killswitch_unit);
+    let units: Vec<String> = active_killswitches()?
+        .into_iter()
+        .filter(|unit| kept.as_deref() != Some(unit.as_str()))
         .collect();
     systemctl("stop", &units)
+}
+
+pub(super) fn reload_killswitches() -> Result<(), VpnError> {
+    systemctl("reload-or-restart", &active_killswitches()?)
 }
 
 pub(super) fn switch_lan(on: bool) -> Result<(), VpnError> {
@@ -303,6 +313,7 @@ pub(super) fn set_auto(paths: &Paths, on: bool) -> Result<(), VpnError> {
 
 pub(super) fn set_lan(paths: &Paths, on: bool) -> Result<(), VpnError> {
     switch_lan(on)?;
+    log_if_failed(reload_killswitches());
     save(paths, vec![("lan", on.into())])
 }
 
