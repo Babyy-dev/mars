@@ -69,7 +69,7 @@ Hyprland keeps the already-loaded copy. Run:
 
 New files:
 - `src/hypr/plugins/mars-press/` (this folder)
-- `hypr/.config/hypr/mars-press.lua` (plus its stow symlink `~/.config/hypr/mars-press.lua`)
+- `hypr/.config/hypr/mars-press.lua`
 - `~/.local/share/mars/plugins/mars-press.so` (the built plugin). That folder is stowed, so it
   lands in `mars/.local/share/mars/plugins/` in the repo, git-ignored
 
@@ -92,4 +92,4 @@ The Settings switch lives in Settings > Pointer, while its setting is a Windows 
   its `press*` properties; the press words of "Pointer" in `ui/qml/settings/CONTEXT.md`
 
 To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland
-unloads the plugin) and `rm ~/.config/hypr/mars-press.lua` if the symlink remains.
+unloads the plugin).

@@ -5,7 +5,7 @@ Settings > Keyboard & Mouse (core/INTERFACE.md 3.1i2). Facts the code can't show
 - The topic is what Hyprland has (`getoption`), not what settings.toml says: input.lua decides
   the defaults and the system's keyboard when `[input]` has no layout, and reading it back from
   Hyprland keeps that in one place. So a change is written, then the Lua file of each part it
-  touches is run again (`eval dofile`, `socket::config_file_runs_again`), then the topic is asked
+  touches is run again (`mars_run_again` in hyprland.lua, through `socket::config_file_runs_again`), then the topic is asked
   again.
 - Two parts: hypr/input.lua the keymap (kb_* only), hypr/input-feel.lua key repeat, the pointer
   and the touchpad. Only a layout, switch key or Caps Lock change runs input.lua: setting the

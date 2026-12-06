@@ -398,8 +398,8 @@ Settings > Windows: spacing, focus follows the pointer, the mars-press dent, the
 throw and how far it carries; also the mars-shake switch Settings > Pointer shows, whose choice
 stays the `shake-off` state file the plugin's Lua and the `mars-shake` script read. The choices live in settings.toml because Hyprland's Lua reads
 them there at each config load (hypr/.config/hypr/window-choices.lua, through
-mars-settings.lua's line reader). To apply a change core runs that same file again with `eval
-dofile`, so the Lua is the only place that knows a spacing's pixels, a carry's seconds or an
+mars-settings.lua's line reader). To apply a change core runs that same file again (`mars_run_again`
+in hyprland.lua), so the Lua is the only place that knows a spacing's pixels, a carry's seconds or an
 option's name; core knows the choice names, and reads the gaps and the carry back from Hyprland
 for the state.
 

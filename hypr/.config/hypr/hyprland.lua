@@ -1,22 +1,43 @@
--- Hyprland 0.57+ reads only Lua (hypridle keeps its .conf).
+-- Mars's Hyprland settings (Hyprland 0.57+ reads only Lua; hypridle keeps its .conf). Hyprland
+-- loads them from ~/.config/hypr/hyprland.lua, which only requires this file (setup.sh writes
+-- it); the rest of ~/.config/hypr is the machine's and the user's, and updates never touch it.
 -- Each part lives in its own file next to this one. source() runs a file the way
 -- hyprlang's source= did: a broken file lands in the error bar, and the rest still loads.
 -- It goes through require, not dofile: Hyprland reloads on save only the files it saw required.
 
-local dir = os.getenv("HOME") .. "/.config/hypr/"
+mars_hypr_dir = debug.getinfo(1, "S").source:match("^@(.*/)")
+local config_home = os.getenv("XDG_CONFIG_HOME") or ""
+if config_home == "" then
+    config_home = os.getenv("HOME") .. "/.config"
+end
+local user_dir = config_home .. "/hypr/"
 local errors = {}
 
-function source(name)
-    local ok, err = pcall(require, dir .. name)
+local function run(path)
+    local ok, err = pcall(require, path)
     if not ok then
         errors[#errors + 1] = tostring(err)
     end
 end
 
+function source(name)
+    run(mars_hypr_dir .. name)
+end
+
+-- a file of the user's, if there is one
+local function source_users(name)
+    local file = io.open(user_dir .. name .. ".lua")
+    if file then
+        file:close()
+        run(user_dir .. name)
+    end
+end
+
 -- auto-HDR off
 source("hdr")
--- per machine, not in git: Settings > Arrangement writes it, setup.sh starts new machines on a default
-source("monitors")
+-- the machine's screens: Settings > Arrangement writes it; without one, each screen at its
+-- preferred mode
+source_users("monitors")
 source("input")
 source("input-feel")
 -- before the bindings: lets the launcher find a binding by what it does, and run it
@@ -70,11 +91,16 @@ source("mars-caret")
 -- hl.permission({ binary = "/usr/(bin|local/bin)/hyprpm", type = "plugin", mode = "allow" })
 
 
--- Per-device config, see https://wiki.hypr.land/configuring/core/devices/
-hl.device({
-    name = "lenovo-bluetooth-mouse",
-    sensitivity = 1.0, -- the maximum (hyprlang took 1.5 and clamped it)
-})
+-- last: the user's own lines, so they win
+source_users("user")
+
+-- Runs one of the files above again (a Settings change in mars-core, new colours from
+-- mars-theme and setup.sh: hyprctl eval). A reload would too, but it also applies the monitors
+-- again, and the screens can blink. user.lua isn't run again: its binds and hl.on handlers
+-- would be added a second time.
+function mars_run_again(file)
+    dofile(mars_hypr_dir .. file)
+end
 
 if #errors > 0 then
     error(table.concat(errors, "\n"), 0)

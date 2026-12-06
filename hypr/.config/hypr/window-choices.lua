@@ -1,6 +1,6 @@
 -- Settings > Windows. mars-core runs this file again (hyprctl eval dofile) after each change,
 -- so a choice applies at once; at load it keeps them across reloads and logins.
-local chosen = dofile(os.getenv("HOME") .. "/.config/hypr/mars-settings.lua")("windows")
+local chosen = dofile(mars_hypr_dir .. "mars-settings.lua")("windows")
 
 local spacings = {
     none = { inner = 0, outer = 0 },

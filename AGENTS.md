@@ -39,9 +39,14 @@ Every machine that runs this repo gets each change by **`git pull` + SUPER+SHIFT
   (`feature_off FEATURE ||` for a switchable one) and listed under its feature's `units` in
   `features.toml`, so Settings > Activity can switch it. Not `hl.exec_cmd`: that is only for
   what needs Hyprland's own process or runs once per login (`autostart.lua`).
-- **Per-machine files stay untracked**: `hypr/.config/hypr/monitors.lua`.
-  Anything else that must differ per machine works the same way: gitignore it, and
-  have `setup.sh` create a default.
+- **Mars's defaults vs the machine's and the user's files.** The repo holds only Mars's
+  defaults; an update never writes into a user's file. Hyprland's settings are read in place
+  from `~/.local/share/mars/config/hypr` (linked by `setup.sh` to `hypr/.config/hypr`):
+  Hyprland through `~/.config/hypr/hyprland.lua`, a file that only requires them, and hypridle
+  through its unit's drop-in (`--config`). What is the machine's or the user's is a real file in
+  `~/.config/hypr` (`monitors.lua`, `idle-steps.conf`, `user.lua`, loaded last), created by
+  `setup.sh` when missing, never a file in the repo. A part that runs again from outside
+  Hyprland goes through `hyprctl eval 'mars_run_again([[NAME.lua]])'`.
 - **Generated files** (mars-theme output, caches) → gitignored, never committed.
 - **Plans, progress logs, scratch notes** → `NAME.plan.md` (`.gitignore` skips `*.plan.md`),
   never a plain `.md`. When the work ships, move what is still true of the code into its

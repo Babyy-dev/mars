@@ -3,7 +3,7 @@
 -- eval dofile) after a keymap change, so a choice applies at once; running it resets the active
 -- layout, so it holds the keymap only. Without them the keyboard is the system's. Key repeat and
 -- the pointer are input-feel.lua's.
-local chosen = dofile(os.getenv("HOME") .. "/.config/hypr/mars-settings.lua")("input")
+local chosen = dofile(mars_hypr_dir .. "mars-settings.lua")("input")
 
 local function read_lines(path, each)
     local file = io.open(path)

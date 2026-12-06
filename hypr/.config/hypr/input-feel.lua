@@ -3,7 +3,7 @@
 -- by Settings > Keyboard & Mouse. mars-core runs this file again (hyprctl eval dofile) after such a
 -- change, so a choice applies at once. It never sets the keymap: that is input.lua's, and setting
 -- it again would reset the active layout. Without a choice the pointer speed is libinput's.
-local chosen = dofile(os.getenv("HOME") .. "/.config/hypr/mars-settings.lua")("input")
+local chosen = dofile(mars_hypr_dir .. "mars-settings.lua")("input")
 
 -- mars-core reads these back, so Settings shows a speed against the one this file starts from
 mars_input_defaults = {

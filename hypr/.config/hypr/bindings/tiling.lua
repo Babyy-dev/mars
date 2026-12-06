@@ -29,7 +29,7 @@ end
 -- names the number the bar shows; an id names the digit on the key, so it never moves. mars-core
 -- runs this again after a change (hyprctl eval): binding an id again replaces what it bound before.
 function mars_bind_workspace_keys()
-    local from_one = dofile(os.getenv("HOME") .. "/.config/hypr/mars-settings.lua")("bar").numbering == "from_one"
+    local from_one = dofile(mars_hypr_dir .. "mars-settings.lua")("bar").numbering == "from_one"
     mars_bind_group("Workspaces")
     local digits = from_one and { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 } or { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }
     for _, digit in ipairs(digits) do
