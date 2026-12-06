@@ -86,7 +86,7 @@ QtObject {
         const span = Shell.iconSpan(output, "calendar")
         if (span.width === undefined)
             return Qt.rect(0, 0, 0, 0)
-        const right = span.left + span.width - Tokens.barClockInset
+        const right = span.left + span.width - Tokens.barTextInset
         return Qt.rect(right - barText.advanceWidth, (Tokens.barHeight - Tokens.barModuleHeight) / 2,
                        barDigits.advanceWidth, Tokens.barModuleHeight)
     }
@@ -201,7 +201,7 @@ QtObject {
 
     property TextMetrics barDigits: TextMetrics {
         font.family: Tokens.fontText
-        font.pixelSize: Tokens.secondary
+        font.pixelSize: Tokens.barText
         font.weight: Tokens.weight
         font.features: { "tnum": 1 }
         text: Clock.format(Format.clockPattern, Clock.minute)

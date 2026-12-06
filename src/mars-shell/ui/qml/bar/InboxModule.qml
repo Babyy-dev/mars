@@ -11,7 +11,6 @@ Reveal {
     readonly property real newMessagePop: 0.72
     property int shownUnread: 0
 
-    slideRight: false
     keepRoom: false
     open: !!view.on
     onUnreadChanged: {
@@ -23,7 +22,6 @@ Reveal {
     BarModule {
         id: inboxModule
         status: false
-        padding: 2
         iconShown: reveal.revealed
         glyph: reveal.view.glyph ?? Tokens.glyphInbox
         tooltip: reveal.view.tooltip ?? ""

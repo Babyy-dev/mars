@@ -5,33 +5,21 @@ Item {
     id: clock
 
     property bool iconShown: true
-    readonly property real inset: Tokens.barClockInset
+    readonly property real inset: Tokens.barTextInset
 
-    width: clockRow.implicitWidth + 2 * inset
+    width: clockLine.implicitWidth + 2 * inset
     height: Tokens.barModuleHeight
 
     Tint {
         anchors.fill: parent
-        radius: Tokens.small
+        Concentric.minimum: Tokens.small
         level: clockMouse.containsMouse ? Tokens.hoverBare : 0
     }
-    Row {
-        id: clockRow
+    ClockLine {
+        id: clockLine
         x: clock.inset
         height: parent.height
-        spacing: Tokens.controlGap
-        Txt {
-            height: parent.height
-            size: Tokens.secondary
-            text: Clock.format("%a %-d %b", Clock.minute)
-        }
-        Txt {
-            height: parent.height
-            size: Tokens.secondary
-            num: true
-            text: Format.barClock(Clock.minute)
-            opacity: Shell.shown.indexOf("lockveil") >= 0 ? 0 : 1
-        }
+        timeHidden: Shell.shown.indexOf("lockveil") >= 0
     }
     MouseArea {
         id: clockMouse

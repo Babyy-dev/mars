@@ -7,8 +7,8 @@ Item {
     property string glyph
     property string tooltip
     property bool status: true
-    property real padding: status ? 2 : 0
-    property int glyphSize: Tokens.secondary
+    property real padding: status ? 2 : Tokens.barTextInset
+    property int glyphSize: Tokens.barText
     property color glyphColor: Theme.fg
     property string text
     property bool hasText: false
@@ -47,7 +47,7 @@ Item {
 
     RoundedBox {
         anchors.fill: parent
-        radius: Tokens.small
+        Concentric.minimum: Tokens.small
         color: module.dropReady ? Theme.alpha(Theme.accent, Tokens.dropTintHot)
              : module.hoverTint && module.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare)
              : Theme.alpha(Theme.fg, 0)
@@ -85,7 +85,7 @@ Item {
         text: module.text
         num: true
         color: module.textColor
-        size: Tokens.secondary
+        size: Tokens.barText
     }
 
     WheelSteps {

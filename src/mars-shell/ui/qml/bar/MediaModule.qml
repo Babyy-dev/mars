@@ -14,7 +14,6 @@ Reveal {
     property string tip: ""
     property bool playing: false
 
-    slideRight: true
     keepRoom: true
     open: on
     onOnChanged: refresh()
@@ -36,7 +35,6 @@ Reveal {
     BarModule {
         id: mediaModule
         status: false
-        padding: 4
         iconShown: reveal.revealed
         opacity: reveal.playing ? 1 : Tokens.pausedAlpha
         tooltip: reveal.tip
@@ -52,7 +50,7 @@ Reveal {
                 height: parent.height
                 text: Tokens.glyphMusic
                 color: Theme.fg
-                font.pixelSize: Tokens.secondary
+                font.pixelSize: Tokens.barText
                 rightPadding: Tokens.controlGap
             }
             Marquee {
@@ -60,7 +58,7 @@ Reveal {
                 maxWidth: reveal.titleMaxWidth
                 text: reveal.label
                 running: reveal.playing && !reveal.locked
-                font.pixelSize: Tokens.secondary
+                font.pixelSize: Tokens.barText
             }
         }
     }
