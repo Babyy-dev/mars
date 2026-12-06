@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: gallery
     name: "gallery"
-    end: false
     output: Shell.pinnedOutput
     onAgain: words => send(words)
 
@@ -57,7 +56,7 @@ Popover {
         if (w === "click" || w === "hold") {
             const item = ({ volume: controls.volume, marks: controls.marksSlider, sw1: controls.sw1, sw2: controls.sw2, forget: controls.forget,
                             connect: controls.connectButton, tile: controls.saverTile, card: controls, password: controls.password,
-                            row: controls.passRow })[a1] ?? fieldNamed(a1)
+                            row: controls.passRow, shift: controls.shiftKey })[a1] ?? fieldNamed(a1)
             if (!item) return
             const x = args.length > 3 ? Number(args[2]) : item.width / 2
             const y = args.length > 3 ? Number(args[3]) : item.height / 2
@@ -72,7 +71,7 @@ Popover {
                        [["Reply", () => controls.under.focusField()], ["Copy", () => Shell.log("menu: copy")]], "")
             return
         }
-        if (w === "choose") { menu.choose(menu.choices[0]); return }
+        if (w === "choose") { menu.chooseAt(0); return }
         if (Shell.trace)
             Shell.log(`gallery: ${w}`)
         if (w === "menu")

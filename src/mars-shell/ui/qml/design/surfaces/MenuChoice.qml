@@ -15,10 +15,12 @@ Item {
     readonly property bool ticks: entry.owner.choices.some(c => c !== null && c.slice(2).indexOf("current") >= 0)
     readonly property bool checkable: entry.owner._checkable(modelData)
     readonly property bool movable: styles.indexOf("movable") >= 0
+    readonly property bool example: styles.indexOf("example") >= 0
     readonly property int place: movable ? entry.owner.choices.slice(0, index).filter(c => c !== null && c.indexOf("movable") >= 2).length : -1
     readonly property var keys: parts ? name[4] ?? [] : []
     readonly property real leadWidth: choiceLead.visible ? choiceLead.width : 0
-    readonly property real detailWidth: detail.visible ? detail.implicitWidth : 0
+    readonly property real detailWidth: !detail.visible ? 0 : example ? Math.min(Math.ceil(exampleText.advanceWidth) + entry.owner.detailGap, entry.owner.exampleMost)
+                                                                      : detail.implicitWidth
     readonly property real naturalWidth: line ? 0 : entry.owner.rowInset + leadWidth + label.implicitWidth + detailWidth
                                                     + Tokens.controlGap + ends.implicitWidth + ends.anchors.rightMargin
 
@@ -27,8 +29,14 @@ Item {
     Accessible.name: label.text
     Accessible.checkable: entry.ticks
     Accessible.checked: entry.styles.indexOf("current") >= 0
-    Accessible.onPressAction: entry.owner.choose(entry.modelData)
+    Accessible.onPressAction: entry.owner.chooseAt(entry.index)
     transform: Reordered { order: entry.owner.arrangement; index: entry.place }
+
+    TextMetrics {
+        id: exampleText
+        font: detail.font
+        text: entry.example ? detail.text : ""
+    }
 
     Rectangle {
         visible: entry.line
@@ -105,10 +113,16 @@ Item {
                 color: entry.styles.indexOf("danger") >= 0 ? Theme.red
                      : entry.styles.indexOf("disabled") >= 0 ? Theme.alpha(Theme.fg, Tokens.tertiaryAlpha) : Theme.fg
             }
+            Item {
+                width: entry.example ? Math.max(0, named.width - entry.leadWidth - label.width - entry.detailWidth) : 0
+                height: parent.height
+            }
             Txt {
                 id: detail
                 visible: entry.parts && (entry.name[2] ?? "") !== ""
+                width: entry.example ? entry.detailWidth : implicitWidth
                 height: parent.height
+                elide: Text.ElideRight
                 leftPadding: entry.owner.detailGap
                 num: true
                 text: entry.parts ? (entry.name[2] ?? "") : ""
@@ -122,10 +136,12 @@ Item {
             anchors.rightMargin: handle.active ? Tokens.menuPad : entry.owner.rowInset
             height: parent.height
             spacing: Tokens.controlGap
-            KeyCombos {
+            Txt {
                 visible: entry.keys.length > 0
-                anchors.verticalCenter: parent.verticalCenter
-                combos: entry.keys.length > 0 ? [entry.keys] : []
+                height: parent.height
+                text: entry.keys.join("+")
+                size: Tokens.secondary
+                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
             }
             RoundCheck {
                 visible: entry.checkable
@@ -154,6 +170,6 @@ Item {
             }
         }
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: entry.owner.choose(entry.modelData) }
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: entry.owner.chooseAt(entry.index) }
     }
 }

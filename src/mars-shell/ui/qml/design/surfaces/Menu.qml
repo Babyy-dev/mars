@@ -25,13 +25,14 @@ Item {
     readonly property real drop: Tokens.reducedMotion ? 0 : 4
     readonly property real minWidth: 170
     readonly property real screenMargin: 4
-    readonly property real rowHeight: 30
+    readonly property real rowHeight: Tokens.menuRowHeight
     readonly property real lineHeight: 9
     readonly property real rowInset: 10
     readonly property real headingPadY: 4
     readonly property real glyphColumn: 26
     readonly property int pictureSize: 16
     readonly property real detailGap: 12
+    readonly property real exampleMost: 180
 
     function keyed(label: string, keys: list<string>): var {
         return ["", label, "", "", keys]
@@ -139,12 +140,13 @@ Item {
             catcher.forceActiveFocus()
     }
 
-    function choose(choice: var): void {
+    function chooseAt(index: int): void {
+        const choice = choices[index]
         if (leaving || choice.indexOf("disabled") >= 2)
             return
         const call = choice[1]
         if (_checkable(choice)) {
-            choices = choices.map(entry => entry === choice ? _flipped(entry) : entry)
+            choices = Array.from(choices).map((entry, at) => at === index ? _flipped(entry) : entry)
             call()
             return
         }
@@ -251,7 +253,7 @@ Item {
             Keys.onEscapePressed: menu.dismiss()
             Keys.onUpPressed: column.move(-1)
             Keys.onDownPressed: column.move(1)
-            Keys.onReturnPressed: column.focusIndex >= 0 ? menu.choose(menu.choices[column.focusIndex]) : column.move(1)
+            Keys.onReturnPressed: column.focusIndex >= 0 ? menu.chooseAt(column.focusIndex) : column.move(1)
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
                     column.focusIndex = event.key === Qt.Key_Home ? -1 : menu.choices.length

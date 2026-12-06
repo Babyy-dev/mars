@@ -111,6 +111,7 @@ FocusScope {
                     height: dialog.buttonsAbove + Math.max(buttonRow.height, leadingRow.height)
                     Row {
                         id: leadingRow
+                        width: parent.width - buttonRow.width - Tokens.gap
                         anchors.left: parent.left
                         anchors.bottom: parent.bottom
                         spacing: Tokens.controlGap
