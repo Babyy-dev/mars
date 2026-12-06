@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Mars Shell
+Exec=true
+NoDisplay=true
+Terminal=false
+StartupNotify=false
