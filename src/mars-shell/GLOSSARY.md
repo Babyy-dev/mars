@@ -167,6 +167,13 @@ A fill and an outline the user picks for a pointer theme whose drawings can be r
 place of one of the colours its author ships. Shown as the Custom dot under the theme's card.
 _Avoid_: own colours, user colours
 
+## Fonts
+
+**Text size**:
+The one factor all text is drawn at, in the shell and in apps, picked from five stops on
+Settings > Fonts. It grows text and the boxes that hold it, not pictures or spacing.
+_Avoid_: zoom (a window's own Ctrl+=), scale (Arrangement > Size), font size
+
 ## Wallpaper
 
 **Collection**:
@@ -247,6 +254,17 @@ The VPN option that lets private addresses (the home or office network, other su
 its router) skip the VPN. On unless turned off. The VPN's own DNS server stays inside it.
 _Avoid_: LAN passthrough, split tunnel (that is choosing per app or per address)
 
+## Shortcuts
+
+**Shortcut**:
+A saved list of steps that does a job in one go, run by hand or by an automation. Built in the
+Shortcuts feature; kept per machine, never shipped with Mars.
+_Avoid_: keyboard shortcut (that is a **Keyboard Shortcut**), routine, flow, macro, workflow
+
+**Keyboard Shortcut**:
+A key combination bound to something, listed on the Keyboard Shortcuts page.
+_Avoid_: shortcut alone, keybind (in UI text)
+
 ## Settings
 
 **In effect**:
@@ -281,6 +299,57 @@ An app the session starts when the user logs in: an XDG autostart entry
 Apps. Mars's own daemons are not; they are switched in Activity.
 _Avoid_: startup apps, autostart, login items (search words only)
 
+## Bar
+
+**Bar item**:
+One thing on the bar: the Mars logo, the workspace strip, or a status item such as the
+calendar, Wi-Fi or the battery.
+_Avoid_: module (that is a part of core), widget, applet, icon (some items show text)
+
+**Mars logo**:
+The bar item that opens notifications. It sits at the far left or the far right of the bar,
+as the user picks.
+_Avoid_: notifications button, start button, menu button
+
+**Workspace strip**:
+The bar item that shows the workspaces. It sits in the left, middle or right bar place, as the
+user picks, always as an item group of its own.
+_Avoid_: workspaces bar, workspace switcher, pager
+
+**Bar place**:
+The left, the middle or the right of the bar: the left starts at the bar's left edge, the right
+ends at its right edge, the middle is centred. Each holds item groups in reading order, or none.
+_Avoid_: place alone (that is the VPN's), side, section, zone; arrangement for where the bar's
+items sit (Arrangement is the screens' page in Settings)
+
+**Item group**:
+Bar items drawn side by side as one run. On the islands background each group is one glass pill.
+_Avoid_: island (that is the pill drawn under a group), cluster, section
+
+**Item run**:
+The bar items before the workspace strip (the start run) or after it (the end run), in the
+order the user dragged them into. With the strip in the middle the two runs sit on either side of
+it; with the strip at a side they join into one item group, the start run first. The Mars logo
+and the strip are in no run.
+_Avoid_: section, side (a run is not a bar place)
+
+**Bar background**:
+What the bar's items are drawn on: opaque (the theme's background colour), glass (that colour,
+see-through, over the blurred desktop) or islands (a glass pill under each item group, the
+wallpaper itself between them).
+_Avoid_: bar colour, material, transparency, translucent
+
+**Workspace numbers**:
+Where the bar's workspace numbers start: at 0 (the first workspace is workspace 0, Super+0
+goes there) or at 1 (Super+1 goes to the first, Super+0 to the tenth). The keys always match the
+labels.
+_Avoid_: numbering offset, index, zero-based
+
+**Workspace 0**:
+The first workspace while numbers start at 0. The bar shows it as the icon the user picked
+(the book unless changed; the digit 0 is one of the choices).
+_Avoid_: home workspace (the default icon is a book, not a house), zeroth workspace
+
 ## Power
 
 **Sleep culprit**:
@@ -292,3 +361,19 @@ _Avoid_: blocker, offender, blame
 An app's request to the system not to sleep, held until the app lets go (systemd's block
 inhibitor on sleep). Mars names who holds one when it stops a sleep.
 _Avoid_: wake lock, inhibitor (in UI text)
+
+## Firewall
+
+**Firewall**:
+ufw, denying what comes in and allowing what goes out; Settings > Firewall turns it on and off.
+_Avoid_: ufw (in UI text)
+
+**Allowance**:
+What the firewall lets in, by name: an app profile (Mars Link, Hotspot, LocalSend), a rule's
+comment, or its port. Mars keeps its own; any other is the person's rule, shown and not changed.
+_Avoid_: exception, hole, open port
+
+**Block all**:
+"Block all incoming connections": one rule above every allowance that shuts them all out
+without removing them; turning it off brings them back as they were.
+_Avoid_: shields up, lockdown

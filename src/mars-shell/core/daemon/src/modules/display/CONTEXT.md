@@ -62,6 +62,8 @@ is on, as the OSD, launcher and hotkey service read them. All sysfs paths sit un
 
 - The daemon keeps the schedule, the timer, the override and the fade; core only stores the
   choice and shows the state, so a core restart (every deploy) never moves the screen.
+- One warmth for the whole night (owner's choice): the earlier second, deeper warmth after
+  00:30 is gone.
 - `[nightlight]` in settings.toml: `schedule` ("off" | "sunset" | "custom"), `from`, `to`
   ("HH:MM", 24-hour), `warmth` (kelvin, 2700-5000: `Kelvin::WARMEST`/`COOLEST`, published as
   `warmth_min`/`warmth_max` so the page's slider has no range of its own), and optional

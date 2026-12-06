@@ -1,0 +1,18 @@
+#!/bin/sh
+# learn: System: Turn NVIDIA's driver off or on from a terminal, when the screen stays dark
+#   mars-drivers status  whether a driver is on trial or turned off, and why
+#   mars-drivers off     the built-in driver drives the card from the next start
+#   mars-drivers on      NVIDIA's driver again from the next start
+# From a text console (Ctrl+Alt+F2) when NVIDIA's driver leaves the screen dark. Off and on
+# ask for an admin's password; Settings > Drivers removes the driver for good.
+case ${1:-status} in
+  status) exec /etc/mars/drivers status ;;
+  off | on)
+    [ "$(id -u)" = 0 ] && exec /etc/mars/drivers "$1"
+    exec pkexec /etc/mars/drivers "$1"
+    ;;
+  *)
+    echo "usage: mars-drivers status|off|on" >&2
+    exit 2
+    ;;
+esac

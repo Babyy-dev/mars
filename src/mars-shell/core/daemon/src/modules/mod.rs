@@ -3,6 +3,7 @@ mod activity;
 mod apps;
 mod arrangement;
 mod audio;
+mod bar;
 mod bluetooth;
 mod calendar;
 mod camera;
@@ -14,6 +15,7 @@ mod corners;
 mod depth;
 mod dictate;
 mod display;
+mod drivers;
 mod drives;
 mod emoji;
 mod explorer;
@@ -71,6 +73,7 @@ use crate::options::{Options, Profile};
 use crate::util::arrivals::ArrivalBoard;
 use crate::util::trash_news::TrashNews;
 use files::archive::unlocked::Unlocked;
+use files::renaming::ShownPlans;
 pub(super) use notify::Quieters;
 
 pub(super) fn mark_modules_of_off_features(opts: &Options) {
@@ -130,6 +133,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(windows::Windows),
         Arc::new(input::Input),
         Arc::new(idle::Idle),
+        Arc::new(bar::Bar),
         Arc::new(session::Session),
         Arc::new(lock::Lock),
         Arc::new(launch::Launch),
@@ -141,6 +145,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(firewall::Firewall),
         Arc::new(about::About),
         Arc::new(startup::Startup),
+        Arc::new(drivers::Drivers),
     ];
     modules.extend(file_modules());
     modules
@@ -150,16 +155,19 @@ fn file_modules() -> Vec<Arc<dyn Module>> {
     let arrivals = ArrivalBoard::default();
     let unlocked = Unlocked::default();
     let trash_news = TrashNews::default();
+    let shown_plans = ShownPlans::default();
     vec![
         Arc::new(files::Files {
             arrivals: arrivals.clone(),
             unlocked: unlocked.clone(),
+            shown_plans: shown_plans.clone(),
         }),
         Arc::new(trash::Trash(trash_news.clone())),
         Arc::new(fileops::FileOps {
             arrivals,
             unlocked,
             trash_news,
+            shown_plans,
         }),
         Arc::new(handlers::Handlers),
         Arc::new(drives::Drives),

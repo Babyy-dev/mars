@@ -152,7 +152,9 @@ without waiting for inotify (a symlinked list is written in its target's folder,
 The read runs off the command loop (`spawn_blocking`, its handle a `select!` branch); changes
 during a read make one more read after it. A watch that failed is started again on the next
 subscribe or own write. The last follower leaving drops the watch and its fd. Folders that
-don't exist when the watch starts are not waited for.
+don't exist when the watch starts are not waited for. Not watched, by choice: the config
+dirs (`/etc/xdg`) and a symlinked list's target folder; a change there shows at the next
+follow or own write.
 
 The terminal is not a MIME type. Its choice lives where xdg-terminal-exec (the reference
 implementation of the proposed XDG Default Terminal Execution spec) reads it,

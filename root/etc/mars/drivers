@@ -1,0 +1,295 @@
+#!/usr/bin/python3 -I
+"""Graphics driver trials and the way back from a black screen (Settings > Drivers).
+
+  drivers hook [--installed]   pacman's PostTransaction hooks (95-mars-drivers*.hook)
+  drivers boot                 mars-drivers-boot.service, before udev loads any driver
+  drivers session-failed       mars-drivers-failed.service, mars-session@'s OnFailure
+  drivers keep                 mars-drivers-keep.service: the person keeps the new driver
+  drivers off | on             the mask by hand (mars-drivers on a TTY)
+  drivers status               what the files below say, in words
+
+State is in STATE (core reads it; the format is the contract in
+src/mars-shell/core/daemon/src/modules/drivers/CONTEXT.md): `trial` while NVIDIA's driver
+waits to be kept, `off` while the mask applies. The modprobe files live in MODPROBE (/run:
+kmod reads it, mkinitcpio's modconf doesn't copy it into the boot image, and nothing in
+/etc/modprobe.d is ever touched). They follow the state: every change here writes both, and
+the boot unit writes them again from the state before udev or modules-load load a driver.
+`off` gives the mask: NVIDIA's modules blacklisted and their install refused. `off`, or
+nvidia-utils without a module provider (Go back keeps it when something else needs it), gives
+an empty file named like nvidia-utils' own, which takes the place of its nouveau blacklist,
+so the built-in driver drives the card. Removing the packages is the page's Go back, an
+ordinary Store job.
+
+The hook: no NVIDIA-MODULE provider installed clears `trial` and `off`. Otherwise every
+kernel a package owns needs the module: one without it gets the mask (why=no_module), which
+the hook takes away again once every kernel has it; a mask for any other reason stays until
+Go back or `mars-drivers on`. With --installed (a provider was just installed; its targets on
+stdin) and every module there, a trial starts for the first NVIDIA display function, unless
+NVIDIA's driver already drives it (one provider replacing another).
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+STATE = "/var/lib/mars-drivers"
+MODPROBE = "/run/modprobe.d"
+PACKAGE_MODPROBE = "/usr/lib/modprobe.d"
+MODULES = "/usr/lib/modules"
+SYSROOT = ""
+MASK = "mars-drivers-off.conf"
+NOUVEAU_MASK = "nvidia-utils.conf"
+NVIDIA_MODULES = ("nvidia", "nvidia_drm", "nvidia_modeset", "nvidia_uvm")
+MASK_TEXT = "".join(f"blacklist {m}\n" for m in NVIDIA_MODULES) + "".join(f"install {m} /bin/false\n" for m in NVIDIA_MODULES)
+NOUVEAU_MASK_TEXT = ""
+PROVIDERS = {"nvidia-open", "nvidia-open-dkms", "nvidia-open-lts"}
+TRIAL_BOOTS = 2
+WHYS = {"unkept", "session_failed", "no_module", "by_hand"}
+
+
+def run(argv: list) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+
+
+def read_state(name: str) -> dict | None:
+    try:
+        with open(os.path.join(STATE, name)) as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return None
+    return dict(line.split("=", 1) for line in lines if "=" in line)
+
+
+def write_file(folder: str, name: str, text: str) -> None:
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    temp = os.path.join(folder, f".{name}.new")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        os.write(fd, text.encode())
+        os.fchmod(fd, 0o644)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.rename(temp, os.path.join(folder, name))
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write_state(name: str, values: dict) -> None:
+    for key, value in values.items():
+        if "\n" in str(value) or "=" in key:
+            raise ValueError(f"{name}: {key} can't be written")
+    write_file(STATE, name, "".join(f"{key}={value}\n" for key, value in values.items()))
+
+
+def remove(path: str) -> None:
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def mask_on(why: str, kernel: str = "") -> None:
+    write_state("off", {"why": why, "kernel": kernel, "at": int(time.time())})
+    remove(os.path.join(STATE, "trial"))
+    materialise()
+
+
+def mask_off(provider: bool | None = None) -> None:
+    remove(os.path.join(STATE, "off"))
+    materialise(provider)
+
+
+def materialise(provider: bool | None = None) -> None:
+    off = read_state("off") is not None
+    if off:
+        write_file(MODPROBE, MASK, MASK_TEXT)
+    else:
+        remove(os.path.join(MODPROBE, MASK))
+    blacklisted = os.path.exists(os.path.join(PACKAGE_MODPROBE, NOUVEAU_MASK))
+    if blacklisted and not off and provider is None:
+        provider = provider_installed()
+    if blacklisted and (off or not provider):
+        write_file(MODPROBE, NOUVEAU_MASK, NOUVEAU_MASK_TEXT)
+    else:
+        remove(os.path.join(MODPROBE, NOUVEAU_MASK))
+
+
+def kernels() -> list:
+    found, bases = [], set()
+    try:
+        names = sorted(os.listdir(MODULES))
+    except FileNotFoundError:
+        return found
+    for name in names:
+        image = os.path.join(MODULES, name, "vmlinuz")
+        try:
+            with open(os.path.join(MODULES, name, "pkgbase")) as f:
+                base = f.read().strip()
+        except OSError:
+            continue
+        if base and base not in bases and os.path.exists(image):
+            if run(["pacman", "-Qqo", image]).returncode == 0:
+                bases.add(base)
+                found.append(name)
+    return found
+
+
+def without_module() -> list:
+    return [k for k in kernels() if run(["modinfo", "-k", k, "-F", "filename", "nvidia"]).returncode != 0]
+
+
+def provider_installed() -> bool:
+    return run(["pacman", "-T", "NVIDIA-MODULE"]).returncode == 0
+
+
+def bound_driver(device: str) -> str:
+    driver = os.path.join(f"{SYSROOT}/sys/bus/pci/devices", device, "driver")
+    return os.path.basename(os.readlink(driver)) if os.path.islink(driver) else ""
+
+
+def nvidia_display() -> tuple | None:
+    folder = f"{SYSROOT}/sys/bus/pci/devices"
+    try:
+        names = sorted(os.listdir(folder))
+    except FileNotFoundError:
+        return None
+    for name in names:
+        device = os.path.join(folder, name)
+        try:
+            with open(os.path.join(device, "class")) as f:
+                klass = f.read().strip()
+            with open(os.path.join(device, "vendor")) as f:
+                vendor = f.read().strip()
+        except OSError:
+            continue
+        if vendor == "0x10de" and klass[:6] in ("0x0300", "0x0302"):
+            return name, bound_driver(name)
+    return None
+
+
+def hook(installed: bool, targets: list) -> int:
+    if not provider_installed():
+        remove(os.path.join(STATE, "trial"))
+        mask_off(provider=False)
+        return 0
+    off = read_state("off")
+    missing = without_module()
+    if missing:
+        if off is None or off.get("why") == "no_module":
+            mask_on("no_module", missing[0])
+        else:
+            remove(os.path.join(STATE, "trial"))
+            materialise(provider=True)
+        print(f"  NVIDIA's driver has no module for {missing[0]}: the built-in driver drives the card from the next start.")
+        return 0
+    if off is not None and off.get("why") == "no_module":
+        mask_off(provider=True)
+    if not installed or not PROVIDERS & set(targets):
+        materialise(provider=True)
+        return 0
+    display = nvidia_display()
+    if display is None or display[1] == "nvidia":
+        materialise(provider=True)
+        return 0
+    write_state("trial", {
+        "device": display[0],
+        "to": "nvidia",
+        "from": display[1],
+        "packages": " ".join(t for t in targets if t),
+        "started": int(time.time()),
+        "boots": 0,
+    })
+    mask_off(provider=True)
+    return 0
+
+
+def boot() -> int:
+    trial = read_state("trial")
+    if trial is not None:
+        try:
+            boots = int(trial.get("boots", "0")) + 1
+        except ValueError:
+            boots = TRIAL_BOOTS
+        if boots >= TRIAL_BOOTS:
+            mask_on("unkept")
+            return 0
+        trial["boots"] = boots
+        write_state("trial", trial)
+    materialise()
+    return 0
+
+
+def session_failed() -> int:
+    trial = read_state("trial")
+    if trial is None:
+        return 0
+    try:
+        boots = int(trial.get("boots", "0"))
+    except ValueError:
+        return 0
+    device = trial.get("device", "")
+    if boots < 1 or not device or "/" in device or device.startswith("."):
+        return 0
+    if bound_driver(device) != trial.get("to", "nvidia"):
+        return 0
+    mask_on("session_failed")
+    run(["systemctl", "reboot"])
+    return 0
+
+
+def status() -> int:
+    trial, off = read_state("trial"), read_state("off")
+    if trial is not None:
+        if trial.get("boots", "0") == "0":
+            print("NVIDIA's driver is installed: restart to try it, then keep it in Settings > Drivers.")
+        else:
+            print("Trying NVIDIA's driver: keep it in Settings > Drivers. Restart without keeping it and the built-in driver comes back.")
+    if off is not None:
+        why = {
+            "unkept": "the trial wasn't kept",
+            "session_failed": "the desktop couldn't start with it",
+            "no_module": f"it has no module for {off.get('kernel') or 'a kernel'}",
+            "by_hand": "it was turned off by hand",
+        }.get(off.get("why", ""), "of a reason this version doesn't know")
+        print(f"NVIDIA's driver is off because {why}; the built-in driver drives the card.")
+    if trial is None and off is None:
+        print("No driver trial, nothing turned off.")
+    return 0
+
+
+def main(argv: list) -> int:
+    verb, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if verb == "status" and not rest:
+        return status()
+    if os.geteuid() != 0:
+        print("drivers: run as root", file=sys.stderr)
+        return 2
+    if verb == "hook" and rest in ([], ["--installed"]):
+        targets = sys.stdin.read().split() if rest else []
+        return hook(bool(rest), targets)
+    if verb == "boot" and not rest:
+        return boot()
+    if verb == "session-failed" and not rest:
+        return session_failed()
+    if verb == "keep" and not rest:
+        remove(os.path.join(STATE, "trial"))
+        return 0
+    if verb == "off" and not rest:
+        mask_on("by_hand")
+        print("NVIDIA's driver is off from the next start; the built-in driver drives the card.")
+        return 0
+    if verb == "on" and not rest:
+        mask_off()
+        print("NVIDIA's driver is back on from the next start.")
+        return 0
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

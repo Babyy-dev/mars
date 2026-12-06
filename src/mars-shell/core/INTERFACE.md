@@ -639,14 +639,18 @@ Glyphs are sent as Nerd Font code points.
 - State `fonts.catalog {text: [{id, family, preview: url|null}], code: [...]}`, in the file's
   order, the default first. `preview` is the raw URL of the font's upright face (its first
   file); null for a font with no files.
-- State `fonts {text: {id, family, file: path?}, code: {...}, busy: "text"|"code"?}`. `file` is
+- State `fonts {text: {id, family, file: path?}, code: {...}, busy: "text"|"code"?, size:
+  {factor, shown, steps: [{factor, name}]}}`. `file` is
   the applied upright face in `~/.local/share/fonts/mars/<kind>/`; missing for a font installed
   system-wide (the default) or when the file isn't on disk. id `"file"` is a font picked from
   disk. `busy` is the kind being installed, missing when idle. Nothing chosen (no table in
-  settings.toml) shows the catalog's default.
+  settings.toml) shows the catalog's default. `size` is Text size: `factor` the saved one,
+  `shown` what the shell draws now (a preview, else `factor`), `steps` the five stops in order
+  (0.9 Smaller, 1 Default, 1.15 Large, 1.3 Larger, 1.5 Largest).
 - settings.toml: `[fonts.text]` and `[fonts.code]`, keys `id` and `family` (both, else the
-  default). Core writes them (and a tried choice's file too, while one is on); mars-theme reads
-  `family` and renders every app's font configuration.
+  default), and `[fonts] size` (a factor; absent, or not one of the stops, is 1). Core writes
+  them (and a tried choice's file too, while one is on); mars-theme reads `family` and `size`
+  and renders every app's font configuration.
 - Command `fonts.set {kind, id}` → `{}`, acting, timeout 5 min. Every file of the font is
   fetched into a hidden `.NAME.incoming` beside its place and checked (an sfnt header and a
   family from `fc-scan`), then settings.toml is written, then the files are moved in and every
@@ -662,7 +666,14 @@ Glyphs are sent as Nerd Font code points.
   portal file chooser, `.ttf`/`.otf`, as `wallpaper.choose`). The picked file is copied in under
   its own name (the source may move) and checked as above, then installed as `fonts.set` does
   with id `"file"` and `fc-scan`'s family. Error: `failed` `NAME isn't a font file`.
-- A dev core answers `denied` to both commands. fonts/CONTEXT.md has the why.
+- Command `fonts.size {factor}` → `{}`, acting. Writes `[fonts] size` (removes it at 1), drops
+  any preview, publishes, answers, then asks a theme apply. Not queued behind font installs.
+  Error: `bad_request` `factor: one of 0.9, 1, 1.15, 1.3, 1.5`.
+- Command `fonts.size.preview {factor}` → `{}`. Changes only `size.shown`: no file, no apply.
+  Not acting. The preview ends at the next `fonts.size` or when the Settings window's
+  generation changes (closed or crashed mid-drag). Error: as `fonts.size`.
+- A dev core answers `denied` to `fonts.set`, `fonts.choose` and `fonts.size`. fonts/CONTEXT.md
+  has the why.
 
 ### 3.1g `camera`
 - The Settings > Camera page's choices and the camera's live facts. The camera is
@@ -806,7 +817,9 @@ Glyphs are sent as Nerd Font code points.
   `link`'s ids); `link` how the link itself runs now (the UI names it with `Format.linkName`); `width, height` its
   physical size at the px per mm of the screen at the root of its chain (else its own logical
   size), as it is turned now; `x, y` in the things' space (may be negative); `beside`
-  `{kind: "screen"|"device", id}`, the lit screen or the placed device its place hangs on; `pointer` the "Share pointer and keyboard" switch (default on).
+  `{kind: "screen"|"device", id}`, the lit screen or the placed device its place hangs on; `pointer` the "Share pointer and keyboard" switch (default on): the saved choice, and false
+  while mars-link's `PointerSharing()` leaves the device out (an older mars-link without it
+  never does). The Devices panel's Pointer tile is this same switch.
   `screen.width, height` are the device's logical size as it is held now (turned: swapped) and
   `rotation` how it is turned; everything in `shape` is in that same turned frame, so a drawing
   takes the record's aspect and needs no turning of its own. In `shape`, mm are null when unknown; corners (top-left, top-right, bottom-right, bottom-left)
@@ -820,7 +833,8 @@ Glyphs are sent as Nerd Font code points.
   - `arrangement.place {id, x, y}` with a device's id: where it was dropped; it lands at the
     nearest spot beside a lit screen or another device that is free of screens and devices;
     the devices hanging from it are left out and move with it. Not tried.
-  - `arrangement.device {id, pointer: b}`. `unknown_thing` when the id is no shown device.
+  - `arrangement.device {id, pointer: b}`: saves it, then `SetPointerSharing(id, b)`.
+    `unknown_thing` when the id is no shown device.
   - `arrangement.display {id, on: b}`: the device becomes (or stops being) an extra screen,
     by mars-link. `unknown_thing` when the id is no shown device; mars-link's refusal comes back
     as `failed` with its words. Not remembered. While `display.state` is not "off", mars-link
@@ -845,7 +859,7 @@ Glyphs are sent as Nerd Font code points.
   `glass_darken` 0-60, `glass_bend` 0-100, `glass_rim` (bool), and `solid_apps` (window classes
   separated by spaces, absent = "mpv imv vlc org.kde.kdenlive com.obsproject.Studio steam",
   "" = none). Solid is 100/100/0/0/0/false, Frosted (today's look) 93/84/90/0/0/false, Clear
-  68/58/18/50/100/true; a missing number reads as Frosted's, one out of range at its nearest end.
+  78/70/50/55/100/true; a missing number reads as Frosted's, one out of range at its nearest end.
 - Panel glass keys in `[windows]` (Settings > Bar & Panels), likewise the values in effect:
   `panel_glass` ("follow", "solid", "frosted", "clear" or "custom"; absent or anything else is
   "follow"), `panel_ground` 10-100 (the shell's glass ground, %),
@@ -856,7 +870,7 @@ Glyphs are sent as Nerd Font code points.
   The floor is 10 with the mars-glass plugin and 45 without; any panel ground under it reads at it.
   Beside the ground core writes `panel_edge` 0-100, for Hyprland only: the share of the lens
   edge the mars-glass plugin draws on panels, so a thin panel face shows as much rim and bend
-  as a Clear window's face lets through (100 × (100 - 68) / max(100 - ground, 100 - 68), rounded).
+  as a Clear window's face lets through (100 × (100 - 78) / max(100 - ground, 100 - 78), rounded).
 - State `windows {press: {on: b, installed: b}, throw: {on: b, installed: b, carry: s,
   carry_seconds: n?}, shake: {on: b, installed: b}, focus_follows_pointer: b, spacing: {choice:
   s, inner: n?, outer: n?}, glass: {choice: s, focused: n, others: n, blur: n, darken: n, bend: n,
@@ -1043,9 +1057,9 @@ Glyphs are sent as Nerd Font code points.
   `webcam`, `microphone`, `pointer`, `blocked` or `used`. `seen`: unix seconds the device was
   last linked or unlinked (mars-link keeps it across restarts; null when never). `temperature`:
   the battery's, °C, one decimal; `hot` from 40 °C (`util::charge::HOT_AT_CELSIUS`).
-  `pointer`: the pointer may cross to this device (`PointerSharing`). `blocked`: per control,
+  `pointer`: `arrangement`'s `pointer` for the device (false with no row there). `blocked`: per control,
   null when it can be used, else why not: `"app"` (the device's Mars Link is too old to do it;
-  for `extend` also a device that never told its screen), `"route"` (pointer only: neither a
+  for `extend` and `pointer` also a device that never told its screen), `"route"` (pointer only: neither a
   cable nor Bluetooth carries input to it, `arrangement`'s `pointer_able` false). The ui words every code, naming the
   device. `extend.able` is `blocked.extend == null`. `screen`, `face` and `extend.state` come
   from `arrangement`, `screen` and `face` copied as they are (null screen and face / off extend
@@ -1071,8 +1085,8 @@ Glyphs are sent as Nerd Font code points.
     in it can be sent; `failed` "NAME isn't connected" or the service's words. No timeout.
   - `link.extend {key, on}` (`SetDisplay`), `link.sound {key, on}` (`SetSpeaker`),
     `link.webcam {key, on}` (`SetCameraSource(key or "", "")`), `link.microphone {key, on}`
-    (`SetMicrophoneSource(key or "")`), `link.pointer {key, on}` (`SetPointerSharing`, per
-    device; was `{on}` for every device).
+    (`SetMicrophoneSource(key or "")`). The pointer has no `link` verb: it is
+    `arrangement.device {id, pointer}`.
   - `link.cancel_transfer {id}`: `CancelTransfer`; `not_found` unless it is running.
   - `link.clear_transfers {}`: drops finished rows.
   - `link.reveal {id, token?}`: opens the folder of a received file (the folder itself when one was
@@ -1568,6 +1582,15 @@ would run.
 - `startup.remove {id}` *acts* → `{}`: deletes the user file of a removable entry (writes the
   stub in its place when a config dir has the name, so the entry stays off), else `refused`
   (switch it off instead); not listed → `not_found`.
+
+### 3.1o3 `drivers` (Settings > Drivers)
+
+The full contract (topic shapes, commands, the trial-state files the root side writes) is
+modules/drivers/CONTEXT.md. In short: state `drivers` (read and watched only while followed:
+devices by group, their choices, `trial`, `off`, `online`, `restart`, `summary`); state
+`drivers.trial {trial, off}` (always, one inotify); `drivers.plan {device, choice}` → the Store's
+`{plan}` for the packages of that choice (`store.plan {kind: packages}`), run with `store.run`;
+`drivers.keep {}` *acts*; `drivers.note_answered {id, key}` answers the trial notice.
 
 ### 3.1p `drives`
 
@@ -2065,9 +2088,17 @@ placeholder. Nothing runs while the list is empty.
   State `hypr.pinch {serial: i, kind: "pinch"|"spread", monitor: s, down: b}` from the
   mars-pinch plugin's `marspinch>>` lines (not ready until the first gesture; a new `serial` is a
   new gesture even when it already arrives with `down: false`).
+  Stream `hypr.swipe {phase: "move", monitor: s, from: i, to: i, shift: f}` and
+  `{phase: "end", monitor: s}` from the mars-swipe plugin's `marsswipe>>` lines: where the
+  swiped page is drawn. `shift` is how far it has moved in pages, positive toward the next
+  workspace, past 1 while stretched; `to` the workspace sliding in, `from` while none exists
+  yet (a new one, or a stretch at an end). `end` comes once the swipe is over (landed, cancelled, or
+  its config reloaded), after Hyprland's workspace events, and is published in that order.
   Events are coalesced per loop turn.
 - **As built:** `hypr.bar/CONNECTOR` (a family, 2.3), the bar's workspace slots on that output
-  `{id: s(num), num, label, active: b, …}` (golden-tested).
+  `{id: s(num), num, label, active: b, …}` (golden-tested; labels follow `bar.numbering`, 3.1y).
+  `hypr.overview {monitor?}` cards carry `label` and `key` (what is typed to pick the card:
+  its digit, `+` for the new card, null past 10).
   **Acting:** `hypr.focus_window {address}` (`dispatch hl.dsp.focus({
   window = 'address:0x…' })`; an address that isn't `0x` + hex is `bad_request`),
   `hypr.focus_workspace {num}` (`… workspace = 'N' …`), `hypr.run_binding {keys}` (`eval
@@ -2361,8 +2392,8 @@ placeholder. Nothing runs while the list is empty.
 ### 3.1w `store`
 - The Store window and its backend. Core starts `mars-ui --app store` (app id
   `com.marslinux.store`, lock `store.pid`) as `settings` starts Settings, and while the window
-  runs (started or adopted after a core restart) runs `~/.local/bin/mars-store serve` as its
-  child on the child wire (`mars_core_proto::child`; a dev or test core runs
+  runs (started or adopted after a core restart) or anyone follows `store.job` (Settings >
+  Drivers) runs `~/.local/bin/mars-store serve` as its child on the child wire (`mars_core_proto::child`; a dev or test core runs
   `MARS_STORE_PROGRAM` instead, `tests/standins/fake_store.py`). Opening a window changes nothing,
   so a dev core does it too. modules/store/CONTEXT.md has the relay rules.
 - Commands `store.open`, `store.close`, `store.toggle` → `{}`, as `settings.*` (3.1a); the
@@ -2372,7 +2403,8 @@ placeholder. Nothing runs while the list is empty.
   answer, its `failed` is an error with the same `code` (one of the codes below, else `failed`)
   and `msg`. `store.run` and `store.cancel` are acting: `denied` in observe mode before
   anything goes down; the rest are reads or touch only the Store's own cache and state. No
-  backend (window closed, or it died) → `unavailable`.
+  backend (no window and `store.job` not followed, or it died) → `unavailable`. The catalog is
+  refreshed only while the window runs.
 - Row `{id (app id or "pkg:NAME"), name, summary, icon: url|"", glyph, package, source:
   repo|aur, desktop: s|null, state: available|installed|update|working|unavailable, version?,
   to?}`; `working` rows join `store.job`. Open is `spawn.app` with `desktop`. `icon` fills in
@@ -2403,7 +2435,9 @@ placeholder. Nothing runs while the list is empty.
   the page rests; `canceled` when its `store.app/*` page closes first, `unavailable` offline);
   `store.script {package}` → `{commit, files: [{name, text}]}`;
   `store.news_read {id}` → `{}`; `store.plan {kind: install|remove|update_all|repair, id?}` →
-  `{plan}` (may take seconds).
+  `{plan}` (may take seconds). `store.plan {kind: packages, title, install: [name] | remove:
+  [name]}` plans named packages (Settings > Drivers): its plan's `kind` is `install` or
+  `remove`, and an install is always `system_first`.
 - State `store.installed {count, updates: {count, apps, system, bytes, restart}, summary}`
   (`count`, `bytes`, `restart` and `summary` cover everything Update all does); list
   `store.installed.rows` (the `updates.apps` waiting app updates first with `to`, then all apps
@@ -2450,6 +2484,48 @@ placeholder. Nothing runs while the list is empty.
 - Applying: `hyprctl setcursor`, gsettings `cursor-theme`/`cursor-size`,
   `~/.local/share/icons/default/index.theme`, and `$XDG_STATE_HOME/mars/pointer` (`NAME SIZE`,
   read by envs.lua at login). pointer/CONTEXT.md has the files and the rules.
+
+### 3.1y `bar`
+- How the shell's bar looks and what sits where, kept in settings.toml's `[bar]`: `background`
+  ("opaque", "glass" or "islands"; absent or anything else is "opaque"), `numbering`
+  ("from_zero" or "from_one"; absent or anything else is "from_zero"), `zero_icon` (a key of
+  `zero_icons`; absent or unlisted is "book"), `workspaces` (the place of the workspace strip:
+  "left", "middle" or "right"; absent or anything else is "middle"), `logo` (the end the Mars
+  logo sits at: "left" or "right"; absent or anything else is "left"), and `start` and `end`
+  (lists of item ids: the items before and after the workspace strip, in order).
+- State `bar {background: s, numbering: s, zero_icon: s, zero_icons: [{key, name, glyph}],
+  workspaces: s, logo: s, items: {start: [id], end: [id]}, moved: b, places: {left: [[id]],
+  middle: [[id]], right: [[id]]}}`: the choices in effect, and every icon workspace 0 may show,
+  in the order to offer them (the first is the default). From 0, workspace 1 is labelled with
+  the icon and 2-10 with 1-9; from 1, 1-10 with their numbers (`hypr.bar`, `hypr.overview`).
+  The icon is kept while numbering from 1.
+- `items` are the two runs of item ids in effect, read from `start` and `end` so that no item is
+  lost or shown twice: an unknown id is dropped, an id listed twice keeps its first place
+  (`start` is read before `end`), and an item in neither list joins the run it belongs to by
+  default, after the saved ones. Nothing saved: `{start: ["claude", "calendar", "media"], end:
+  ["recording", …, "power"]}`. `moved` is true while `workspaces`, `logo` or `items` differ
+  from what nothing saved gives.
+- `places` is the bar's layout, derived by core from `workspaces`, `logo` and `items`: each place
+  a list of item groups in reading order, each group a list of item ids ("notifications" is the
+  Mars logo, "workspaces" the strip; the others are "claude", "calendar", "media", "recording",
+  "inbox", "fileops", "devices", "vpn", "wifi", "sound", "bluetooth", "cpu", "power"). The strip
+  is always a group of its own; a place may have no group (`[]`). Nothing saved:
+  `{left: [["notifications", "claude", "calendar", "media"]], middle: [["workspaces"]],
+  right: [["recording", …, "power"]]}`. With the workspaces in the middle `start` is drawn left of
+  them and `end` right; at a side both runs are one group, `start` first. The rules are in
+  `modules/bar/CONTEXT.md`.
+- Command `bar.set {background?: s, numbering?: s, zero_icon?: s, workspaces?: s, logo?: s,
+  items?: {start: [id], end: [id]}}` (at least one) → `{}` once settings.toml has them and the
+  state shows them. A name not listed → `bad_request`, nothing written. `items` needs both lists,
+  which together hold every item id exactly once ("notifications" and "workspaces" are not
+  items); either may be empty. A missing, unknown or repeated id, or a missing list, is
+  `bad_request`, nothing written. A `numbering` then runs `eval mars_bind_workspace_keys()` so
+  the SUPER+digit binds follow; Hyprland's answer other than `ok` (or no Hyprland) is `failed`,
+  with the choice already saved. Acting.
+  An `items` that is the default order removes `start` and `end` instead of writing them.
+- Command `bar.reset_places {}` → `{}`: removes `workspaces`, `logo`, `start` and `end` from
+  `[bar]`, so the places are the defaults again; the background, numbering and icon stay.
+  Acting.
 
 ### 3.10 `display`
 - Owns: backlight (the connected built-in panel's, see the module's CONTEXT.md; writes through logind

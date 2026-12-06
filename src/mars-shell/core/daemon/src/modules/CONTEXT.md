@@ -8,7 +8,10 @@ whatever `--modules` says: without it nothing answers `core.ping` or `ui.shown`.
 
 `core.ping`, `ui.shown` (only the ui or the locker), `ui.pref.set`, and `prompt.answer` /
 `prompt.cancel` (only the ui), which go on to the module that owns the prompt. `ui.prefs` lives
-here; the media module keeps its `media.*` keys in `media.json` (media/CONTEXT.md).
+here; the media module keeps its `media.*` keys in `media.json` (media/CONTEXT.md), and this
+module keeps `panes.*` (side pane widths) in `panes.json`, both through `util/saved_prefs.rs`:
+at start the file fills in keys not set yet, afterwards each change is merged into the file as
+it is on disk then, and a key set to `null` leaves it.
 
 ## theme, wallpaper, settings (theme/, wallpaper/, settings.rs)
 
@@ -412,6 +415,10 @@ it, the match is replaced), so adding the effect there would grow the rule at ea
 declaration sits last in windows.lua because a named rule keeps its first place and later rules win
 over earlier ones (the zen and steam rules would otherwise undo it). `windows.open_apps` offers only
 classes `windows.set` would take, and answers `full` with no apps once the list is at its cap.
+Ghostty keeps its text solid (windows/terminal_glass.rs): core writes the focused number (1 when
+it is always solid) into `theme/ghostty-glass` and sends SIGUSR2 when the text changes, before the
+Lua runs, and window-choices.lua fades only an unfocused Ghostty, by others/focused, in
+`mars-terminal-glass` (an opacity effect added again wins over the earlier ones).
 Panel glass (windows/panel_look.rs, Settings > Bar & Panels): `panel_glass` follows the windows'
 by default. Core writes the numbers in effect to the `panel_*` keys whenever a `windows.set` leaves
 them different from what following gives, so window-choices.lua only reads them (a missing key
@@ -433,6 +440,15 @@ Not part of `hypr`: that module reads Hyprland, this one keeps saved choices.
 ## input (input/, its own CONTEXT.md, INTERFACE 3.1i2)
 
 Settings > Keyboard & Mouse: settings.toml `[input]`, applied by running its hypr/input*.lua again.
+
+## bar (bar/, its own CONTEXT.md, INTERFACE 3.1y)
+
+Settings > Bar: the bar's background, where workspace numbers start, workspace 0's icon, where
+the workspace strip and the Mars logo sit, and the order of the other items (core derives the
+bar's places from them).
+A named choice in a settings table (the background, the numbering, the
+windows module's spacing and carry) is a `theme/choice.rs` `Choice`: a name the file doesn't
+list reads as the default, and only a listed name is written.
 
 ## clicks (clicks/, its own CONTEXT.md)
 

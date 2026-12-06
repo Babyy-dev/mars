@@ -156,8 +156,11 @@ kept current from InterfacesAdded, InterfacesRemoved and PropertiesChanged, and 
 when the service's name changes owner. A burst of signals within 5 ms is one update.
 
 - Strictly a reader: the only methods it calls are GetManagedObjects (and the bus's own
-  NameHasOwner), always with NO_AUTO_START, so a service that isn't running isn't started by
+  GetNameOwner), always with NO_AUTO_START, so a service that isn't running isn't started by
   asking. It registers nothing on the bus. Proxies cache nothing and follow no signals.
+- zbus can't check a well-known sender name on its side, so every rule on a connection gets
+  every other rule's signals. The mirror keeps only what the name's current owner sent, and
+  sends no update for a burst that held nothing from it.
 - Invalidated properties are dropped from the copy, as GDBusProxy does without
   GET_INVALIDATED_PROPERTIES.
 - `DBUS_SYSTEM_BUS_ADDRESS` (the tests' private bus) wins over the system's.
@@ -390,3 +393,13 @@ pid-reuse race).
   connection's `waiting` count to reach 0 (returned while the one-at-a-time lock is held), and
   unmounts lazily, again only when still its own. `files/trash_places_tests`,
   `fileops/empty_tests` and `fileops/admission_tests` use a real dead mount.
+
+## Windows names (windows_names.rs)
+
+- Shared rules for names on drives Windows reads (FAT copies, renames on vfat/exfat/NTFS).
+  Linux can't be asked: the kernel drivers accept device names, and only Windows' own file
+  layer reserves them. The list is the one Microsoft documents ("Naming Files, Paths, and
+  Namespaces": CON PRN AUX NUL, COM1-9, LPT1-9 and their ¹²³ forms, with or without an
+  extension) plus `CONIN$`/`CONOUT$`, matched as Go's `filepath` does: the part before the
+  first `.` or `:`, trailing spaces dropped, ASCII case ignored. Windows 11 no longer reserves
+  the forms with an extension; older Windows does, so they count.

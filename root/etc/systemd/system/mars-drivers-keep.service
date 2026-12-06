@@ -1,0 +1,9 @@
+# Keep in Settings > Drivers (mars-core's drivers.keep): the trial ends and the driver stays.
+# The person at the seat may start it without a password (polkit-1/rules.d/50-mars-drivers.rules).
+[Unit]
+Description=mars drivers: keep the driver on trial
+ConditionPathExists=/var/lib/mars-drivers/trial
+
+[Service]
+Type=oneshot
+ExecStart=/etc/mars/drivers keep

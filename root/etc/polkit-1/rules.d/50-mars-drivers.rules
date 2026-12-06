@@ -1,0 +1,11 @@
+// mars-drivers: the user at the seat (the active local session) keeps the driver on trial
+// (mars-drivers-keep.service) without a password. It only ends a trial and grants nothing
+// else. Anyone else gets systemd's admin prompt.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
+    if (action.lookup("unit") === "mars-drivers-keep.service" && action.lookup("verb") === "start" &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

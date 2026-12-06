@@ -1,0 +1,10 @@
+# The desktop couldn't start during a driver trial (mars-session@'s OnFailure, after its five
+# tries): once the trial has booted and NVIDIA's driver drives the card, the mask goes on and
+# the machine restarts with the built-in driver.
+[Unit]
+Description=mars drivers: the desktop failed during a driver trial, go back
+ConditionPathExists=/var/lib/mars-drivers/trial
+
+[Service]
+Type=oneshot
+ExecStart=/etc/mars/drivers session-failed
