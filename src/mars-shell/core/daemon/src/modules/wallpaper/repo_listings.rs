@@ -17,7 +17,9 @@ use mars_fetch::github;
 use mars_fetch::http::{self, HttpErr};
 use mars_wallpaper_collections::{BlobSha, Collection, Tree};
 
-const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
+const BROWSED_NO_OLDER_THAN: Duration = Duration::from_hours(1);
+const PICKED_FROM_NO_OLDER_THAN: Duration = Duration::from_hours(7 * 24);
+const ASKED_AGAIN_AFTER: Duration = Duration::from_mins(5);
 const MISSING: u16 = 404;
 const SERVER_TROUBLE: RangeInclusive<u16> = 500..=599;
 const SHAS_KEPT_FOR: Duration = Duration::from_secs(30);
@@ -47,8 +49,26 @@ impl RepoPicture {
     }
 }
 
+struct Listing {
+    pictures: Vec<RepoPicture>,
+    github_answered: bool,
+}
+
+#[derive(Default)]
+struct Fetch {
+    unanswered_at: Option<Instant>,
+}
+
+impl Fetch {
+    #[must_use]
+    fn would_go_unanswered(&self) -> bool {
+        self.unanswered_at
+            .is_some_and(|at| at.elapsed() < ASKED_AGAIN_AFTER)
+    }
+}
+
 pub(super) struct RepoListings {
-    fetches: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    fetches: Mutex<HashMap<String, Arc<Mutex<Fetch>>>>,
     shas_of_repo: Mutex<HashMap<String, HashMap<String, BlobSha>>>,
     forget_shas_at: watch::Sender<Option<Instant>>,
 }
@@ -71,7 +91,7 @@ enum ListingError {
 
 #[derive(Clone, Copy)]
 enum Age {
-    Fresh,
+    Within(Duration),
     Any,
 }
 
@@ -133,7 +153,7 @@ fn cached(file: &Path, age: Age) -> Option<Vec<RepoPicture>> {
     let file_age = SystemTime::now()
         .duration_since(modified)
         .unwrap_or_default();
-    if matches!(age, Age::Fresh) && file_age > KEPT_FOR {
+    if matches!(age, Age::Within(no_older_than) if file_age > no_older_than) {
         return None;
     }
     let text = fs::read(file).ok()?;
@@ -187,11 +207,14 @@ fn fetched(collection: &Collection) -> Result<Vec<RepoPicture>, ListingError> {
     Ok(RepoPicture::all_in(&tree, collection))
 }
 
-fn listed_now(collection: &Collection, file: &Path) -> Result<Vec<RepoPicture>, ListingError> {
+fn listed_now(collection: &Collection, file: &Path) -> Result<Listing, ListingError> {
     match fetched(collection) {
         Ok(pictures) => {
             kept(file, &pictures);
-            Ok(pictures)
+            Ok(Listing {
+                pictures,
+                github_answered: true,
+            })
         }
         Err(error) if error.may_answer_from_stale() => {
             let stale = cached(file, Age::Any).ok_or(error)?;
@@ -199,7 +222,10 @@ fn listed_now(collection: &Collection, file: &Path) -> Result<Vec<RepoPicture>, 
                 "{}: GitHub can't be asked, kept listing used",
                 collection.repo()
             );
-            Ok(stale)
+            Ok(Listing {
+                pictures: stale,
+                github_answered: false,
+            })
         }
         Err(error) => Err(error),
     }
@@ -240,27 +266,49 @@ impl Default for RepoListings {
 }
 
 impl RepoListings {
-    pub(super) async fn pictures(
+    pub(super) async fn pictures_to_browse(
         &self,
         collection: &Collection,
     ) -> Result<Vec<RepoPicture>, CmdError> {
+        self.pictures(collection, BROWSED_NO_OLDER_THAN).await
+    }
+
+    pub(super) async fn pictures_to_pick_from(
+        &self,
+        collection: &Collection,
+    ) -> Result<Vec<RepoPicture>, CmdError> {
+        self.pictures(collection, PICKED_FROM_NO_OLDER_THAN).await
+    }
+
+    async fn pictures(
+        &self,
+        collection: &Collection,
+        no_older_than: Duration,
+    ) -> Result<Vec<RepoPicture>, CmdError> {
         let file = cache_file(collection.repo());
-        let fresh = || {
+        let kept = |age: Age| {
             let file = file.clone();
-            off_the_runtime(move || cached(&file, Age::Fresh))
+            off_the_runtime(move || cached(&file, age))
         };
-        if let Some(pictures) = fresh().await? {
+        if let Some(pictures) = kept(Age::Within(no_older_than)).await? {
             return Ok(pictures);
         }
         let fetch = self.fetch_of(collection.repo()).await;
-        let _one_fetch_at_a_time = fetch.lock().await;
-        if let Some(pictures) = fresh().await? {
+        let mut one_fetch_at_a_time = fetch.lock().await;
+        if let Some(pictures) = kept(Age::Within(no_older_than)).await? {
+            return Ok(pictures);
+        }
+        if one_fetch_at_a_time.would_go_unanswered()
+            && let Some(pictures) = kept(Age::Any).await?
+        {
             return Ok(pictures);
         }
         let asked = collection.clone();
-        let pictures = off_the_runtime(move || listed_now(&asked, &file)).await??;
-        self.shas_replaced(collection.repo(), &pictures).await;
-        Ok(pictures)
+        let listing = off_the_runtime(move || listed_now(&asked, &file)).await??;
+        one_fetch_at_a_time.unanswered_at = (!listing.github_answered).then(Instant::now);
+        self.shas_replaced(collection.repo(), &listing.pictures)
+            .await;
+        Ok(listing.pictures)
     }
 
     async fn shas_replaced(&self, repo: &str, pictures: &[RepoPicture]) {
@@ -304,7 +352,7 @@ impl RepoListings {
         }
     }
 
-    async fn fetch_of(&self, repo: &str) -> Arc<Mutex<()>> {
+    async fn fetch_of(&self, repo: &str) -> Arc<Mutex<Fetch>> {
         let mut fetches = self.fetches.lock().await;
         Arc::clone(fetches.entry(repo.to_owned()).or_default())
     }

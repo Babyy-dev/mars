@@ -44,7 +44,7 @@ pub(super) async fn first_picture(
     let collection: Collection = collection
         .parse()
         .map_err(|error: NotACollection| CmdError::new("failed", error.to_string()))?;
-    let pictures = listings.pictures(&collection).await?;
+    let pictures = listings.pictures_to_pick_from(&collection).await?;
     let first = pictures
         .into_iter()
         .find(|picture| collection.holds(&picture.path));
@@ -61,7 +61,7 @@ pub(super) async fn answer(
         Err(error) => return cmd.reply.err(error),
     };
     let listed = listings
-        .pictures(&collection)
+        .pictures_to_browse(&collection)
         .await
         .map(|pictures| reply_of(&collection, &pictures, &scheme_collections));
     cmd.reply.send(listed);

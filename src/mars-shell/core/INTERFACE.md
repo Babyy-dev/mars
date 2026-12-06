@@ -513,7 +513,7 @@ Glyphs are sent as Nerd Font code points.
   no map is on disk.
   Commands `wallpaper.catalog
   {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes, origin,
-  made_for: [scheme id]}]}` (GitHub, one listing per repo cached 7 days), `wallpaper.set
+  made_for: [scheme id]}]}` (GitHub, one listing per repo cached an hour), `wallpaper.set
   {url|path, strength?}` (core decides the recolour, as `recolours` says; without `strength` the picture is placed at `default_strength`), `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
   `wallpaper.thumb {url}` → `{path}` (a small JPEG, kept in core's cache), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).
   Recolouring runs in the child `mars-recolour`. Exact shapes: modules/theme/CONTEXT.md, "Wire shapes".

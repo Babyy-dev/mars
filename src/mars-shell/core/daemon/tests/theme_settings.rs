@@ -947,13 +947,13 @@ fn catalog_of(client: &mut Client, collection: &str) -> Value {
         .unwrap()
 }
 
-fn listing_aged_past_a_week(core: &Core, file_name: &str) {
-    let week_and_a_day_ago = SystemTime::now() - Duration::from_hours(8 * 24);
+fn listing_aged_past_its_hour(core: &Core, file_name: &str) {
+    let two_hours_ago = SystemTime::now() - Duration::from_hours(2);
     fs::File::options()
         .write(true)
         .open(core.dir.join(REPO_LISTINGS).join(file_name))
         .unwrap()
-        .set_modified(week_and_a_day_ago)
+        .set_modified(two_hours_ago)
         .unwrap();
 }
 
@@ -1031,7 +1031,7 @@ fn an_old_listing_answers_while_github_refuses() {
     let core = home.core("wallpaper");
     let mut client = core.client(Role::Ctl);
     let first = catalog_of(&mut client, "dharmx/walls");
-    listing_aged_past_a_week(&core, "dharmx__walls.json");
+    listing_aged_past_its_hour(&core, "dharmx__walls.json");
     refused(&home, TREES_URL);
     assert_eq!(catalog_of(&mut client, "dharmx/walls"), first);
     refused(&home, NORDIC_TREES_URL);
@@ -1044,21 +1044,72 @@ fn an_old_listing_answers_while_github_refuses() {
     assert_eq!(never_listed.unwrap_err().code, "failed");
 }
 
+fn gone(home: &Home, url: &str) {
+    replayed(home, url, &json!({"status": 404}));
+}
+
 #[test]
-fn an_old_listing_answers_while_github_fails_but_not_once_the_repo_is_gone() {
+fn an_old_listing_answers_while_github_fails() {
     let home = Home::new("catalog-server-trouble");
     recorded(&home, TREES_URL, TREES);
     let core = home.core("wallpaper");
     let mut client = core.client(Role::Ctl);
     let first = catalog_of(&mut client, "dharmx/walls");
-    listing_aged_past_a_week(&core, "dharmx__walls.json");
+    listing_aged_past_its_hour(&core, "dharmx__walls.json");
     replayed(&home, TREES_URL, &json!({"status": 503}));
     assert_eq!(catalog_of(&mut client, "dharmx/walls"), first);
-    replayed(&home, TREES_URL, &json!({"status": 404}));
-    let gone = client
+}
+
+#[test]
+fn an_old_listing_does_not_answer_once_the_repo_is_gone() {
+    let home = Home::new("catalog-gone");
+    recorded(&home, TREES_URL, TREES);
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
+    catalog_of(&mut client, "dharmx/walls");
+    listing_aged_past_its_hour(&core, "dharmx__walls.json");
+    gone(&home, TREES_URL);
+    let answer = client
         .call("wallpaper.catalog", json!({"repo": "dharmx/walls"}))
         .unwrap();
-    assert_eq!(gone.unwrap_err().code, "not_found");
+    assert_eq!(answer.unwrap_err().code, "not_found");
+}
+
+#[test]
+fn github_is_not_asked_again_right_after_it_could_not_answer() {
+    let home = Home::new("catalog-unanswered");
+    recorded(&home, TREES_URL, TREES);
+    let core = home.core("wallpaper");
+    let mut client = core.client(Role::Ctl);
+    let first = catalog_of(&mut client, "dharmx/walls");
+    listing_aged_past_its_hour(&core, "dharmx__walls.json");
+    refused(&home, TREES_URL);
+    assert_eq!(catalog_of(&mut client, "dharmx/walls"), first);
+    gone(&home, TREES_URL);
+    assert_eq!(
+        catalog_of(&mut client, "dharmx/walls"),
+        first,
+        "asked again, the answer would be that the repo is gone"
+    );
+}
+
+#[test]
+fn a_scheme_pick_takes_a_listing_too_old_to_browse_without_asking_github() {
+    let home = Home::new("pick-kept-listing");
+    recorded(&home, NORDIC_TREES_URL, TREES);
+    let core = home.core("theme,wallpaper");
+    let mut client = core.client(Role::Ctl);
+    catalog_of(&mut client, "linuxdotexe/nordic-wallpapers");
+    listing_aged_past_its_hour(&core, "linuxdotexe__nordic-wallpapers.json");
+    gone(&home, NORDIC_TREES_URL);
+    assert_eq!(
+        scheme_picked(&core, "arctic"),
+        json!({"wallpaper": "changed"})
+    );
+    assert_eq!(
+        tried_origin(&core),
+        "linuxdotexe/nordic-wallpapers/abstract/a_black_and_white_drawing_of_a_person_with_a_blindfold.png"
+    );
 }
 
 fn set_from_github(client: &mut Client) {
@@ -1453,7 +1504,7 @@ fn a_listed_default_collections_picture_takes_the_thumbnail_made_ahead_for_its_s
     assert_eq!(home.calls_of("mars-recolour"), 0);
     assert_eq!(thumb_of(&mut client, asked_as_a_favourite.clone()), path);
     assert_eq!(fetched_urls(&home).len(), 1);
-    listing_aged_past_a_week(&core, "linuxdotexe__nordic-wallpapers.json");
+    listing_aged_past_its_hour(&core, "linuxdotexe__nordic-wallpapers.json");
     nordic_listed(&home, &mut client, CHANGED_PICTURE_SHA);
     let changed = thumb_of(&mut client, asked_as_a_favourite);
     assert_ne!(
@@ -1665,7 +1716,7 @@ fn sites_shown(socket: &Path) -> Value {
 
 fn home_with_sites(name: &str) -> Home {
     let home = Home::new(name);
-    let sites = home.path("repo/theme/zen-sites");
+    let sites = home.path("repo/theme/browser-sites");
     fs::create_dir_all(&sites).unwrap();
     for file in [
         "YouTube.css",
@@ -1753,7 +1804,7 @@ fn a_site_file_added_shows_and_an_unknown_site_writes_nothing() {
         let refused = client.call("apps.browser", args).unwrap();
         assert_eq!(refused.unwrap_err().code, "bad_request");
     }
-    fs::write(home.path("repo/theme/zen-sites/Wiki.css"), "").unwrap();
+    fs::write(home.path("repo/theme/browser-sites/Wiki.css"), "").unwrap();
     eventually(SHORT_WAIT, || {
         sites_shown(&socket)["list"][1] == json!({"id": "wiki", "name": "Wiki", "on": true})
     });

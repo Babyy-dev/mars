@@ -8,15 +8,24 @@
   module keeps what only core needs: the cache, the replies' JSON, `name` and `origin`.
 - Without a token GitHub allows 60 requests an hour per address, shared with everything else on
   the machine, and answers 403 (or 429) past it; so each repo's picture rows (path, URL, bytes,
-  blob sha) are kept in `$XDG_CACHE_HOME/mars/wallpapers/repos/OWNER__REPO.json` for 7 days and
-  read from there, loaded only for the reply. One trees request lists a whole repo, so the
+  blob sha) are kept in `$XDG_CACHE_HOME/mars/wallpapers/repos/OWNER__REPO.json` for an hour and
+  read from there, loaded only for the reply. An hour, not longer, so a picture added upstream
+  shows the same day; not shorter or a conditional request, since GitHub counts an unsigned
+  request it answers 304 against the 60 like any other, so asking on every visit would cost a
+  request per repo each time. One trees request lists a whole repo, so the
   file is per repo and a folder collection is filtered out of it when answering: a scheme
   listing `dharmx/walls/outrun` and `dharmx/walls/monochrome` costs one request, not two. An
   owner name can't hold `_`, so `OWNER__REPO` names exactly one repo. `RepoListings`, owned by
   the module's loop and shared with its answer, set and thumbnail tasks, lets one fetch of a
-  repo run at a time; the others wait for it and read what it kept. A listing older than 7 days still
+  repo run at a time; the others wait for it and read what it kept. A listing older than that still
   answers when GitHub refuses, fails (5xx) or can't be reached, not when it answers 404: the
-  repo is gone. A trees answer GitHub cut short (`truncated`, a huge repo) is used as it is and
+  repo is gone. After such an answer GitHub isn't asked about that repo for five minutes and the
+  kept listing answers at once: its file's time is left alone (it is no fresher), so without
+  this every ask, and every one waiting behind it, would try GitHub again and wait out curl's
+  time limit on a network that connects but doesn't answer.
+  The hour is for browsing (`wallpaper.catalog`). A scheme pick's first picture takes a listing
+  up to 7 days old: a pick must not hold the theme's apply for a request once an hour, and it
+  needs a picture that is still there, not the newest list. A trees answer GitHub cut short (`truncated`, a huge repo) is used as it is and
   logged once per fetch. Before this, listings were kept per collection as
   `wallpapers/*.json`; the module removes those once as it starts.
   Only when GitHub refuses does `mars_fetch::github::get` ask again
@@ -171,7 +180,7 @@ third-party resizer is asked: it would learn every picture a person browses. Eit
 `$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>-<blob sha>.jpg`, the sha being the one
 the listing gives now. Picture URLs name the branch `HEAD`, so a name of the URL alone would
 outlive an upstream change; a name of the sha alone would claim content the file may not have:
-the fallback downloads `HEAD`, which can be past the listing (kept 7 days), and that picture
+the fallback downloads `HEAD`, which can be past the listing (an hour old when browsed), and that picture
 would then pass as the old blob, for every URL with it. Named by both, a thumb is made again
 whenever the listing changes. Without a sha it is `<sha1 of url>.jpg`; a favourite asked
 before its repo was ever listed gets one of these, and the other once the repo is listed.
