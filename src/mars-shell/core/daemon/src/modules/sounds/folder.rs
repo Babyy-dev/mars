@@ -408,6 +408,8 @@ struct PlacingJob {
 
 impl PlacingJob {
     fn placed(self) -> Result<(), CmdError> {
+        let stereo = self.folder.join(STEREO);
+        fs::create_dir_all(&stereo).map_err(io_failure(&stereo))?;
         for staged in &self.staged {
             let Some(placed) = self.after.0.get(&staged.slot) else {
                 continue;

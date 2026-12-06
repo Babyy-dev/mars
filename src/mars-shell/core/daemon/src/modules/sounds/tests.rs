@@ -428,6 +428,28 @@ async fn a_change_whose_settings_cant_be_written_leaves_the_folder_as_it_was() {
     fs::remove_dir_all(folder).unwrap();
 }
 
+#[tokio::test]
+async fn a_fresh_account_gets_its_folder_index_and_links_on_the_first_apply() {
+    let dir = scratch("fresh");
+    let folder = dir.join("mars");
+    let installed = dir.join("chime.oga");
+    fs::write(&installed, "sound").unwrap();
+    let chosen = Chosen {
+        theme: "chimes".into(),
+        source: Source::Installed(installed),
+        variants: None,
+    };
+    let job = Job {
+        folder: folder.clone(),
+        before: Placement::read(&folder),
+        effective: Effective(BTreeMap::from([(event("message"), chosen)])),
+    };
+    folder::applied(job, async { Ok(()) }).await.unwrap();
+    assert!(folder.join("index.theme").is_file());
+    assert_eq!(names_in(&folder.join("stereo")), ["message.oga"]);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 fn usb(action: &str, devtype: &str) -> Uevent {
     Uevent::parse(
         format!("{action}@/devices/x\0ACTION={action}\0SUBSYSTEM=usb\0DEVTYPE={devtype}\0")
