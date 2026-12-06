@@ -41,7 +41,14 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   a screen comes or goes, and then a trim follows, since each dressed output's windows and
   pictures go with it.
 - `configure()` sets every layer-shell property each time: LayerShellQt's defaults (all
-  anchors, keyboard on demand, activate on show) are wrong for a shell.
+  anchors, keyboard on demand, activate on show) are wrong for a shell. A changed `anchors` or
+  margin reaches the shown surface through LayerShellQt's own change signals and takes effect
+  with its next commit: no remap.
+- `Shell.iconSpan` is the one answer to where a bar item is: its span while it shows and the bar
+  does, and always `end`, whether it sits in the bar's right place. The bar says so when it
+  registers the item (`registerIcon`), so whatever hangs from an item falls to its side when the
+  item hides. A panel with no item registered gets `end` true, the one fallback: callers keep
+  none of their own.
 - `takeKeyboard()` is for a keyboard-on-demand surface that must have the keys now (a reply
   field opened in a toast): Hyprland gives an on-demand layer the keyboard only when the pointer
   next moves over it, so the surface asks for exclusive until its window is active, then on

@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: devices
     name: "devices"
-    end: true
 
     readonly property bool listening: isOpen
     onListeningChanged: Shell.setShown("devices", listening)

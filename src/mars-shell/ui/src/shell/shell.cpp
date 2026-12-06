@@ -51,7 +51,6 @@ constexpr auto kPastedFolder = "/mars/pasted"_L1;
 constexpr auto kLinkedScreenPrefix = "MARSLINK-"_L1;
 constexpr std::chrono::hours kPastedKeptFor{24};
 constexpr std::chrono::milliseconds kTrimAfterLastClose{500};
-constexpr double kBarHeight = 30;
 
 bool iconShowing(QQuickItem *item)
 {
@@ -208,9 +207,10 @@ void Shell::dispatch(const QString &verb, const QString &panel, const QStringLis
     Q_EMIT requested(verb, panel, args);
 }
 
-void Shell::registerIcon(const QString &output, const QString &panel, QQuickItem *item)
+void Shell::registerIcon(const QString &output, const QString &panel, QQuickItem *item,
+                         bool atEnd)
 {
-    m_iconsByOutput[output][panel] = item;
+    m_iconsByOutput[output][panel] = {item, atEnd};
 }
 
 void Shell::setPointer(const QString &output, double x)
@@ -223,26 +223,28 @@ QVariantMap Shell::iconSpan(const QString &output, const QString &panel) const
     QString barOutput = output;
     if (barOutput.isEmpty() || !m_iconsByOutput.contains(barOutput))
         barOutput = m_iconsByOutput.isEmpty() ? QString() : m_iconsByOutput.constBegin().key();
-    QQuickItem *item = m_iconsByOutput.value(barOutput).value(panel);
+    const Icon registered = m_iconsByOutput.value(barOutput).value(panel);
+    QQuickItem *item = registered.item;
     if (!iconShowing(item) || !m_barVisible)
-        return {};
+        return {{u"end"_s, registered.atEnd}};
     const QRectF icon = sceneRect(item);
     const double pointer = m_pointer.value(barOutput, -1);
     const bool pointerOnIcon = pointer >= icon.left() && pointer <= icon.right();
     return {{u"left"_s, icon.left()},
             {u"width"_s, icon.width()},
             {u"screen"_s, item->window()->width()},
-            {u"aim"_s, pointerOnIcon ? pointer : icon.center().x()}};
+            {u"aim"_s, pointerOnIcon ? pointer : icon.center().x()},
+            {u"end"_s, registered.atEnd}};
 }
 
 QString Shell::panelAt(const QString &output, double x, double y) const
 {
-    if (!m_barVisible || y < 0 || y >= kBarHeight)
+    if (!m_barVisible || y < 0)
         return {};
     const auto icons = m_iconsByOutput.value(output);
     for (auto it = icons.begin(); it != icons.end(); ++it) {
-        QQuickItem *item = it.value();
-        if (!iconShowing(item))
+        QQuickItem *item = it.value().item;
+        if (!iconShowing(item) || y >= item->window()->height())
             continue;
         const QRectF icon = sceneRect(item);
         if (icon.left() <= x && x < icon.right())

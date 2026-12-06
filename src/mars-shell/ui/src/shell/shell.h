@@ -83,7 +83,8 @@ public:
     Q_INVOKABLE bool pathWithin(const QString &path, const QString &folder) const;
     Q_INVOKABLE double devicePixelRatio(QQuickItem *item) const;
 
-    Q_INVOKABLE void registerIcon(const QString &output, const QString &panel, QQuickItem *item);
+    Q_INVOKABLE void registerIcon(const QString &output, const QString &panel, QQuickItem *item,
+                                  bool atEnd);
     Q_INVOKABLE void setPointer(const QString &output, double x);
     Q_INVOKABLE QVariantMap iconSpan(const QString &output, const QString &panel) const;
     Q_INVOKABLE QString panelAt(const QString &output, double x, double y) const;
@@ -118,7 +119,12 @@ private:
     QString m_focusedOutput;
     QSet<QString> m_shown;
     QSet<LayerSurface *> m_surfaces;
-    QHash<QString, QHash<QString, QPointer<QQuickItem>>> m_iconsByOutput;
+    struct Icon
+    {
+        QPointer<QQuickItem> item;
+        bool atEnd = true;
+    };
+    QHash<QString, QHash<QString, Icon>> m_iconsByOutput;
     QHash<QString, double> m_pointer;
     QTimer m_trim;
     KeptSelection *m_kept = nullptr;

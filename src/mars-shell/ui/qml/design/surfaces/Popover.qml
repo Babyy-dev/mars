@@ -4,8 +4,8 @@ import QtQuick
 LayerSurface {
     id: popover
 
-    property bool end: true
-    property point corner: Qt.point(end ? 1 : 0, 0)
+    property bool atEnd: true
+    property point corner: Qt.point(atEnd ? 1 : 0, 0)
     property bool isOpen: false
     readonly property bool inUse: isOpen || shown
     property bool hangs: true
@@ -110,8 +110,9 @@ LayerSurface {
         const span = Shell.iconSpan(screenName, name)
         const width = entrance.implicitWidth
         hungWidth = width
+        atEnd = span.end
         if (!span.width || !width) {
-            entrance.x = end ? popover.width - Tokens.gap - width : Tokens.gap
+            entrance.x = atEnd ? popover.width - Tokens.gap - width : Tokens.gap
             entrance.origin = corner
             return
         }

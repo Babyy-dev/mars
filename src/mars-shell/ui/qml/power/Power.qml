@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: power
     name: "power"
-    end: true
     contentReady: details.ready
 
     readonly property int cardWidth: 380

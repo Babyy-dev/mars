@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: bt
     name: "bluetooth"
-    end: true
     contentReady: devices.ready && prompts.ready
 
     readonly property int cardWidth: 340

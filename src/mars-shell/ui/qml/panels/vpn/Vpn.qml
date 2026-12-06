@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: vpn
     name: "vpn"
-    end: true
 
     readonly property var s: info.data
     property var busy: null

@@ -7,6 +7,7 @@ Item {
     property var devices: []
     property real iconLeft: 0
     property real iconWidth: 0
+    property bool iconAtEnd: true
     property string sendingKey: ""
     property real progress: 0
     property bool finished: false
@@ -39,7 +40,7 @@ Item {
     readonly property real fullWidth: 2 * Tokens.pad + count * tileSide + (count - 1) * tileGap
     readonly property real fullHeight: 2 * Tokens.pad + tileSide
     readonly property real seedWidth: Math.max(seedHeight, iconWidth)
-    readonly property real centreX: iconWidth > 0 ? iconLeft + iconWidth / 2 : width - Tokens.gap - fullWidth / 2
+    readonly property real centreX: iconWidth > 0 ? iconLeft + iconWidth / 2 : iconAtEnd ? width - Tokens.gap - fullWidth / 2 : Tokens.gap + fullWidth / 2
     readonly property real cardTop: Tokens.barHeight + Tokens.gap
     readonly property rect fullRect: Qt.rect(leftFor(fullWidth), cardTop, fullWidth, fullHeight)
     readonly property rect iconRect: Qt.rect(iconWidth > 0 ? iconLeft : centreX, 0, iconWidth, Tokens.barHeight)

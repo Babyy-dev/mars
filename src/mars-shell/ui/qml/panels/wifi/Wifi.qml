@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: wifi
     name: "wifi"
-    end: true
     contentReady: wifiCard.ready
 
     onOpening: words => wifiCard.reset(words)

@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: cal
     name: "calendar"
-    end: false
     contentReady: events.ready
 
     readonly property int cardWidth: 320

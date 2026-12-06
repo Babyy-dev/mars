@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: peek
     name: "inbox"
-    end: true
     contentReady: shownChats.ready && askedChat === null
 
     readonly property var overview: overviewTopic.data

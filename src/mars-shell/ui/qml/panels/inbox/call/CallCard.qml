@@ -37,9 +37,10 @@ LayerSurface {
     function hang(): void {
         const span = Shell.iconSpan(screenName, "inbox")
         const width = entrance.width
-        const left = span.width ? Math.round(span.left + span.width / 2 - width / 2) : callCard.width - width - Tokens.gap
-        movable.placeAt(left, Tokens.barHeight + Tokens.gap, Qt.point(1, 0))
-        entrance.origin = span.width ? Qt.point(Math.min(1, Math.max(0, (span.aim - entrance.x) / width)), 0) : Qt.point(1, 0)
+        const corner = Qt.point(span.end ? 1 : 0, 0)
+        const left = span.width ? Math.round(span.left + span.width / 2 - width / 2) : span.end ? callCard.width - width - Tokens.gap : Tokens.gap
+        movable.placeAt(left, Tokens.barHeight + Tokens.gap, corner)
+        entrance.origin = span.width ? Qt.point(Math.min(1, Math.max(0, (span.aim - entrance.x) / width)), 0) : corner
     }
     function float(who: string, emoji: string): void {
         if (up)

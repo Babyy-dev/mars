@@ -35,6 +35,7 @@ LayerSurface {
         const span = Shell.iconSpan(screenName, "devices")
         stage.iconLeft = span.left ?? 0
         stage.iconWidth = span.width ?? 0
+        stage.iconAtEnd = span.end
         sentTo = ""
         replied = false
         stage.enter()

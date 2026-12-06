@@ -33,8 +33,11 @@
   launcher): it pastes into the field below. A press on any other output counts like one here
   (`pressedOutside`), a bar icon there included: while open it puts a click catcher on each,
   since its keyboard is exclusive and a press there would never reach it. A `floating` panel has
-  none, so it stays. With the bar hidden the card hangs at its side's corner; under the bar's
-  right half it is held by its right edge. `seenUntilGone`: the panel stays in `ui.shown` until
+  none, so it stays. With its icon not showing (the bar hidden, or the item hidden: nothing
+  playing, no battery) the card falls to the top corner of its item's side, `end` from
+  `Shell.iconSpan`: the side follows the user's layout, and the panel's `atEnd` (its `corner`
+  and hold) follows it. A panel with no item in the bar falls to the right. `seenUntilGone`:
+  the panel stays in `ui.shown` until
   its leave ends, for data core drops when it goes (clipboard history).
 - Sheet and Frost: the frost is its own layer, drawn once; the sheet comes after its first frame
   or a fallback timer. Hyprland fades both layers on the way out (animate_leave False). Sheet
@@ -113,7 +116,7 @@ model would turn the choices into variants and drop their calls. A press outside
 TextZoom.factor lives on the QQuickWindow, so it ends when an AppWindow closes; Txt and ReadText
 zoom their `size` (a Txt never sets `font.pixelSize`). A submenu's list may be a function, made
 when it opens (a checklist from a topic that may still be on its way). `keyed(label, keys)` is
-the one way to write a choice with a shortcut hint (`["", label, "", "", keys]`). A choice's parts are `[glyph, label, detail, picture file, keys, icon names]`; icon names
+the one way to write a choice with a shortcut hint (`["", label, "", "", keys]`); the row draws it as one quiet line (`Ctrl+Shift+N`, secondary size, tertiary tone), never as keycaps. A choice's parts are `[glyph, label, detail, picture file, keys, icon names]`; icon names
 draw a themed icon in the lead (an app's, `SettingsRow` pick options' fourth item). Taller than the
 room on its side, the choices scroll (a ScrollBox); it opens on the side with more room.
 `overChoices` / `underChoices` are components over / under the choices (a message's reactions;

@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: claude
     name: "claude"
-    end: false
     contentReady: sessions.ready
 
     readonly property var summaryData: summary.data

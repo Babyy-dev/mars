@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: sound
     name: "sound"
-    end: true
     contentReady: sinkRows.ready && sourceRows.ready && streamRows.ready && recordingRows.ready && (soundsTopic.ready || Core.catalog.indexOf("sounds") < 0)
 
     readonly property var audioState: audio.data

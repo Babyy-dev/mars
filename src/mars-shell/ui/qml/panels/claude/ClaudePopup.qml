@@ -34,8 +34,8 @@ LayerSurface {
     function place(): void {
         const span = Shell.iconSpan(screenName, "claude")
         if (!span.width) {
-            presence.x = Tokens.gap
-            presence.origin = Qt.point(0, 0)
+            presence.x = span.end ? popup.width - Tokens.gap - card.width : Tokens.gap
+            presence.origin = Qt.point(span.end ? 1 : 0, 0)
             return
         }
         const x = Math.max(Tokens.gap, Math.min(Math.round(span.left + span.width / 2 - card.width / 2), Math.round(span.screen - card.width - Tokens.gap)))
