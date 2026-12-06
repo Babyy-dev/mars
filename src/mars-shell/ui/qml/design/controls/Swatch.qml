@@ -7,6 +7,7 @@ Nudge {
     property color colour: Theme.alpha(Theme.fg, Tokens.fill)
     property color outline: "transparent"
     property string text
+    property string glyph
     property bool chosen: false
     property bool busy: false
     property string tip
@@ -16,7 +17,8 @@ Nudge {
     readonly property real padX: 10
     readonly property bool outlined: outline.a > 0
     readonly property real outlineWidth: 3
-    readonly property color ringColour: labelled || outlined ? Theme.accent : colour
+    readonly property bool marked: glyph !== ""
+    readonly property color ringColour: labelled || outlined || marked ? Theme.accent : colour
 
     pressed: tap.pressed
     activeFocusOnTab: true
@@ -45,11 +47,17 @@ Nudge {
             font.weight: Font.Medium
             text: swatch.text
         }
+        Glyph {
+            visible: swatch.marked && !waiting.shown
+            anchors.centerIn: parent
+            text: swatch.glyph
+            color: Theme.fg
+        }
         Spinner {
             anchors.centerIn: parent
             visible: waiting.shown && !swatch.labelled
             spinning: visible
-            color: Theme.bg
+            color: swatch.marked ? Theme.fg : Theme.bg
         }
     }
     ChosenRing {
