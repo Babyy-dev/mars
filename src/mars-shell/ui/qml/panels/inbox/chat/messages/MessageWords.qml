@@ -71,7 +71,7 @@ Item {
         id: stamp
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        at: words.message.stamp ?? ""
+        at: words.chatView.stampOf(words.message)
         ticks: words.message.ticks ?? ""
     }
 }

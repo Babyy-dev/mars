@@ -10,22 +10,19 @@ Item {
     property bool sticker: false
     property bool playMark: false
     property string badge
-    property string progress
+    property real progress: -1
     property string more
     property bool clickable: true
     property bool moving: false
     property bool animatedFile: false
     signal clicked()
+    signal stopAsked()
 
     readonly property real reach: 6
     readonly property real above: 2
     readonly property real below: 4
     readonly property real groundAlpha: 0.06
     readonly property real thumbShare: 0.25
-    readonly property real markSize: 46
-    readonly property real markGlyph: 22
-    readonly property real markAlpha: 0.45
-    readonly property real progressText: 13
     readonly property real badgeMargin: 6
     readonly property real badgePadX: 7
     readonly property real badgePadY: 1
@@ -77,29 +74,12 @@ Item {
         fill: true
         radius: Tokens.control
     }
-    RoundedBox {
-        visible: shot.playMark || shot.progress !== ""
+    MediaMark {
+        id: mark
+        visible: shot.playMark || mark.stoppable
         anchors.centerIn: parent
-        width: shot.markSize
-        height: shot.markSize
-        radius: width / 2
-        color: Qt.rgba(0, 0, 0, shot.markAlpha)
-        Glyph {
-            anchors.centerIn: parent
-            visible: shot.progress === ""
-            text: Tokens.glyphPlay
-            color: "white"
-            font.pixelSize: shot.markGlyph
-        }
-        Txt {
-            anchors.centerIn: parent
-            visible: shot.progress !== ""
-            num: true
-            text: shot.progress
-            color: "white"
-            size: shot.progressText
-            font.weight: Font.DemiBold
-        }
+        progress: shot.progress
+        onStopAsked: shot.stopAsked()
     }
     RoundedBox {
         visible: shot.badge !== ""
@@ -122,7 +102,7 @@ Item {
         visible: shot.more !== ""
         anchors.fill: parent
         radius: Tokens.control
-        color: Qt.rgba(0, 0, 0, shot.markAlpha)
+        color: Qt.rgba(0, 0, 0, mark.groundAlpha)
         Txt {
             anchors.centerIn: parent
             text: shot.more

@@ -22,9 +22,10 @@ MediaShot {
     playMark: media.film && !gif
     moving: moves && chatView.moving && chatView.halfInSight(picture, chatView.sight)
     badge: gif ? (moving ? "" : "GIF") : media.film ? videoBadge : ""
-    progress: message.progress ?? ""
+    progress: message.progress ?? -1
     clickable: !media.sticker
     onClicked: chatView.view(message.id)
+    onStopAsked: chatView.stopFetch(message)
 
     SecondaryTap { onAsked: (x, y) => picture.chatView.messageMenu.openAt(picture.message, null, picture, x, y, "") }
 }

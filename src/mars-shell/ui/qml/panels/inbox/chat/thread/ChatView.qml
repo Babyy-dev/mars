@@ -48,6 +48,8 @@ FocusScope {
     readonly property alias playedShare: voice.share
     property bool selecting: false
     property var selected: ({})
+    property string doneId: ""
+    property string doneWords: ""
     readonly property int selectedCount: Object.keys(selected).length
 
     function focusField(): void { composer.focusField() }
@@ -124,7 +126,8 @@ FocusScope {
                 settled()
             if (!ok) {
                 Core.logged(`inbox: ${verb}`)(ok, answer)
-                complain(answer.msg ?? "")
+                if (answer.code !== "canceled")
+                    complain(answer.msg ?? "")
                 return
             }
             if (then)
@@ -248,15 +251,30 @@ FocusScope {
     }
     function copyMedia(message: var): void {
         const copied = path => {
-            if (!Shell.copyFile(path))
+            if (Shell.copyFile(path))
+                showDone(message.id, "Copied")
+            else
                 complain("Couldn't copy it")
         }
         if (message.media)
             copied(message.media)
         else
-            act("fetch", { message: message.id, open: false }, answer => copied(answer.path ?? ""), null)
+            act("fetch", { message: message.id, for: "copy" }, answer => copied(answer.path ?? ""), null)
     }
+    function showDone(messageId: string, words: string): void {
+        doneId = messageId
+        doneWords = words
+        doneFade.restart()
+    }
+    function stampOf(message: var): string { return message.id === doneId ? doneWords : message.stamp ?? "" }
     function fetch(message: var): void { act("fetch", { message: message.id, open: true }, null, null) }
+    function stopFetch(message: var): void { act("cancel_fetch", { message: message.id }, null, null) }
+    function saveAs(message: var): void {
+        act("save_as", { message: message.id }, answer => {
+            if (answer.path)
+                showDone(message.id, "Saved")
+        }, null)
+    }
     function openLink(message: var, link: string): void {
         if (link.startsWith("mention:"))
             openMention(message, Number(link.slice("mention:".length)))
@@ -349,6 +367,7 @@ FocusScope {
             : conversation.inReplies ? `inbox.replies/${conversation.place}` : `inbox.thread/${conversation.key}`
     }
 
+    Timer { id: doneFade; interval: Tokens.doneNoteMs; onTriggered: conversation.doneId = "" }
     MessageGlyphs { id: glyphs }
     PicturePlace { id: places }
     VoicePlayer { id: voice; chatView: conversation }

@@ -155,7 +155,7 @@ Discard asks first when anything is written or a draft exists.
   `SelectBar` and each row shows a `RoundCheck`; a tap anywhere on a row toggles it (the row's
   `MouseArea` over the body), Escape/Cancel leaves (`stepBack`). The bar's acts reuse the per-
   message verbs across `selectedRows()`: Forward (one `ForwardPicker` ask, then `forward` each),
-  Copy (WhatsApp-style `[date, time] Sender: text` lines, "You" for your own), Star/Unstar (all),
+  Copy (`[date, time] Sender: text` lines, "You" for your own), Star/Unstar (all),
   Delete (for-everyone only when every row is yours and in time, as the single-message menu).
 - A group bubble's name (`MessageLead`) and face (`MessageRow`) open `MessageMenu.openSender`: a
   `SenderCard` header (face, name, org) over one act, Message <name> (`openChat(message.sender)`,
@@ -177,11 +177,17 @@ its failures (the field's placeholder, `ChatView.complain`).
   `Shell.pastedPicture`. A chat takes the first file, mail all of them. Plain-text paths and web
   links stay words. Nothing is attached in the narrow peek (`attachable`).
 - `clipboard.copy {text}` (Copy, a one-time code, an invite link). Media goes through
-  `ChatView.copyMedia`: `Shell.copyFile(path)` (fetching first with `inbox.fetch` when the file isn't
-  here yet). It offers several types at once, which `wl-copy` can't: a picture as decoded image
+  `ChatView.copyMedia`: `Shell.copyFile(path)` (fetching first with `inbox.fetch {for: "copy"}` when the file
+  isn't here yet). Copy and Save As end with "Copied" / "Saved" in that bubble's stamp for
+  `doneNoteMs` (`ChatView.showDone`): the bubble is where the download was showing, and the
+  composer's line is out of sight. It offers several types at once, which `wl-copy` can't: a picture as decoded image
   data (png and friends) plus its own bytes; any file as `text/uri-list` and
   `x-special/gnome-copied-files`, so a chat box pastes the picture and a file manager the file.
   Offered from the viewer (button, Ctrl+C) and the bubble menu (Copy image / video / GIF / sticker).
+- A download under way (the row's `fetching`) stops from the bubble menu's "Stop download" or a tap on
+  a picture's percent mark (it turns into a cross under the pointer), through `ChatView.stopFetch`
+  (`inbox.cancel_fetch`). The stopped fetch answers code `canceled`, which `act` never puts in the
+  composer's line.
 - A right-click or long press on a link (in a message's words, a mail's body or its trimmed
   content, a link card) leads the menu with Copy link: the href, not the words shown. A `mailto:`
   link gives Copy address (no scheme, no `?subject=`); a mention gives nothing.

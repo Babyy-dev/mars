@@ -98,6 +98,10 @@ Item {
             if (about.caption)
                 acts.push(["Copy caption", () => chatView.copy(about.caption)])
         }
+        if (known && about.fetching)
+            acts.push(["Stop download", () => chatView.stopFetch(about)])
+        if (known && chatView.fetchable(about.kind ?? ""))
+            acts.push(["Save As…", () => chatView.saveAs(about)])
         if (known)
             acts.push(["Forward…", () => chatView.forwardMessage(about)])
         if (chatView.selectable(about))
