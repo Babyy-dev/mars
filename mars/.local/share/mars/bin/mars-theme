@@ -12,7 +12,7 @@ learn: Look: Recolour every app after editing a scheme or template
   mars-theme check     validate the scheme + templates, write nothing
 Also:
   mars-theme render    render only (setup.sh uses this; it restarts apps itself)
-  mars-theme gsettings     set GTK's interface fonts, text size and theme (adw-gtk3, dark or
+  mars-theme gsettings     set GTK's interface fonts, text size, theme (adw-gtk3) and color-scheme (dark or
                        light by the scheme) to the chosen ones (setup.sh uses this)
   mars-theme restyle-zen   have a running Zen load its sheet again (setup.sh, after render)
 
@@ -584,15 +584,20 @@ def set_gsettings_text_scale() -> list[str]:
 
 def set_gsettings_gtk_theme() -> list[str]:
     """GTK 3 apps look through adw-gtk3, which reads the colours gtk3.css names; its dark
-    variant is chosen when the scheme's page colour is dark."""
+    variant is chosen when the scheme's page colour is dark. The same answer goes to
+    color-scheme, which libadwaita apps and browsers read through the settings portal."""
     page = load_palette()[0]["bg"]
     red, green, blue = (int(page.rgb[i : i + 2], 16) / 255 for i in (0, 2, 4))
     dark = 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
-    wanted = "adw-gtk3-dark" if dark else "adw-gtk3"
-    if gsettings_get("gtk-theme") == wanted:
-        return []
-    ok = subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", wanted]).returncode == 0
-    return ["gtk-theme"] if ok else []
+    wanted = {"gtk-theme": "adw-gtk3-dark" if dark else "adw-gtk3",
+              "color-scheme": "prefer-dark" if dark else "prefer-light"}
+    done = []
+    for key, value in wanted.items():
+        if gsettings_get(key) == value:
+            continue
+        if subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", key, value]).returncode == 0:
+            done.append(key)
+    return done
 
 
 def set_gsettings() -> list[str]:
