@@ -44,7 +44,8 @@ the Settings preview shows the same card. `following` gates the topics only an o
 
 - The card is 360 wide (other panels 340), hangs centred under the bar's media title and grows
   out of it; it can be dragged off the bar (`Detach`), and then its bottom edge stays put so the
-  lyrics open upward.
+  lyrics open upward. Off the bar with nothing playing for `mediaIdleOffBarMs` (10 s), it closes,
+  which flies it home to the bar; a track starting in that time keeps it.
 - "Nothing playing" and a track crossfade (`Fade`) while the card takes the other page's height
   on `FIT` (the card's own fit, design/surfaces/CONTEXT.md "Cards fit their content"). Lyrics opening keeps its own slide, and the card follows it.
 - The cover settles to `mediaArtPaused` while paused, its shadow lowers with it.

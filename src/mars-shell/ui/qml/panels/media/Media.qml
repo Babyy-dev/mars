@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: media
     name: "media"
-    end: false
     corner: Qt.point(0.5, 0)
     contentReady: nowCard.ready
 
@@ -35,6 +34,12 @@ Popover {
         popover: media
         throwable: !!media.throwing.on && !!media.throwing.installed
         carry: media.throwing.carry_seconds ?? 0
+    }
+
+    property Timer idleOffBar: Timer {
+        interval: Tokens.mediaIdleOffBarMs
+        running: media.isOpen && media.detach.floating && !nowCard.hasTrack
+        onTriggered: media.close()
     }
 
     MediaCard {
