@@ -4,7 +4,7 @@ use super::bridge::{self, BridgeError};
 use super::chats::ChatKey;
 use super::commands::{arg, arg_key};
 use super::status::PosterKey;
-use super::thread::{self, Fetched, Outgoing, Words};
+use super::thread::{self, FetchFor, Fetched, Outgoing, Words};
 use super::{Ev, Reader, channel_acts, chat_acts, mail_acts, message_acts, now_s, video_stills};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::send_if_listening;
@@ -24,6 +24,13 @@ pub(super) struct FetchAsked {
     id: String,
     made: Option<u64>,
     open: bool,
+}
+
+fn fetched_for(cmd: &Cmd) -> FetchFor {
+    match arg(cmd, "for").as_str() {
+        "copy" => FetchFor::Copying,
+        _ => FetchFor::Showing,
+    }
 }
 
 pub(super) struct Request {
@@ -93,6 +100,7 @@ impl Reader {
             "inbox.drop_unsent" => return self.drop_unsent(cmd),
             "inbox.typing" => return self.typing(cmd),
             "inbox.choose_file" | "inbox.pick_file" => return self.choose_file(cmd),
+            "inbox.save_as" => return self.save_as(cmd),
             "inbox.account_add" | "inbox.account_remove" => return self.account(cmd),
             _ => {}
         }
@@ -108,7 +116,12 @@ impl Reader {
             "inbox.send_file" => self.send_file(cmd),
             "inbox.reply" => self.reply(cmd),
             "inbox.send_again" => self.send_again(cmd),
-            "inbox.fetch" => Ok(self.fetch(cmd)),
+            "inbox.fetch" => Ok(self.fetch(cmd, fetched_for(cmd))),
+            "inbox.cancel_fetch" => Ok(Request::about_chat(
+                cmd,
+                "CancelMedia",
+                vec![arg(cmd, "message").into()],
+            )),
             "inbox.view_status" => self.view_status(cmd),
             "inbox.mute_status" => mute_status(cmd),
             "inbox.media" => {
@@ -344,14 +357,14 @@ impl Reader {
         cmd.reply.ok(json!({}));
     }
 
-    fn fetch(&mut self, cmd: &Cmd) -> Request {
+    pub(super) fn fetch(&mut self, cmd: &Cmd, asked_for: FetchFor) -> Request {
         let key = arg_key(cmd);
         let id = arg(cmd, "message");
         let made = self
             .conversations
             .get_mut(&key)
             .filter(|c| c.is_open())
-            .and_then(|c| c.model.fetch_asked(&id));
+            .and_then(|c| c.model.fetch_asked(&id, asked_for));
         if made.is_some() {
             self.publish_conversation(&key);
         }
@@ -403,6 +416,9 @@ impl Reader {
             Acted::Fetched(asked) => {
                 answered_as = "path";
                 self.fetch_answered(&asked, &answer);
+                if answer.as_ref().is_err_and(BridgeError::is_fetch_stopped) {
+                    return reply.err(CmdError::canceled("the download was stopped".into()));
+                }
             }
             Acted::Opened(name) => {
                 answered_as = name;

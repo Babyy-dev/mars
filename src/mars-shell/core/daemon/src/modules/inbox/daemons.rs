@@ -212,6 +212,7 @@ impl Reader {
                 sending,
                 still,
             } => self.first_frame_made(&key, &sending, &still),
+            Ev::SavePicked { key, id } => self.save_picked(&key, &id),
         }
     }
 }

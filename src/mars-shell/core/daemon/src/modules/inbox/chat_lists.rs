@@ -342,7 +342,7 @@ impl Reader {
                 new_replies::dress(&mut listed);
             }
             if !matches!(v.spec, Spec::Peek { .. }) {
-                self.window_chat_changed(&topic, &listed);
+                self.window_chat_changed(&topic, listed);
             } else if py::truthy_opt(listed.get("archived")) || !v.list.update(listed) {
                 self.load(&topic);
             } else {
@@ -351,14 +351,14 @@ impl Reader {
         }
     }
 
-    fn window_chat_changed(&mut self, topic: &str, chat: &Chat) {
-        let k = &key(chat);
+    fn window_chat_changed(&mut self, topic: &str, chat: Chat) {
+        let k = &key(&chat);
         let v = self.views.get_mut(topic).expect("a listed topic is a view");
         let Spec::Window { view, filter, .. } = &v.spec else {
             return;
         };
         if kept_as_answered(filter, &k.service) {
-            if v.list.has(k) && v.list.update(chat.clone()) {
+            if v.list.has(k) && v.list.update(chat) {
                 self.publish_view(topic);
             }
             return;
@@ -375,14 +375,14 @@ impl Reader {
             return;
         }
         if view == chats::YOU && !searching {
-            if v.list.has(k) || look::for_you(chat) {
-                v.list.update(chat.clone());
+            if v.list.has(k) || look::for_you(&chat) {
+                v.list.update(chat);
                 v.reload_soon();
                 self.publish_view(topic);
             }
             return;
         }
-        if !searching && !v.list.update(chat.clone()) {
+        if !searching && !v.list.update(chat) {
             self.load(topic);
             return;
         }

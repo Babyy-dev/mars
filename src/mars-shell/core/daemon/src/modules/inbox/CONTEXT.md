@@ -72,9 +72,25 @@ UI reaches the daemons only through core.
   "" 5 s after the last one, or when the ui says "" (only if it was told).
   Sending ends it without telling. The ui should tell it on every key: core
   can't see keys.
-- `inbox.fetch {message, open}` (MediaAsked) shows "Fetching…" in the stamp and, for a
-  picture, `progress` ("0%", then the daemon's Progress) until it answers; a picture or a voice note then shows the file; with `open` anything else is
-  opened through `spawn.open` (so it needs `--allow spawn` too).
+- `inbox.fetch {message, open, for}` (MediaAsked) shows "Fetching…" in the stamp ("Copying…"
+  with `for: "copy"`, "Saving…" once a Save As place is picked; asked again, the count stays and
+  the stamp keeps the bigger reason) and `progress` (a share, 0 then the daemon's Progress in
+  whole percents) until it answers; a picture or a voice note then shows the file; with `open`
+  anything else is opened through `spawn.open` (so it needs `--allow spawn` too).
+- `inbox.fetch`, `inbox.media`, `inbox.save_as` and the pickers have no command timeout: they
+  answer when a download of any size lands or when the person closes the picker.
+- `inbox.save_as {message}` (a message on screen) starts the same MediaAsked as `inbox.fetch` and
+  opens the picker in save mode (key `inbox.save`) at once, so you pick while it downloads; the
+  file is copied from the daemon's cache once both are done, through `.NAME.mars-part` beside it.
+  Answers `{path}` ("" when the picker was closed; the download goes on into the cache). The
+  name offered is the file's own (`title`), else "Video 2026-11-28 at 14.03.22.mp4".
+- `inbox.cancel_fetch {message}` is CancelMedia: the daemon stops that file's download for
+  everyone waiting on it and answers each ask "stopped", which core turns into code
+  `canceled`, so the UI says nothing, and a Save As waiting on it ends the same way. An asked
+  row has `fetching: true` while its download runs.
+- A message's file is downloaded once however many ask while it comes: the daemon's bus joins a
+  second Media or MediaAsked to the one under way (`mars-inbox` `Inbox::landed`), so a fetch, a
+  copy and a save of one file share one download.
 - `inbox.attachment` and `inbox.original` open the file the daemon answers through `spawn.open`
   (an attachment is fetched on first ask; the original is an .html file for the browser).
 - `inbox.choose_file` / `inbox.pick_file {purpose}` open the shell's file picker (`files.pick`
@@ -221,7 +237,7 @@ it ends its inside, and a closing mark follows a non-space and is not before a w
 or mark. Word characters are `unicode::alnum` and `_`; space is `py::space`, which also takes
 U+001C..U+001F. Links keep their marks.
 
-## One conversation (thread.rs, conversations.rs)
+## One conversation (thread/, conversations.rs)
 
 - The first page is the newest 40 (ListMessages). Older pages go in above, only ids not here
   yet; the day line the old top carried goes when the page ends on its day. An older page with
@@ -248,7 +264,7 @@ U+001C..U+001F. Links keep their marks.
 - A ChatChanged of an open chat asks its pins 400 ms later, once,
   however often it changes meanwhile.
 
-## Replies (Slack's threads; conversations.rs, thread.rs, replies_rows.rs)
+## Replies (Slack's threads; conversations.rs, thread/, replies_rows.rs)
 
 - A message's replies are a conversation of their own, keyed by (service, chat, parent), on the
   same Thread as a chat: one machinery for paging, sending, unread and Viewing. "Thread" already

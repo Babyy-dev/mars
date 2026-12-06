@@ -30,6 +30,7 @@ mod reads;
 mod replies;
 mod replies_rows;
 mod saved;
+mod saving;
 mod services;
 mod status;
 mod thread;
@@ -41,7 +42,7 @@ mod workspaces;
 
 use self::bridge::BridgeError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
 use mars_core_proto::Kind;
@@ -50,7 +51,7 @@ use tokio::sync::mpsc;
 use zbus::Connection;
 
 use crate::mailbox::Reply;
-use crate::module::{BoxFuture, Ctx, Module};
+use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
 use crate::util::send_if_listening;
 use chat_lists::ChatsView;
 use chats::{Chat, ChatKey};
@@ -58,6 +59,14 @@ use conversations::Conversation;
 use status::PosterKey;
 use thread::PageKind;
 use view::Service;
+
+const WAITS_ON_A_PERSON_OR_A_DOWNLOAD: [&str; 5] = [
+    "inbox.choose_file",
+    "inbox.pick_file",
+    "inbox.save_as",
+    "inbox.fetch",
+    "inbox.media",
+];
 
 pub(super) struct Inbox;
 
@@ -86,6 +95,10 @@ impl Module for Inbox {
             (pause_ask::PAUSE_ASK.into(), Kind::State),
             ("inbox".into(), Kind::Events),
         ]
+    }
+
+    fn timeout(&self, verb: &str) -> Option<Duration> {
+        (!WAITS_ON_A_PERSON_OR_A_DOWNLOAD.contains(&verb)).then_some(DEFAULT_COMMAND_TIMEOUT)
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
@@ -195,6 +208,10 @@ enum Ev {
         key: ChatKey,
         sending: String,
         still: String,
+    },
+    SavePicked {
+        key: ChatKey,
+        id: String,
     },
 }
 

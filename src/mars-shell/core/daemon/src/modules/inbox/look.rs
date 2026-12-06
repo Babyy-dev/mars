@@ -92,7 +92,7 @@ pub(super) fn plain(text: &str) -> String {
     py::split(&joined).join(" ")
 }
 
-fn local(t: i64, tz: &TimeZone) -> Option<jiff::Zoned> {
+pub(super) fn local(t: i64, tz: &TimeZone) -> Option<jiff::Zoned> {
     Timestamp::from_second(t)
         .ok()
         .map(|ts| ts.to_zoned(tz.clone()))

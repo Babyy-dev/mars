@@ -35,6 +35,14 @@ pub(super) enum BridgeError {
     ServiceMissing(String),
 }
 
+const FETCH_STOPPED: &str = "stopped";
+
+impl BridgeError {
+    pub(super) fn is_fetch_stopped(&self) -> bool {
+        matches!(self, BridgeError::Method(why) if why == FETCH_STOPPED)
+    }
+}
+
 pub(super) const PATH: &str = "/org/mars/Inbox";
 pub(super) const IFACE: &str = "org.mars.Inbox1";
 
@@ -445,7 +453,7 @@ async fn told_call_json(
         "Delete" | "Star" | "Follow" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?, flag(2)?)).await
         }
-        "Typing" | "Played" | "SignIn" | "MarkRepliesRead" | "ViewingReplies" => {
+        "Typing" | "Played" | "SignIn" | "MarkRepliesRead" | "ViewingReplies" | "CancelMedia" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?)).await
         }
         "MuteChat" => call::<_, ()>(conn, bus, method, &(text(0)?, arg_i64(args, 1)?)).await,
