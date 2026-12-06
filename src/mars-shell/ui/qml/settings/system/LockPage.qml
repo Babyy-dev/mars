@@ -93,7 +93,7 @@ SettingsPage {
         StepRow {
             key: "sleep"
             title: "Sleep after"
-            sub: "No sooner than the screen turns off"
+            sub: page.idle.virtual_machine && page.idle.sleep === 0 ? "Never by default in a virtual machine" : "No sooner than the screen turns off"
         }
     }
 

@@ -2663,15 +2663,16 @@ placeholder. Nothing runs while the list is empty.
 
 ### 3.14a `idle` (Settings > Lock & Sleep)
 - Kept in settings.toml's `[idle]`: `dim`, `lock`, `screen_off`, `sleep` (whole seconds, 0 for
-  never; missing or out of range is the default 120, 210, 250, 300) and `lid` ("sleep", "lock" or
-  "nothing"; default "sleep").
+  never; missing or out of range is the default 120, 210, 250, 300; in a virtual machine the
+  default of `sleep` is never) and `lid` ("sleep", "lock" or "nothing"; default "sleep").
 - Kept in settings.toml's `[battery]`: `warn_at` (15, 20, 25 or 30; default 20) and `saver_below`
   (0 for off, 20 or 30; default 20). Critical stays at 10 %, so the warning and the saver are
   always above it.
-- State `idle {dim: i, lock: i, screen_off: i, sleep: i, lid: s, battery?: {warn_at: i,
-  saver_below: i, choices: {warn_at: [i], saver_below: [i]}}}`, the values in effect and the
-  levels each may take (Settings offers these); `battery` only on a machine with one (a `BAT*`
-  power supply with a capacity).
+- State `idle {dim: i, lock: i, screen_off: i, sleep: i, lid: s, virtual_machine: b, battery?:
+  {warn_at: i, saver_below: i, choices: {warn_at: [i], saver_below: [i]}}}`, the values in effect
+  and the levels each may take (Settings offers these); `virtual_machine` is what
+  `systemd-detect-virt --vm` said at core's start (the page says why sleep is never there);
+  `battery` only on a machine with one (a `BAT*` power supply with a capacity).
 - Command `idle.set {dim?: i, lock?: i, screen_off?: i, sleep?: i, lid?: s, battery?: {warn_at?: i,
   saver_below?: i}}` → `{}` (acting;
   refused on the dev core). Seconds run 0 to 86400; the steps that aren't never must keep the

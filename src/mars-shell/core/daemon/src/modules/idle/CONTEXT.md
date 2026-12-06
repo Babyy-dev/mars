@@ -12,8 +12,15 @@ and sleeps, and what a shut lid does with no other screen.
   default steps, handled in main.rs before the options); before the first build installs
   mars-core it writes a stand-in line and swaps it for the steps once the build is done. Core
   still rewrites the file from the settings at its start. The default steps live only in
-  `Step::default_after` (the test `nothing_saved_gives_todays_steps` pins the file they give,
-  and `default_steps_text`).
+  `Step::default_after` (the test `nothing_saved_gives_todays_steps` pins the file they give
+  on a physical machine).
+- In a virtual machine the default of sleep is never (`Machine`, machine.rs): a suspended
+  guest is a frozen window that most hypervisors don't wake on a key or a click, and the host
+  does its own power saving. It is the default only: a saved time is kept, and the page offers
+  the times as elsewhere. `systemd-detect-virt --vm` (the hypervisor's CPUID mark and the
+  firmware's vendor, what systemd's own `ConditionVirtualization=` reads) is asked once, at
+  core's start and by `--print-idle-steps`; a machine where it can't run counts as physical.
+  The lid, the power key and Sleep in the session panel sleep in a virtual machine too.
 - The file is per machine like monitors.lua: gitignored in the repo, linked into ~/.config/hypr by
   stow, written through the link (arrangement's `written_if_changed`, which says whether it
   wrote: only a write restarts hypridle).

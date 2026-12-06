@@ -1,3 +1,4 @@
+mod machine;
 mod steps;
 
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use crate::modules::theme::trial::{Mode, SettingsFiles};
 use crate::util::charge::{self, Levels, SAVER_BELOW_CHOICES, WARN_AT_CHOICES};
 use crate::util::user_manager::UserManager;
 use crate::util::xdg;
+use machine::Machine;
 use steps::Steps;
 
 pub(in crate::modules) const TOPIC: &str = "idle";
@@ -25,6 +27,7 @@ pub(crate) const PRINT_DEFAULT_STEPS: &str = "--print-idle-steps";
 const LISTENERS_FILE: &str = "hypr/idle-steps.conf";
 const HYPRIDLE: &str = "hypridle.service";
 const CHOICES: &str = "choices";
+const VIRTUAL_MACHINE: &str = "virtual_machine";
 const LIDS: Choice = Choice {
     key: IDLE_LID,
     names: &["sleep", "lock", "nothing"],
@@ -50,9 +53,14 @@ impl Module for Idle {
         Box::pin(async move {
             let files = SettingsFiles::of(&ctx.opts.dir);
             let saved = files.clone();
-            let (chosen, battery, has_battery) = tokio::task::spawn_blocking(move || {
+            let (chosen, battery, has_battery, machine) = tokio::task::spawn_blocking(move || {
                 let settings = saved.in_effect_or_default();
-                (settings.idle, settings.battery, charge::has_battery())
+                (
+                    settings.idle,
+                    settings.battery,
+                    charge::has_battery(),
+                    Machine::detected(),
+                )
             })
             .await?;
             let mut idle = Choices {
@@ -60,6 +68,7 @@ impl Module for Idle {
                 chosen,
                 battery,
                 has_battery,
+                machine,
             };
             if ctx.acting().is_ok()
                 && let Err(error) = idle.hypridle_follows().await
@@ -85,12 +94,14 @@ struct Choices {
     chosen: IdleSetting,
     battery: BatterySetting,
     has_battery: bool,
+    machine: Machine,
 }
 
 impl Choices {
     fn publish(&self, ctx: &Ctx) {
-        let mut published = Steps::in_effect(&self.chosen).published();
+        let mut published = Steps::in_effect(&self.chosen, self.machine).published();
         published[IDLE_LID] = LIDS.in_effect(self.chosen.lid.as_deref()).into();
+        published[VIRTUAL_MACHINE] = (self.machine == Machine::Virtual).into();
         if self.has_battery {
             let levels = levels_of(&self.battery);
             published[BATTERY] = json!({
@@ -115,7 +126,7 @@ impl Choices {
         ctx.acting()?;
         let steps_asked = Steps::asked(args);
         let mut entries = if steps_asked {
-            let before = Steps::in_effect(&self.chosen);
+            let before = Steps::in_effect(&self.chosen, self.machine);
             before.changed_by(args)?.entries_changed_from(before)
         } else {
             Vec::new()
@@ -191,7 +202,7 @@ impl Choices {
     }
 
     async fn hypridle_follows(&self) -> Result<(), CmdError> {
-        let text = Steps::in_effect(&self.chosen).hypridle_text();
+        let text = Steps::in_effect(&self.chosen, self.machine).hypridle_text();
         let path = listeners_path();
         let written_to = path.clone();
         let written = tokio::task::spawn_blocking(move || written_if_changed(&written_to, &text))
@@ -210,7 +221,7 @@ impl Choices {
 
 #[must_use]
 pub(crate) fn default_steps_text() -> String {
-    Steps::in_effect(&IdleSetting::default()).hypridle_text()
+    Steps::in_effect(&IdleSetting::default(), Machine::detected()).hypridle_text()
 }
 
 fn listeners_path() -> PathBuf {

@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::machine::Machine;
 use crate::mailbox::CmdError;
 use crate::modules::theme::settings_file::{
     Entry, IDLE_DIM, IDLE_LOCK, IDLE_SCREEN_OFF, IDLE_SLEEP, IdleSetting,
@@ -44,13 +45,15 @@ impl Step {
         }
     }
 
-    fn default_after(self) -> Duration {
-        Duration::from_secs(match self {
+    fn default_after(self, machine: Machine) -> Option<Duration> {
+        let seconds = match self {
             Step::Dim => 120,
             Step::Lock => 210,
             Step::ScreenOff => 250,
+            Step::Sleep if machine == Machine::Virtual => return None,
             Step::Sleep => 300,
-        })
+        };
+        Some(Duration::from_secs(seconds))
     }
 
     fn saved(self, setting: &IdleSetting) -> Option<i64> {
@@ -76,18 +79,16 @@ pub(super) struct Steps {
 
 impl Steps {
     #[must_use]
-    pub(super) fn in_effect(setting: &IdleSetting) -> Steps {
+    pub(super) fn in_effect(setting: &IdleSetting, machine: Machine) -> Steps {
         Steps {
             after: Step::IN_ORDER.map(|step| match step.saved(setting) {
                 Some(0) => None,
-                Some(seconds) => Some(
-                    u64::try_from(seconds)
-                        .ok()
-                        .map(Duration::from_secs)
-                        .filter(|after| *after <= LONGEST)
-                        .unwrap_or(step.default_after()),
-                ),
-                None => Some(step.default_after()),
+                Some(seconds) => u64::try_from(seconds)
+                    .ok()
+                    .map(Duration::from_secs)
+                    .filter(|after| *after <= LONGEST)
+                    .or(step.default_after(machine)),
+                None => step.default_after(machine),
             }),
         }
     }
@@ -258,22 +259,24 @@ listener {
 
     #[test]
     fn nothing_saved_gives_todays_steps() {
-        let steps = Steps::in_effect(&IdleSetting::default());
+        let steps = Steps::in_effect(&IdleSetting::default(), Machine::Physical);
         assert_eq!(
             steps.published(),
             json!({"dim": 120, "lock": 210, "screen_off": 250, "sleep": 300})
         );
         assert_eq!(steps.hypridle_text(), TODAYS_FILE);
-        assert_eq!(crate::modules::idle::default_steps_text(), TODAYS_FILE);
     }
 
     #[test]
     fn a_step_set_to_never_has_no_listener() {
-        let steps = Steps::in_effect(&IdleSetting {
-            dim: Some(0),
-            sleep: Some(0),
-            ..IdleSetting::default()
-        });
+        let steps = Steps::in_effect(
+            &IdleSetting {
+                dim: Some(0),
+                sleep: Some(0),
+                ..IdleSetting::default()
+            },
+            Machine::Physical,
+        );
         let text = steps.hypridle_text();
         assert!(!text.contains("mars-idle-dim dim"));
         assert!(!text.contains("mars-idle-sleep"));
@@ -283,7 +286,7 @@ listener {
 
     #[test]
     fn a_later_step_cannot_come_before_an_earlier_one() {
-        let today = Steps::in_effect(&IdleSetting::default());
+        let today = Steps::in_effect(&IdleSetting::default(), Machine::Physical);
         assert_eq!(
             today.changed_by(&json!({"lock": 60})).unwrap_err().code,
             "bad_request"
@@ -301,7 +304,7 @@ listener {
 
     #[test]
     fn only_the_steps_that_move_are_written() {
-        let today = Steps::in_effect(&IdleSetting::default());
+        let today = Steps::in_effect(&IdleSetting::default(), Machine::Physical);
         let keys = |args: Value| -> Vec<&'static str> {
             today
                 .changed_by(&args)
@@ -321,7 +324,7 @@ listener {
 
     #[test]
     fn a_step_takes_whole_seconds_up_to_a_day() {
-        let today = Steps::in_effect(&IdleSetting::default());
+        let today = Steps::in_effect(&IdleSetting::default(), Machine::Physical);
         for wrong in [
             json!({"sleep": -1}),
             json!({"sleep": 1.5}),
@@ -338,12 +341,57 @@ listener {
 
     #[test]
     fn a_saved_value_out_of_range_falls_back_to_its_default() {
-        let steps = Steps::in_effect(&IdleSetting {
-            lock: Some(-5),
-            screen_off: Some(999_999),
-            ..IdleSetting::default()
-        });
+        let steps = Steps::in_effect(
+            &IdleSetting {
+                lock: Some(-5),
+                screen_off: Some(999_999),
+                ..IdleSetting::default()
+            },
+            Machine::Physical,
+        );
         assert_eq!(steps.published()["lock"], 210);
         assert_eq!(steps.published()["screen_off"], 250);
+    }
+
+    #[test]
+    fn a_virtual_machine_never_sleeps_until_a_time_is_saved() {
+        let unsaved = Steps::in_effect(&IdleSetting::default(), Machine::Virtual);
+        assert_eq!(
+            unsaved.published(),
+            json!({"dim": 120, "lock": 210, "screen_off": 250, "sleep": 0})
+        );
+        assert!(!unsaved.hypridle_text().contains("mars-idle-sleep"));
+        let saved = Steps::in_effect(
+            &IdleSetting {
+                sleep: Some(600),
+                ..IdleSetting::default()
+            },
+            Machine::Virtual,
+        );
+        assert_eq!(saved.published()["sleep"], 600);
+        assert!(saved.hypridle_text().contains("mars-idle-sleep"));
+    }
+
+    #[test]
+    fn a_sleep_time_out_of_range_on_a_virtual_machine_is_never() {
+        let steps = Steps::in_effect(
+            &IdleSetting {
+                sleep: Some(999_999),
+                ..IdleSetting::default()
+            },
+            Machine::Virtual,
+        );
+        assert_eq!(steps.published()["sleep"], 0);
+    }
+
+    #[test]
+    fn turning_sleep_on_in_a_virtual_machine_is_written() {
+        let unsaved = Steps::in_effect(&IdleSetting::default(), Machine::Virtual);
+        let entries = unsaved
+            .changed_by(&json!({"sleep": 300}))
+            .unwrap()
+            .entries_changed_from(unsaved);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "sleep");
     }
 }
