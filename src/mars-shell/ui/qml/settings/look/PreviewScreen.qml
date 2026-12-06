@@ -32,6 +32,9 @@ Item {
     }
 
     readonly property bool settled: picture.settled
+    readonly property bool toastAtEnd: barTopic.data.logo === "right"
+
+    Topic { id: barTopic; name: "bar" }
 
     WallpaperPicture {
         id: picture
@@ -84,7 +87,7 @@ Item {
     Appear {
         id: music
         y: Tokens.barHeight + Tokens.gap
-        x: screen.hungX(face.mediaCentre, musicCard.width, face.width)
+        x: screen.hungX(face.centreOf("media"), musicCard.width, face.width)
         origin: Qt.point(0.5, 0)
         shown: screen.panel === "music"
         MediaCard {
@@ -95,7 +98,7 @@ Item {
     Appear {
         id: wifi
         y: Tokens.barHeight + Tokens.gap
-        x: screen.hungX(face.wifiCentre, wifiCard.width, face.width)
+        x: screen.hungX(face.centreOf("wifi"), wifiCard.width, face.width)
         origin: Qt.point(0.5, 0)
         shown: screen.panel === "wifi"
         WifiCard {
@@ -105,14 +108,15 @@ Item {
     }
     Appear {
         id: toast
-        x: Tokens.gap
+        x: screen.toastAtEnd ? screen.width - Tokens.gap - noteCard.width : Tokens.gap
         y: Tokens.barHeight + Tokens.gap
-        origin: Qt.point(0, 0)
+        origin: Qt.point(screen.toastAtEnd ? 1 : 0, 0)
         shown: screen.panel === "notif"
         NoteCard {
             id: noteCard
             width: Tokens.toastWidth
             glass: true
+            edgeWay: screen.toastAtEnd ? 1 : -1
             lines: 3
             note: screen.note
         }

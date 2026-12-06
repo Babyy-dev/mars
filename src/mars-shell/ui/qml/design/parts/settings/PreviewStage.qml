@@ -4,7 +4,6 @@ import QtQuick
 Item {
     required property real sharpness
 
-    enabled: false
     layer.enabled: true
     layer.mipmap: true
     layer.smooth: true

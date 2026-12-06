@@ -63,6 +63,7 @@ Item {
             id: screen
             width: preview.sceneWidth
             height: preview.sceneHeight
+            enabled: false
             sharpness: preview.sharpness
             transform: [zoomed, panned]
         }
@@ -75,6 +76,7 @@ Item {
                 id: savedScreen
                 width: preview.sceneWidth
                 height: preview.sceneHeight
+                enabled: false
                 sharpness: preview.sharpness
                 transform: [zoomed, panned]
             }
