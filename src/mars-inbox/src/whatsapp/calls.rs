@@ -50,6 +50,8 @@ struct Live {
     video: Option<Arc<Video>>,
     /// The camera was on when a screen began to be shared (it comes back when sharing stops).
     camera_before_share: bool,
+    /// A picture of theirs has come (see `their_picture`).
+    pictured: bool,
 }
 
 #[derive(Default)]
@@ -440,7 +442,7 @@ async fn on_offer(
         ..Call::default()
     };
     *wa.calls.live.lock().unwrap() =
-        Some(Live { info, offer: Some(call.clone()), handle: None, ring, note: 0, connected: 0, echo: None, video: None, camera_before_share: false });
+        Some(Live { info, offer: Some(call.clone()), handle: None, ring, note: 0, connected: 0, echo: None, video: None, camera_before_share: false, pictured: false });
     changed(wa).await;
     info!("call {id}: ringing");
     let note = notify::send(Notification {
@@ -541,6 +543,7 @@ pub async fn answer(wa: &Arc<Wa>) -> Result<()> {
         notify::close(note).await;
     }
     changed(wa).await;
+    their_picture(wa).await;
     watch(wa.clone(), handle);
     Ok(())
 }
@@ -608,7 +611,7 @@ pub async fn start(wa: &Arc<Wa>, chat: &str, with_video: bool) -> Result<()> {
         .map_err(|e| warn!("can't play the ringback: {e}"))
         .ok();
     *wa.calls.live.lock().unwrap() =
-        Some(Live { info, offer: None, handle: Some(handle.clone()), ring, note: 0, connected: 0, echo, video: None, camera_before_share: false });
+        Some(Live { info, offer: None, handle: Some(handle.clone()), ring, note: 0, connected: 0, echo, video: None, camera_before_share: false, pictured: false });
     if let Some(pictures) = pictures
         && let Some(live) = wa.calls.live.lock().unwrap().as_mut()
     {
@@ -700,7 +703,7 @@ impl Live {
 
 /// A call's video, its "the shell began to show theirs" asking them for a picture to start on.
 fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
-    let (weak, turned, noted, grouped) = (Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa));
+    let (weak, theirs, noted, grouped) = (Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa));
     let flowed = Arc::downgrade(wa);
     Video::new(
         wa.account.runtime_dir(),
@@ -712,11 +715,15 @@ fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
             }
         }),
         Box::new(move |quarters| {
-            let Some(wa) = turned.upgrade() else { return };
+            let Some(wa) = theirs.upgrade() else { return };
             if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
                 live.info.turned = quarters;
+                live.pictured = true;
             }
-            tokio::spawn(async move { changed(&wa).await });
+            tokio::spawn(async move {
+                their_picture(&wa).await;
+                changed(&wa).await;
+            });
         }),
         // (from a task: it may be told while the call's lock is held, a video being dropped)
         Arc::new(move |note: &'static str| {
@@ -757,6 +764,19 @@ fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
             tokio::spawn(async move { changed(&wa).await });
         }),
     )
+}
+
+/// A call that began as a video call has their camera on with no word of it, so their
+/// picture coming is the word: shown once it has come and the call (which may get its
+/// handle after the picture) holds their camera to be on.
+async fn their_picture(wa: &Arc<Wa>) {
+    let handle = match wa.calls.live.lock().unwrap().as_ref() {
+        Some(live) if live.pictured => live.handle.clone(),
+        _ => None,
+    };
+    if handle.and_then(|handle| handle.video_states()).is_some_and(|(_, theirs)| theirs == VideoState::Enabled) {
+        set_their_video(wa, true).await;
+    }
 }
 
 /// Their camera came on (or asks to: taken, with ours still off), or went off.

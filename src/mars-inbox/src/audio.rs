@@ -1,10 +1,15 @@
-//! The microphone and the speakers, as a call wants them: 16 kHz mono, 60 ms frames, over
-//! channels. Each is a PipeWire stream of its own (pw-record, pw-play: PipeWire converts the
-//! rate and the channels), open only while its channel lives, so no device is held between
-//! calls. While a call lasts, EchoCancel puts PipeWire's echo canceller between it and the
-//! devices, so the other side doesn't hear themselves back from the laptop's speakers; the
-//! call's streams are aimed at it as they open (one moved there after it opened would be
-//! taken back by whatever moves new streams, such as an equaliser).
+//! The microphone and the speakers, as a call wants them: 16 kHz mono, over channels (the
+//! microphone in 60 ms frames; the speakers take what the call gives, 20 ms at a time). Each
+//! is a PipeWire stream of its own (pw-record, pacat: PipeWire converts the rate and the
+//! channels), open only while its channel lives, so no device is held between calls. The
+//! speakers go through pacat, not pw-play: pw-play waits on its input when a frame is a
+//! moment late and has nothing held to cover it (a hole in the sound each time), where
+//! PipeWire's Pulse server holds SPEAKER_AHEAD_MS of the stream and fills it again by
+//! itself after it has run dry. While a call lasts, EchoCancel puts PipeWire's echo
+//! canceller between it and the devices, so the other side doesn't hear themselves back
+//! from the laptop's speakers; the call's streams are aimed at it as they open (one moved
+//! there after it opened would be taken back by whatever moves new streams, such as an
+//! equaliser).
 
 use std::f32::consts::TAU;
 use std::process::Stdio;
@@ -21,14 +26,22 @@ pub const RATE: u32 = 16_000;
 /// 60 ms.
 pub const FRAME: usize = 960;
 
-/// A PipeWire stream of the call's format: pw-record or pw-play, raw, on stdout or stdin,
-/// aimed at `target` (a node's name) or wherever PipeWire puts new streams.
-fn pw_cat(tool: &str, target: Option<&str>, latency_ms: u32) -> Command {
-    let mut command = Command::new(tool);
+/// Named for what it is wherever streams are listed.
+const STREAM_NAME: &str = "WhatsApp call";
+/// What the speakers' stream holds ahead of what is playing.
+const SPEAKER_AHEAD_MS: u32 = 60;
+/// The speakers are fed this much at a time (the call's own step, and so the ring's: a
+/// bigger step would use up all the stream holds ahead between two of them).
+const SPEAKER_STEP_MS: u64 = 20;
+
+/// The microphone's stream: pw-record, raw on stdout, from `target` (a source's name) or
+/// wherever PipeWire puts new streams.
+fn pw_record(target: Option<&str>) -> Command {
+    let mut command = Command::new("pw-record");
     command.args(["--raw", "--rate", &RATE.to_string(), "--channels", "1", "--format", "s16"]);
-    command.args(["--latency", &format!("{latency_ms}ms")]);
-    // named for what it is wherever streams are listed; a call's role (others may duck)
-    command.args(["-P", "{ media.role = \"Communication\" application.name = \"WhatsApp call\" }"]);
+    command.args(["--latency", "20ms"]);
+    // (a call's role: others may duck)
+    command.args(["-P", &format!("{{ media.role = \"Communication\" application.name = \"{STREAM_NAME}\" }}")]);
     if let Some(target) = target {
         command.args(["--target", target]);
     }
@@ -36,9 +49,26 @@ fn pw_cat(tool: &str, target: Option<&str>, latency_ms: u32) -> Command {
     command
 }
 
+/// The speakers' stream: pacat, raw on stdin, to `target` (a sink's name) or wherever
+/// PipeWire puts new streams.
+fn pacat(target: Option<&str>) -> Command {
+    let mut command = Command::new("pacat");
+    command.args(["--playback", "--raw", "--channels=1", "--format=s16le"]);
+    command.arg(format!("--rate={RATE}"));
+    command.arg(format!("--latency-msec={SPEAKER_AHEAD_MS}"));
+    command.arg(format!("--client-name={STREAM_NAME}"));
+    command.arg(format!("--stream-name={STREAM_NAME}"));
+    command.arg("--property=media.role=Communication");
+    if let Some(target) = target {
+        command.arg(format!("--device={target}"));
+    }
+    command.kill_on_drop(true).stderr(Stdio::null());
+    command
+}
+
 /// A stream that ended while its channel lives is opened again after this, doubling up to
 /// REOPEN_AT_MOST while it keeps ending: PipeWire's session manager restarting ends
-/// pw-record and pw-play, and the call would go on deaf and mute.
+/// pw-record and pacat, and the call would go on deaf and mute.
 const REOPEN_FIRST: Duration = Duration::from_millis(200);
 const REOPEN_AT_MOST: Duration = Duration::from_secs(2);
 /// A stream that lasted this long had settled: its next end starts from REOPEN_FIRST.
@@ -50,7 +80,7 @@ const REOPENS_LOGGED: u32 = 5;
 /// on the channel until the receiver is dropped.
 pub fn microphone(target: Option<&str>) -> Result<async_channel::Receiver<Vec<i16>>> {
     let target = target.map(str::to_string);
-    recording(move || pw_cat("pw-record", target.as_deref(), 20).stdin(Stdio::null()).stdout(Stdio::piped()).spawn())
+    recording(move || pw_record(target.as_deref()).stdin(Stdio::null()).stdout(Stdio::piped()).spawn())
 }
 
 /// Frames read from what `open` starts (raw 16-bit samples on its stdout), opened again
@@ -97,7 +127,7 @@ fn recording(
 /// channel play until the sender is dropped.
 pub fn speaker(target: Option<&str>) -> Result<async_channel::Sender<Vec<i16>>> {
     let target = target.map(str::to_string);
-    playing(move || pw_cat("pw-play", target.as_deref(), 40).stdin(Stdio::piped()).stdout(Stdio::null()).spawn())
+    playing(move || pacat(target.as_deref()).stdin(Stdio::piped()).stdout(Stdio::null()).spawn())
 }
 
 /// Frames sent on the channel written to what `open` starts (on its stdin), opened again
@@ -233,10 +263,13 @@ pub fn ringback(target: Option<&str>) -> Result<Ring> {
 
 fn looped(frames: Vec<Vec<i16>>, target: Option<&str>) -> Result<Ring> {
     let out = speaker(target)?;
+    let step = RATE as usize * SPEAKER_STEP_MS as usize / 1000;
+    let frames: Vec<Vec<i16>> = frames.concat().chunks(step).map(<[i16]>::to_vec).collect();
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
     tokio::spawn(async move {
-        let mut every = tokio::time::interval(Duration::from_millis(60));
+        let mut every = tokio::time::interval(Duration::from_millis(SPEAKER_STEP_MS));
+        every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         'ringing: loop {
             for frame in &frames {
                 every.tick().await;

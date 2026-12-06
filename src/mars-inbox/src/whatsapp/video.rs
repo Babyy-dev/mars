@@ -178,7 +178,8 @@ struct Sending {
 
 impl Video {
     /// on_theirs_opened: the shell began to show their video (ask them for a keyframe);
-    /// on_turned(quarter turns): their picture is to be shown turned (their phone turned);
+    /// on_theirs(quarter turns): their first picture came, or their picture is to be shown
+    /// turned another way (their phone turned);
     /// on_note: what's wrong with your camera changed (see `Video::on_note`); "share-ended":
     /// the shared screen's stream ended (its window closed, the portal stopped it).
     /// on_flow: see `Video::on_flow`.
@@ -187,18 +188,18 @@ impl Video {
     pub fn new(
         dir: PathBuf,
         on_theirs_opened: Box<dyn Fn() + Send>,
-        on_turned: Box<dyn Fn(u8) + Send>,
+        on_theirs: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
         on_flow: Arc<dyn Fn() + Send + Sync>,
         on_group: OnGroup,
     ) -> Arc<Video> {
-        Self::with_keys(dir, on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Switch)
+        Self::with_keys(dir, on_theirs_opened, on_theirs, on_note, on_flow, on_group, Keys::Switch)
     }
 
     fn with_keys(
         dir: PathBuf,
         on_theirs_opened: Box<dyn Fn() + Send>,
-        on_turned: Box<dyn Fn(u8) + Send>,
+        on_theirs: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
         on_flow: Arc<dyn Fn() + Send + Sync>,
         on_group: OnGroup,
@@ -209,7 +210,7 @@ impl Video {
         let theirs = Pipe::open(theirs_path, Some(on_theirs_opened));
         let (from_call, incoming) = async_channel::bounded::<VideoFrame>(8);
         tokio::spawn(async move {
-            let mut turned = 0u8;
+            let mut turned = None;
             // a group call's: one pipe each (one decoder can't take two people's pictures)
             let mut people: Vec<(String, Pipe, u8, String)> = Vec::new();
             while let Ok(frame) = incoming.recv().await {
@@ -234,10 +235,10 @@ impl Video {
                     people[at].1.send(&frame.data, frame.keyframe);
                     continue;
                 }
-                if frame.orientation != turned {
-                    turned = frame.orientation;
-                    info!("their picture is turned: {turned}");
-                    on_turned(turned);
+                if turned != Some(frame.orientation) {
+                    turned = Some(frame.orientation);
+                    info!("their picture: turned {}", frame.orientation);
+                    on_theirs(frame.orientation);
                 }
                 theirs.send(&frame.data, frame.keyframe);
             }

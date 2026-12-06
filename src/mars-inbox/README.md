@@ -109,7 +109,7 @@ src/bus.rs             the interface, and Backend: what a service implements
 src/store.rs           chats, messages, names on disk; its tests
 src/notify.rs          desktop notifications
 src/chat_notes.rs      a chat's notification: one per chat, its buttons, a reply typed into it
-src/audio.rs           the microphone and speakers as a call wants them (pw-record, pw-play), the echo canceller; the ring
+src/audio.rs           the microphone and speakers as a call wants them (pw-record, pacat), the echo canceller; the ring
 src/screen.rs          a screen or window to share in a call, chosen through the ScreenCast portal
 src/whatsapp/mod.rs    the daemon: session, state, what the shell can ask of it
 src/whatsapp/incoming.rs   messages, receipts, history, what other devices changed
