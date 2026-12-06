@@ -1,0 +1,85 @@
+#!/bin/sh
+# The display the desktop starts on, for mars-session@.service.
+#
+#   session-display check   exit 1 when Hyprland can't draw on any display this machine has
+#   session-display failed  write why the desktop didn't start where the login prompt shows it
+#
+# check: in a virtual machine whose only display drivers are qxl, vboxvideo or the firmware's
+# picture (simple-framebuffer), Hyprland starts, finds no renderer and leaves a black screen
+# for good (Hyprland 0.57, Mesa 26.3; a stock Hyprland does the same). Failing the session
+# there reaches `failed` and a login prompt. Any other driver, no card at all, and every
+# physical machine pass: this judges only what was seen to fail.
+#
+# failed: mars-session-failed.service runs it once the session has given up (five tries).
+# agetty prints /run/issue.d/*.issue above "login:" (agetty(8), ISSUE FILES), so the text
+# needs no terminal of its own; the next start of the session (check) takes it away. It
+# takes no input: the words depend only on what systemd-detect-virt and sysfs say.
+PATH=/usr/bin
+issue=/run/issue.d/mars-session.issue
+
+display_drivers() {
+  for card in /sys/class/drm/card*; do
+    driver=$(readlink "$card/device/driver") || continue
+    echo "${driver##*/}"
+  done
+}
+
+drawable() {
+  drivers=$(display_drivers)
+  [ -n "$drivers" ] || return 0
+  for driver in $drivers; do
+    case $driver in qxl | vboxvideo | simple-framebuffer) ;; *) return 0 ;; esac
+  done
+  return 1
+}
+
+tested="Mars is tested in virt-manager, GNOME Boxes and Proxmox."
+
+reason() {
+  case $(systemd-detect-virt --vm) in
+    oracle)
+      echo "VirtualBox's display cannot run it, with 3D acceleration on or off."
+      echo "$tested"
+      ;;
+    vmware)
+      echo "VMware's display cannot run it with 3D acceleration off. With"
+      echo "\"Accelerate 3D graphics\" on in the virtual machine's display settings"
+      echo "it may: that is untested."
+      echo "$tested"
+      ;;
+    none | '')
+      echo "To see why, log in and run:  journalctl -b -u 'mars-session@*'"
+      ;;
+    *)
+      if drawable; then
+        echo "To see why, log in and run:  journalctl -b -u 'mars-session@*'"
+      else
+        echo "This virtual machine's display ($(display_drivers | sort -u | paste -sd, -)) cannot run it."
+        echo "Set its display to Virtio (in Proxmox: VirtIO-GPU or Standard VGA)."
+      fi
+      echo "$tested"
+      ;;
+  esac
+}
+
+case ${1-} in
+  check)
+    rm -f "$issue"
+    systemd-detect-virt --vm --quiet || exit 0
+    drawable && exit 0
+    echo "no display Hyprland can draw on: $(display_drivers | sort -u | paste -sd, -)" >&2
+    exit 1
+    ;;
+  failed)
+    {
+      echo
+      echo "Mars could not start its desktop."
+      reason
+      echo
+    } >"$issue"
+    ;;
+  *)
+    echo "usage: session-display check|failed" >&2
+    exit 2
+    ;;
+esac
