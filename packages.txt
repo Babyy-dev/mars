@@ -38,6 +38,9 @@ adwaita-cursors
 # saved passwords for apps (the Secret Service): the login keyring unlocks with the login
 # password (root/etc/pam.d/login), and mars-core draws its prompts
 gnome-keyring
+# the sandbox (mars-box, src/mars-shell/core/box): bubblewrap makes the box, and
+# xdg-dbus-proxy filters the session bus a boxed program sees
+bubblewrap xdg-dbus-proxy
 # accounts for Settings > Users (adding, removing, names, pictures; polkit decides)
 accountsservice
 # clipboard, notifications
@@ -101,6 +104,9 @@ iwd
 iw
 # the regulatory database: the kernel needs it for any region but 00 on cards that use it (ath, mt76, rtw)
 wireless-regdb
+# firmware for the built-in drivers: Wi-Fi, graphics, Bluetooth (linux-firmware pulls in every
+# maker's part) and Intel's and AMD's sound (SOF); Settings > Drivers shows them as part of Mars
+linux-firmware sof-firmware
 # Wi-Fi hotspot (mars-wifi's Hotspot page; root/etc/mars/hotspot runs them) and its QR code
 hostapd dnsmasq qrencode
 # Bluetooth (mars-bluetooth talks to bluetoothd over D-Bus; blueberry is no longer used)
@@ -180,6 +186,12 @@ gone: keyd
 optional: aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
 optional: aur: zen-browser-bin
+# system info in the terminal: fastfetch, and fetch, which spins the distro's logo in 3D
+# beside it (the logo is fastfetch's, so without fastfetch fetch shows its own Gentoo one)
+optional: fastfetch
+optional: aur: fetch-git
+# what is running, in the terminal (the bar's CPU icon opens Activity instead)
+optional: btop
 # lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
 curl
 # after a kernel update (the Store's updates), the running kernel's modules stay until the

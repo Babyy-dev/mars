@@ -97,6 +97,18 @@ old_oomd_files=(/etc/systemd/system/user@.service.d/90-oomd-hangfix.conf
 # /etc/mars/sleep-hook (the sleep log; Bluetooth and the card reader off while asleep), linked where
 # systemd-sleep looks
 sleep_hook=/usr/lib/systemd/system-sleep/mars
+# The system's logo, named by LOGO= in root/etc/os-release and found in /usr/share/pixmaps, where
+# Arch keeps its own
+os_logo=mars/.local/share/mars/brand/mars-mark.svg
+os_logo_dest=/usr/share/pixmaps/mars-logo.svg
+# Until fastfetch has Mars among its built-in logos (ID=mars picks it then, with no setting): the
+# logo where a named lookup finds it (fetch asks for "mars"), and a system-wide default naming it
+# for fastfetch's own choice. Both go once a fastfetch release carries the logo. fetch reads the
+# logo through `fastfetch -c none`, which skips that default, so the copy carries its colours
+# itself: $1 becomes the sky's, $2 the ground's
+fetch_logo_text=$(sed -e 's/\$1/\x1b[38;2;244;122;77m/g' -e 's/\$2/\x1b[38;2;185;52;27m/g' \
+  mars/.local/share/mars/brand/mars-mark.txt)
+fetch_logo_dest=/usr/share/fastfetch/logos/mars
 # the boot menu settings (root/etc/default/grub.d), only where GRUB is the bootloader
 grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ]; }
 # The Hyprland session's default apps, below any pick of the user's: Files for the folders and
@@ -155,9 +167,13 @@ boot_part_on_demand() {
 # What the last boot left in /tmp is set aside in one rename at boot and deleted a minute in;
 # emptying it in place held every boot (root/etc/systemd/system/mars-tmp.service)
 tmp_units=(mars-tmp.service mars-tmp-old.timer)
+# Networks: networkd asks for an address on every cable, Wi-Fi card and modem, preferring a
+# cable over Wi-Fi over a modem (root/etc/systemd/network/*.network, the installer's files with
+# our header). Only where networkd is enabled and /etc/systemd/network holds no .network file
+# but these: a machine whose networking was set up another way keeps it.
 # Wi-Fi privacy: each network sees its own hardware address (root/etc/iwd/main.conf), and the
 # hostname and the machine-wide DHCP identity stay off the networks the laptop joins
-# (drop-ins for the installer's .network files, only where those files are). Networks saved
+# (the .network files' drop-ins). Networks saved
 # before this keep seeing the real address: /etc/mars/wifi-address keep-saved pins them
 # once, noted in $address_kept, and main.conf goes in only after that.
 # The firewall (ufw): nothing comes in but what Mars allows, and everything goes out. Every
@@ -166,13 +182,17 @@ tmp_units=(mars-tmp.service mars-tmp-old.timer)
 # changed profile updated, and ufw.service enabled so its rules come back at every boot.
 ufw_profiles=root/etc/ufw/applications.d/mars
 address_kept=/var/lib/mars/wifi-address-kept
-network_dropins() {
-  local f base
-  for f in root/etc/systemd/network/*.network.d/*.conf; do
-    base=${f%/*}
-    base=/${base#root/}
-    [ -f "${base%.d}" ] && echo "$f"
+networkd_is_ours() {
+  systemctl is-enabled -q systemd-networkd 2>/dev/null || return 1
+  local f
+  for f in /etc/systemd/network/*.network; do
+    [ -e "$f" ] || continue
+    [ -f "root$f" ] || return 1
   done
+}
+network_files() {
+  networkd_is_ours || return 0
+  printf '%s\n' root/etc/systemd/network/*.network root/etc/systemd/network/*.network.d/*.conf
 }
 # The swap file: half the RAM, and with 8 GB or less all of it, up to 4 GiB (on 4 GB the
 # first builds alone put 2.4 GB in swap)
@@ -254,6 +274,11 @@ if [ "$mode" = check ]; then
     changed "$f" && pending+=("${f#root}")
   done
   changed $ufw_profiles && pending+=("/${ufw_profiles#root/} (the firewall's allowances for Mars Link, the hotspot and LocalSend)")
+  changed root/etc/os-release && pending+=("/etc/os-release (the system names itself Mars)")
+  cmp -s $os_logo $os_logo_dest || pending+=("$os_logo_dest (the logo os-release names)")
+  [[ $(cat $fetch_logo_dest 2>/dev/null) == "$fetch_logo_text" ]] ||
+    pending+=("$fetch_logo_dest (the logo fetch tools show)")
+  changed root/etc/xdg/fastfetch/config.jsonc && pending+=("/etc/xdg/fastfetch/config.jsonc (fastfetch shows the Mars logo)")
   changed root/etc/xdg/xdg-terminals.list && pending+=("/etc/xdg/xdg-terminals.list (Ghostty is the terminal until one is chosen)")
   mimeapps_changed && pending+=("$mimeapps_dest (Files opens folders and archives, mpv video and music, until other apps are chosen)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
@@ -292,6 +317,9 @@ if [ "$mode" = check ]; then
     systemctl is-enabled -q $unit 2>/dev/null || pending+=("enable $unit (the last boot's /tmp is deleted after the boot, not during it)")
   done
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
+  [ -d /var/lib/mars-drivers ] || pending+=("/var/lib/mars-drivers (Settings > Drivers: a driver trial and the way back)")
+  systemctl is-enabled -q mars-drivers-boot.service 2>/dev/null ||
+    pending+=("enable mars-drivers-boot (a driver trial not kept goes back to the built-in driver)")
   for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)" "mars-firewall.socket (Settings > Firewall)"; do
     systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
     systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
@@ -325,8 +353,8 @@ if [ "$mode" = check ]; then
   for f in root/etc/iwd/*.conf; do
     changed "$f" && pending+=("${f#root} (a private address on new Wi-Fi networks; Wi-Fi restarts)")
   done
-  for f in $(network_dropins); do
-    changed "$f" && pending+=("${f#root} (the hostname stays off the network)")
+  for f in $(network_files); do
+    changed "$f" && pending+=("${f#root} (addresses on cables, Wi-Fi and modems; the hostname stays off the network)")
   done
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/firewall check)
@@ -430,6 +458,14 @@ fi
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
 /etc/mars/vscode-patch
 
+# The system's name: /etc/os-release overrides the filesystem package's /usr/lib/os-release,
+# and replaces the symlink systemd-tmpfiles makes to it only when nothing is there
+changed root/etc/os-release && install -Dm644 root/etc/os-release /etc/os-release
+cmp -s $os_logo $os_logo_dest || install -Dm644 $os_logo $os_logo_dest
+[[ $(cat $fetch_logo_dest 2>/dev/null) == "$fetch_logo_text" ]] ||
+  printf '%s\n' "$fetch_logo_text" | install -Dm644 /dev/stdin $fetch_logo_dest
+changed root/etc/xdg/fastfetch/config.jsonc &&
+  install -Dm644 root/etc/xdg/fastfetch/config.jsonc /etc/xdg/fastfetch/config.jsonc
 # The terminal xdg-terminal-exec picks until Settings > Apps writes the user's own list
 changed root/etc/xdg/xdg-terminals.list &&
   install -Dm644 root/etc/xdg/xdg-terminals.list /etc/xdg/xdg-terminals.list
@@ -614,6 +650,12 @@ fi
 if [ ! -e /run/ufw.lock ] || [ ! -e /run/xtables.lock ]; then
   systemd-tmpfiles --create /etc/tmpfiles.d/mars-firewall.conf || pkg_failed=1
 fi
+# Settings > Drivers: the folder its trial state lives in, watched by mars-core, needed now;
+# and the boot unit that counts a trial's boots (/etc/mars/drivers, the pacman hooks above)
+if [ ! -d /var/lib/mars-drivers ]; then
+  systemd-tmpfiles --create /etc/tmpfiles.d/mars-drivers.conf || pkg_failed=1
+fi
+systemctl is-enabled -q mars-drivers-boot.service || systemctl enable -q mars-drivers-boot.service || pkg_failed=1
 # kernel-modules-hook keeps the running kernel's modules after a kernel update until the
 # restart, so a USB stick or a new device still works; this unit clears the old ones at boot
 if [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ]; then
@@ -625,14 +667,15 @@ for src in root/etc/systemd/networkd.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && networkd=1
 done
 [ $networkd = 1 ] && systemctl try-restart systemd-networkd
-# Wi-Fi privacy. The drop-ins first (networkctl reload asks DHCP again, a second's blip),
-# then the saved networks pinned, then main.conf: iwd only reads it at start, so Wi-Fi is
-# away for a few seconds and comes back on the same network with the same address.
-dropins=0
-for src in $(network_dropins); do
-  changed "$src" && install -Dm644 "$src" "/${src#root/}" && dropins=1
+# The .network files and their Wi-Fi privacy drop-ins first (networkctl reload asks DHCP
+# again, a second's blip), then the saved networks pinned, then main.conf: iwd only reads it
+# at start, so Wi-Fi is away for a few seconds and comes back on the same network with the
+# same address.
+network_reload=0
+for src in $(network_files); do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && network_reload=1
 done
-[ $dropins = 1 ] && networkctl reload
+[ $network_reload = 1 ] && networkctl reload
 [ -e $address_kept ] || once $address_kept /etc/mars/wifi-address keep-saved
 if [ -e $address_kept ]; then
   iwd=0
