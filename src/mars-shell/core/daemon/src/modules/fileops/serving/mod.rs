@@ -15,6 +15,7 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 
 use super::super::files::archive::unlocked::Unlocked;
+use super::super::files::renaming::ShownPlans;
 use super::admission::{Admission, Hung, StuckTops};
 use super::clash_list::TOPIC_FAMILY;
 use super::commands;
@@ -72,6 +73,7 @@ pub(super) struct Serving {
     tick_at: Option<Instant>,
     arrivals: ArrivalBoard,
     trash_news: TrashNews,
+    shown_plans: ShownPlans,
     unlocked: Unlocked,
     undo: UndoBook,
     stuck: StuckTops,
@@ -87,6 +89,7 @@ impl Serving {
         arrivals: ArrivalBoard,
         unlocked: Unlocked,
         trash_news: TrashNews,
+        shown_plans: ShownPlans,
     ) -> Serving {
         let (notes, noted) = tokio::sync::mpsc::unbounded_channel();
         Serving {
@@ -100,6 +103,7 @@ impl Serving {
             arrivals,
             unlocked,
             trash_news,
+            shown_plans,
             undo: UndoBook::default(),
             stuck: StuckTops::default(),
             journal_folder: journal::folder(),

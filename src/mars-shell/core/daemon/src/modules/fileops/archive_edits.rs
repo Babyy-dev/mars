@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use rustix::fs::FileType;
@@ -99,6 +100,7 @@ fn edit_request(archive: PathBuf, sources: Vec<PathBuf>, edit: Edit, args: &Valu
         edits: vec![edit],
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     }
 }
 
@@ -162,7 +164,7 @@ pub(super) fn routed(request: &mut Request) -> Result<(), CmdError> {
 pub(super) fn rename_request(args: &Value) -> Result<Request, CmdError> {
     let path = absolute(args, "path")?;
     let name = args::text(args, "name")?;
-    if let Some(problem) = naming::problem(name) {
+    if let Some(problem) = naming::problem(OsStr::new(name)) {
         return Err(CmdError::bad_request(format!("name: {}", problem.as_str())));
     }
     let entry = inside(&path, &MimeDb::load())

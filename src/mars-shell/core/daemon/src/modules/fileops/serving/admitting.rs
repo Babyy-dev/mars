@@ -7,19 +7,25 @@ use super::super::archive_edits;
 use super::super::commands;
 use super::super::job::{JobId, JobKind, Phase, Request};
 use super::super::job_row::Job;
+use super::super::renaming;
 use super::{Finished, Serving};
-use crate::mailbox::{Cmd, Reply};
+use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::now_s;
 use crate::util::wire_path::wire_path;
 
 impl Serving {
     pub(super) fn admit(&mut self, kind: JobKind, cmd: Cmd) {
+        self.admit_asked(cmd, |args| commands::request(kind, args));
+    }
+
+    pub(super) fn admit_renaming(&mut self, cmd: Cmd) {
+        let plans = self.shown_plans.clone();
+        self.admit_asked(cmd, |args| renaming::request(args, &plans));
+    }
+
+    fn admit_asked(&mut self, cmd: Cmd, asked: impl FnOnce(&Value) -> Result<Request, CmdError>) {
         let Cmd { args, reply, .. } = cmd;
-        match self
-            .ctx
-            .acting()
-            .and_then(|()| commands::request(kind, &args))
-        {
+        match self.ctx.acting().and_then(|()| asked(&args)) {
             Ok(request) => self.check(request, reply, None),
             Err(error) => reply.err(error),
         }

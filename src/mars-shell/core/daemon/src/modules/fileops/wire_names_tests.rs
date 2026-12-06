@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::super::files::renaming::PlannedRename;
 use super::super::props::request::{Recursive, Request as PermissionsRequest};
 use super::archive_edits::Edit;
 use super::job::{
@@ -16,7 +17,7 @@ use super::work::{End, Note};
 use crate::util::fingerprint::ItemId;
 use crate::util::wire_path::StoredPath;
 
-const KINDS: [(JobKind, &str); 13] = [
+const KINDS: [(JobKind, &str); 14] = [
     (JobKind::Copy, "copy"),
     (JobKind::Move, "move"),
     (JobKind::Duplicate, "duplicate"),
@@ -30,6 +31,7 @@ const KINDS: [(JobKind, &str); 13] = [
     (JobKind::Permissions, "permissions"),
     (JobKind::Extract, "extract"),
     (JobKind::ArchiveEdit, "archive_edit"),
+    (JobKind::Rename, "rename"),
 ];
 
 const PHASES: [(Phase, &str); 9] = [
@@ -196,12 +198,16 @@ fn every_field_set(kind: JobKind) -> Request {
             }),
         }),
         edits: vec![Edit::Add {
-            sources: vec![odd],
+            sources: vec![odd.clone()],
             into: "docs".into(),
             moving: true,
         }],
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: Some(vec![PlannedRename {
+            from: odd,
+            to: "Trip 01.txt".into(),
+        }]),
     }
 }
 

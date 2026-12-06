@@ -174,6 +174,7 @@ pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> 
         edits: Vec::new(),
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     })
 }
 

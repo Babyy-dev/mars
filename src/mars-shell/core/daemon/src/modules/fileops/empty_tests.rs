@@ -23,6 +23,7 @@ fn empty_every_trash() -> Request {
         edits: Vec::new(),
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     }
 }
 

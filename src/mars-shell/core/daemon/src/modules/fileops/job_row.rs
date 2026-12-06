@@ -107,7 +107,8 @@ impl Job {
 
     #[must_use]
     pub(super) fn can_retry(&self) -> bool {
-        self.phase.is_over()
+        self.request.kind.reruns_after_a_failure()
+            && self.phase.is_over()
             && self.phase != Phase::Interrupted
             && (self.phase == Phase::Failed || self.problems.iter().any(Problem::is_a_failure))
             && self.has_something_to_rerun()

@@ -3,11 +3,11 @@ use std::os::fd::AsFd;
 
 use rustix::fs::FsWord;
 
+use crate::util::windows_names;
+
 const MSDOS_MAGIC: FsWord = 0x4d44;
 const EXFAT_MAGIC: FsWord = 0x2011_bab0;
 const FAT32_LARGEST_FILE: u64 = (4 << 30) - 1;
-const UNHELD: &[char] = &['"', '*', ':', '<', '>', '?', '\\', '|'];
-const STRIPPED_AT_END: &[char] = &['.', ' '];
 const STAND_IN: char = '_';
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,24 +39,23 @@ impl Fat {
     }
 }
 
-fn unheld(letter: char) -> bool {
-    letter < ' ' || UNHELD.contains(&letter)
-}
-
 #[must_use]
-pub(super) fn proposed_name(name: &OsStr) -> Option<OsString> {
-    let fits = name
-        .to_str()
-        .is_some_and(|text| !text.contains(unheld) && !text.ends_with(STRIPPED_AT_END));
-    if fits {
+pub(crate) fn proposed_name(name: &OsStr) -> Option<OsString> {
+    if name.to_str().is_some_and(windows_names::holds) {
         return None;
     }
     let replaced: String = name
         .to_string_lossy()
         .chars()
-        .map(|letter| if unheld(letter) { STAND_IN } else { letter })
+        .map(|letter| {
+            if windows_names::unheld(letter) {
+                STAND_IN
+            } else {
+                letter
+            }
+        })
         .collect();
-    let trimmed = replaced.trim_end_matches(STRIPPED_AT_END);
+    let trimmed = windows_names::without_stripped_end(&replaced);
     Some(if trimmed.is_empty() {
         OsString::from(STAND_IN.to_string())
     } else {

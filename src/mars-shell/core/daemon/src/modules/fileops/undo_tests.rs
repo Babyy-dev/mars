@@ -85,6 +85,7 @@ pub(super) fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>)
         edits: Vec::new(),
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     };
     request.print_the_chosen_items();
     request

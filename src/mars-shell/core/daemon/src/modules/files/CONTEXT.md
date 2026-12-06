@@ -8,8 +8,8 @@ Browsing folders and the file picker's sessions (INTERFACE 3.1l). Facts the code
 serve, each child reading its fields directly. `serving.rs` keeps the loop, the verb and
 `Done` dispatch, topics open/close and remembered choices; `serving/tables.rs` the MIME and
 `picker.json` tables (load, save, drop when idle); `serving/archives.rs` archive browsing,
-unpack and password prompts; `serving/picking.rs` a pick's start, answer and cancel; and
-`serving/recents.rs` the recents scans. A new verb goes in the child that owns its domain.
+unpack and password prompts; `serving/picking.rs` a pick's start, answer and cancel;
+`serving/recents.rs` the recents scans; and `serving/renamings.rs` the rename previews. A new verb goes in the child that owns its domain.
 
 ## Zero idle cost
 
@@ -19,7 +19,8 @@ unpack and password prompts; `serving/picking.rs` a pick's start, answer and can
 - The MIME tables and `picker.json` are loaded with the first user and dropped 30 s after the
   last one ends. A new user within the 30 s keeps them.
 - Recents are read once per follow and never watched; a search (walk or index) stops when its
-  topic is dropped and never publishes after that.
+  topic is dropped and never publishes after that. A rename preview (`serving/renamings.rs`)
+  holds its work and detail cache only while one of its two topics is followed.
 - `ui.shown` is followed only while a pick waits; with no ui for 10 s (1 s in a test profile)
   the pick answers `unavailable`.
 - Index searches share one session-bus connection, opened by the first and dropped with the
@@ -194,6 +195,16 @@ listing the devices still use blocking jobs under their limits.
   view so every caller gets it; the cost is 70 ms on the later lanes of a columns view opening
   several at once.
 
+## Going back to a folder (left_folders.rs)
+
+- When the last follower of a local folder leaves, its finished listing (not one still filling,
+  not inside an archive) is kept: at most 5 folders and 20,000 rows, oldest out first, each
+  forgotten 120 s after it was left. Nothing watches a kept folder and nothing runs for it.
+- Following it again shows the kept rows at once and reads it again as a re-read (parts
+  gathered aside, swapped in whole), so a change made meanwhile lands as an edit, never as stale
+  rows that stay. Memory is the only cost: a few hundred KB for a usual folder, and all of it
+  goes 2 min after the explorer closes.
+
 ## Thumbnails
 
 - mars-cleanup's job `thumbnails` bounds `~/.cache/thumbnails`.
@@ -228,6 +239,12 @@ listing the devices still use blocking jobs under their limits.
   never for listings: the reader stops at the EXIF block, which sits at the start of a JPEG.
   `taken` is the camera's own clock with no zone, shown as is: converting it would move a
   photo taken abroad to the hour it was here.
+- `files.peek` renders markdown to HTML itself (`markdown.rs`) and leaves raw HTML and pictures
+  out. Qt's own markdown fetched every picture from the network while laying the text out, and
+  mars-ui crashed (SIGSEGV in `QQuickText::resourceRequestFinished`) when a fetch ended after
+  the preview had moved on; it also ignored raw HTML badly (after a `</details>` only code spans
+  showed) and gave paragraphs no spacing. Raw HTML is dropped rather than sanitized (the user's
+  pick, 2026-11-28): a sanitizer crate brought ~50 dependencies.
 - Row `textual` is by name (`MimeDb::is_textual`: a `text/*` lineage, not image, video, audio,
   PDF or folder). `Kind` stays one word per row; CSV is `spreadsheet` and still `textual`.
 - Unit tests that load MIME must use `/usr/share/mime` only (`system_types()`), not the
@@ -306,6 +323,11 @@ puts them first only for the default order (`name`, ascending), in name order am
 - The test Mirror caches: wait for `prompts` to empty before reading the next pick's row.
 - Test outputs under `daemon/tests/common/files.rs`; the dev profile answers every acting verb
   `denied`.
+
+## Renaming many
+
+`renaming/` (its own CONTEXT.md) names many items at once for the preview topics here and for
+`fileops.rename_many`, which runs them.
 
 ## Archives
 

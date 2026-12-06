@@ -9,8 +9,9 @@ mod copied;
 mod durable;
 mod end_note;
 mod extracting;
-mod fat;
+pub(crate) mod fat;
 mod file_data;
+mod folder_renames;
 mod helped_job;
 mod job;
 pub(crate) mod job_child;
@@ -26,6 +27,7 @@ mod plan;
 mod progress;
 mod purging;
 mod removing;
+mod renaming;
 mod restoring;
 mod serving;
 mod summary;
@@ -60,6 +62,8 @@ mod move_scan_tests;
 #[cfg(test)]
 mod picker_trash_tests;
 #[cfg(test)]
+mod rename_tests;
+#[cfg(test)]
 mod replace_tests;
 #[cfg(test)]
 mod rerun_tests;
@@ -79,6 +83,7 @@ mod wire_names_tests;
 use mars_core_proto::Kind;
 
 use super::files::archive::unlocked::Unlocked;
+use super::files::renaming::ShownPlans;
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::arrivals::ArrivalBoard;
 use crate::util::trash_news::TrashNews;
@@ -92,6 +97,7 @@ pub(super) struct FileOps {
     pub arrivals: ArrivalBoard,
     pub unlocked: Unlocked,
     pub trash_news: TrashNews,
+    pub shown_plans: ShownPlans,
 }
 
 impl Module for FileOps {
@@ -109,9 +115,9 @@ impl Module for FileOps {
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         let (arrivals, unlocked) = (self.arrivals.clone(), self.unlocked.clone());
-        let trash_news = self.trash_news.clone();
+        let (trash_news, shown_plans) = (self.trash_news.clone(), self.shown_plans.clone());
         Box::pin(async move {
-            Serving::new(ctx, arrivals, unlocked, trash_news)
+            Serving::new(ctx, arrivals, unlocked, trash_news, shown_plans)
                 .run()
                 .await
         })

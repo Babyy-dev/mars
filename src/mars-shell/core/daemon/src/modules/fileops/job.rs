@@ -5,6 +5,7 @@ use std::str::FromStr;
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
+use super::super::files::renaming::PlannedRename;
 use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits::Edit;
 use super::trashed::TrashedItem;
@@ -47,6 +48,7 @@ pub(super) enum JobKind {
     Permissions,
     Extract,
     ArchiveEdit,
+    Rename,
 }
 
 impl JobKind {
@@ -81,7 +83,8 @@ impl JobKind {
     pub(super) fn can_run_in_a_job_child(self) -> bool {
         match self {
             JobKind::Extract | JobKind::ArchiveEdit => false,
-            JobKind::Copy
+            JobKind::Rename
+            | JobKind::Copy
             | JobKind::Move
             | JobKind::Duplicate
             | JobKind::Link
@@ -93,6 +96,11 @@ impl JobKind {
             | JobKind::Empty
             | JobKind::Permissions => true,
         }
+    }
+
+    #[must_use]
+    pub(super) fn reruns_after_a_failure(self) -> bool {
+        self != JobKind::Rename
     }
 
     #[must_use]
@@ -190,6 +198,7 @@ pub(super) struct Request {
     pub edits: Vec<Edit>,
     pub partly_landed: Vec<Settled>,
     pub prints: Vec<SourcePrint>,
+    pub renaming: Option<Vec<PlannedRename>>,
 }
 
 impl Request {

@@ -363,6 +363,10 @@ EROFS too (`read_only`). Reruns: `serving/CONTEXT.md`.
 - Recorded folders on a stallable mount: `serving/CONTEXT.md` "Reruns".
 - `continue` reruns (`Job::rerun`) the sources with no `finished` line under the job's id.
 
+## Renaming many (renaming.rs, folder_renames.rs)
+
+The names come from `files/renaming` (its CONTEXT.md has the ordering, temp names and undo).
+
 ## Clipboard (clip.rs)
 
 Core only turns paths into clipboard bytes and back. The ui owns the Wayland selection through

@@ -194,7 +194,8 @@ pub(super) fn scanned_for(
             | JobKind::Restore
             | JobKind::Purge
             | JobKind::Empty
-            | JobKind::Extract => Measure::TopOnly,
+            | JobKind::Extract
+            | JobKind::Rename => Measure::TopOnly,
             JobKind::Move if renames_in_place(&parent, &name, into) => Measure::TopOnly,
             JobKind::Copy | JobKind::Move | JobKind::Duplicate | JobKind::ArchiveEdit => {
                 Measure::Walked(scan.tree_totals(&parent, &name, Mounts::Cross)?)

@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -122,7 +123,7 @@ fn check_names(args: &PickArgs) -> Result<(), CmdError> {
     if let Some((name, problem)) = args
         .names
         .iter()
-        .find_map(|name| naming::problem(name).map(|problem| (name, problem)))
+        .find_map(|name| naming::problem(OsStr::new(name)).map(|problem| (name, problem)))
     {
         return Err(CmdError::bad_request(format!(
             "names: {name:?} has a problem: {}",
@@ -582,7 +583,7 @@ impl Rules {
 
 fn typed_name(name: Option<&str>) -> Result<&str, CmdError> {
     let name = name.ok_or_else(|| CmdError::bad_request("name: the typed name".into()))?;
-    match naming::problem(name) {
+    match naming::problem(OsStr::new(name)) {
         Some(problem) => Err(CmdError::new(
             "name_problem",
             format!("the name has a problem: {}", problem.as_str()),

@@ -247,7 +247,7 @@ fn folders_starting_with(folder: &Path, rest: &str) -> Vec<Value> {
 pub(super) fn rename(args: &Value) -> Result<Value, CmdError> {
     let path = entry(args, "path")?;
     let name = args::text(args, "name")?;
-    if let Some(problem) = naming::problem(name) {
+    if let Some(problem) = naming::problem(OsStr::new(name)) {
         return Err(CmdError::bad_request(format!("name: {}", problem.as_str())));
     }
     let renamed = path.with_file_name(name);

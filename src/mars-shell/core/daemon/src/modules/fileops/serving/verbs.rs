@@ -24,6 +24,7 @@ impl Serving {
             "fileops.permissions" => self.admit(JobKind::Permissions, cmd),
             "fileops.extract" => self.admit(JobKind::Extract, cmd),
             "fileops.rename" => self.admit(JobKind::ArchiveEdit, cmd),
+            "fileops.rename_many" => self.admit_renaming(cmd),
             "fileops.new_folder" => self.answer_making(cmd, making_folder),
             "fileops.new_file" => {
                 self.answer_making(cmd, |args| Making::Made(commands::new_file(args)));

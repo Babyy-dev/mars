@@ -150,6 +150,7 @@ fn edit(archive: &Path, sources: &[PathBuf], edits: Vec<Edit>) -> Request {
         edits,
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     }
 }
 

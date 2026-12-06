@@ -12,6 +12,7 @@ use super::job::{JobKind, Request};
 use super::lane::Lane;
 use super::mounts::{self, FILE_SYSTEM_LIMIT};
 use super::plan;
+use super::renaming;
 use crate::mailbox::CmdError;
 
 type Checked = (Result<Option<Lane>, CmdError>, Option<PathBuf>, Request);
@@ -111,6 +112,10 @@ pub(super) async fn answered_unless_stalled<T>(
 }
 
 fn checked(mut checking: Request) -> Checked {
+    if checking.kind == JobKind::Rename {
+        let verdict = renaming::admitted(&checking).map(|()| None);
+        return (verdict, None, checking);
+    }
     if let Err(error) = archive_edits::routed(&mut checking) {
         return (Err(error), None, checking);
     }

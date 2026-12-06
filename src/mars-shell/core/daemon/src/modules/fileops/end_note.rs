@@ -6,7 +6,7 @@ use super::job_row::Job;
 pub(super) const ANSWERED: &str = "fileops.note_answered";
 const SHOW: &str = "show";
 const APP: &str = "Files";
-const ICON: &str = "system-file-manager";
+const ICON: &str = "com.marslinux.files";
 const CUT_OFF: &str = "cut off when the shell stopped";
 const WHOLE_JOB_CUT_OFF: &str = "Cut off when the shell stopped";
 
@@ -115,6 +115,7 @@ fn noun(kind: JobKind) -> &'static str {
         JobKind::Permissions => "Permissions change",
         JobKind::Extract => "Extract",
         JobKind::ArchiveEdit => "Archive update",
+        JobKind::Rename => "Rename",
     }
 }
 
@@ -130,5 +131,6 @@ fn participle(kind: JobKind) -> &'static str {
         JobKind::Permissions => "changed",
         JobKind::Extract => "extracted",
         JobKind::ArchiveEdit => "updated",
+        JobKind::Rename => "renamed",
     }
 }

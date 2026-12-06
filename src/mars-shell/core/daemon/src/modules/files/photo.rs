@@ -1,18 +1,43 @@
 use std::fs;
 use std::io::BufReader;
+use std::ops::RangeInclusive;
 
 use exif::{Exif, In, Reader, Tag, Value as ExifValue};
 use jiff::civil::DateTime;
 use serde_json::{Map, Value};
 
 const EXIF_STAMP: &str = "%Y:%m:%d %H:%M:%S";
+const TURNED_ORIENTATIONS: RangeInclusive<u32> = 5..=8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PictureSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Shot {
+    pub taken: Option<DateTime>,
+    pub camera: Option<String>,
+    pub size: Option<PictureSize>,
+}
+
+pub(super) fn shot(file: fs::File) -> Option<Shot> {
+    let exif = exif_of(file)?;
+    Some(Shot {
+        taken: taken(&exif),
+        camera: camera(&exif),
+        size: picture_size(&exif),
+    })
+}
 
 pub(super) fn facts(file: fs::File) -> Option<Value> {
-    let exif = Reader::new()
-        .read_from_container(&mut BufReader::new(file))
-        .ok()?;
+    let exif = exif_of(file)?;
     let found = [
-        ("taken", taken(&exif).map(Value::from)),
+        (
+            "taken",
+            taken(&exif).map(|moment| Value::from(moment.to_string())),
+        ),
         ("camera", camera(&exif).map(Value::from)),
         ("lens", text(&exif, Tag::LensModel).map(Value::from)),
         ("aperture", measure(&exif, Tag::FNumber).map(Value::from)),
@@ -37,11 +62,30 @@ pub(super) fn facts(file: fs::File) -> Option<Value> {
     (!facts.is_empty()).then_some(Value::Object(facts))
 }
 
-fn taken(exif: &Exif) -> Option<String> {
-    let stamp = text(exif, Tag::DateTimeOriginal).or_else(|| text(exif, Tag::DateTime))?;
-    DateTime::strptime(EXIF_STAMP, stamp)
+fn exif_of(file: fs::File) -> Option<Exif> {
+    Reader::new()
+        .read_from_container(&mut BufReader::new(file))
         .ok()
-        .map(|moment| moment.to_string())
+}
+
+fn taken(exif: &Exif) -> Option<DateTime> {
+    let stamp = text(exif, Tag::DateTimeOriginal).or_else(|| text(exif, Tag::DateTime))?;
+    DateTime::strptime(EXIF_STAMP, stamp).ok()
+}
+
+fn picture_size(exif: &Exif) -> Option<PictureSize> {
+    let width = whole(exif, Tag::PixelXDimension).or_else(|| whole(exif, Tag::ImageWidth))?;
+    let height = whole(exif, Tag::PixelYDimension).or_else(|| whole(exif, Tag::ImageLength))?;
+    let turned = whole(exif, Tag::Orientation)
+        .is_some_and(|orientation| TURNED_ORIENTATIONS.contains(&orientation));
+    Some(if turned {
+        PictureSize {
+            width: height,
+            height: width,
+        }
+    } else {
+        PictureSize { width, height }
+    })
 }
 
 fn camera(exif: &Exif) -> Option<String> {
@@ -123,6 +167,14 @@ mod tests {
         }
     }
 
+    fn long(tag: Tag, value: u32) -> Field {
+        Field {
+            tag,
+            ifd_num: In::PRIMARY,
+            value: ExifValue::Long(vec![value]),
+        }
+    }
+
     fn photo_with(fields: &[Field], name: &str) -> PathBuf {
         let mut writer = Writer::new();
         for field in fields {
@@ -199,6 +251,33 @@ mod tests {
             "blank",
         );
         assert_eq!(facts_of(&path), None);
+    }
+
+    #[test]
+    fn a_turned_photo_tells_its_size_as_it_is_shown() {
+        let path = photo_with(
+            &[
+                long(Tag::PixelXDimension, 4080),
+                long(Tag::PixelYDimension, 3072),
+                short(Tag::Orientation, 6),
+                ascii(Tag::DateTimeOriginal, "2026:10:03 09:14:22"),
+            ],
+            "turned",
+        );
+        let found = shot(fs::File::open(&path).unwrap());
+        fs::remove_file(&path).unwrap();
+        let found = found.unwrap();
+        assert_eq!(
+            found.size,
+            Some(PictureSize {
+                width: 3072,
+                height: 4080
+            })
+        );
+        assert_eq!(
+            found.taken.map(|moment| moment.to_string()).as_deref(),
+            Some("2026-10-03T09:14:22")
+        );
     }
 
     #[test]

@@ -9,7 +9,9 @@ mod folders;
 #[cfg(test)]
 mod folders_tests;
 mod index;
+mod left_folders;
 pub(crate) mod listing;
+mod markdown;
 mod memory;
 pub(crate) mod mime;
 pub(crate) mod moving;
@@ -26,6 +28,7 @@ pub(crate) mod places;
 pub(crate) mod recent;
 #[cfg(test)]
 mod rename_tests;
+pub(crate) mod renaming;
 mod search;
 mod serving;
 mod shown_rows;
@@ -56,11 +59,13 @@ use folders::{FolderPart, PlaceFacts};
 use listing::{Entry, Listing};
 use picks::{PickEnd, Request};
 use recent::{DeviceFinds, Found};
+use renaming::ShownPlans;
 use serving::Serving;
 
 pub(super) struct Files {
     pub arrivals: ArrivalBoard,
     pub unlocked: Unlocked,
+    pub shown_plans: ShownPlans,
 }
 
 const FAMILIES: &[(&str, Kind)] = &[
@@ -69,6 +74,8 @@ const FAMILIES: &[(&str, Kind)] = &[
     ("files.folder/*", Kind::List),
     ("files.recent/*", Kind::List),
     ("files.search/*", Kind::List),
+    ("files.renaming/*", Kind::List),
+    ("files.renaming_state/*", Kind::State),
 ];
 
 impl Module for Files {
@@ -100,7 +107,12 @@ impl Module for Files {
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         let (arrivals, unlocked) = (self.arrivals.clone(), self.unlocked.clone());
-        Box::pin(async move { Serving::new(ctx, arrivals, unlocked).run().await })
+        let shown_plans = self.shown_plans.clone();
+        Box::pin(async move {
+            Serving::new(ctx, arrivals, unlocked, shown_plans)
+                .run()
+                .await
+        })
     }
 }
 
@@ -194,6 +206,7 @@ mod tests {
         let files = Files {
             arrivals: ArrivalBoard::default(),
             unlocked: Unlocked::default(),
+            shown_plans: ShownPlans::default(),
         };
         assert_eq!(
             files.latest_key("files.view", &args).as_deref(),

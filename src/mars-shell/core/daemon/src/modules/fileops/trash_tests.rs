@@ -81,6 +81,7 @@ fn request(kind: JobKind, trashed: Vec<TrashedItem>) -> Request {
         edits: Vec::new(),
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     }
 }
 

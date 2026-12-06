@@ -487,6 +487,7 @@ mod tests {
             edits: Vec::new(),
             partly_landed: Vec::new(),
             prints: Vec::new(),
+            renaming: None,
         };
         let mut journal = Journal::begin(&journals, JobId(7), &request, 1.0).unwrap();
         journal.temp_folder(&merged).unwrap();
@@ -608,6 +609,7 @@ mod tests {
             edits: Vec::new(),
             partly_landed: Vec::new(),
             prints: Vec::new(),
+            renaming: None,
         }
     }
 

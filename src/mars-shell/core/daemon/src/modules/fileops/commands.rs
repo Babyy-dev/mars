@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> 
             ("sources", Some(absolute(args, "into")?))
         }
         JobKind::Duplicate => ("sources", None),
-        JobKind::Trash | JobKind::Delete | JobKind::Undo => ("paths", None),
+        JobKind::Trash | JobKind::Delete | JobKind::Undo | JobKind::Rename => ("paths", None),
         JobKind::Restore | JobKind::Purge | JobKind::Empty => return trashed::request(kind, args),
         JobKind::Permissions => return permissions_request(args),
         JobKind::ArchiveEdit => return archive_edits::rename_request(args),
@@ -39,6 +40,7 @@ pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> 
         edits: Vec::new(),
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     })
 }
 
@@ -62,6 +64,7 @@ fn permissions_request(args: &Value) -> Result<Request, CmdError> {
         edits: Vec::new(),
         partly_landed: Vec::new(),
         prints: Vec::new(),
+        renaming: None,
     })
 }
 
@@ -89,7 +92,7 @@ pub(super) fn job_id(args: &Value) -> Result<JobId, CmdError> {
 
 fn checked_name<'args>(args: &'args Value, key: &str) -> Result<&'args str, CmdError> {
     let name = args::text(args, key)?;
-    match naming::problem(name) {
+    match naming::problem(OsStr::new(name)) {
         Some(problem) => Err(CmdError::bad_request(format!(
             "{key}: {}",
             problem.as_str()

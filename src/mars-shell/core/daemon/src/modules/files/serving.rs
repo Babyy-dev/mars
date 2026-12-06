@@ -1,6 +1,7 @@
 mod archives;
 mod picking;
 mod recents;
+mod renamings;
 mod tables;
 
 use std::collections::HashMap;
@@ -26,6 +27,7 @@ use super::mime::MimeDb;
 use super::pages;
 use super::picks::Picks;
 use super::places::Mode;
+use super::renaming::ShownPlans;
 use super::search::Search;
 use super::special::SpecialDirsCache;
 use super::{Done, answered, failed};
@@ -38,6 +40,7 @@ use crate::util::jobs::StopOnDrop;
 use crate::util::sleep_until;
 use crate::util::wire_path::path_from_text;
 use recents::Recents;
+use renamings::{Renaming, is_renaming};
 use tables::MemoryWrites;
 
 const NO_UI_FOR: Duration = Duration::from_secs(10);
@@ -50,6 +53,8 @@ pub(super) struct Serving {
     archives: Archives,
     recents: HashMap<String, Recents>,
     searches: HashMap<String, StopOnDrop>,
+    renamings: HashMap<String, Renaming>,
+    shown_plans: ShownPlans,
     picks: Picks,
     jobs: JoinSet<Done>,
     mime: Option<Arc<MimeDb>>,
@@ -70,7 +75,12 @@ fn topic_args(topic: &str) -> Vec<String> {
 }
 
 impl Serving {
-    pub(super) fn new(ctx: Ctx, arrivals: ArrivalBoard, unlocked: Unlocked) -> Serving {
+    pub(super) fn new(
+        ctx: Ctx,
+        arrivals: ArrivalBoard,
+        unlocked: Unlocked,
+        shown_plans: ShownPlans,
+    ) -> Serving {
         let no_ui_for = if ctx.opts.profile == Profile::Test {
             NO_UI_FOR_IN_TESTS
         } else {
@@ -89,6 +99,8 @@ impl Serving {
             ),
             recents: HashMap::new(),
             searches: HashMap::new(),
+            renamings: HashMap::new(),
+            shown_plans,
             picks,
             jobs: JoinSet::new(),
             mime: None,
@@ -127,6 +139,9 @@ impl Serving {
                 () = self.picks.ui_changed() => self.picks.note_ui(),
                 () = sleep_until(give_up_at) => self.picks.give_up(),
                 () = sleep_until(self.drop_tables_at) => self.drop_tables(),
+                () = sleep_until(self.folders.forget_left_at()) => {
+                    self.folders.forget_left_before(Instant::now());
+                }
             }
             self.settle_idle();
         }
@@ -136,6 +151,7 @@ impl Serving {
         !(self.folders.is_empty()
             && self.recents.is_empty()
             && self.searches.is_empty()
+            && !self.renamings.values().any(Renaming::followed)
             && self.picks.is_empty()
             && !self.memory_writes.writing)
     }
@@ -259,9 +275,10 @@ impl Serving {
             "files.check_name" => self.answer_blocking(cmd, commands::check_name),
             "files.resolve" => self.answer_blocking(cmd, commands::resolve),
             "files.details" => self.answer_about(cmd, details::details).await,
-            "files.peek" => self.answer_about(cmd, details::peek).await,
+            "files.peek" => self.answer_peek(cmd).await,
             "files.page" => self.answer_page(cmd).await,
             "files.unpack" => self.answer_unpack(cmd).await,
+            "files.renaming_set" => self.set_renaming(cmd).await,
             "files.rename" | "files.pin" | "files.unpin" => self.act(cmd),
             verb => cmd
                 .reply
@@ -285,6 +302,23 @@ impl Serving {
         self.jobs.spawn_blocking(move || {
             let answer = commands::absolute(&args, "path")
                 .and_then(|path| about(&path, &mime).map_err(|error| failed(&error)));
+            answered(reply, answer)
+        });
+    }
+
+    async fn answer_peek(&mut self, cmd: Cmd) {
+        let mime = self.mime().await;
+        let Cmd { args, reply, .. } = cmd;
+        self.jobs.spawn_blocking(move || {
+            let answer = commands::absolute(&args, "path").and_then(|path| {
+                let whole = match args.get("whole") {
+                    None | Some(Value::Null) => false,
+                    Some(asked) => asked
+                        .as_bool()
+                        .ok_or_else(|| CmdError::bad_request("whole: a bool".into()))?,
+                };
+                details::peek(&path, whole, &mime).map_err(|error| failed(&error))
+            });
             answered(reply, answer)
         });
     }
@@ -386,24 +420,15 @@ impl Serving {
                 folder_view(order, hidden, filter, path)
                     .map(|view| self.folders.open_view(&topic, view, &mut self.jobs, &mime))
             }
+            (family, [id]) if is_renaming(family) => {
+                self.follow_renaming(family, id).await;
+                Ok(())
+            }
             ("files.recent", [filter]) => filter
                 .parse()
                 .map(|filter| self.open_recents(&topic, filter, &mime)),
             ("files.search", [filter, path, query]) if path_from_text(path).is_absolute() => {
-                let hidden_shown = self.memory.as_ref().is_some_and(Memory::hidden_shown);
-                filter.parse().map(|filter: FilterName| {
-                    let search = Search {
-                        topic: topic.clone(),
-                        root: path_from_text(path),
-                        query: query.trim().to_string(),
-                        hidden_shown,
-                        filter: self.picks.row_filter(&filter),
-                        mime: Arc::clone(&mime),
-                        hub: self.ctx.hub.clone(),
-                        bus: self.bus.get_or_insert_with(SessionBus::default).clone(),
-                    };
-                    self.open_search(&topic, search);
-                })
+                self.open_search_topic(&topic, [filter, path, query], &mime)
             }
             _ => Err(()),
         };
@@ -419,6 +444,28 @@ impl Serving {
                 self.ctx.list(&topic, Vec::new());
             }
         }
+    }
+
+    fn open_search_topic(
+        &mut self,
+        topic: &str,
+        [filter, path, query]: [&str; 3],
+        mime: &Arc<MimeDb>,
+    ) -> Result<(), ()> {
+        let hidden_shown = self.memory.as_ref().is_some_and(Memory::hidden_shown);
+        filter.parse().map(|filter: FilterName| {
+            let search = Search {
+                topic: topic.to_string(),
+                root: path_from_text(path),
+                query: query.trim().to_string(),
+                hidden_shown,
+                filter: self.picks.row_filter(&filter),
+                mime: Arc::clone(mime),
+                hub: self.ctx.hub.clone(),
+                bus: self.bus.get_or_insert_with(SessionBus::default).clone(),
+            };
+            self.open_search(topic, search);
+        })
     }
 
     fn open_search(&mut self, topic: &str, search: Search) {
@@ -439,6 +486,10 @@ impl Serving {
         let topic = args["topic"].as_str().unwrap_or_default();
         self.recents.remove(topic);
         self.searches.remove(topic);
+        let family = topic.split_once('/').map_or(topic, |(family, _)| family);
+        if let (true, [id]) = (is_renaming(family), topic_args(topic).as_slice()) {
+            self.leave_renaming(family, id);
+        }
         self.folders.close(topic);
         self.drop_closed_archives();
     }

@@ -13,6 +13,7 @@ use super::plan::{self, Plan};
 use super::progress::Totals;
 use super::purging;
 use super::removing;
+use super::renaming;
 use super::restoring;
 use super::tree_copy::{Building, Copier, Landed, Landing};
 use super::tree_move::{self, LateWalk};
@@ -39,6 +40,7 @@ pub(super) fn run(work: &Work) {
         JobKind::Copy | JobKind::Move | JobKind::Duplicate | JobKind::Link => placed_all(work),
         JobKind::Extract => extracting::extract_all(work),
         JobKind::ArchiveEdit => archive_editing::edit_all(work),
+        JobKind::Rename => renaming::rename_all(work),
         JobKind::Undo => work
             .undoing
             .as_deref()

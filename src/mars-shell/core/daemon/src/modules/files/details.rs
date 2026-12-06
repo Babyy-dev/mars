@@ -8,13 +8,15 @@ use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
 use super::listing::{Contents, Entry, Readers};
+use super::markdown;
 use super::mime::{self, Kind, MimeDb};
 use super::photo;
 use super::sniff;
 use super::thumbs::ThumbnailCache;
 
 const MOST_COUNTED_ITEMS: usize = 10_000;
-const PEEK_BYTES: usize = 4096;
+const PEEK_BYTES: usize = 16 * 1024;
+const WHOLE_TEXT_BYTES: usize = 256 * 1024;
 const SNIFF_BYTES: u64 = 32 * 1024;
 const IMAGE_HEADER_BYTES: u64 = 256 * 1024;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -89,7 +91,7 @@ fn by_contents(path: &Path, entry: &Entry, mime: &MimeDb) -> (String, bool) {
     (found.unwrap_or_else(|| entry.mime.clone()), false)
 }
 
-fn image_head(path: &Path) -> Option<Vec<u8>> {
+pub(super) fn image_head(path: &Path) -> Option<Vec<u8>> {
     let mut head = Vec::new();
     file_contents(path)
         .ok()?
@@ -136,7 +138,7 @@ fn gif_frames_beyond_one(head: &[u8]) -> bool {
             .is_some()
 }
 
-fn image_size(head: &[u8], mime: &str) -> Option<(usize, usize)> {
+pub(super) fn image_size(head: &[u8], mime: &str) -> Option<(usize, usize)> {
     match mime {
         "image/png" => png_size(head),
         "image/jpeg" => {
@@ -167,7 +169,7 @@ pub(super) enum PeekError {
     Unreadable(#[from] io::Error),
 }
 
-fn file_contents(path: &Path) -> io::Result<fs::File> {
+pub(super) fn file_contents(path: &Path) -> io::Result<fs::File> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed())
@@ -179,7 +181,7 @@ fn file_contents(path: &Path) -> io::Result<fs::File> {
     }
 }
 
-pub(super) fn peek(path: &Path, mime: &MimeDb) -> Result<Value, PeekError> {
+pub(super) fn peek(path: &Path, whole: bool, mime: &MimeDb) -> Result<Value, PeekError> {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy())
@@ -188,13 +190,20 @@ pub(super) fn peek(path: &Path, mime: &MimeDb) -> Result<Value, PeekError> {
     if !(mime.is_textual(by_name) || by_name == mime::UNKNOWN) || path.is_dir() {
         return Err(PeekError::NotText);
     }
-    let mut head = Vec::with_capacity(PEEK_BYTES + 1);
-    let limit = u64::try_from(PEEK_BYTES + 1).unwrap_or(u64::MAX);
+    let shown_bytes = if whole { WHOLE_TEXT_BYTES } else { PEEK_BYTES };
+    let mut head = Vec::with_capacity(shown_bytes + 1);
+    let limit = u64::try_from(shown_bytes + 1).unwrap_or(u64::MAX);
     file_contents(path)?.take(limit).read_to_end(&mut head)?;
-    let more = head.len() > PEEK_BYTES;
-    head.truncate(PEEK_BYTES);
+    let more = head.len() > shown_bytes;
+    head.truncate(shown_bytes);
     let text = text_of(head).ok_or(PeekError::NotText)?;
-    Ok(json!({"text": text, "more": more}))
+    let is_markdown = by_name == mime::MARKDOWN;
+    let text = if is_markdown {
+        markdown::as_html(&text)
+    } else {
+        text
+    };
+    Ok(json!({"text": text, "more": more, "markdown": is_markdown}))
 }
 
 fn text_of(head: Vec<u8>) -> Option<String> {
@@ -252,13 +261,41 @@ mod tests {
             (said["kind"].as_str(), said["textual"].as_bool()),
             (Some("video"), Some(false))
         );
-        assert!(peek(&disguised, &types).is_err());
+        assert!(peek(&disguised, false, &types).is_err());
         let said = details(&unnamed, &types).unwrap();
         assert_eq!(
             (said["mime"].as_str(), said["textual"].as_bool()),
             (Some("text/plain"), Some(true))
         );
-        assert_eq!(peek(&unnamed, &types).unwrap()["text"], "plain words");
+        assert_eq!(
+            peek(&unnamed, false, &types).unwrap()["text"],
+            "plain words"
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn quick_look_reads_more_than_the_preview_and_says_when_there_is_more() {
+        let dir = scratch("whole");
+        let types = system_types();
+        let log = dir.join("long.log");
+        fs::write(&log, "a line of words\n".repeat(WHOLE_TEXT_BYTES / 8)).unwrap();
+        let preview = peek(&log, false, &types).unwrap();
+        let quick_look = peek(&log, true, &types).unwrap();
+        assert_eq!(preview["text"].as_str().unwrap().len(), PEEK_BYTES);
+        assert_eq!(quick_look["text"].as_str().unwrap().len(), WHOLE_TEXT_BYTES);
+        assert_eq!(
+            (preview["more"].as_bool(), quick_look["more"].as_bool()),
+            (Some(true), Some(true))
+        );
+        let notes = dir.join("notes.md");
+        fs::write(&notes, "# Notes\n\nWords.\n").unwrap();
+        let page = peek(&notes, true, &types).unwrap();
+        assert_eq!(
+            (page["markdown"].as_bool(), page["more"].as_bool()),
+            (Some(true), Some(false))
+        );
+        assert_eq!(page["text"], "<h1>Notes</h1>\n<p>Words.</p>\n");
         fs::remove_dir_all(&dir).unwrap();
     }
 

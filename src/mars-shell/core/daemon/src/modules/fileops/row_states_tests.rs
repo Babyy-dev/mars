@@ -42,7 +42,7 @@ const SHAPES: [&str; 9] = [
     "landed",
 ];
 
-const ROWS_PIN: u64 = 1_903_594_394_433_910_245;
+const ROWS_PIN: u64 = 7_888_724_208_070_453_209;
 
 fn shaped(kind: JobKind, phase: Phase, shape: &str, began: Instant, now: Instant) -> Job {
     let source = Path::new("/home/me/a.jpg");

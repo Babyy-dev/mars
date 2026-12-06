@@ -1,5 +1,7 @@
 use std::cmp::Ordering;
+use std::ffi::OsStr;
 use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -30,36 +32,49 @@ impl NameProblem {
 }
 
 #[must_use]
-pub(crate) fn problem(name: &str) -> Option<NameProblem> {
-    if name.trim().is_empty() {
+pub(crate) fn problem(name: &OsStr) -> Option<NameProblem> {
+    let bytes = name.as_bytes();
+    if name.to_str().is_some_and(|text| text.trim().is_empty()) {
         return Some(NameProblem::Empty);
     }
-    if name.contains(['/', '\0']) {
+    if bytes.contains(&b'/') || bytes.contains(&0) {
         return Some(NameProblem::Slash);
     }
-    if name == "." || name == ".." {
+    if bytes == b"." || bytes == b".." {
         return Some(NameProblem::Dot);
     }
-    (name.len() > LONGEST_NAME_BYTES).then_some(NameProblem::TooLong)
+    (bytes.len() > LONGEST_NAME_BYTES).then_some(NameProblem::TooLong)
 }
 
 #[must_use]
 pub(crate) fn extension(name: &str) -> &str {
-    let Some((stem, last)) = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) else {
-        return "";
+    let length = extension_bytes(name.as_bytes()).len();
+    &name[name.len() - length..]
+}
+
+#[must_use]
+pub(crate) fn extension_bytes(name: &[u8]) -> &[u8] {
+    let Some(last_dot) = dot_inside(name) else {
+        return b"";
     };
-    match stem.rsplit_once('.') {
-        Some((inner, middle))
-            if !inner.is_empty()
-                && middle.eq_ignore_ascii_case("tar")
+    let (stem, last) = (&name[..last_dot], &name[last_dot + 1..]);
+    match dot_inside(stem) {
+        Some(middle_dot)
+            if stem[middle_dot + 1..].eq_ignore_ascii_case(b"tar")
                 && TAR_COMPRESSIONS
                     .iter()
-                    .any(|known| last.eq_ignore_ascii_case(known)) =>
+                    .any(|known| last.eq_ignore_ascii_case(known.as_bytes())) =>
         {
-            &name[inner.len() + 1..]
+            &name[middle_dot + 1..]
         }
         _ => last,
     }
+}
+
+fn dot_inside(name: &[u8]) -> Option<usize> {
+    name.iter()
+        .rposition(|&byte| byte == b'.')
+        .filter(|&at| at > 0)
 }
 
 #[must_use]
@@ -76,9 +91,9 @@ pub(super) fn name_check(folder: &Path, name: &str, original: Option<&str>) -> V
         .filter(|(was, now)| !was.eq_ignore_ascii_case(now))
         .map(|(was, now)| json!({"was": was, "now": now}));
     json!({
-        "exists": problem(name).is_none() && found,
+        "exists": problem(OsStr::new(name)).is_none() && found,
         "is_folder": path.is_dir(),
-        "problem": problem(name).map(NameProblem::as_str),
+        "problem": problem(OsStr::new(name)).map(NameProblem::as_str),
         "extension": extension_change,
         "writable": folder_takes_files(folder),
     })
@@ -159,11 +174,19 @@ mod tests {
 
     #[test]
     fn problems_are_named() {
-        assert_eq!(problem("  "), Some(NameProblem::Empty));
-        assert_eq!(problem("a/b"), Some(NameProblem::Slash));
-        assert_eq!(problem(".."), Some(NameProblem::Dot));
-        assert_eq!(problem(&"x".repeat(256)), Some(NameProblem::TooLong));
-        assert_eq!(problem(".hidden"), None);
+        assert_eq!(problem(OsStr::new("  ")), Some(NameProblem::Empty));
+        assert_eq!(problem(OsStr::new("a/b")), Some(NameProblem::Slash));
+        assert_eq!(problem(OsStr::new("..")), Some(NameProblem::Dot));
+        assert_eq!(
+            problem(OsStr::new(&"x".repeat(256))),
+            Some(NameProblem::TooLong)
+        );
+        assert_eq!(problem(OsStr::new(".hidden")), None);
+        assert_eq!(problem(OsStr::from_bytes(b"caf\xe9")), None);
+        assert_eq!(
+            problem(OsStr::from_bytes(b"a\0b")),
+            Some(NameProblem::Slash)
+        );
     }
 
     #[test]

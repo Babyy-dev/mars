@@ -12,6 +12,7 @@ use super::manifest::{Contents, Manifest};
 use super::mounts::MountKind;
 use super::progress::Totals;
 use super::removing::{self, Keeper, name_text};
+use super::renaming;
 use super::tree_copy::Copier;
 use super::tree_move;
 use super::undo::{Removal, UndoPlan, Undoable};
@@ -22,6 +23,9 @@ use crate::util::fingerprint::Fingerprint;
 const FOLDER_GONE: &str = "Its folder is gone, so it stays in the Trash; restoring it from the Trash makes the folder again";
 
 pub(super) fn undo_all(work: &Work, plan: &UndoPlan) -> Result<(), Halt> {
+    if plan.undoes == Some(JobKind::Rename) {
+        return renaming::renamed_back(work, plan);
+    }
     work.enter(Phase::Running);
     work.progress.set_totals(Totals {
         items: plan.items.len() as u64,
@@ -261,7 +265,7 @@ fn moved_across_back(work: &Work, now_at: &Path, came_from: &Path) -> Result<(),
     moved
 }
 
-fn changed(work: &Work, path: &Path) {
+pub(super) fn changed(work: &Work, path: &Path) {
     work.problem(
         path,
         ProblemCode::Changed,
