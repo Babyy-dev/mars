@@ -182,6 +182,8 @@ if [ $system_half = 1 ]; then
     notify-send -u critical "Hyprland was updated" "Log out and back in: the plugins are built for the new version."
   step "Linking configs and restarting what changed"
 fi
+id -nG "$USER" | tr ' ' '\n' | grep -qx input && ! id -nG | tr ' ' '\n' | grep -qx input &&
+  notify-send -u critical "Log out and back in" "Touchpad gestures and key sounds need the input group, which this login started without."
 # Once every AUR package is installed, what makepkg downloaded and made goes (5 GB for
 # Proton); the clones stay for the next update
 if [ ${#aur_todo[@]} -eq 0 ] || pacman -T "${aur_todo[@]}" >/dev/null; then
@@ -372,16 +374,16 @@ fi
 
 # stow links files, never whole folders (.stowrc: --no-folding), so an app that writes into
 # ~/.config/Code or ~/.local/share/applications writes into the real folder, not this repo.
-# Once per machine: a folder an older run linked whole is made real, and what apps wrote into
-# the repo through it (untracked files) moves there (mv: an app holding one open keeps it);
-# stow below links the rest.
+# Once per machine: a folder an older run linked whole is made real, and what apps and builds
+# wrote into the repo through it (ignored files) moves there (mv: an app holding one open keeps
+# it); stow below links the rest, new files not yet committed included.
 if [ ! -e "$stamps/unfolded" ]; then
   repo=$(pwd -P)
   while IFS= read -r -d '' l; do
     t=$(readlink -f "$l") rel=${l#~/}
     [ -d "$t" ] && [[ $t == "$repo"/*/"$rel" ]] || continue
     rm "$l" && mkdir "$l" || continue
-    git -C "$t" ls-files -z --others . | while IFS= read -r -d '' f; do
+    git -C "$t" ls-files -z --others --ignored --exclude-standard . | while IFS= read -r -d '' f; do
       mkdir -p "$(dirname "$l/$f")" && mv "$t/$f" "$l/$f"
     done
   done < <(find ~/.config ~/.local -type l -xtype d -print0 2>/dev/null)
