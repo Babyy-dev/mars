@@ -27,11 +27,6 @@ export OZONE_PLATFORM=wayland
 export GTK_USE_PORTAL=1
 export QT_QPA_PLATFORMTHEME=xdgdesktopportal
 
-# GTK 4.24 tells the compositor which parts of a window to blur, and by default that is none,
-# so Hyprland's window opacity showed the wallpaper sharp behind every GTK window. Without the
-# protocol, Hyprland blurs GTK windows by its own rules, like every other app.
-export GDK_WAYLAND_DISABLE=ext_background_effect_manager_v1
-
 # Rust builds: sccache keeps compiled crates in one cache every build folder shares, so a
 # new folder doesn't compile every dependency again; mold links faster than the default.
 # Empty until installed (packages.txt), and cargo then runs without them.
