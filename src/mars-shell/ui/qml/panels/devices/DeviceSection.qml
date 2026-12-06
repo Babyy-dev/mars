@@ -22,7 +22,7 @@ Item {
         { control: "webcam", verb: "link.webcam", glyph: Tokens.glyphCamera, label: "Camera" },
         { control: "microphone", verb: "link.microphone", glyph: Tokens.glyphMic, label: "Mic" },
         { control: "extend", verb: "link.extend", glyph: Tokens.glyphExtend, label: "Extend" },
-        { control: "pointer", verb: "link.pointer", glyph: Tokens.glyphPointer, label: "Pointer" }
+        { control: "pointer", verb: "arrangement.device", glyph: Tokens.glyphPointer, label: "Pointer" }
     ]
 
     signal toggled()
@@ -31,6 +31,9 @@ Item {
 
     function isOn(control: string): bool {
         return control === "extend" ? extendOn : !!device[control]
+    }
+    function switchArgs(control: string, on: bool): var {
+        return control === "pointer" ? { id: device.key, pointer: on } : { key: device.key, on: on }
     }
     function blockedWords(control: string, on: bool): string {
         const code = blocked[control] ?? null
@@ -125,7 +128,7 @@ Item {
                         blocked: section.blockedWords(modelData.control, on)
                         chosen: on && usable
                         sinks: true
-                        onClicked: Core.call(modelData.verb, { key: section.device.key, on: !on }, Core.logged(modelData.verb))
+                        onClicked: Core.call(modelData.verb, section.switchArgs(modelData.control, !on), Core.logged(modelData.verb))
                     }
                 }
             }

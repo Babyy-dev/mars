@@ -23,7 +23,7 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
 
 ## Bar icon
 
-- `bar/DevicesModule.qml` in a Loader in `BarFace`, left of VPN, active only while
+- `bar/DevicesModule.qml` in a Loader, the bar's `devices` item (`BarItems`), left of VPN, active only while
   `link.bar` has a glyph: without a linked device nothing of it exists.
 - The icon is `design/RingedGlyph`: a glyph inside `design/ProgressRing`, which is the only
   ring drawing (the shelf tiles use it too). The glyph shrinks while a transfer runs so the
@@ -52,7 +52,9 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   it can always be turned off (Extend while the device couldn't start it again). The pointer
   is the exception: its "on" is only a wish, so blocked shows greyed and off ("route": no
   cable or Bluetooth way in), and lights up again by itself once a way is there.
-- Pointer sharing is per device (`link.pointer {key, on}`); there is no panel-wide switch.
+- Pointer sharing is per device and is the same switch as Settings > Arrangement's "Share
+  pointer and keyboard": the tile calls `arrangement.device {id, pointer}`, never a `link`
+  verb; there is no panel-wide switch.
 - Fields core may not send yet degrade: no `reachable` means reachable, no `blocked` means
   nothing blocked, no `temperature`/`hot`/`pointer`/`seen` means not shown or off.
 - A device out of reach (`reachable` false) shows its picture and name dimmed and "Last seen
