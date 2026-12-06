@@ -10,28 +10,33 @@ QtObject {
     readonly property string fontText: appliedFont(fonts.text, textFace, "Geist")
     readonly property string fontMono: appliedFont(fonts.code, codeFace, "GeistMono Nerd Font Propo")
     readonly property string fontGlyph: "GeistMono Nerd Font Propo"
+    readonly property string fontMarsIcons: marsIconsFace.name
+    readonly property int marsIconsFirst: 0x100000
     readonly property int privateUseFirst: 0xE000
     readonly property int privateUseLast: 0xF8FF
     readonly property int privateUsePlanesFirst: 0xF0000
     readonly property Topic fontsTopic: Topic { name: "fonts" }
+    readonly property real textScale: fonts.size?.shown ?? 1
+    readonly property real barScale: fonts.size?.factor ?? 1
     readonly property Topic windowsTopic: Topic { name: "windows" }
     readonly property Topic cornersTopic: Topic { name: "corners" }
     readonly property var corners: cornersTopic.data
     readonly property FontLoader textFace: FontLoader { source: tokens.fileUrl(tokens.fonts.text?.file) }
     readonly property FontLoader codeFace: FontLoader { source: tokens.fileUrl(tokens.fonts.code?.file) }
-    readonly property int caption: 11
-    readonly property int secondary: 12
-    readonly property int body: 13
-    readonly property int title: 14
-    readonly property int headline: 16
-    readonly property int display: 26
-    readonly property int figure: 40
-    readonly property real bodyClass: 14.3
-    readonly property int glyph: 16
+    readonly property FontLoader marsIconsFace: FontLoader { source: "qrc:/fonts/MarsIcons.ttf" }
+    readonly property int caption: textSized(11)
+    readonly property int secondary: textSized(12)
+    readonly property int body: textSized(13)
+    readonly property int title: textSized(14)
+    readonly property int headline: textSized(16)
+    readonly property int display: textSized(26)
+    readonly property int figure: textSized(40)
+    readonly property real bodyClass: 14.3 * textScale
+    readonly property int glyph: textSized(16)
     readonly property string fontEmoji: "emoji"
     readonly property real emojiScale: 1.25
-    readonly property int emojiLarge: 34
-    readonly property int glyphVacant: 30
+    readonly property int emojiLarge: textSized(34)
+    readonly property int glyphVacant: textSized(30)
     readonly property int weight: Font.Normal
     readonly property real secondaryAlpha: 0.6
     readonly property real tertiaryAlpha: 0.45
@@ -40,6 +45,7 @@ QtObject {
     readonly property int window: corners.window ?? 0
     readonly property int pad: 10
     readonly property int menuPad: 6
+    readonly property int menuRowHeight: textSized(30)
     readonly property int cardPad: 16
     readonly property int relatedGap: 6
     readonly property int trailGap: 10
@@ -48,7 +54,7 @@ QtObject {
     readonly property int rowInset: 10
     readonly property int headerAbove: 14
     readonly property int headerBelow: 6
-    readonly property int headerBox: 24
+    readonly property int headerBox: textSized(24)
     readonly property int footerAbove: 6
     readonly property int control: corners.control ?? 0
     readonly property int small: corners.small ?? 0
@@ -131,16 +137,16 @@ QtObject {
     readonly property int revealMs: 320
     readonly property int lensLift: 6
 
-    readonly property int fieldHeight: 32
-    readonly property int heroHeight: 40
-    readonly property int heroText: 18
+    readonly property int fieldHeight: textSized(32)
+    readonly property int heroHeight: textSized(40)
+    readonly property int heroText: textSized(18)
     readonly property int fieldPad: 10
-    readonly property int chipHeight: 20
+    readonly property int chipHeight: textSized(20)
     readonly property int heroPad: 16
-    readonly property int iconSize: 16
+    readonly property int iconSize: textSized(16)
     readonly property int iconGap: 6
     readonly property int heroIconGap: 12
-    readonly property int buttonHeight: 30
+    readonly property int buttonHeight: textSized(30)
     readonly property int iconButton: 24
     readonly property int sliderKnob: 16
     readonly property int sliderTrack: 4
@@ -155,10 +161,20 @@ QtObject {
     readonly property int statusInset: 28
     readonly property int statusGap: 6
 
-    readonly property int barHeight: 30
-    readonly property int barModuleHeight: 22
-    readonly property int barClockInset: 6
+    readonly property int barHeight: barSized(30)
+    readonly property int barModuleHeight: barSized(22)
+    readonly property int barTextInset: 6
     readonly property int barSide: 15
+    readonly property int barIslandHeight: barSized(24)
+    readonly property int barText: barSized(12)
+    readonly property int barLogoSize: barSized(18)
+    readonly property int barClawdSize: barSized(13)
+    readonly property int barCupSize: barSized(13)
+    readonly property int barClawdGap: 2
+    readonly property int barBatteryGap: 4
+    readonly property real barStripEdgeShare: 0.3
+    readonly property int barPreviewRows: 3
+    readonly property real barPreviewLeastFit: 0.6
     readonly property int gap: 8
     readonly property int lift: -8
 
@@ -174,10 +190,14 @@ QtObject {
     readonly property int pickerAcceptMost: 260
     readonly property real pickerMostOfOutput: 0.9
     readonly property int pickerSide: 200
+    readonly property int pickerSideLeast: 150
+    readonly property int pickerSideMost: 320
     readonly property int pickerPreview: 236
+    readonly property int pickerPreviewLeast: 200
+    readonly property int pickerPreviewWidest: 640
     readonly property int pickerColumnsPreview: 220
-    readonly property int pickerRow: 30
-    readonly property int pickerColumnRow: 28
+    readonly property int pickerRow: textSized(30)
+    readonly property int pickerColumnRow: textSized(28)
     readonly property int pickerLead: 18
     readonly property int pickerTick: 16
     readonly property int pickerTool: 28
@@ -196,6 +216,7 @@ QtObject {
     readonly property int pickerPreviewPictureMost: 320
     readonly property int pickerPreviewMost: 520
     readonly property int pickerQuickLook: 360
+    readonly property real pickerQuickLookOfOutput: 0.8
     readonly property int previewPlay: 44
     readonly property int pickerFanned: 96
     readonly property int pickerFanDegrees: 6
@@ -208,6 +229,7 @@ QtObject {
     readonly property int pickerTypeAheadMs: 800
     readonly property int searchSettleMs: 160
     readonly property int undoToastMs: 6000
+    readonly property int doneNoteMs: 2000
     readonly property int pickerPeekLines: 14
     readonly property int pickerSaveBox: 470
     readonly property int pickerSaveColumn: 434
@@ -263,7 +285,8 @@ QtObject {
     readonly property int controlGap: 6
     readonly property int timedChoiceGap: 4
     readonly property int fieldGap: 8
-    readonly property int navHeight: 38
+    readonly property int navBarHeight: textSized(28)
+    readonly property int navHeight: navBarHeight + pad
     readonly property int subPageMinHeight: 80
     readonly property int tallPageMaxHeight: 560
     readonly property int panelErrorMs: 8000
@@ -319,8 +342,8 @@ QtObject {
     readonly property int workspaceMargin: 5
     readonly property int workspaceHoverReach: 4
 
-    readonly property int osdWidth: 264
-    readonly property int osdHeight: 50
+    readonly property int osdWidth: textSized(264)
+    readonly property int osdHeight: textSized(50)
     readonly property int osdStretchMax: 16
     readonly property int osdBottomGap: 112
     readonly property int osdHoldMs: 1500
@@ -354,10 +377,10 @@ QtObject {
     readonly property int authLineGap: 6
     readonly property int authFieldAbove: 16
     readonly property int authStatusAbove: 8
-    readonly property int authStatusHeight: 16
+    readonly property int authStatusHeight: textSized(16)
     readonly property int authButtonsAbove: 16
     readonly property int authButtonGap: 10
-    readonly property int authButtonHeight: 32
+    readonly property int authButtonHeight: textSized(32)
     readonly property int authMarkOverhang: 5
     readonly property int authDetailsAbove: 10
     readonly property int authChoiceAbove: 8
@@ -379,7 +402,7 @@ QtObject {
     readonly property int powerSwitchGlyph: 22
     readonly property real powerHoverAlpha: 0.8
 
-    readonly property int countHeight: 18
+    readonly property int countHeight: textSized(18)
     readonly property string glyphInbox: "\u{F0361}"
     readonly property string glyphAccounts: "\u{F0B55}"
     readonly property string glyphArchive: "\u{F120E}"
@@ -416,6 +439,7 @@ QtObject {
     readonly property real viewfinderFlashAlpha: 0.8
     readonly property real viewfinderAspect: 16 / 9
     readonly property int resizeGrip: 18
+    readonly property int paneEdge: 8
     readonly property int backdropPhotoPx: 12
     readonly property string glyphClose: "\u{F0156}"
     readonly property string glyphPlus: "\u{F0415}"
@@ -426,6 +450,9 @@ QtObject {
     readonly property int inboxWindowWidth: 1100
     readonly property int inboxWindowHeight: 760
     readonly property int inboxSide: 330
+    readonly property int inboxSideLeast: 260
+    readonly property int inboxSideMost: 480
+    readonly property int inboxPaneLeast: 380
     readonly property int inboxSearchSettleMs: 160
     readonly property int inboxDraftSaveMs: 2500
     readonly property real textZoomStep: 0.1
@@ -572,7 +599,7 @@ QtObject {
     readonly property string glyphStar: "\u{F04CE}"
     readonly property string glyphLabel: "\u{F0316}"
     readonly property string glyphNewMail: "\u{F090C}"
-    readonly property int suggestionRow: 36
+    readonly property int suggestionRow: textSized(36)
     readonly property real suggestionRowsShown: 5.5
     readonly property int reactionEmoji: 20
     readonly property int findListMax: 260
@@ -597,7 +624,7 @@ QtObject {
     readonly property real cornerShrink: 0.7
     readonly property int messageLandScreens: 2
     readonly property int forwardChats: 60
-    readonly property int forwardRowHeight: 64
+    readonly property int forwardRowHeight: textSized(64)
     readonly property int clockTickMs: 1000
     readonly property int previewSettleMs: 500
     readonly property string glyphReply: "\u{F045A}"
@@ -625,7 +652,7 @@ QtObject {
     readonly property int mediaPlayGlyph: 36
     readonly property int mediaTransportGap: 18
     readonly property int mediaToggleWidth: 34
-    readonly property int mediaToggleHeight: 30
+    readonly property int mediaToggleHeight: textSized(30)
     readonly property int mediaToggleGlyph: 18
     readonly property real mediaToggleGlyphAlpha: 0.7
     readonly property int mediaTabsAbove: 8
@@ -633,6 +660,9 @@ QtObject {
     readonly property int mediaSeekSettleMs: 150
     readonly property int mediaSeekHoldMs: 1000
     readonly property int mediaClockAnchorMs: 1000
+    readonly property int mediaIdleOffBarMs: 10000
+    readonly property int lyricsGlyph: 30
+    readonly property int bellGlyph: 22
     readonly property int lyricsAbove: 10
     readonly property int lyricsHeight: 200
     readonly property int lyricsFade: 36
@@ -692,6 +722,12 @@ QtObject {
     readonly property int explorerCompareWidth: 620
     readonly property int explorerComparePicture: 36
     readonly property real explorerCompareMostOfWindow: 0.6
+    readonly property int explorerRenameWidth: 640
+    readonly property int explorerRenameLabel: 88
+    readonly property int explorerRenamePreview: 240
+    readonly property real explorerRenameMostOfWindow: 0.4
+    readonly property int explorerRenamePieceWidth: 300
+    readonly property int renameSettleMs: 150
     readonly property int propertiesWidth: 440
     readonly property int propertiesHeight: 640
     readonly property int propertiesSeveralHeight: 300
@@ -844,6 +880,7 @@ QtObject {
     readonly property int tileNameLeast: 92
     readonly property int tilePicture: 320
     readonly property real tileLift: 0.035
+    readonly property real chipLift: 0.06
     readonly property real tileDim: 0.4
     readonly property real deviceCornerShare: 0.1
     readonly property int deviceEdge: 1
@@ -892,6 +929,7 @@ QtObject {
     readonly property real stackedGap: 1.5
     readonly property int progressRingLine: 2
     readonly property int barRing: 21
+    readonly property int barRingSize: barSized(barRing)
     readonly property real ringedShrink: 0.78
     readonly property real finishedPop: 0.72
     readonly property int transferBar: 3
@@ -944,8 +982,11 @@ QtObject {
     readonly property string glyphBluetooth: "\u{F00AF}"
     readonly property string glyphLens: "\u{F0977}"
     readonly property string glyphSave: "\u{F0193}"
-    readonly property string glyphBarLogo: "\u{E70F}"
+    readonly property string glyphBarLogo: "\u{100000}"
+    readonly property string glyphBar: "\u{F1513}"
     readonly property string glyphCpu: "\u{F035B}"
+    readonly property string glyphChip: "\u{F061A}"
+    readonly property string glyphBattery: "\u{F0079}"
     readonly property string glyphRecord: "\u{F044A}"
     readonly property string glyphInfo: "\u{F02FD}"
     readonly property string glyphBlock: "\u{F00B2}"
@@ -1008,9 +1049,9 @@ QtObject {
     readonly property int windowDialogWidth: 480
     readonly property int padKeyLeast: 44
     readonly property int padKeyInset: 4
-    readonly property int padKeyText: 20
-    readonly property int padKeyEqualsText: 24
-    readonly property int padKeySecondText: 10
+    readonly property int padKeyText: textSized(20)
+    readonly property int padKeyEqualsText: textSized(24)
+    readonly property int padKeySecondText: textSized(10)
     readonly property int padKeySecondGap: 2
     readonly property real padKeyFill: 0.05
     readonly property real padKeyFillHover: 0.13
@@ -1026,8 +1067,8 @@ QtObject {
     readonly property int calculatorDisplayX: 18
     readonly property int calculatorDisplayTop: 6
     readonly property int calculatorDisplayBottom: 8
-    readonly property int calculatorChipsHeight: 24
-    readonly property int calculatorEchoHeight: 26
+    readonly property int calculatorChipsHeight: textSized(24)
+    readonly property int calculatorEchoHeight: textSized(26)
     readonly property int calculatorFunctionRow: 34
     readonly property int calculatorBlockGap: 12
     readonly property real calculatorSideFunctionShare: 1.25 / 2.25
@@ -1042,7 +1083,7 @@ QtObject {
     readonly property int calculatorBrowseListMost: 380
     readonly property real calculatorBrowseListShare: 0.5
     readonly property int calculatorBrowseMargin: 48
-    readonly property int calculatorVariableHeight: 28
+    readonly property int calculatorVariableHeight: textSized(28)
     readonly property int calculatorVariablePadX: 9
     readonly property int calculatorVariableGap: 6
     readonly property int calculatorVariableValueMost: 140
@@ -1056,7 +1097,7 @@ QtObject {
     readonly property int calculatorMatrixColumnGap: 10
     readonly property int calculatorMatrixCell: 56
     readonly property int calculatorMatrixCellGap: 4
-    readonly property int calculatorLetterSize: 28
+    readonly property int calculatorLetterSize: textSized(28)
     readonly property int calculatorLettersPerRow: 7
     readonly property int calculatorLetterGap: 3
     readonly property int calculatorTakenDot: 3
@@ -1064,12 +1105,17 @@ QtObject {
 
     property bool reducedMotion: false
     readonly property real noOvershoot: 1
+    readonly property real elasticResist: 0.55
 
     function unit(x: real): real { return Math.min(1, Math.max(0, x)) }
 
     function isGlyph(label: string): bool {
         const first = label.codePointAt(0) ?? 0
         return (first >= privateUseFirst && first <= privateUseLast) || first >= privateUsePlanesFirst
+    }
+
+    function glyphFamily(label: string): string {
+        return (label.codePointAt(0) ?? 0) >= marsIconsFirst ? fontMarsIcons : fontGlyph
     }
 
     function fileUrl(path: var): url {
@@ -1085,6 +1131,14 @@ QtObject {
 
     function depthMapUrl(wallpaper: var): url {
         return wallpaper.depth?.verdict === "ready" ? fileUrl(wallpaper.depth.file) : ""
+    }
+
+    function textSized(base: real): int {
+        return Math.round(base * textScale)
+    }
+
+    function barSized(base: real): int {
+        return Math.round(base * barScale)
     }
 
     function appliedFont(applied: var, face: FontLoader, installed: string): string {
@@ -1130,6 +1184,14 @@ QtObject {
                   drive: glyphDrive, network: glyphNetworkFolder, phone: glyphPhone, trash: glyphDelete,
                   archive: glyphFileArchive })[name]
                ?? glyphFolderOutline
+    }
+
+    function resisted(past: real, reach: real): real {
+        return Math.sign(past) * reach * (1 - 1 / (Math.abs(past) * elasticResist / reach + 1))
+    }
+    function unresisted(shown: real, reach: real, mostShare: real): real {
+        const share = Math.min(Math.abs(shown) / reach, mostShare)
+        return Math.sign(shown) * (1 / (1 - share) - 1) * reach / elasticResist
     }
 
     function springy(feel: point): point {

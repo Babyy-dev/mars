@@ -6,7 +6,7 @@ RoundedBox {
     property string text
     readonly property int padX: 8
     readonly property int padY: 2
-    readonly property int chevronSize: 13
+    readonly property int chevronSize: Tokens.body
     readonly property real chevronAlpha: 0.45
     signal clicked()
 

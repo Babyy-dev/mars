@@ -6,13 +6,13 @@ Item {
 
     property string glyph
     property string behind
-    property int glyphSize: Tokens.secondary
+    property int glyphSize: Tokens.barText
     property color color: Theme.fg
     property real progress: -1
     property bool finished: false
 
-    implicitWidth: Tokens.barRing
-    implicitHeight: Tokens.barRing
+    implicitWidth: Tokens.barRingSize
+    implicitHeight: Tokens.barRingSize
 
     Spring { id: room; feel: Feels.glide; target: ring.carrying ? Tokens.ringedShrink : 1 }
 

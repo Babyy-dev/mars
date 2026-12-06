@@ -16,7 +16,7 @@ Item {
     readonly property real hoverMix: 0.22
     readonly property real edgeAlpha: 0.10
     readonly property real glyphSize: 22
-    readonly property real textSize: 16
+    readonly property real textSize: Tokens.headline
     readonly property real countOut: 6
 
     implicitWidth: side

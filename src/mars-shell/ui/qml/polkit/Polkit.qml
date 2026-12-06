@@ -311,7 +311,7 @@ Sheet {
                     Button {
                         objectName: "polkit.cancel"
                         width: buttons.half
-                        height: Tokens.authButtonHeight
+                        height: Math.max(Tokens.authButtonHeight, implicitHeight)
                         filled: true
                         text: polkit.request ? polkit.request.cancel ?? "Cancel" : "Cancel"
                         onClicked: polkit.dismiss()
@@ -319,7 +319,7 @@ Sheet {
                     Button {
                         objectName: "polkit.authenticate"
                         width: buttons.half
-                        height: Tokens.authButtonHeight
+                        height: Math.max(Tokens.authButtonHeight, implicitHeight)
                         kind: "primary"
                         text: polkit.request ? polkit.request.continue ?? (polkit.keyring ? "Unlock" : "Authenticate") : "Authenticate"
                         enabled: polkit.ready()

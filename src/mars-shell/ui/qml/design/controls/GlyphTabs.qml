@@ -10,9 +10,9 @@ Item {
     signal picked(string key)
 
     readonly property real gapAbove: 4
-    readonly property real tabHeight: 30
-    readonly property int symbolSize: 17
-    readonly property int textSize: 15
+    readonly property real tabHeight: Tokens.textSized(30)
+    readonly property int symbolSize: Tokens.textSized(17)
+    readonly property int textSize: Tokens.textSized(15)
     readonly property real restingOpacity: 0.5
 
     implicitHeight: 1 + gapAbove + tabHeight

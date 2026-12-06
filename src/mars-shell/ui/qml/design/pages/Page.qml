@@ -15,10 +15,10 @@ Item {
         id: navbar
         visible: page.title !== ""
         width: page.width
-        height: page.title !== "" ? 28 : 0
+        height: page.title !== "" ? Tokens.navBarHeight : 0
         RoundedBox {
             id: backButton
-            height: 28
+            height: Tokens.navBarHeight
             width: backRow.implicitWidth + 12
             radius: Tokens.control
             color: backHover.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare) : Theme.alpha(Theme.fg, 0)

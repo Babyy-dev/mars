@@ -54,7 +54,7 @@ FocusScope {
     readonly property real saidPadX: 16
     readonly property real saidPadY: 10
     readonly property real saidAlpha: 0.5
-    readonly property real saidSize: 15
+    readonly property real saidSize: Tokens.textSized(15)
     readonly property real saidCorner: Tokens.card
     readonly property color ink: Qt.rgba(1, 1, 1, inkAlpha)
 

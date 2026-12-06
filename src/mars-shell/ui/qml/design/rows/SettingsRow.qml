@@ -73,8 +73,8 @@ Item {
     readonly property real wordsOpacity: enabled ? 1 : fadedOpacity
     readonly property real partsOpacity: faded && !fadeTrail ? fadedOpacity : 1
     readonly property real leadGlyphAlpha: 0.75
-    readonly property int flagSize: 18
-    readonly property int tickSize: 14
+    readonly property int flagSize: Tokens.textSized(18)
+    readonly property int tickSize: Tokens.title
     readonly property int valueMaxChars: 22
     readonly property real averageCharWidth: 0.6
     readonly property bool first: Positioner.isFirstItem
@@ -118,7 +118,7 @@ Item {
         id: ground
         y: row.sep
         width: row.width
-        height: row.bodyHeight
+        height: row.bodyHeight + (row.clickable && row.belowItem ? row.belowItem.implicitHeight + row.belowGap : 0)
         topLeftRadius: row.first && !row.nested ? row.groupCorner : 0
         topRightRadius: row.first && !row.nested ? row.groupCorner : 0
         bottomLeftRadius: row.Positioner.isLastItem && !row.expanded ? row.groupCorner : 0

@@ -16,7 +16,7 @@ Item {
     readonly property int lineAt: 14
     readonly property int inset: 8
     readonly property int timesBelow: 18
-    readonly property int timeSize: 16
+    readonly property int timeSize: Tokens.headline
     readonly property real timeAlpha: 0.7
 
     Item {

@@ -8,6 +8,7 @@ SettingsRow {
     property real from: 0
     property real to: 1
     property real step: 0.01
+    property var marks: []
     property var act: null
     property var settle: null
     property var preview: null
@@ -50,6 +51,7 @@ SettingsRow {
             from: row.from
             to: row.to
             step: row.step
+            marks: row.marks
             onMoved: at => {
                 row.ask(at)
                 row.slid(at)

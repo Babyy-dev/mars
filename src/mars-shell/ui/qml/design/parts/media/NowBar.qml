@@ -184,7 +184,7 @@ Item {
             textFormat: Text.StyledText
             color: "white"
             font.family: Tokens.fontText
-            font.pixelSize: 18
+            font.pixelSize: Tokens.heroText
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
             renderType: Text.NativeRendering
@@ -202,7 +202,7 @@ Item {
                 text: bar.now.identity ?? ""
                 color: Qt.rgba(1, 1, 1, 0.6)
                 font.family: Tokens.fontText
-                font.pixelSize: 16
+                font.pixelSize: Tokens.headline
                 elide: Text.ElideRight
                 renderType: Text.NativeRendering
             }
@@ -221,7 +221,7 @@ Item {
                 color: "white"
                 opacity: ["none", "missing"].includes(bar.lyrics.state ?? "") ? 0.3 : bar.lerp(0.7, 1, bar.flipped)
                 font.family: Tokens.fontGlyph
-                font.pixelSize: 30
+                font.pixelSize: Tokens.lyricsGlyph
                 renderType: Text.NativeRendering
             }
             NowBarSeek {

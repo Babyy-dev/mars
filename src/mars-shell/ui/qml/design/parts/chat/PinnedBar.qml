@@ -12,7 +12,7 @@ Item {
     readonly property real padY: 6
     readonly property real above: 6
     readonly property real below: 2
-    readonly property real markSize: 14
+    readonly property real markSize: Tokens.title
     readonly property real markGap: 10
     readonly property real hoverAlpha: 0.1
 
