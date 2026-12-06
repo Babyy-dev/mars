@@ -22,13 +22,25 @@ Item {
         return t
     }
 
+    readonly property real fillHeight: height - 2 * Tokens.workspaceMargin
+    readonly property rect fill: {
+        frame
+        const start = fillInset(list[0])
+        return Qt.rect(start, Tokens.workspaceMargin, width - fillInset(list[list.length - 1]) - start, fillHeight)
+    }
+
+    function fillInset(endSlot: var): real {
+        const widening = endSlot ? widenings[endSlot.id] : null
+        return Tokens.workspaceMargin - Tokens.workspaceHoverReach * (1 - (widening ? widening.value : 0))
+    }
+
     implicitWidth: settledTotal
     implicitHeight: Tokens.barHeight
 
     FontMetrics {
         id: textMetrics
         font.family: Tokens.fontText
-        font.pixelSize: Tokens.secondary
+        font.pixelSize: Tokens.barText
         font.weight: Tokens.weight
         font.features: { "tnum": 1 }
         onFontChanged: strip.frame++
@@ -36,8 +48,15 @@ Item {
     FontMetrics {
         id: glyphMetrics
         font.family: Tokens.fontGlyph
-        font.pixelSize: Tokens.secondary
+        font.pixelSize: Tokens.barText
         font.weight: Tokens.weight
+    }
+    FontMetrics {
+        id: marsIconMetrics
+        font.family: Tokens.fontMarsIcons
+        font.pixelSize: Tokens.barText
+        font.weight: Tokens.weight
+        onFontChanged: strip.frame++
     }
 
     Component {
@@ -55,7 +74,9 @@ Item {
     }
 
     function metricsOf(label: string): FontMetrics {
-        return Tokens.isGlyph(label) ? glyphMetrics : textMetrics
+        if (!Tokens.isGlyph(label))
+            return textMetrics
+        return Tokens.glyphFamily(label) === Tokens.fontMarsIcons ? marsIconMetrics : glyphMetrics
     }
 
     function plainWidth(s: var): real {
@@ -93,7 +114,8 @@ Item {
             return
         const rows = slots.all()
         const ids = rows.map(r => r.id)
-        const old = list.map(s => s.id)
+        const labelled = slot => [slot.id, slot.label]
+        const before = JSON.stringify(list.map(labelled))
         let act = ""
         const fresh = []
         const springs = widenings
@@ -110,7 +132,7 @@ Item {
                 delete springs[id]
             }
         widenings = springs
-        const resized = JSON.stringify(ids) !== JSON.stringify(old)
+        const resized = JSON.stringify(rows.map(labelled)) !== before
         list = fresh
         const moved = act !== active
         active = act
@@ -151,7 +173,8 @@ Item {
         rightEdge.target = t.x1
     }
 
-    function follow(toward: string, amount: real): void {
+    function follow(toward: string, pages: real): void {
+        let amount = Math.min(pages, 1)
         if (active === "" || !placed || !widenings[toward]) {
             toward = active
             amount = 0
@@ -174,10 +197,10 @@ Item {
         rightEdge.target = centre + width / 2
     }
 
-    function release(target: string): void {
+    function release(): void {
+        if (!following)
+            return
         following = null
-        if (target !== "" && widenings[target])
-            active = target
         for (const s of list) {
             const sp = widenings[s.id]
             sp.feel = Feels.glide
@@ -217,7 +240,7 @@ Item {
         x: r ? strip.cx + r.x0 - Tokens.workspaceHoverReach : 0
         y: Tokens.workspaceMargin
         width: r ? r.x1 - r.x0 + 2 * Tokens.workspaceHoverReach : 0
-        height: strip.height - 2 * Tokens.workspaceMargin
+        height: strip.fillHeight
         radius: Math.min(Tokens.pill, height / 2)
         color: Theme.alpha(Theme.fg, Tokens.hoverBare)
     }

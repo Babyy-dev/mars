@@ -19,8 +19,6 @@ LayerSurface {
     }
 
     Topic { id: session; name: bar.has("session") ? "session" : "" }
-    Topic { id: swipe; name: bar.has("gesture.swipe") ? "gesture.swipe" : "" }
-    Topic { id: monitors; name: bar.has("gesture.swipe") ? "hypr.monitors" : "" }
 
     BarFace {
         id: face
@@ -29,38 +27,16 @@ LayerSurface {
         connector: bar.connector
         output: bar.output
         locked: bar.locked
+        blurred: true
+        onAnchorPlaced: (panel, anchor, atEnd) => Shell.registerIcon(bar.output, panel, anchor, atEnd)
     }
 
     readonly property bool locked: !!session.data.locked
 
-    readonly property bool focused: monitors.list.some(monitor => monitor.focused && monitor.id === bar.connector)
-    Connections {
-        target: swipe
-        function onChanged() {
-            const v = swipe.value
-            if (!v || !bar.focused)
-                return
-            if (v.phase === "begin" || v.phase === "update")
-                face.strip.follow(String(v.to ?? ""), v.progress ?? 0)
-            else if (v.phase === "end")
-                face.strip.release(v.to !== undefined && v.to !== null ? String(v.to) : "")
-            else if (v.phase === "cancel")
-                face.strip.release("")
-        }
-    }
-
-    Component.onCompleted: {
-        Shell.registerIcon(output, "notifications", face.logoIcon)
-        Shell.registerIcon(output, "claude", face.claudeIcon.module)
-        Shell.registerIcon(output, "calendar", face.clockIcon)
-        Shell.registerIcon(output, "media", face.mediaIcon.module)
-        Shell.registerIcon(output, "inbox", face.inboxIcon.module)
-        Shell.registerIcon(output, "devices", face.devicesIcon)
-        Shell.registerIcon(output, "fileops", face.fileJobsIcon)
-        Shell.registerIcon(output, "vpn", face.vpnIcon)
-        Shell.registerIcon(output, "wifi", face.wifiIcon)
-        Shell.registerIcon(output, "sound", face.soundIcon)
-        Shell.registerIcon(output, "bluetooth", face.bluetoothIcon)
-        Shell.registerIcon(output, "power", face.batteryIcon.module)
+    WorkspaceSwipe {
+        output: bar.connector
+        listening: !!face.strip
+        onFollowed: (to, shift) => face.strip?.follow(String(to), Math.abs(shift))
+        onReleased: face.strip?.release()
     }
 }

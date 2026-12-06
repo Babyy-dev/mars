@@ -212,8 +212,8 @@ One motion owns it at a time, by rank: fingers or a step back, then the settle, 
   p = 1/3, 0.6 of the reach, 1 s; also no speed at either end (a speed kick started it with a
   jolt), and a new nudge starts its path again. A nudge landing while a swipe, a step back or a settle owns it is part of that motion,
   so it never kicks a second time.
-- The paths steer the springs' targets (`TRACK`); a swipe retargets them (`TRACK`, the fingers'
-  `progress` toward `to`) and, let go, goes back to 0 on `SLIDE` (mars-swipe's spring) from the
+- The paths steer the springs' targets (`TRACK`); a swipe retargets them (`TRACK`, against the
+  page's `shift`) and, let go, goes back to 0 on `SLIDE` (mars-swipe's spring) from the
   speed it had. The owner is cleared only when both springs have settled, so a swipe's own
   workspace change, which comes a few ms after `end`, is still its. They settle within half a
   pixel (`Spring.precision` in their own units), not the default 1e-3, whose tail redrew the

@@ -31,7 +31,7 @@ DepthPose {
         trace(Parallax.Nudge)
     }
 
-    function follow(direction: int, progress: real): void {
+    function follow(shift: real): void {
         if (!moves)
             return
         motion = Parallax.Swipe
@@ -39,8 +39,7 @@ DepthPose {
         tracer.running = false
         across.feel = Feels.track
         forward.feel = Feels.track
-        const againstTravel = -direction
-        across.target = againstTravel * progress
+        across.target = -shift
         forward.target = 0
     }
 

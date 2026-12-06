@@ -20,9 +20,9 @@ LayerSurface {
         return overviewShown || SessionLock.held
     }
 
-    function swiped(direction: int, progress: real): void {
+    function swiped(shift: real): void {
         if (!covered())
-            depthMotion.follow(direction, progress)
+            depthMotion.follow(shift)
     }
 
     function workspaceMoved(): void {
@@ -67,7 +67,7 @@ LayerSurface {
     WorkspaceSwipe {
         output: surface.output
         listening: depthMotion.moves
-        onFollowed: (from, to, progress) => surface.swiped(Math.sign(to - from), progress)
+        onFollowed: (to, shift) => surface.swiped(shift)
         onReleased: depthMotion.letGo()
     }
 

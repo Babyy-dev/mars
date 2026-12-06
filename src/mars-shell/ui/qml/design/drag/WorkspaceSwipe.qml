@@ -6,18 +6,19 @@ QtObject {
 
     required property string output
     property bool listening: true
-    readonly property bool focused: Shell.focusedOutput === output
 
-    signal followed(int from, int to, real progress)
+    signal followed(int to, real shift)
     signal released()
 
     function heard(stroke: var): void {
         if (!stroke || Core.stale)
             return
+        if (stroke.monitor !== output)
+            return
         if (stroke.phase === "end")
             released()
-        else if (focused)
-            followed(stroke.from, stroke.to, stroke.progress)
+        else
+            followed(stroke.to, stroke.shift)
     }
 
     property Connections coreLost: Connections {
@@ -29,7 +30,7 @@ QtObject {
     }
 
     property Topic strokes: Topic {
-        name: swipe.listening && Core.catalog.indexOf("gesture.swipe") >= 0 ? "gesture.swipe" : ""
+        name: swipe.listening && Core.catalog.indexOf("hypr.swipe") >= 0 ? "hypr.swipe" : ""
         onChanged: swipe.heard(value)
     }
 }

@@ -28,8 +28,9 @@ The layer moves its picture by depth (`Parallax`, qml/design/MOTION.md) and rout
 triggers; each output's layer moves on its own.
 - A workspace switch is its own output's `active_ws` changing on `hypr.monitors`, the direction
   by number (Hyprland slides by id the same way). The first row seen only sets where it is.
-- A swipe is `gesture.swipe` on the focused output (`WorkspaceSwipe`, shared with the bar):
-  Hyprland swipes the focused monitor's workspaces. Any `end` lets go, whichever output it was
+- A swipe is `hypr.swipe` on this output (`WorkspaceSwipe`, shared with the bar): where the
+  mars-swipe plugin has the page, so the picture follows the page itself, past its neighbour
+  when the page is stretched and back the same way. Any `end` lets go, whichever output it was
   following on.
 - The desktop is covered while `Shell.shown` has `overview` or the session lock is held (asked
   for or locked). While covered a workspace change only moves `shownWorkspace` and a swipe is
@@ -52,6 +53,6 @@ triggers; each output's layer moves on its own.
 - The cover rule lives here, not in `Parallax`: which surfaces cover the desktop and which
   outputs move when it goes are this layer's routing, like its other triggers; `Parallax`
   knows only motions. The overview and the lock know nothing of it.
-- Workspace switches (`hypr.monitors`) and `gesture.swipe` are followed only while a depth map is
+- Workspace switches (`hypr.monitors`) and `hypr.swipe` are followed only while a depth map is
   in use, so a flat or missing map costs nothing. (`hypr.monitors` itself is always held: the
   shell reads the focused output from it, and `OutputPixels` the decode size.)
