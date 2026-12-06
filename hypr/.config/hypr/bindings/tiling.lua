@@ -23,14 +23,26 @@ for _, d in ipairs(directions) do
         { id = "focus.move/" .. d.dir, description = "Move focus " .. d.dir, demo = "focus" })
 end
 
-mars_bind_group("Workspaces")
--- code:10..19 are the 1..0 keys, by position (so they work on any layout)
-for i = 1, 10 do
-    local code = "code:" .. (i == 1 and 19 or i + 8)
-    hl.bind("SUPER + " .. code, dsp.focus({ workspace = i }), { id = "workspace.go/" .. (i - 1), description = "Go to workspace " .. i, demo = "workspace" })
-    hl.bind("SUPER + SHIFT + " .. code, dsp.window.move({ workspace = i }),
-        { id = "workspace.move-window/" .. (i - 1), description = "Move window to workspace " .. i, demo = "move-to-workspace" })
+-- code:10..19 are the 1..0 keys, by position (so they work on any layout). Settings > Bar picks
+-- where the numbers start ([bar] numbering in settings.toml): from 0, workspace 1 is on the 0 key
+-- (the bar shows it as an icon) and N on N-1; from 1, N is on N and 10 on the 0 key. A description
+-- names the number the bar shows; an id names the digit on the key, so it never moves. mars-core
+-- runs this again after a change (hyprctl eval): binding an id again replaces what it bound before.
+function mars_bind_workspace_keys()
+    local from_one = dofile(os.getenv("HOME") .. "/.config/hypr/mars-settings.lua")("bar").numbering == "from_one"
+    mars_bind_group("Workspaces")
+    local digits = from_one and { 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 } or { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }
+    for _, digit in ipairs(digits) do
+        local code = "code:" .. (digit == 0 and 19 or digit + 9)
+        local workspace = from_one and (digit == 0 and 10 or digit) or digit + 1
+        local shown = from_one and workspace or digit
+        hl.bind("SUPER + " .. code, dsp.focus({ workspace = workspace }),
+            { id = "workspace.go/" .. digit, description = "Go to workspace " .. shown, demo = "workspace" })
+        hl.bind("SUPER + SHIFT + " .. code, dsp.window.move({ workspace = workspace }),
+            { id = "workspace.move-window/" .. digit, description = "Move window to workspace " .. shown, demo = "move-to-workspace" })
+    end
 end
+mars_bind_workspace_keys()
 
 hl.bind("SUPER + TAB", dsp.focus({ workspace = "e+1" }), { id = "workspace.next", description = "Next workspace", demo = "workspace-next" })
 hl.bind("SUPER + SHIFT + TAB", dsp.focus({ workspace = "e-1" }), { id = "workspace.previous", description = "Previous workspace", demo = "workspace-previous" })
