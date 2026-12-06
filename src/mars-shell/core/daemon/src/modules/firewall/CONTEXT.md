@@ -35,8 +35,8 @@ Settings > Firewall (INTERFACE 3.25d). Facts the code can't show:
   dropped.
 - Core's waits sit a little past the helper's own limits, and name them: a change waits past
   `mars-firewall@.service`'s TimeoutStartSec (a password ask), a read past
-  `mars-firewall.socket`'s PollLimitIntervalSec (a paused socket answers after it). Changing
-  either unit means changing `SERVICE_TIMEOUT_START_SEC` or `SOCKET_POLL_LIMIT_INTERVAL_SEC`.
+  `mars-firewall.socket`'s PollLimitIntervalSec (a paused socket answers after it): the
+  `READ_WITHIN` and `PASSWORD_ASK_WITHIN` every root socket shares (util/root_socket.rs).
 - Routed is denied; the hotspot's forwarding on ap0 is a pair of route rules, not a row (`allowed`
   lists incoming rules only).
 - The allowances Mars keeps (Mars Link, the hotspot's DHCP and DNS on ap0 and its forwarding,

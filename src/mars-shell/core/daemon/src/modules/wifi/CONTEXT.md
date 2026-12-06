@@ -6,7 +6,7 @@ hotspot's state as its root helper writes it. `view.rs` holds the formatters, th
 rows and lists, the details and saved pages, the hotspot summary and the bar's Network source.
 Golden-tested by `goldens/wifi.jsonl` (made-up iwd objects).
 
-## What it calls (strictly a reader of iwd)
+## What it calls (a reader of iwd; the network settings below write through a root helper)
 
 - GetManagedObjects, with NO_AUTO_START: asking never starts iwd.
 - While the panel shows: `Station.GetOrderedNetworks` (signal levels, in 100ths of a dBm) when
@@ -14,7 +14,9 @@ Golden-tested by `goldens/wifi.jsonl` (made-up iwd objects).
   `StationDiagnostic.GetDiagnostics` (the joined network's numbers) every 6 s, every 2 s while
   `wifi.details` shows. An empty diagnostics answer counts as none.
 - The joined network's addresses come from `ip -j addr`, `ip -j route` and
-  `resolvectl dns IFNAME`, once per connection.
+  `resolvectl dns IFNAME`, once per connection. resolvectl may print a server as `IP#name` or
+  with a `%ifname` scope; `live.servers` drops both so the DNS page can send them back, the
+  shown `dns` line keeps them.
 - The hotspot: `/run/mars-hotspot/state.json` (`MARS_HOTSPOT_STATE` in tests) through inotify on
   its folder, missing reads as `{"state": "off"}`. The folder is made at boot
   (`root/etc/tmpfiles.d/mars-hotspot.conf`) and the helper empties it, never removes it, so the
@@ -58,12 +60,51 @@ ask core while the live shell's ask the live shell.
   another join, or iwd's Cancel take the prompt away.
 - Switch, disconnect, forget and Auto-Join failures answer `failed` and also stand as `error` in
   the state for 8 s. The messages are iwd's own text, without GDBus's `GDBus.Error:NAME:` prefix.
+- While core is joining a network (`acting.joining`), the state's `sub` says "Joining NAME…"
+  whatever iwd's state, so a rejoin's Disconnect never shows as "Not connected".
 
 `wifi.join_hidden {name, password}`: Station.ConnectHiddenNetwork; the password goes to iwd's agent
 call (no password: Canceled and "That network needs a password."); failures answer `failed` with
 its own texts. `wifi.wps {on}`: SimpleConfiguration PushButton (130 s) answers once done
 (`aborted` when stopped, no error shown) or Cancel for `on: false`. `wifi.signin` opens
 http://neverssl.com through `spawn.open` (needs `--allow spawn`).
+
+## A saved network's settings (settings.rs, root_half.rs)
+
+The Private Address switch, the saved password and Configure IP/DNS live in root's files (iwd's
+network file under /var/lib/iwd, networkd's under /etc/systemd/network), so every read and
+change goes to `/etc/mars/wifi-network` over `/run/mars/wifi-network.sock` (`util/root_socket.rs`),
+as the firewall module does: one request per line, the network named by its SSID as lowercase
+hex of iwd's `Name` bytes plus iwd's `Type`, the helper checking every word and asking polkit
+about the caller. Core passes the helper's refusal text through as `failed`; it checks only that
+each value is one word and that a manual DNS list isn't empty, so no value can add words to the
+request line, and answers those as `failed` sentences too (the ui shows every `failed` on the
+page's line; `bad_request` is for a malformed command). Waits are root_socket's shared ones.
+`status` carries `dns.max`, how many servers the helper takes, which the topic passes on so the
+ui needs no limit of its own.
+
+- Reads, changes and password asks run in `JoinSet`s owned by the module's loop, one change and
+  one password ask at a time (another answers `busy`). Each network has a generation that a
+  landed change moves on, with the change's own read after it; a read begun under an older
+  generation is dropped when it lands, so it never puts pre-change values back. A task that
+  stops (a panic) reads every open page that has none yet again. A page opened before iwd lists
+  the network (core start, iwd restart) shows as not saved and is read once iwd's objects list
+  it. The password ask's failures are fixed sentences (`root_socket::told_secret`), never the
+  helper's text, so a misformed answer can't put the password in an error. Polkit lets only
+  the seat's user read `status`; a `denied` read, like a helper that isn't set up, is
+  `configurable: false` with nothing shown. A read that met silence or a broken connection (`Unread::ForNow`) is tried once
+  more after `READ_AGAIN_AFTER` before the page settles on `configurable: false`.
+- A changed hardware address applies only at the next join (iwd reads it on Connect), so a
+  change to the joined network disconnects and joins again, held as `acting.rejoining` (shown
+  through `joining`). A person's Disconnect, Wi-Fi off, Forget of that network or another join
+  (hidden and WPS included) ends it quietly, so its Connect is never sent or its end isn't
+  shown. The Connect ends quietly where a join without a password would; other failures of
+  either step stand as `error` ("Couldn't rejoin: …"). networkd applies ip/dns itself on the
+  helper's `networkctl reload`, but DHCP and resolved settle after it, so the joined link's
+  addresses are read on every link tick until one read lands after `ADDRESSES_SETTLE`: a change
+  made while the panel was closed is still read at its next tick.
+- Settings of networks iwd no longer has saved are dropped by the root side itself (a path unit
+  on /var/lib/iwd), whoever forgot them; core plays no part.
 
 ## The bar's signal bars (signal.rs)
 

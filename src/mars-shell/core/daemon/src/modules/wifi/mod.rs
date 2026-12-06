@@ -4,13 +4,17 @@ mod doorbell;
 #[cfg(test)]
 mod goldens;
 mod hotspot;
+mod join_code;
 mod portal;
+mod root_half;
+mod settings;
 mod signal;
 pub(super) mod uplink;
 pub(super) mod view;
 
 use std::collections::{BTreeMap, HashMap};
 use std::env;
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -38,14 +42,24 @@ use actions::{Acting, Finished};
 use agent::{AGENT_PATH, Agent, AgentRequest};
 use doorbell::Doorbell;
 use mars_fetch::http::{self, Http};
+use settings::SettingsPages;
 use signal::{SIGNAL_AGENT_PATH, SignalLevels};
 use uplink::{Uplink, UplinkWatch};
 
 const LINK_REFRESH_MAIN: Duration = Duration::from_secs(6);
 const LINK_REFRESH_DETAILS: Duration = Duration::from_secs(2);
 const REWATCH: Duration = Duration::from_secs(30);
+const ADDRESSES_SETTLE: Duration = Duration::from_secs(20);
 const SIGNAL_LEVEL_PER_DBM: f64 = 100.0;
+const DNS_SERVERS_SHOWN: usize = 2;
 const HOTSPOT_INTERFACE: &str = "ap0";
+const ANSWERED_WHEN_DONE: [&str; 5] = [
+    "wifi.join",
+    "wifi.private",
+    "wifi.configure_ip",
+    "wifi.configure_dns",
+    "wifi.password",
+];
 
 pub(super) struct Wifi;
 
@@ -63,11 +77,12 @@ impl Module for Wifi {
             ("wifi.bar".into(), Kind::State),
             ("wifi.hotspot".into(), Kind::State),
             ("hotspot".into(), Kind::State),
+            (settings::FAMILY.into(), Kind::State),
         ]
     }
 
     fn timeout(&self, verb: &str) -> Option<Duration> {
-        (verb != "wifi.join").then_some(DEFAULT_COMMAND_TIMEOUT)
+        (!ANSWERED_WHEN_DONE.contains(&verb)).then_some(DEFAULT_COMMAND_TIMEOUT)
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
@@ -113,6 +128,12 @@ fn output_of(program: &str, args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+fn subnet_mask(prefix: u64) -> Option<String> {
+    let host_bits = 32_u32.checked_sub(u32::try_from(prefix).ok()?)?;
+    let mask = u32::MAX.checked_shl(host_bits).unwrap_or(0);
+    Some(Ipv4Addr::from(mask).to_string())
+}
+
 fn addresses(ifname: &str) -> Map<String, Value> {
     let run = |args: &[&str]| output_of(args[0], &args[1..]);
     let mut out = Map::new();
@@ -135,6 +156,8 @@ fn addresses(ifname: &str) -> Map<String, Value> {
                 let fam = a.get("family").and_then(Value::as_str);
                 if fam == Some("inet") && out["ip4"].is_null() {
                     out.insert("ip4".into(), a.get("local").cloned().unwrap_or(Value::Null));
+                    let prefix = a.get("prefixlen").and_then(Value::as_u64);
+                    out.insert("mask".into(), prefix.and_then(subnet_mask).into());
                 } else if fam == Some("inet6")
                     && a.get("scope").and_then(Value::as_str) == Some("global")
                     && out["ip6"].is_null()
@@ -157,10 +180,11 @@ fn addresses(ifname: &str) -> Map<String, Value> {
         .split_once(':')
         .map_or("", |(_, r)| r)
         .split_whitespace()
-        .take(2)
         .collect();
     if !servers.is_empty() {
-        out.insert("dns".into(), servers.join(", ").into());
+        let shown = &servers[..servers.len().min(DNS_SERVERS_SHOWN)];
+        out.insert("dns".into(), shown.join(", ").into());
+        out.insert("dns_servers".into(), servers.into());
     }
     out
 }
@@ -220,6 +244,8 @@ struct Watcher {
     diag: Option<Map<String, Value>>,
     info: Map<String, Value>,
     info_for: Option<String>,
+    info_read_at: Option<Instant>,
+    info_settles_by: Option<Instant>,
     http: Arc<dyn Http>,
     portal: Option<bool>,
     portal_for: Option<String>,
@@ -243,6 +269,7 @@ struct Watcher {
     doorbell_news: UnboundedReceiver<doorbell::News>,
     uplink: Uplink,
     uplink_watch: UplinkWatch,
+    settings: SettingsPages,
 }
 
 impl Watcher {
@@ -276,6 +303,8 @@ impl Watcher {
             diag: None,
             info: Map::new(),
             info_for: None,
+            info_read_at: None,
+            info_settles_by: None,
             http: Arc::from(http::from_env()),
             portal: None,
             portal_for: None,
@@ -299,6 +328,7 @@ impl Watcher {
             doorbell_news,
             uplink: Uplink::default(),
             uplink_watch,
+            settings: SettingsPages::new(),
         })
     }
 
@@ -351,6 +381,9 @@ impl Watcher {
                 Some(news) = self.signal.news.recv() => self.signal_heard(news).await,
                 Some(news) = self.doorbell_news.recv() => self.doorbell_heard(news).await,
                 Some(uplink) = self.uplink_watch.news.recv() => self.uplink_changed(uplink).await,
+                Some(heard) = self.settings.reads.join_next() => self.settings_heard(heard),
+                Some(done) = self.settings.changes.join_next() => self.settings_changed(done).await,
+                Some(done) = self.settings.reveals.join_next() => settings::password_revealed(done),
                 () = sleep_until(self.acting.next_expiry()) => {
                     self.acting.expire(Instant::now());
                     self.publish().await;
@@ -369,6 +402,7 @@ impl Watcher {
     async fn iwd_changed(&mut self, objects: Option<Objects>) {
         let iwd_came = self.objs.is_none() && objects.is_some();
         self.objs = objects;
+        self.read_saved_again();
         if iwd_came {
             self.register_agent();
             self.signal.forget_registration();
@@ -394,6 +428,12 @@ impl Watcher {
 
     async fn answer(&mut self, cmd: Cmd) {
         let verb = cmd.verb.as_str();
+        if verb == "topic.open" {
+            return self.settings_opened(&cmd.args);
+        }
+        if verb == "topic.close" {
+            return self.settings_closed(&cmd.args);
+        }
         if ["hotspot.qr", "hotspot.random_password"].contains(&verb) {
             return self.hotspot_act(cmd).await;
         }
@@ -469,15 +509,25 @@ impl Watcher {
         self.diag = diagnostics
             .ok()
             .map(|m| m.into_iter().map(|(k, v)| (k, json_of(&v))).collect());
-        if self.info_for != s.connected {
+        if self.info_for != s.connected || self.addresses_unsettled() {
             self.info_for.clone_from(&s.connected);
             let ifname = s.ifname;
             if let Ok(info) = task::spawn_blocking(move || addresses(&ifname)).await {
                 self.info = info;
+                self.info_read_at = Some(Instant::now());
             }
         }
         self.look_for_portal(s.connected.as_deref());
         self.publish().await;
+    }
+
+    fn addresses_changed(&mut self) {
+        self.info_settles_by = Some(Instant::now() + ADDRESSES_SETTLE);
+    }
+
+    fn addresses_unsettled(&self) -> bool {
+        self.info_settles_by
+            .is_some_and(|settled| self.info_read_at.is_none_or(|read_at| read_at <= settled))
     }
 
     fn look_for_portal(&mut self, network: Option<&str>) {

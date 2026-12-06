@@ -9,7 +9,19 @@ use std::time::Duration;
 
 use thiserror::Error;
 
+use crate::mailbox::CmdError;
+
 const DONE: &str = "ok";
+const DENIED: &str = "denied";
+const FAILED: &str = "failed";
+const SECRET_UNREADABLE: &str = "The answer from the root side couldn't be read.";
+const SOCKET_POLL_LIMIT_INTERVAL_SEC: Duration = Duration::from_secs(10);
+const SERVICE_TIMEOUT_START_SEC: Duration = Duration::from_mins(6);
+const PAST_THE_HELPER: Duration = Duration::from_secs(10);
+pub(crate) const READ_WITHIN: Duration =
+    SOCKET_POLL_LIMIT_INTERVAL_SEC.saturating_add(PAST_THE_HELPER);
+pub(crate) const PASSWORD_ASK_WITHIN: Duration =
+    SERVICE_TIMEOUT_START_SEC.saturating_add(PAST_THE_HELPER);
 
 #[derive(Debug, Error)]
 pub(crate) enum RootFailure {
@@ -19,6 +31,12 @@ pub(crate) enum RootFailure {
     Refused(String),
     #[error("the root side gave no answer")]
     Unanswered,
+}
+
+pub(crate) struct Wording {
+    pub(crate) not_set_up: &'static str,
+    pub(crate) denied: &'static str,
+    pub(crate) unanswered: &'static str,
 }
 
 impl RootFailure {
@@ -31,6 +49,29 @@ impl RootFailure {
             error.kind(),
             ErrorKind::NotFound | ErrorKind::ConnectionRefused | ErrorKind::PermissionDenied
         )
+    }
+
+    #[must_use]
+    pub(crate) fn is_passing(&self) -> bool {
+        match self {
+            RootFailure::Unanswered => true,
+            RootFailure::Io(_) => !self.is_not_set_up(),
+            RootFailure::Refused(_) => false,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn to_cmd_error(&self, wording: &Wording) -> CmdError {
+        if self.is_not_set_up() {
+            return CmdError::unavailable(wording.not_set_up.into());
+        }
+        match self {
+            RootFailure::Refused(reason) if reason == DENIED => {
+                CmdError::denied(wording.denied.into())
+            }
+            RootFailure::Unanswered => CmdError::new(FAILED, wording.unanswered.into()),
+            RootFailure::Io(_) | RootFailure::Refused(_) => CmdError::new(FAILED, self.to_string()),
+        }
     }
 }
 
@@ -50,6 +91,19 @@ pub(crate) fn told(socket: &Path, request: &str, within: Duration) -> Result<Str
         Some((DONE, told)) => Ok(told.to_owned()),
         _ => Err(RootFailure::Refused(answer)),
     }
+}
+
+pub(crate) fn told_secret(
+    socket: &Path,
+    request: &str,
+    within: Duration,
+) -> Result<String, RootFailure> {
+    told(socket, request, within).map_err(|failure| match failure {
+        RootFailure::Refused(reason) if reason != DENIED => {
+            RootFailure::Refused(SECRET_UNREADABLE.into())
+        }
+        RootFailure::Io(_) | RootFailure::Refused(_) | RootFailure::Unanswered => failure,
+    })
 }
 
 fn answered(socket: &Path, request: &str, within: Duration) -> Result<String, RootFailure> {
@@ -189,6 +243,73 @@ mod tests {
         let failure = told.unwrap_err();
         assert!(matches!(failure, RootFailure::Unanswered));
         assert!(!failure.is_not_set_up());
+    }
+
+    const WORDING: Wording = Wording {
+        not_set_up: "Not set up.",
+        denied: "Not allowed.",
+        unanswered: "No answer.",
+    };
+
+    #[test]
+    fn each_failure_answers_in_the_callers_words() {
+        let (_, denied) = asked_and_told("words-denied", "denied\n");
+        let denied = denied.unwrap_err().to_cmd_error(&WORDING);
+        assert_eq!(
+            (denied.code, denied.msg.as_str()),
+            ("denied", "Not allowed.")
+        );
+        let (_, refused) = asked_and_told("words-refused", "The router isn't in that subnet.\n");
+        let refused = refused.unwrap_err().to_cmd_error(&WORDING);
+        assert_eq!(
+            (refused.code, refused.msg.as_str()),
+            ("failed", "The router isn't in that subnet.")
+        );
+        let silent = RootFailure::Unanswered.to_cmd_error(&WORDING);
+        assert_eq!((silent.code, silent.msg.as_str()), ("failed", "No answer."));
+        let socket = env::temp_dir().join(format!("mars-root-socket-{}-words", process::id()));
+        fs::remove_file(&socket).ok();
+        let missing = told(&socket, "status", WITHIN).unwrap_err();
+        let missing = missing.to_cmd_error(&WORDING);
+        assert_eq!(
+            (missing.code, missing.msg.as_str()),
+            ("unavailable", "Not set up.")
+        );
+    }
+
+    #[test]
+    fn only_silence_and_a_broken_reach_are_passing() {
+        assert!(RootFailure::Unanswered.is_passing());
+        assert!(RootFailure::Io(io::Error::from(ErrorKind::TimedOut)).is_passing());
+        assert!(!RootFailure::Io(io::Error::from(ErrorKind::NotFound)).is_passing());
+        assert!(!RootFailure::Refused(DENIED.into()).is_passing());
+    }
+
+    #[test]
+    fn a_secret_is_never_the_failure_whatever_the_root_side_answers() {
+        for (case, answer) in [
+            ("secret-bare", "hunter2\n"),
+            ("secret-spaced", "hunter2 and more\n"),
+            ("secret-ok-glued", "okhunter2\n"),
+        ] {
+            let (_, told) = root_answering(case, answer, |socket| {
+                told_secret(socket, "password", WITHIN)
+            });
+            let failure = told.unwrap_err();
+            assert!(!format!("{failure:?}").contains("hunter2"), "{case}");
+            assert!(
+                !failure.to_cmd_error(&WORDING).msg.contains("hunter2"),
+                "{case}"
+            );
+        }
+        let (_, denied) = root_answering("secret-denied", "denied\n", |socket| {
+            told_secret(socket, "password", WITHIN)
+        });
+        assert_eq!(denied.unwrap_err().to_cmd_error(&WORDING).code, "denied");
+        let (_, told) = root_answering("secret-told", "ok {\"password\":\"p w\"}\n", |socket| {
+            told_secret(socket, "password", WITHIN)
+        });
+        assert_eq!(told.unwrap(), "{\"password\":\"p w\"}");
     }
 
     #[test]

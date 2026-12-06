@@ -25,11 +25,46 @@ Elastic {
     }
     function intoView(top: real, bottom: real, animate: bool): void { glide.intoView(top, bottom, animate) }
     function reveal(item: Item, animate: bool): void {
+        for (let at = item; at !== null && at !== column; at = at.parent)
+            (at as Column)?.forceLayout()
         column.forceLayout()
+        showWhole(item, animate)
+        revealing.item = item
+        revealing.animate = animate
+        revealing.restart()
+    }
+    function showWhole(item: Item, animate: bool): void {
         const top = topOf(item)
         intoView(top, top + item.height, animate)
     }
-    function toTop(): void { glide.stop(); scroller.contentY = 0 }
+    function followRevealed(): void {
+        if (!revealing.item || !revealing.item.visible) {
+            stopRevealing()
+            return
+        }
+        showWhole(revealing.item, revealing.animate)
+        revealing.restart()
+    }
+    function stopRevealing(): void {
+        revealing.stop()
+        revealing.item = null
+    }
+    function toTop(): void { stopRevealing(); glide.stop(); scroller.contentY = 0 }
+
+    onTouchingChanged: if (touching) stopRevealing()
+
+    Timer {
+        id: revealing
+        property Item item: null
+        property bool animate: true
+        interval: Tokens.revealSteadyMs
+        onTriggered: revealing.item = null
+    }
+    Connections {
+        target: column
+        enabled: revealing.running
+        function onImplicitHeightChanged(): void { box.followRevealed() }
+    }
 
     Glide {
         id: glide
@@ -45,7 +80,10 @@ Elastic {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         clip: contentHeight > height
-        onMovementStarted: glide.stop()
+        onMovementStarted: {
+            glide.stop()
+            box.stopRevealing()
+        }
 
         Column {
             id: column

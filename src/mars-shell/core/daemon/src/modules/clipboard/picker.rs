@@ -244,7 +244,9 @@ impl Picker {
 
     async fn act(&mut self, verb: &str, args: &Value) -> Result<Value, CmdError> {
         let copied_text = args.get("text").and_then(Value::as_str);
+        let sensitive = args.get("sensitive").and_then(Value::as_bool) == Some(true);
         let done = match (verb, copied_text) {
+            ("clipboard.copy", Some(text)) if sensitive => output::copy_secret(text).await,
             ("clipboard.copy", Some(text)) => output::copy_text(text).await,
             ("clipboard.paste", _) => output::paste(self.item(args)?).await,
             ("clipboard.copy", None) => output::copy(self.item(args)?).await,

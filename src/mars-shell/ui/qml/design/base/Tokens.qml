@@ -132,6 +132,7 @@ QtObject {
     readonly property int flashHoldMs: 700
     readonly property int beatMs: 600
     readonly property int scrollIndicatorMs: 900
+    readonly property int revealSteadyMs: 64
     readonly property int layerFadeMs: 160
     readonly property int freezeMs: 420
     readonly property int revealMs: 320
@@ -293,7 +294,7 @@ QtObject {
     readonly property int hotspotErrorMs: 10000
     readonly property int networkListMax: 330
     readonly property int savedListMax: 450
-    readonly property int hotspotPageMax: 820
+    readonly property int wifiPageMax: 820
     readonly property int qrPad: 14
     readonly property int qrQuietModules: 4
     readonly property int qrBig: 3

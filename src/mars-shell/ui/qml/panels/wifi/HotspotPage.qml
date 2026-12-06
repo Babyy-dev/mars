@@ -8,7 +8,7 @@ ScrollBox {
     required property var menu
     readonly property var laptopWords: ["laptop", "book", "pc", "desktop", "mac", "thinkpad"]
 
-    maxHeight: Tokens.hotspotPageMax
+    maxHeight: Tokens.wifiPageMax
 
     readonly property bool full: Core.catalog.indexOf("hotspot") >= 0
     Topic { id: hsFull; name: page.full && page.panel.isOpen ? "hotspot" : "" }
@@ -25,7 +25,7 @@ ScrollBox {
     readonly property var blocked: listOf(hs.blocked) ?? []
     readonly property var passes: listOf(hs.passes)
     property string asked: ""
-    property bool reveal: false
+    property bool passwordShown: false
     property bool qrShown: false
     property var qrRows: []
     property string qrFor: ""
@@ -148,7 +148,7 @@ ScrollBox {
     }
     function reset(): void {
         cancelEdits()
-        reveal = false
+        passwordShown = false
         qrShown = false
         qrFor = ""
         qrRows = []
@@ -185,61 +185,41 @@ ScrollBox {
                     clickable: page.full
                     onClicked: nameEdit.begin(page.hs.name ?? "")
                 }
-                SettingsRow {
+                PasswordRow {
                     id: passRow
+                    objectName: "wifi.hotspot.password"
                     visible: page.hasPassword
-                    title: "Password"
-                    value: !page.hasPassword ? "" : page.reveal ? page.hs.password : "•".repeat(Math.min(page.hs.password.length, Tokens.maskedLength))
+                    password: page.hasPassword ? page.hs.password : ""
+                    shown: page.passwordShown
                     clickable: true
                     onClicked: passEdit.begin(page.hs.password)
-                    extra: Component {
-                        Item {
-                            width: (passEdit.editing ? random.implicitWidth : eye.implicitWidth) + Tokens.controlGap
-                            height: Tokens.iconButton
-                            Button {
-                                id: eye
-                                x: Tokens.controlGap
-                                visible: !passEdit.editing
-                                kind: "icon"
-                                glyph: page.reveal ? Tokens.glyphHidden : Tokens.glyphSeen
-                                onClicked: page.reveal = !page.reveal
-                            }
-                            Button {
-                                id: random
-                                x: Tokens.controlGap
-                                visible: passEdit.editing
-                                kind: "plain"
-                                text: "Random"
-                                onClicked: Core.call("hotspot.random_password", {}, (ok, r) => {
-                                    if (ok && r.password)
-                                        passEdit.setText(r.password)
-                                })
-                            }
+                    onEyeClicked: page.passwordShown = !page.passwordShown
+                    editTrail: Component {
+                        Button {
+                            kind: "plain"
+                            text: "Random"
+                            onClicked: Core.call("hotspot.random_password", {}, (ok, r) => {
+                                if (ok && r.password)
+                                    passEdit.setText(r.password)
+                            })
                         }
                     }
                 }
-                SettingsRow {
+                QrToggleRow {
+                    objectName: "wifi.hotspot.qr"
                     visible: page.hasPassword
-                    title: page.qrShown ? "Hide QR Code" : "Show QR Code"
-                    titleColor: Theme.accent
-                    clickable: true
+                    qrShown: page.qrShown
                     onClicked: page.toggleQr()
                 }
             }
             Footer { visible: page.editMsg !== ""; tone: "danger"; text: page.editMsg }
 
-            Column {
+            ScanToJoin {
                 width: parent.width
-                visible: page.qrShown && page.qrRows.length > 0
-                topPadding: Tokens.qrAbove
-                QrTile {
-                    id: qrTile
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    rows: page.qrRows
-                    onClicked: page.enlarge(page.hs.password, qrTile, "")
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                }
-                Footer { horizontalAlignment: Text.AlignHCenter; topPadding: Tokens.qrCaptionGap; text: "Scan to join" }
+                scroller: page
+                rows: page.qrRows
+                shown: page.qrShown
+                onTapped: tile => page.enlarge(page.hs.password, tile, "")
             }
 
             HotspotGuestPasses { id: guests; hotspot: page }
@@ -253,6 +233,7 @@ ScrollBox {
         maxLength: Tokens.hotspotNameMax
         commit: t => page.set({ name: t.trim() }, nameEdit, null)
         onFailed: why => page.editMsg = why
+        onEdited: page.editMsg = ""
     }
     InlineEdit {
         id: passEdit
@@ -261,22 +242,14 @@ ScrollBox {
         maxLength: Tokens.hotspotPasswordMax
         commit: t => page.set({ password: t }, passEdit, null)
         onFailed: why => page.editMsg = why
+        onEdited: page.editMsg = ""
     }
 
-    Lightbox {
+    JoinLightbox {
         id: lightbox
-        hero: bigTile
-        QrTile {
-            id: bigTile
-            anchors.horizontalCenter: parent.horizontalCenter
-            rows: page.bigRows
-            times: Tokens.qrBig
-        }
-        QrCaption {
-            anchors.horizontalCenter: parent.horizontalCenter
-            name: page.hs.name ?? ""
-            password: page.bigPassword
-            note: page.bigNote
-        }
+        rows: page.bigRows
+        name: page.hs.name ?? ""
+        password: page.bigPassword
+        note: page.bigNote
     }
 }

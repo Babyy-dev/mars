@@ -8,6 +8,7 @@ use tokio::time::Instant;
 use zbus::zvariant::ObjectPath;
 
 use super::agent::{AGENT_PATH, AgentError, AgentRequest, Passphrase};
+use super::root_half::Change;
 use super::view::{self, ADAPTER, DEVICE, IWD, KNOWN, NETWORK, OFFLINE, Read, STATION};
 use super::{Panel, Watcher};
 use crate::args;
@@ -32,6 +33,7 @@ const WPS_NO_ROUTER: &str = "WPS didn't work: no router answered in time";
 const WPS_NO_ROUTER_ENDS: [&str; 3] = ["Timeout", "NotFound", "Failed"];
 const QUIET_JOIN_ENDS: [&str; 4] = ["Aborted", "Canceled", "InProgress", "Busy"];
 const WRONG_PASSWORD_ENDS: [&str; 3] = ["Failed", "Aborted", "Timeout"];
+const ALREADY_CONNECTED: &str = "AlreadyConnected";
 
 struct Asking {
     prompt: String,
@@ -43,6 +45,8 @@ pub(super) enum Act {
     Join(String),
     Power,
     Disconnect,
+    LeaveToRejoin(String),
+    Rejoin(String),
     Forget,
     AutoJoin,
     Hidden(String),
@@ -56,6 +60,7 @@ impl Act {
             Act::Power if is_blocked(error) => "Wi-Fi is blocked (airplane mode?)".into(),
             Act::Power => format!("Couldn't switch Wi-Fi: {error}"),
             Act::Disconnect => format!("Couldn't disconnect: {error}"),
+            Act::LeaveToRejoin(_) | Act::Rejoin(_) => format!("Couldn't rejoin: {error}"),
             Act::Forget => format!("Couldn't forget it: {error}"),
             Act::AutoJoin => format!("Couldn't change Auto-Join: {error}"),
             Act::Join(_) => "Couldn't join".into(),
@@ -89,7 +94,7 @@ fn join_failure(error_name: &str) -> Option<&'static str> {
         "InvalidFormat" => Some("Passwords are 8 to 63 characters"),
         "NotFound" => Some("Out of range"),
         "NoAgent" => Some("Couldn't ask for a password"),
-        "AlreadyConnected" => None,
+        ALREADY_CONNECTED => None,
         _ => Some("Couldn't join"),
     }
 }
@@ -102,6 +107,7 @@ pub(super) struct Finished {
 
 pub(super) struct Acting {
     joining: Option<String>,
+    rejoining: Option<String>,
     hidden: Option<(String, String)>,
     hidden_needs_password: bool,
     wps: bool,
@@ -117,6 +123,7 @@ impl Acting {
     pub(super) fn new(finished: mpsc::UnboundedSender<Finished>) -> Acting {
         Acting {
             joining: None,
+            rejoining: None,
             hidden: None,
             hidden_needs_password: false,
             wps: false,
@@ -127,6 +134,61 @@ impl Acting {
             panel_error: None,
             finished,
         }
+    }
+
+    fn begin_joining(&mut self, network: &str, note: Option<String>) {
+        if !self.is_rejoining(network) {
+            self.end_rejoin();
+        }
+        self.joining = Some(network.to_owned());
+        self.ask_note = note;
+        self.row_errors.remove(network);
+    }
+
+    fn begin_rejoin(&mut self, network: &str) {
+        self.begin_joining(network, None);
+        self.rejoining = Some(network.to_owned());
+    }
+
+    fn is_rejoining(&self, network: &str) -> bool {
+        self.rejoining.as_deref() == Some(network)
+    }
+
+    fn end_rejoin(&mut self) {
+        let Some(network) = self.rejoining.take() else {
+            return;
+        };
+        if self.joining.as_deref() == Some(network.as_str()) {
+            self.joining = None;
+        }
+    }
+
+    fn end_rejoin_if_forgotten(&mut self, known: &str, s: &Read) {
+        let forgets_rejoined = s
+            .networks
+            .iter()
+            .any(|n| n.known.as_deref() == Some(known) && self.is_rejoining(&n.path));
+        if forgets_rejoined {
+            self.end_rejoin();
+        }
+    }
+
+    fn rejoined<'outcome>(
+        &mut self,
+        network: &str,
+        outcome: &'outcome Result<(), CallError>,
+    ) -> Option<&'outcome CallError> {
+        if !self.is_rejoining(network) {
+            return None;
+        }
+        self.end_rejoin();
+        let gave = self.gave.take().as_deref() == Some(network);
+        let error = outcome.as_ref().err()?;
+        let name = error.short_name();
+        if name == ALREADY_CONNECTED || ends_quietly(name, gave) {
+            return None;
+        }
+        Some(error)
     }
 
     pub(super) fn next_expiry(&self) -> Option<Instant> {
@@ -146,6 +208,13 @@ impl Acting {
         if let Some(error) = &self.panel_error {
             state["error"] = error.text.clone().into();
         }
+        let rejoining_network = self
+            .rejoining
+            .as_deref()
+            .and_then(|rejoining| s.networks.iter().find(|n| n.path == rejoining));
+        if let Some(network) = rejoining_network {
+            state["sub"] = format!("Joining {}…", network.name).into();
+        }
         let asking = self.asking.as_ref().map(|a| a.network.as_str());
         for row in rows {
             let id = row["id"].as_str().unwrap_or_default().to_string();
@@ -163,6 +232,10 @@ impl Acting {
             }
         }
     }
+}
+
+fn ends_quietly(error_name: &str, gave_password: bool) -> bool {
+    !gave_password && QUIET_JOIN_ENDS.contains(&error_name)
 }
 
 fn missing(name: &str) -> CmdError {
@@ -189,8 +262,12 @@ impl Watcher {
                 cmd.reply.ok(json!({}));
             }
             "wifi.disconnect" => self.disconnect(cmd, &s),
-            "wifi.forget" => self.forget(cmd),
+            "wifi.forget" => self.forget(cmd, &s),
             "wifi.autojoin" => self.autojoin(cmd),
+            "wifi.private" => self.change_settings(cmd, Change::address),
+            "wifi.configure_ip" => self.change_settings(cmd, Change::ip),
+            "wifi.configure_dns" => self.change_settings(cmd, Change::dns),
+            "wifi.password" => self.reveal_password(cmd),
             "wifi.join_hidden" => self.join_hidden(cmd, &s),
             "wifi.wps" => self.wps(cmd, &s),
             "wifi.signin" => self.sign_in(cmd),
@@ -246,15 +323,16 @@ impl Watcher {
     }
 
     fn start_join(&mut self, network: String, note: Option<String>, reply: Reply) {
-        self.acting.joining = Some(network.clone());
-        self.acting.ask_note = note;
-        self.acting.row_errors.remove(&network);
+        self.acting.begin_joining(&network, note);
+        self.connect(Act::Join(network.clone()), network, reply);
+    }
+
+    fn connect(&self, act: Act, network: String, reply: Reply) {
         let conn = self.conn.clone();
-        let path = network.clone();
-        self.spawn_call(Act::Join(network), reply, async move {
+        self.spawn_call(act, reply, async move {
             let target = Target {
                 service: IWD,
-                path: &path,
+                path: &network,
                 interface: NETWORK,
             };
             bus_call::call(&conn, &target, "Connect", &(), JOIN_WITHIN).await
@@ -271,15 +349,41 @@ impl Watcher {
             (Act::Join(network), outcome) => self.joined(network, outcome, reply),
             (Act::Hidden(name), outcome) => self.hidden_joined(&name, outcome, reply),
             (Act::Wps, outcome) => self.wps_ended(outcome, reply),
+            (Act::LeaveToRejoin(network), outcome) => self.left_to_rejoin(network, outcome),
+            (Act::Rejoin(network), outcome) => self.rejoined(network, &outcome),
             (_, Ok(())) => reply.ok(json!({})),
             (act, Err(error)) => {
-                log::info!("wifi: {error}");
-                let text = act.failure(&error);
-                self.acting.panel_error = Some(Expiring::lasting(text.clone(), ERROR_LASTS));
+                let text = self.show_failure(&act, &error);
                 reply.err(CmdError::new("failed", text));
             }
         }
         self.publish().await;
+    }
+
+    fn show_failure(&mut self, act: &Act, error: &CallError) -> String {
+        log::info!("wifi: {error}");
+        let text = act.failure(error);
+        self.acting.panel_error = Some(Expiring::lasting(text.clone(), ERROR_LASTS));
+        text
+    }
+
+    fn left_to_rejoin(&mut self, network: String, outcome: Result<(), CallError>) {
+        if !self.acting.is_rejoining(&network) {
+            return;
+        }
+        match outcome {
+            Ok(()) => self.connect(Act::Rejoin(network.clone()), network, Reply::none()),
+            Err(error) => {
+                self.acting.end_rejoin();
+                self.show_failure(&Act::LeaveToRejoin(network), &error);
+            }
+        }
+    }
+
+    fn rejoined(&mut self, network: String, outcome: &Result<(), CallError>) {
+        if let Some(error) = self.acting.rejoined(&network, outcome) {
+            self.show_failure(&Act::Rejoin(network), error);
+        }
     }
 
     fn joined(&mut self, network: String, outcome: Result<(), CallError>, reply: Reply) {
@@ -291,7 +395,7 @@ impl Watcher {
             return reply.ok(json!({"joined": true}));
         };
         let name = error.short_name();
-        if !gave && QUIET_JOIN_ENDS.contains(&name) {
+        if ends_quietly(name, gave) {
             return reply.ok(json!({"joined": false}));
         }
         if gave && WRONG_PASSWORD_ENDS.contains(&name) {
@@ -325,6 +429,7 @@ impl Watcher {
         let password = args::lenient_text(&cmd.args, "password")
             .map(String::from)
             .unwrap_or_default();
+        self.acting.end_rejoin();
         self.acting.hidden = Some((name.clone(), password));
         self.acting.hidden_needs_password = false;
         let conn = self.conn.clone();
@@ -382,6 +487,7 @@ impl Watcher {
                 bus_call::call(&conn, &target, "Cancel", &(), CALL_WITHIN).await
             });
         }
+        self.acting.end_rejoin();
         self.acting.wps = true;
         self.spawn_call(Act::Wps, cmd.reply, async move {
             let target = Target {
@@ -433,6 +539,7 @@ impl Watcher {
         let adapter = s.adapter.clone().filter(|_| on && !s.adapter_on);
         if !on {
             self.signals.clear();
+            self.acting.end_rejoin();
         }
         let conn = self.conn.clone();
         self.spawn_call(Act::Power, cmd.reply, async move {
@@ -473,10 +580,11 @@ impl Watcher {
         });
     }
 
-    fn disconnect(&self, cmd: Cmd, s: &Read) {
+    fn disconnect(&mut self, cmd: Cmd, s: &Read) {
         let Some(device) = s.device.clone() else {
             return cmd.reply.err(CmdError::not_found("no Wi-Fi device".into()));
         };
+        self.acting.end_rejoin();
         let conn = self.conn.clone();
         self.spawn_call(Act::Disconnect, cmd.reply, async move {
             let target = Target {
@@ -488,10 +596,27 @@ impl Watcher {
         });
     }
 
-    fn forget(&self, cmd: Cmd) {
+    pub(super) fn rejoin(&mut self, s: &Read) {
+        let (Some(device), Some(network)) = (s.device.clone(), s.connected.clone()) else {
+            return;
+        };
+        self.acting.begin_rejoin(&network);
+        let conn = self.conn.clone();
+        self.spawn_call(Act::LeaveToRejoin(network), Reply::none(), async move {
+            let target = Target {
+                service: IWD,
+                path: &device,
+                interface: STATION,
+            };
+            bus_call::call(&conn, &target, "Disconnect", &(), CALL_WITHIN).await
+        });
+    }
+
+    fn forget(&mut self, cmd: Cmd, s: &Read) {
         let Some(known) = args::lenient_text(&cmd.args, "known").map(String::from) else {
             return cmd.reply.err(missing("known"));
         };
+        self.acting.end_rejoin_if_forgotten(&known, s);
         let conn = self.conn.clone();
         self.spawn_call(Act::Forget, cmd.reply, async move {
             let target = Target {
@@ -616,5 +741,90 @@ impl Watcher {
                 Ok(()) | Err(_) => {}
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::view::Net;
+    use super::*;
+
+    const HOME: &str = "/net/connman/iwd/0/3/686f6d65_psk";
+    const CAFE: &str = "/net/connman/iwd/0/3/63616665_psk";
+    const HOME_KNOWN: &str = "/net/connman/iwd/686f6d65_psk";
+
+    fn acting() -> Acting {
+        Acting::new(mpsc::unbounded_channel().0)
+    }
+
+    fn iwd_said(name: &str) -> Result<(), CallError> {
+        Err(CallError::Remote {
+            name: format!("net.connman.iwd.{name}"),
+            text: format!("{name} by iwd"),
+        })
+    }
+
+    fn joined_home() -> Read {
+        let mut s = view::read(None, &BTreeMap::new());
+        s.networks.push(Net {
+            path: HOME.into(),
+            name: "Home".into(),
+            kind: "psk".into(),
+            known: Some(HOME_KNOWN.into()),
+            dbm: None,
+            connected: true,
+        });
+        s
+    }
+
+    #[test]
+    fn a_disconnect_ends_a_rejoin_so_its_connect_ends_quietly() {
+        let mut acting = acting();
+        acting.begin_rejoin(HOME);
+        assert_eq!(acting.joining.as_deref(), Some(HOME));
+        acting.end_rejoin();
+        assert_eq!(acting.joining, None);
+        assert!(!acting.is_rejoining(HOME));
+        assert!(acting.rejoined(HOME, &iwd_said("Failed")).is_none());
+    }
+
+    #[test]
+    fn a_rejoin_ends_quietly_where_a_join_without_a_password_would() {
+        let mut acting = acting();
+        for quiet in [
+            "Aborted",
+            "Canceled",
+            "InProgress",
+            "Busy",
+            ALREADY_CONNECTED,
+        ] {
+            acting.begin_rejoin(HOME);
+            assert!(acting.rejoined(HOME, &iwd_said(quiet)).is_none(), "{quiet}");
+        }
+        acting.begin_rejoin(HOME);
+        let failed = iwd_said("Failed");
+        assert!(acting.rejoined(HOME, &failed).is_some());
+        assert_eq!(acting.joining, None);
+    }
+
+    #[test]
+    fn joining_another_network_ends_the_rejoin() {
+        let mut acting = acting();
+        acting.begin_rejoin(HOME);
+        acting.begin_joining(CAFE, None);
+        assert!(!acting.is_rejoining(HOME));
+        assert_eq!(acting.joining.as_deref(), Some(CAFE));
+    }
+
+    #[test]
+    fn only_forgetting_the_rejoined_network_ends_the_rejoin() {
+        let mut acting = acting();
+        let s = joined_home();
+        acting.begin_rejoin(HOME);
+        acting.end_rejoin_if_forgotten("/net/connman/iwd/63616665_psk", &s);
+        assert!(acting.is_rejoining(HOME));
+        acting.end_rejoin_if_forgotten(HOME_KNOWN, &s);
+        assert!(!acting.is_rejoining(HOME));
+        assert_eq!(acting.joining, None);
     }
 }

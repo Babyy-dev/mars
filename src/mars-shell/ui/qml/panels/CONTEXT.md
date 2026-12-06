@@ -6,6 +6,26 @@
   `wifi.passphrase` prompt is answered under its network's row with `prompt.answer`). The
   details page adds `wifi.details` to `ui.shown`, because core polls the link every 2 s only
   then; the hotspot page adds `wifi.hotspot` for the same reason (core polls the devices then).
+- While the panel is open and a saved network is the chosen detail, the panel subscribes
+  `wifi.settings/KNOWN` (the saved row's id, percent-encoded), so a revisit has its answer at
+  once: core asks the root helper for its status only then. Until `ready` only Private Address
+  stands in, off (no switch): it is the one row every saved network has once the helper is set
+  up. The rest come when the answer does: Password and Show QR Code for a network with a
+  password, the Configure rows (and the Addresses header off the joined network) when the
+  addresses are Mars's (`managed`). The saved password comes only in the
+  `wifi.password` reply (an admin's password each time); the page keeps it and its QR until the
+  page is left, the panel closes or the saved network shown changes, and a reply that comes
+  after that is dropped. Fetching it and showing it are apart: the QR can be up behind dots.
+  The row that asked for it (Password or Show QR Code) spins while it comes.
+- The `ip` and `dns` pages are drafts on one `WifiAddressPage` (Automatic/Manual, Save, the
+  refusal line; the manual rows are its slot): `start()` on entering fills them (the saved
+  manual values, else the joined link's), and until the person changes something the draft
+  follows `wifi.settings` (so Save never turns on by itself); once they have, it stays theirs.
+  Save sends the whole setting, and the helper alone judges the addresses, so its refusal is
+  shown as it comes (every code but `denied`, through `WifiCard.replyShowing`, the same rule
+  as the panel's own line). Editing clears the refusal. A reply from an earlier visit is
+  dropped. The link gives no subnet mask, so a first manual setup types it. How many DNS
+  servers fit is `dns.max` from core, not a token.
 - The hotspot page binds to the full `hotspot` state of INTERFACE 3.7 (`wifi.hotspot` only for a
   core without it). The doorbell (a notification per waiting device, Allow/Block) is core's.
   A hotspot name edit waits for core's answer (`InlineEdit.commit` returns null, then

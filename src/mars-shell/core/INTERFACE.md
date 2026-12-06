@@ -2243,7 +2243,7 @@ placeholder. Nothing runs while the list is empty.
   networks or the set with levels changes; joined one left out). List `wifi.saved` (**As built:**
   was `wifi.known`) `{id, name, hidden: b, auto: b, sub: s, kind: s, joined_at: ts?}` (`sub` has no age; the ui adds `Format.joined`). State `wifi.link` (subscribed on the details or main page; core
   polls every 2 s / 6 s, by the topic argument `wifi.link/details|main`) `{signal, band,
-  speed, security, connected_for, ip4, ip6?, router, dns, bssid}` as display strings.
+  speed, security, connected_for, ip4, ip6?, router, dns, bssid}` as display strings. **As built:** plus `live {address, mask, router, servers: [s]}`, the same addresses as plain values ("" or [] when there is none; servers without resolvectl's `#name` or `%ifname`), which the Configure IP and Configure DNS pages start from.
 - Commands: `wifi.power {on}` (Adapter first, then Device), `wifi.scan`, `wifi.join {network}`,
   `wifi.join_hidden {name, password}`, `wifi.disconnect`, `wifi.forget {known}`,
   `wifi.autojoin {known, on}`, `wifi.wps {on}`, `wifi.signin {token?}` (forget the portal result, open
@@ -2268,6 +2268,21 @@ placeholder. Nothing runs while the list is empty.
   agent at `/com/marslinux/shell/wifi_agent` (registered whenever iwd appears) puts up
   `wifi.passphrase {network, name, note}` only while `wifi` is shown. Rows `joining`, `asking`,
   `error` (8 s).
+- **As built (network settings):** state family `wifi.settings/KNOWN` (KNOWN: a `wifi.saved`
+  row's id, one encoded segment) `{ready, configurable, private, has_password, managed, ip:
+  {manual, address, mask, router}, dns: {manual, servers: [s], max: i}}` (`max`: how many
+  servers the helper takes, 0 until read), read from `/etc/mars/wifi-network`'s `status` when
+  opened and after each change, in any core (a read that met no answer is tried once more).
+  `ready` turns true once the helper answered; `configurable: false` when it isn't set up,
+  refused the read or failed (the rest then means nothing). Acting, no timeout (a change or the
+  password may wait on an admin's password): `wifi.private {known, on}`, `wifi.configure_ip
+  {known, manual, address?, mask?, router?}`, `wifi.configure_dns {known, manual, servers?}` →
+  `{}`, `failed` with a sentence (the helper's, or core's for a value with a space, an empty
+  field or no servers), `denied` (dismissed), `busy` while another change runs;
+  `wifi.password {known}` → `{password, qr: [rows]}` (`qr` as `hotspot.qr`'s `rows`, empty if
+  qrencode failed), `busy` while another password ask runs. A change to the joined network
+  takes effect at once: `private` rejoins (shown as joining throughout; a failure is `error`
+  "Couldn't rejoin: …"), ip/dns re-read `wifi.link`'s addresses on each poll while they settle.
 
 ### 3.7 `hotspot`
 - Owns: `~/.config/mars/hotspot.json` (0600, atomic, re-read before every change, defaults on
@@ -2888,7 +2903,8 @@ placeholder. Nothing runs while the list is empty.
 - **Acting:** `clipboard.copy {id}` and `clipboard.paste {id}` act (ids of
   the last opening, kept after it closes); paste presses Ctrl+V no sooner than 120 ms after it was
   asked. `clipboard.delete {id}` (`cliphist delete`
-  fed the item's line; the row goes), `clipboard.copy {text}` (`wl-copy -- TEXT`, the Inbox's).
+  fed the item's line; the row goes), `clipboard.copy {text, sensitive?: b}` (`wl-copy -- TEXT`, the Inbox's; `sensitive` keeps a
+  password out of clipboard history and the command log).
 
 ### 3.22 `emoji`
 - Owns: `~/.local/share/mars/data/emoji.tsv`, `kaomoji.tsv`, usage and tones
@@ -3435,7 +3451,9 @@ When unsure: core. Moving code from core to the ui later is cheaper than keeping
 
 ### 5.3 Secrets
 - Passwords, passphrases and PINs pass through core memory only: from `prompt.answer` (or
-  `wifi.join_hidden`) to the helper or the D-Bus reply. Never in a topic, a reply, or a log line.
+  `wifi.join_hidden`) to the helper or the D-Bus reply. Never in a topic, a reply, or a log line,
+  save the `wifi.password` reply (a saved network's passphrase, after an admin's password; the
+  command logger writes no replies).
   The command logger redacts `prompt.answer`, `wifi.join_hidden.password`, `hotspot.set.password`,
   `inbox.call_method` args of `Password`, `users.password` and `users.add.password`.
 - Written to disk only here: `hotspot.json` (0600), the VPN import work dir in

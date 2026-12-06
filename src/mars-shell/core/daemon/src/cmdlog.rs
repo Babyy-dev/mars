@@ -49,6 +49,7 @@ const SECRETS: &[SecretArgs] = &[
 ];
 const SECRET_METHODS: [&str; 2] = ["Password", "SignIn"];
 const PASSED_THROUGH: &[&str] = &["args"];
+const COPIED_SECRET: &[&str] = &["text"];
 
 pub(super) fn log(cmd: &Cmd) {
     if !log::log_enabled!(target: "mars_core::cmd", log::Level::Debug) {
@@ -85,6 +86,10 @@ fn hidden_args(verb: &str, args: &Value) -> &'static [&'static str] {
     if let Some(secrets) = SECRETS.iter().find(|secrets| secrets.verb == verb) {
         return secrets.args;
     }
+    let sensitive = args.get("sensitive").and_then(Value::as_bool) == Some(true);
+    if verb == "clipboard.copy" && sensitive {
+        return COPIED_SECRET;
+    }
     let secret_method = args
         .get("method")
         .and_then(Value::as_str)
@@ -99,6 +104,14 @@ fn hidden_args(verb: &str, args: &Value) -> &'static [&'static str] {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_a_copy_marked_sensitive_is_hidden() {
+        let r = redact("clipboard.copy", &json!({"text":"pw","sensitive":true}));
+        assert_eq!(r, json!({"text":"<redacted>","sensitive":true}));
+        let r = redact("clipboard.copy", &json!({"text":"hello"}));
+        assert_eq!(r, json!({"text":"hello"}));
+    }
 
     #[test]
     fn secrets_never_reach_the_log() {

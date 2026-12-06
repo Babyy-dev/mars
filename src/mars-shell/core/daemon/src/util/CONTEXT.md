@@ -175,12 +175,18 @@ when the service's name changes owner. A burst of signals within 5 ms is one upd
   InteractiveAuthorizationRequired, PermissionDenied, NotAuthorized): a dismissed ask.
   `CmdError::from(&CallError)` answers it as `denied`, anything else as `failed`.
 - `root_socket::told` sends a line to a socket-activated root helper (`/etc/mars/power`, `locale`,
-  `firewall`) and reads one back: "ok" and what follows it, or the reason (`asked`: only "ok";
-  a bare "ok" to `told` is `Unanswered`, since its caller wanted something told).
+  `firewall`, `wifi-network`) and reads one back: "ok" and what follows it, or the reason
+  (`asked`: only "ok"; a bare "ok" to `told` is `Unanswered`, since its caller wanted something
+  told).
   `RootFailure::is_not_set_up`: the socket missing, refusing or closed to the caller (setup.sh
   hasn't installed or started its socket unit). A connection reset or a broken pipe is
   `Unanswered`, not "not set up": the per-connection service failed to start, or systemd turned
-  the connection away past the socket's MaxConnections. Each module words these itself.
+  the connection away past the socket's MaxConnections. `RootFailure::to_cmd_error` answers
+  every failure in the module's own `Wording` (not set up, `denied`, unanswered; the helper's
+  reason as it is otherwise); `is_passing` is silence or a broken reach that may not happen
+  again. `READ_WITHIN` and `PASSWORD_ASK_WITHIN` sit just past the units' PollLimitIntervalSec
+  (10 s) and TimeoutStartSec (6 min), the same in the `firewall` and `wifi-network` units:
+  changing them in one means changing them in both, and the constants here.
 
 ## inotify (inotify.rs)
 
@@ -282,7 +288,7 @@ then reach its own picker, not the live shell's, and nothing depends on portals.
 
 ## Clipboard (clipboard.rs)
 
-`copy_text` and `copy_bytes` feed `wl-copy` on stdin without `LD_PRELOAD`, with a 20 s limit.
+`copy_text`, `copy_secret` (`--sensitive`: clipboard history skips it) and `copy_bytes` feed `wl-copy` on stdin without `LD_PRELOAD`, with a 20 s limit.
 
 ## Sysfs (sysfs.rs)
 
@@ -311,7 +317,8 @@ boot. It grows only across a sleep, so a jump between two looks means the machin
 
 `qrencode` (packages.txt) at error correction M with no margin, one character per module (its
 ASCII output draws each module two characters wide). The quiet zone is the ui's: `QrTile` pads
-the code by at least four modules. The hotspot's share code, the inbox's link codes and
+the code by at least four modules. The text goes in on stdin, never as an argument: a Wi-Fi
+password would be readable in `/proc/PID/cmdline`. The hotspot's share code, the inbox's link codes and
 mars-link's pairing code all come from here.
 
 ## charge (charge.rs)

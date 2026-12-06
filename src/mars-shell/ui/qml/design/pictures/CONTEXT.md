@@ -53,3 +53,6 @@
   sides of `sourceSize` and `PreserveAspectCrop`, Qt decodes it scaled to cover, not cropped, and
   the shader picks the middle (`cropOrigin`, `cropSize`). So one texture coordinate reads both:
   the map is sampled at the same `cropOrigin + uv * cropSize` as the picture.
+- A network's join code is `ScanToJoin` (the QR under its rows and "Scan to join", `up` once
+  there is a code to show, when it reveals itself in the `scroller` it sits in) and `JoinLightbox` (the code large with the name and password). The
+  hotspot and a saved network's details both use them, so the two never differ.

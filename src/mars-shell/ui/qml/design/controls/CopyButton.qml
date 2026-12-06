@@ -5,11 +5,15 @@ GlyphButton {
     id: button
 
     property bool copied: false
+    property string text: ""
+    property bool sensitive: false
     signal copy()
 
     glyph: copied ? Tokens.glyphCheck : Tokens.glyphCopy
     tip: copied ? "Copied" : "Copy"
     onClicked: {
+        if (text !== "")
+            Core.call("clipboard.copy", { text: text, sensitive: sensitive }, Core.logged("clipboard.copy"))
         copy()
         copied = true
         reset.restart()

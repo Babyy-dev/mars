@@ -7,6 +7,7 @@ FocusScope {
     property string kind: "field"
     property alias text: textInput.text
     property string placeholder
+    property string accessibleName: placeholder
     property bool password: false
     property bool peek: true
     property bool revealed: false
@@ -110,7 +111,7 @@ FocusScope {
             font.pixelSize: Math.round(field.textSize * TextZoom.factor)
             font.weight: Tokens.weight
             renderType: Text.NativeRendering
-            Accessible.name: field.placeholder
+            Accessible.name: field.accessibleName
             echoMode: field.password && !field.revealed ? TextInput.Password : TextInput.Normal
             passwordCharacter: "●"
             passwordMaskDelay: 0

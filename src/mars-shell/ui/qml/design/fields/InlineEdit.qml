@@ -11,6 +11,7 @@ QtObject {
     property var commit: text => ""
     property bool mono: false
     property int maxLength: 0
+    property bool staysOpen: false
     property string was: ""
     property bool editing: false
     property bool waiting: false
@@ -19,6 +20,7 @@ QtObject {
     readonly property int unlimitedLength: 32767
     signal done()
     signal failed(string why)
+    signal edited()
 
     function begin(text: string): void {
         if (editing || !slot)
@@ -39,38 +41,39 @@ QtObject {
         if (!editing || waiting)
             return
         const text = inlineField.text
-        if (text !== was) {
-            const answer = commit(text)
-            if (answer === null) {
-                waiting = true
-                _leaving = leaving
-                return
-            }
-            const why = answer ?? ""
-            if (why !== "") {
-                failed(why)
-                if (leaving)
-                    end()
-                else
-                    inlineField.error = true
-                return
-            }
+        if (text === was) {
+            end()
+            return
         }
-        end()
+        _leaving = leaving
+        const answer = commit(text)
+        if (answer === null) {
+            waiting = true
+            return
+        }
+        settle(answer)
     }
     function resolve(why: string): void {
         if (!waiting)
             return
         waiting = false
-        if (why === "" || why === undefined || why === null) {
-            end()
+        settle(why)
+    }
+    function settle(why: var): void {
+        if (why) {
+            failed(why)
+            if (_leaving)
+                end()
+            else
+                inlineField.error = true
             return
         }
-        failed(why)
-        if (_leaving)
-            end()
-        else
-            inlineField.error = true
+        if (staysOpen && !_leaving) {
+            was = ""
+            inlineField.clear()
+            return
+        }
+        end()
     }
     function cancel(): void {
         if (editing) {
@@ -97,7 +100,10 @@ QtObject {
         width: parent ? parent.width : 0
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         onAccepted: edit.save(false)
-        onEdited: error = false
+        onEdited: {
+            inlineField.error = false
+            edit.edited()
+        }
         onFocusedChanged: if (!focused && edit.editing) edit.save(true)
         onKeyPressed: event => {
             if (event.key === Qt.Key_Escape) {

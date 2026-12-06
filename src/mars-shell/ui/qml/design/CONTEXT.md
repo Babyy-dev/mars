@@ -210,6 +210,19 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
 - InlineEdit puts its one inline `Field` in `slot` (a SettingsRow's `editSlot`, or any Item;
   changing `slot` mid-edit moves it) only while `editing`. `textAlign` 0/0.5/1: left/centre/right;
   `textSize` matches the words it replaces (Field's own `textSize`, default body).
+  `FieldRow` is a form's labelled value in a Group, saved by the page's own button: a
+  SettingsRow held in its editing look with the inline Field always there, so a form's field
+  looks the same as a value being edited in place. Its `editAligned` gives the label half the
+  row, so a form's fields share one left edge (an in-place edit starts after its own title).
+  `InlineEdit.staysOpen` starts again empty after Enter commits (an adder taking several),
+  whether `commit` answered at once or later through `resolve`; a refused entry stays open in
+  the field's error state and the page shows `failed`'s reason until the next keystroke
+  (`edited`), when the field's error clears too.
+- `PasswordRow` is every kept password's row: dots (`maskedLength` at most), an eye that only
+  flips `shown`, an optional copy, `editTrail` while edited in place. Its copy is
+  `CopyButton { text; sensitive: true }`: `clipboard.copy {text, sensitive}` keeps it out of
+  clipboard history; any other secret's copy sets `sensitive` the same way. No row tooltip: one
+  covered its buttons and read the password aloud. `QrToggleRow` is its Show/Hide QR Code line.
 - ConfirmDialog is the in-window question before an action that disrupts something outside the
   window (Settings closing Steam). It moves itself to the window's content item on `ask()` so it
   dims the whole window; a quick yes/no about something in a panel stays a Menu under the control.
@@ -263,7 +276,11 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   a double-click asks for a fit; the owner clamps through `ColumnFit`. `PaneEdge` is the drag
   edge of a side pane (Files places and preview, Inbox list): `paneWidth` is `ui.prefs`
   `panes.NAME` within `least`..`most` and `room`, saved once on release and held until the core
-  echoes it; a double-click sends `null` (back to `standard`). `ScrollGrid` is the
+  echoes it; a double-click sends `null` (back to `standard`). `ScrollBox.reveal` lays
+  out the Columns above the item first, so what just appeared is measured before the glide,
+  then follows the item while the content's height keeps changing (a `Grow` still opening
+  around it), until it holds still for `revealSteadyMs` or the person scrolls.
+  `ScrollGrid` is the
   GridView twin of ScrollList; both give `itemAt(index)` (a made delegate or null), e.g. the
   rect a Lightbox grows from. `ScrollList.reuseItems` is Qt's delegate pool, opted into only by
   lists whose delegates hold no state of their own beyond motion they settle when their data

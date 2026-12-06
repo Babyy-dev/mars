@@ -448,12 +448,37 @@ pub(super) fn link(
             .filter(|x| !x.is_empty());
         v[key] = address.unwrap_or("—").into();
     }
+    v["live"] = json!({
+        "address": info.get("ip4").and_then(Value::as_str).unwrap_or_default(),
+        "mask": info.get("mask").and_then(Value::as_str).unwrap_or_default(),
+        "router": info.get("router").and_then(Value::as_str).unwrap_or_default(),
+        "servers": live_servers(info.get("dns_servers")),
+    });
     v["ip6_shown"] = info
         .get("ip6")
         .and_then(Value::as_str)
         .is_some_and(|x| !x.is_empty())
         .into();
     v
+}
+
+fn live_servers(servers: Option<&Value>) -> Vec<&str> {
+    servers
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(plain_address)
+        .collect()
+}
+
+fn plain_address(server: &str) -> &str {
+    let without_name = server
+        .split_once('#')
+        .map_or(server, |(address, _)| address);
+    without_name
+        .split_once('%')
+        .map_or(without_name, |(address, _)| address)
 }
 
 fn add_diagnostics(v: &mut Value, d: &Map<String, Value>, n: &Net) {
@@ -619,6 +644,44 @@ mod tests {
         assert_eq!(on_cable["kind"], off_cable["kind"]);
         assert_eq!(on_cable["tooltip"], "Ethernet");
         assert_ne!(on_cable["glyph"], off_cable["glyph"]);
+    }
+
+    fn joined_to_home() -> Read {
+        let home = "/net/connman/iwd/0/3/686f6d65_psk";
+        Read {
+            state: "connected".into(),
+            device: Some("/net/connman/iwd/0/3".into()),
+            adapter: None,
+            adapter_on: true,
+            ifname: DEFAULT_IFNAME.into(),
+            scanning: false,
+            connected: Some(home.into()),
+            networks: vec![Net {
+                path: home.into(),
+                name: "Home".into(),
+                kind: "psk".into(),
+                known: None,
+                dbm: None,
+                connected: true,
+            }],
+            known: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn live_servers_are_plain_addresses_while_the_shown_line_stays_as_read() {
+        let info: Map<String, Value> = serde_json::from_value(json!({
+            "dns": "1.1.1.1#cloudflare-dns.com, fe80::1%3",
+            "dns_servers": ["1.1.1.1#cloudflare-dns.com", "fe80::1%3", "fe80::2%wlan0#dns.home",
+                            "9.9.9.9"],
+        }))
+        .unwrap();
+        let shown = link(&joined_to_home(), None, &info);
+        assert_eq!(
+            shown["live"]["servers"],
+            json!(["1.1.1.1", "fe80::1", "fe80::2", "9.9.9.9"])
+        );
+        assert_eq!(shown["dns"], "1.1.1.1#cloudflare-dns.com, fe80::1%3");
     }
 
     #[test]

@@ -1,25 +1,21 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::mailbox::CmdError;
-use crate::util::root_socket::{self, RootFailure};
+use crate::util::root_socket::{self, PASSWORD_ASK_WITHIN, READ_WITHIN, RootFailure, Wording};
 use crate::util::system_root;
 
 const SOCKET: &str = "run/mars/firewall.sock";
 const STATUS: &str = "status";
-const DENIED: &str = "denied";
 const FAILED: &str = "failed";
 const NOT_INSTALLED: &str = "ufw is not installed";
-const NOT_SET_UP: &str = "Firewall control isn't set up yet: run setup.sh.";
-const UNANSWERED: &str = "The firewall's helper didn't answer.";
 const UFW_MISSING: &str = "The firewall (ufw) isn't installed yet: run setup.sh.";
-const SOCKET_POLL_LIMIT_INTERVAL_SEC: Duration = Duration::from_secs(10);
-const SERVICE_TIMEOUT_START_SEC: Duration = Duration::from_mins(6);
-const PAST_THE_HELPER: Duration = Duration::from_secs(10);
-const READ_WITHIN: Duration = SOCKET_POLL_LIMIT_INTERVAL_SEC.saturating_add(PAST_THE_HELPER);
-const PASSWORD_ASK_WITHIN: Duration = SERVICE_TIMEOUT_START_SEC.saturating_add(PAST_THE_HELPER);
+const WORDING: Wording = Wording {
+    not_set_up: "Firewall control isn't set up yet: run setup.sh.",
+    denied: "The firewall wasn't changed: not allowed.",
+    unanswered: "The firewall's helper didn't answer.",
+};
 
 pub(super) struct Watched {
     pub(super) dir: &'static str,
@@ -133,17 +129,12 @@ impl RootHalf {
 }
 
 fn refusal(failure: &RootFailure) -> CmdError {
-    if failure.is_not_set_up() {
-        return CmdError::unavailable(NOT_SET_UP.into());
-    }
     match failure {
         RootFailure::Refused(reason) if reason == NOT_INSTALLED => {
             CmdError::unavailable(UFW_MISSING.into())
         }
-        RootFailure::Refused(reason) if reason == DENIED => {
-            CmdError::denied("The firewall wasn't changed: not allowed.".into())
+        RootFailure::Io(_) | RootFailure::Refused(_) | RootFailure::Unanswered => {
+            failure.to_cmd_error(&WORDING)
         }
-        RootFailure::Unanswered => CmdError::new(FAILED, UNANSWERED.into()),
-        RootFailure::Io(_) | RootFailure::Refused(_) => CmdError::new(FAILED, failure.to_string()),
     }
 }

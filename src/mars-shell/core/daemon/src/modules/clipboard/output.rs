@@ -70,6 +70,10 @@ pub(super) async fn copy_text(text: &str) -> Result<(), OutputError> {
     clipboard::copy_text(text).await.map_err(copy_failed)
 }
 
+pub(super) async fn copy_secret(text: &str) -> Result<(), OutputError> {
+    clipboard::copy_secret(text).await.map_err(copy_failed)
+}
+
 pub(super) async fn delete(item: &Item) -> Result<(), OutputError> {
     let mut cliphist = child::command("cliphist");
     cliphist.stdout(Stdio::null()).arg("delete");

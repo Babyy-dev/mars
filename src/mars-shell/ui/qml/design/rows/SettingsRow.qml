@@ -53,6 +53,7 @@ Item {
     property bool fadeTrail: true
     property point growFeel: Feels.glide
     property bool editing: false
+    property bool editAligned: false
     property bool fitsTrail: false
     readonly property Item flashArea: ground
     readonly property Item editSlot: slot
@@ -205,7 +206,8 @@ Item {
         id: texts
         opacity: row.wordsOpacity * row.partsOpacity
         x: leadBox.visible ? leadBox.x + row.leadWidth + Tokens.pad : row.nested ? Tokens.textIndent : Tokens.pad
-        width: row.editing ? Math.min(Math.ceil(titleMetrics.advanceWidth), (tail.x - x) / 2) : tail.x - x
+        readonly property real editLabelMost: (tail.x - x) / 2
+        width: !row.editing ? tail.x - x : row.editAligned ? editLabelMost : Math.min(Math.ceil(titleMetrics.advanceWidth), editLabelMost)
         TextMetrics { id: titleMetrics; font: titleText.font; text: row.title }
         y: row.sep + (row.bodyHeight - height) / 2 + row.evenRowNudge
         Item {

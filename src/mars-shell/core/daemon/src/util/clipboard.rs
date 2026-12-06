@@ -23,6 +23,12 @@ pub(crate) async fn copy_text(text: &str) -> Result<(), CopyError> {
     finish(command, None).await
 }
 
+pub(crate) async fn copy_secret(text: &str) -> Result<(), CopyError> {
+    let mut command = Command::new(WL_COPY);
+    command.arg("--sensitive");
+    finish(command, Some(text.as_bytes())).await
+}
+
 pub(crate) async fn copy_bytes(mime: Option<&str>, bytes: &[u8]) -> Result<(), CopyError> {
     let mut command = Command::new(WL_COPY);
     if let Some(mime) = mime {

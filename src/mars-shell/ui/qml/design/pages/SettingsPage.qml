@@ -14,7 +14,7 @@ FocusScope {
     property real reach: 0
     property var lastSent: ({})
     readonly property int revealWaitMs: 1500
-    readonly property int revealSteadyMs: 64
+    readonly property int revealSteadyMs: Tokens.revealSteadyMs
     default property alias rows: content.data
     property alias head: headBox.data
     property alias titleTrail: titleTrailBox.data
@@ -72,7 +72,7 @@ FocusScope {
         if (found === null)
             return
         revealState.following = found
-        bringIntoView(found)
+        list.reveal(found, true)
         flashOver(found)
         revealTimer.interval = revealSteadyMs
         revealTimer.restart()
@@ -82,23 +82,18 @@ FocusScope {
             stopRevealing()
             return
         }
-        bringIntoView(revealState.following)
+        list.reveal(revealState.following, true)
         revealTimer.restart()
     }
     function revealTimedOut(): void {
         if (revealState.following === null) {
             const near = nearestShown(revealState.title)
             if (near !== null)
-                bringIntoView(near)
+                list.reveal(near, true)
             else
                 list.toTop()
         }
         stopRevealing()
-    }
-    function bringIntoView(item: Item): void {
-        for (let at = item.parent; at !== null && at !== content; at = at.parent)
-            (at as Column)?.forceLayout()
-        list.reveal(item, true)
     }
     function flashOver(item: Item): void {
         flasher.parent = (item as SettingsRow)?.flashArea ?? (item as Header)?.flashArea

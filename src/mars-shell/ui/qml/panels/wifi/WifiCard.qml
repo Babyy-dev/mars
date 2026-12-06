@@ -17,6 +17,7 @@ PanelCard {
     readonly property bool on: !!s.on
     readonly property var current: s.current ?? null
     readonly property var link: linkTopic.data
+    readonly property real mainHeight: mainPage.implicitHeight
 
     readonly property var nets: networks.list
     readonly property var known: nets.filter(n => n.group === "known")
@@ -40,6 +41,12 @@ PanelCard {
     readonly property bool detailJoined: !!detailNet && !!link.joined && link.id === detailNet.id
     readonly property string detailName: detailKnown ? detailKnown.name : detailNet ? detailNet.name : ""
 
+    readonly property var netSettings: settingsTopic.data
+    readonly property bool settingsReady: settingsTopic.ready && !!netSettings.ready
+    readonly property bool settingsLoading: !!detailKnown && !settingsReady
+    readonly property bool configurable: settingsReady && !!netSettings.configurable
+    readonly property bool addressesEditable: configurable && !!netSettings.managed
+
     function netOf(path: string): var {
         if (current && current.id === path)
             return current
@@ -52,11 +59,23 @@ PanelCard {
     }
 
     function reply(what: string, then: var): var {
+        return answered(what, r => {
+            if (r.code === "failed")
+                wifi.fail(r.msg)
+        }, then)
+    }
+    function replyShowing(what: string, show: var, then: var): var {
+        return answered(what, r => {
+            if (r.code !== "denied")
+                show(Format.failure(r))
+        }, then)
+    }
+    function answered(what: string, refused: var, then: var): var {
         const log = Core.logged(`wifi: ${what}`)
         return (ok, r) => {
             log(ok, r)
-            if (!ok && r.code === "failed")
-                fail(r.msg)
+            if (!ok)
+                refused(r)
             if (then)
                 then(ok, r)
         }
@@ -109,6 +128,11 @@ PanelCard {
         detail = path
         pages.enter("details")
     }
+    function openAddressPage(name: string): void {
+        const page = pages.find(name) as WifiAddressPage
+        pages.enter(name)
+        page?.start()
+    }
     function openOther(): void {
         pages.enter("other")
         otherPage.focusName()
@@ -128,6 +152,7 @@ PanelCard {
     }
     function leave(): void {
         cancelAsk()
+        detailsPage.forgetPassword()
         hotspot.reset()
     }
     property bool wantDetails: false
@@ -170,7 +195,11 @@ PanelCard {
     onDetailNetChanged: checkDetail()
     onDetailKnownChanged: checkDetail()
     function checkDetail(): void {
-        if (pages.current === "details" && detail !== "" && !detailNet && !detailKnown)
+        if (detail === "")
+            return
+        if (!detailKnown && (pages.current === "ip" || pages.current === "dns"))
+            pages.stepBack()
+        if (pages.current === "details" && !detailNet && !detailKnown)
             pages.stepBack()
     }
 
@@ -181,6 +210,7 @@ PanelCard {
     Topic { id: saved; name: wifi.following ? "wifi.saved" : "" }
     Topic { id: linkTopic; name: wifi.following ? "wifi.link" : "" }
     Topic { id: prompts; name: wifi.following ? "prompts" : "" }
+    Topic { id: settingsTopic; name: wifi.following && wifi.isOpen && wifi.detailKnown ? `wifi.settings/${Core.segment(wifi.detailKnown.id)}` : "" }
     onAskChanged: if (ask) pages.home()
     property Item asker: null
     function reveal(row: Item): void {
@@ -206,9 +236,15 @@ PanelCard {
         id: pages
         width: wifi.contentWidth
         mainName: "Wi-Fi"
+        onPageLeft: name => {
+            if (name === "details")
+                detailsPage.forgetPassword()
+        }
 
         WifiMainPage { id: mainPage; panel: wifi }
-        WifiDetailsPage { panel: wifi; menu: wifi.forgetMenu }
+        WifiDetailsPage { id: detailsPage; panel: wifi; menu: wifi.forgetMenu }
+        WifiIpPage { panel: wifi }
+        WifiDnsPage { panel: wifi }
         WifiOtherPage { id: otherPage; panel: wifi }
         WifiSavedPage { panel: wifi }
         Page {

@@ -8,6 +8,12 @@ pub(super) fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str, CmdError> 
         .ok_or_else(|| CmdError::bad_request(format!("{key}: a string")))
 }
 
+pub(super) fn flag(args: &Value, key: &str) -> Result<bool, CmdError> {
+    args.get(key)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| CmdError::bad_request(format!("{key}: true or false")))
+}
+
 pub(super) fn filled_text<'a>(args: &'a Value, key: &str) -> Result<&'a str, CmdError> {
     let filled = crate::util::py::strip(text(args, key)?);
     if filled.is_empty() {
@@ -47,6 +53,15 @@ mod tests {
         assert_eq!(text(&args, "a").unwrap(), "x");
         assert!(text(&args, "n").is_err());
         assert!(text(&args, "missing").is_err());
+    }
+
+    #[test]
+    fn a_flag_must_be_true_or_false() {
+        let args = json!({"on": true, "off": false, "word": "true"});
+        assert!(flag(&args, "on").unwrap());
+        assert!(!flag(&args, "off").unwrap());
+        assert!(flag(&args, "word").is_err());
+        assert!(flag(&args, "missing").is_err());
     }
 
     #[test]

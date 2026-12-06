@@ -60,7 +60,10 @@ items of the last opening are kept after it closes, until the next one.
 
 `clipboard.delete {id}` feeds the item's raw `cliphist list` line to `cliphist delete`
 and drops the row; cliphist failing doesn't keep it.
-`clipboard.copy {text}` (the Inbox's Copy) is `wl-copy -- TEXT`.
+`clipboard.copy {text}` (the Inbox's Copy) is `wl-copy -- TEXT`. With `sensitive: true` (a
+password's Copy) it is `wl-copy --sensitive` fed on stdin: `wl-paste --watch` then runs
+cliphist with `CLIPBOARD_STATE=sensitive`, which stores nothing, and the command log hides
+the text.
 
 ## The golden's disk
 
