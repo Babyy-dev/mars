@@ -13,6 +13,8 @@
     "diffEditor.renderSideBySide": false,
     "editor.snippetSuggestions": "top",
     "editor.detectIndentation": false,
+    // renaming an HTML/JSX tag renames its closing tag too
+    "editor.linkedEditing": true,
     "files.insertFinalNewline": true,
     "files.trimFinalNewlines": true,
     "editor.formatOnSave": true,
@@ -52,8 +54,14 @@
     "[javascript][javascriptreact][typescript][typescriptreact][json][jsonc][css]": {
         "editor.defaultFormatter": "biomejs.biome"
     },
-    "[latex]": {
-        "editor.defaultFormatter": "James-Yu.latex-workshop"
+    // Jedi, not Pylance: about 30 MB against Pylance's 430, started only when a .py file opens
+    "python.languageServer": "Jedi",
+    // build output: VS Code's watcher ignores .gitignore, so a cargo build fires
+    // thousands of events per second into the editor
+    "files.watcherExclude": {
+        "**/target/**": true,
+        "**/build/**": true,
+        "**/.gradle/**": true
     },
     "claudeCode.preferredLocation": "panel",
     "claudeCode.hideOnboarding": true,
