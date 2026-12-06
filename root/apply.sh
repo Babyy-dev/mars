@@ -456,7 +456,7 @@ if [ ${#aur_built[@]} -gt 0 ]; then
 fi
 
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
-/etc/mars/vscode-patch
+/etc/mars/vscode-patch || pkg_failed=1
 
 # The system's name: /etc/os-release overrides the filesystem package's /usr/lib/os-release,
 # and replaces the symlink systemd-tmpfiles makes to it only when nothing is there
