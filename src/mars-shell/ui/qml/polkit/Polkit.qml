@@ -25,6 +25,8 @@ Sheet {
     readonly property bool choosingNew: !!ask && ask.new === true
     readonly property var requester: request ? request.requester ?? null : null
     readonly property string who: requester ? requester.app ?? requester.process : ""
+    readonly property bool blankNew: choosingNew && field.text === ""
+    readonly property bool confirmingBlank: keyring && confirming && request.blank_confirm === true
     readonly property bool mismatched: choosingNew && again.text !== "" && again.text !== field.text
     property string shookFor: ""
     property int shookAt: 0
@@ -37,6 +39,10 @@ Sheet {
             return ""
         if (keyring) {
             const ring = request.keyring ? `the “${request.keyring}” keyring` : "a keyring"
+            if (request.purpose === "create")
+                return who !== "" ? `${who} wants to create ${ring}` : request.title ?? "New Keyring"
+            if (request.purpose === "change")
+                return who !== "" ? `${who} wants to change the password of ${ring}` : request.title ?? "Change Keyring Password"
             return who !== "" ? `${who} wants to unlock ${ring}` : request.title ?? "Unlock Keyring"
         }
         return who !== "" ? `${who} wants administrator access` : "Authentication Required"
@@ -78,9 +84,9 @@ Sheet {
             return false
         if (confirming)
             return true
-        if (field.text === "")
-            return false
-        return !choosingNew || again.text === field.text
+        if (choosingNew)
+            return again.text === field.text
+        return field.text !== ""
     }
 
     function submit(): void {
@@ -144,6 +150,10 @@ Sheet {
         else if (prompts.ready && !previewing)
             close()
     }
+    onConfirmingBlankChanged: {
+        if (confirmingBlank)
+            cancel.forceActiveFocus()
+    }
     onAskChanged: {
         if (!ask)
             return
@@ -160,7 +170,7 @@ Sheet {
         if (event.key === Qt.Key_Escape) {
             dismiss()
             event.accepted = true
-        } else if (confirming && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+        } else if (confirming && !confirmingBlank && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
             submit()
             event.accepted = true
         }
@@ -282,7 +292,10 @@ Sheet {
                     placeholder: "Confirm password"
                     enabled: polkit.asking
                     error: polkit.mismatched
-                    onAccepted: polkit.submit()
+                    onAccepted: {
+                        if (!polkit.blankNew)
+                            polkit.submit()
+                    }
                     onKeyPressed: event => polkit.key(event)
                 }
                 Item { width: 1; height: Tokens.authChoiceAbove; visible: choice.visible }
@@ -309,10 +322,12 @@ Sheet {
                     spacing: Tokens.authButtonGap
                     readonly property real half: (column.inner - spacing) / 2
                     Button {
+                        id: cancel
                         objectName: "polkit.cancel"
                         width: buttons.half
                         height: Math.max(Tokens.authButtonHeight, implicitHeight)
-                        filled: true
+                        kind: polkit.confirmingBlank ? "primary" : "plain"
+                        filled: !polkit.confirmingBlank
                         text: polkit.request ? polkit.request.cancel ?? "Cancel" : "Cancel"
                         onClicked: polkit.dismiss()
                     }
@@ -320,7 +335,9 @@ Sheet {
                         objectName: "polkit.authenticate"
                         width: buttons.half
                         height: Math.max(Tokens.authButtonHeight, implicitHeight)
-                        kind: "primary"
+                        kind: polkit.confirmingBlank ? "plain" : "primary"
+                        filled: polkit.confirmingBlank
+                        tone: polkit.confirmingBlank ? "danger" : ""
                         text: polkit.request ? polkit.request.continue ?? (polkit.keyring ? "Unlock" : "Authenticate") : "Authenticate"
                         enabled: polkit.ready()
                         onClicked: polkit.submit()

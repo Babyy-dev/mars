@@ -2217,12 +2217,14 @@ placeholder. Nothing runs while the list is empty.
   connection, asked for with replace + allow replacement, queued behind another prompter. A
   monitor connection sees only `Secret.Prompt.Prompt` and `Secret.Service.Unlock` calls, to name
   the app asking and the keyring.
-- Prompts kind `auth` with `source: "keyring"`, `title`, `message`, `keyring` (the collection's
-  id, or null), `requester` (or null), `continue`/`cancel` labels (null: the sheet's own),
-  `ask {echo, new}` (null for a yes/no `confirm: true`), `choice {label, chosen}` (or null),
-  `error` (gnome-keyring's warning) and `failed`. No `action`. `prompt.answer {id, text, chosen}`:
-  `text` (not empty) for a password prompt, ignored for a confirm; `chosen` when there is a
-  choice. The password reaches gnome-keyring only through gcr's secret exchange.
+- Prompts kind `auth` with `source: "keyring"`, `purpose` (`unlock`, `create` or `change`),
+  `title`, `message`, `keyring` (the collection's id, or null), `requester` (or null),
+  `continue`/`cancel` labels (null: the sheet's own), `ask {echo, new}` (null for a yes/no
+  `confirm: true`), `blank_confirm` (true for the confirm that follows an empty new password:
+  gnome-keyring's "store passwords unencrypted?"), `choice {label, chosen}` (or null), `error`
+  (gnome-keyring's warning) and `failed`. No `action`. `prompt.answer {id, text, chosen}`:
+  `text` for a password prompt (not empty, except for a new password), ignored for a confirm;
+  `chosen` when there is a choice. The password reaches gnome-keyring only through gcr's secret exchange.
   `prompt.cancel` answers "no".
 - State topic `keyring {prompter: "observing"|"ours"|"waiting"}`. Acts only where it may.
 

@@ -187,6 +187,8 @@ impl Serving {
             stage: Stage::Readied,
             row: None,
             failed: 0,
+            asked_existing_password: false,
+            new_password_blank: false,
             learned: self.recent.guess_for_prompt(began),
             began,
             caller_gone,
@@ -218,11 +220,7 @@ impl Serving {
         if let Err(error) = active.exchange.receive(&perform.exchange) {
             return refuse(perform, &error.to_string());
         }
-        active.properties.update(&perform.properties);
-        if active.stage == Stage::Answered && active.properties.warning.is_some() {
-            active.failed += 1;
-        }
-        active.stage = Stage::Asking(kind);
+        active.ask(kind, &perform.properties);
         active.learn(self.recent.guess_for_prompt(active.began));
         let fields = row::fields(active, kind);
         match &active.row {
@@ -300,7 +298,7 @@ impl Serving {
             Err(error) => return cmd.reply.err(error),
         };
         let text = cmd.args["text"].as_str().unwrap_or_default();
-        if kind == Kind::Password && text.is_empty() {
+        if kind == Kind::Password && text.is_empty() && !active.properties.password_new {
             return cmd
                 .reply
                 .err(CmdError::bad_request("the keyring needs a password".into()));
@@ -313,16 +311,16 @@ impl Serving {
             Ok(exchange) => exchange,
             Err(error) => return cmd.reply.err(CmdError::unavailable(error.to_string())),
         };
-        active.stage = Stage::Answered;
+        active.stage = Stage::Answered(kind);
+        if kind == Kind::Password {
+            active.new_password_blank = active.properties.password_new && text.is_empty();
+        }
         if let Some(row) = &active.row {
             self.ctx
                 .hub
                 .prompt_update(row, &json!({"phase": "checking", "error": null}));
         }
-        let changed = HashMap::from([(
-            "choice-chosen",
-            ZValue::from(active.properties.choice_chosen),
-        )]);
+        let changed = active.properties.answer_changes(secret);
         let callback = active.callback.clone();
         let body = (REPLY_YES, changed, exchange.as_str());
         self.reply_or_finish(cmd, &callback, &body).await;

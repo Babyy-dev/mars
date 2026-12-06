@@ -20,6 +20,22 @@ instead, with the app's name on it.
 - Properties arrive as changes only, so they add up per prompt: `title`, `message`,
   `description`, `warning`, `choice-label`/`choice-chosen` (the "unlock automatically" line),
   `password-new` (a new keyring: the sheet asks twice), `continue-label`, `cancel-label`.
+- Properties going back in `PromptReady` are a variant inside the `a{sv}` variant: the client
+  unwraps one more level (`g_variant_get_variant`, gcr-system-prompt.c `update_properties_from_iter`)
+  and keeps NULL for a plain value, while the `PerformPrompt` dict coming in is plain. A password
+  answer carries `password-strength` (0 empty, 1 otherwise, as gcr-prompt.c documents it):
+  gnome-keyring creating a keyring reads strength 0 as a blank password and asks "Store passwords
+  unencrypted?" (gkd-secret-create.c `on_prompt_password_complete`).
+- A row's `purpose` (unlock, create, change) comes from the protocol, not from the translated
+  texts: `password-new` asks for a new password both when creating and when changing
+  (gkd-secret-create.c, gkd-secret-change.c), and only a change first asks the old password in
+  the same prompt, so that first step reads as an unlock. A prompt that asks for a new password
+  again after one was answered, with no warning (not a retry), has begun a new flow and is a
+  create; a new password asked again after the "store unencrypted?" confirm was declined is the
+  same flow. An empty new password is allowed, as gcr's own dialog allows it; gnome-keyring
+  answers with its "store unencrypted?" confirm, which the row marks `blank_confirm` (the last
+  password answer was an empty new one), so the sheet can ask it like a destructive choice
+  without reading the translated text. An empty unlock password is still refused.
 - The client's `PromptReady` handler returns before it acts, so awaiting it in the loop can't
   deadlock against its next `PerformPrompt`.
 
