@@ -66,7 +66,8 @@ def paths(number):
 
 
 def exports(number):
-    return "\n".join(f"export {key}={shlex.quote(value)}" for key, value in paths(number).items())
+    settings = {**paths(number), "MARS_UI_QML_CACHEGEN": "off"}
+    return "\n".join(f"export {key}={shlex.quote(value)}" for key, value in settings.items())
 
 
 def last_activity(number):

@@ -11,7 +11,7 @@ class QmlHotReload : public QObject
 {
 public:
     static bool requested();
-    QmlHotReload(QQmlApplicationEngine *engine, QObject *parent);
+    QmlHotReload(QQmlApplicationEngine *engine, const QString &root, QObject *parent);
     ~QmlHotReload() override;
     bool start();
 
@@ -20,6 +20,7 @@ private:
     void reload();
 
     QQmlApplicationEngine *m_engine;
+    QString m_rootType;
     QString m_sourceRoot;
     QString m_mirror;
     QFileSystemWatcher m_watcher;

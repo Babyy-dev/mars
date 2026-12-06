@@ -61,9 +61,16 @@ file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS
      qml/emoji/*.qml qml/launcher/*.qml qml/power/*.qml qml/lock/*.qml qml/panels/*/*.qml
      qml/panels/*/*/*.qml qml/panels/*/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/settings/*/*.qml qml/settings/*/*/*.qml qml/setup/*.qml qml/store/*.qml qml/wallpaper/*.qml qml/calculator/*.qml)
 
+set(MARS_UI_QML_CACHEGEN "$ENV{MARS_UI_QML_CACHEGEN}" CACHE STRING "off: QML is not compiled to C++")
+set(qml_cachegen)
+if(MARS_UI_QML_CACHEGEN STREQUAL "off")
+    set(qml_cachegen NO_CACHEGEN)
+endif()
+
 qt_add_qml_module(mars-ui
     URI Mars
     VERSION 1.0
+    ${qml_cachegen}
     SOURCES
         src/core/client.h src/core/client.cpp
         src/core/corehandle.h src/core/corehandle.cpp

@@ -227,12 +227,13 @@ active focus in a window that never gets the keyboard.
 
 ## QML hot reload (qmlhotreload.cpp)
 
-Dev only, for a live trial UI that must not restart: run with `MARS_UI_QML_DIR=<repo>/ui/qml`.
-The module is mirrored into a temp import path (symlinks to the folder's files plus generated
+Dev only, for a live trial UI that must not restart: run with `MARS_UI_QML_DIR=<repo>/ui/qml`,
+as the shell or with `--app`: the root that reloads is the one the process was started as.
+The module is mirrored into a temp import path (symlinks to the folder's .qml and .js files plus generated
 qmldirs), so the design module and singletons resolve as usual; a watcher on the folder (paths re-added after each change, since editors replace files) clears
-the component cache after 150 ms and builds a fresh Main; when that fails the error is logged
-(`qml error:`) and the old one keeps running, when it works the old Main is deleted (open panels
-close, the bar is rebuilt). A new .qml file needs a restart (the mirror is built at start). C++ singletons and Tokens/Tip keep their instance until a restart.
+the component cache after 150 ms and builds a fresh root; when that fails the error is logged
+(`qml error:`) and the old one keeps running, when it works the old root is deleted (open panels
+close, the bar is rebuilt). A new .qml or .js file needs a restart (the mirror is built at start). C++ singletons and Tokens/Tip keep their instance until a restart.
 Each reload logs `qml: reloaded after <file>`.
 
 ## Our own lock (SessionLock, LockSurface)

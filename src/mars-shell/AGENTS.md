@@ -97,6 +97,15 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
 - `cargo build`, `cargo test`, `cargo clippy` and `tools/check` all use the dev profile, so they
   share one set of compiled files. Pass no `--profile` and no `--release` in a slot: a second
   profile doubles its size and its build time. Only `setup.sh` builds `--release`.
+- A slot builds `mars-ui` without compiling its QML (`tools/slot env` exports
+  `MARS_UI_QML_CACHEGEN=off`, which a build folder keeps from its first configure on, and
+  `ui/CMakeLists.txt` then passes `NO_CACHEGEN`), so a QML edit rebuilds in about 2 s and a
+  changed C++ type no longer recompiles every QML file. The QML lints still run. The installed
+  build compiles its QML (the Makefile configures with `-DMARS_UI_QML_CACHEGEN=on`), so
+  measure start-up and first-open times only on an installed build.
+- To try QML edits with no build at all, run a slot's `mars-ui` with
+  `MARS_UI_QML_DIR=$TREE/src/mars-shell/ui/qml`: it reloads the shell, or the `--app` it was
+  started as, on every save (`ui/src/shell/CONTEXT.md`, "QML hot reload").
 - `tools/check` runs every check (format, lints, the comment rule, context file sizes, tests).
   A change is done when it passes.
 - Test against the dev profile (`mars-core --profile dev --dir <tmp>`): it refuses every command

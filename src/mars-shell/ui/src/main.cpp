@@ -153,8 +153,8 @@ int main(int argc, char **argv)
     QObject::connect(
         &engine, &QQmlEngine::quit, &app, [] { QCoreApplication::exit(0); },
         Qt::QueuedConnection);
-    if (process.root == u"Main" && QmlHotReload::requested()) {
-        QmlHotReload reload(&engine, &app);
+    if (QmlHotReload::requested()) {
+        QmlHotReload reload(&engine, process.root, &app);
         if (!reload.start())
             return 1;
         return app.exec();

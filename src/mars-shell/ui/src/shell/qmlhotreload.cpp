@@ -41,7 +41,8 @@ QString mirrorModule(const QString &sourceRoot)
         const QString mirror = dir.isEmpty() ? moduleRoot : moduleRoot + u"/"_s + dir;
         QDir().mkpath(mirror);
         const QString source = dir.isEmpty() ? sourceRoot : sourceRoot + u"/"_s + dir;
-        for (const QFileInfo &file : QDir(source).entryInfoList({u"*.qml"_s}, QDir::Files))
+        for (const QFileInfo &file :
+             QDir(source).entryInfoList({u"*.qml"_s, u"*.js"_s}, QDir::Files))
             QFile::link(file.absoluteFilePath(), mirror + u"/"_s + file.fileName());
         QFile qmldir(mirror + u"/qmldir"_s);
         if (!qmldir.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -72,9 +73,10 @@ bool QmlHotReload::requested()
     return qEnvironmentVariableIsSet("MARS_UI_QML_DIR");
 }
 
-QmlHotReload::QmlHotReload(QQmlApplicationEngine *engine, QObject *parent)
+QmlHotReload::QmlHotReload(QQmlApplicationEngine *engine, const QString &root, QObject *parent)
     : QObject(parent)
     , m_engine(engine)
+    , m_rootType(root)
     , m_sourceRoot(QDir(qEnvironmentVariable("MARS_UI_QML_DIR")).absolutePath())
 {
     m_mirror = mirrorModule(m_sourceRoot);
@@ -100,7 +102,7 @@ QmlHotReload::~QmlHotReload()
 bool QmlHotReload::start()
 {
     watchTree();
-    QQmlComponent component(m_engine, u"Mars", u"Main");
+    QQmlComponent component(m_engine, u"Mars", m_rootType);
     m_root = component.create();
     if (!m_root)
         log(u"qml error: %1"_s.arg(component.errorString()));
@@ -115,7 +117,7 @@ void QmlHotReload::watchTree()
     paths.append(m_sourceRoot);
     while (it.hasNext()) {
         const QString path = it.next();
-        if (it.fileInfo().isDir() || path.endsWith(u".qml"))
+        if (it.fileInfo().isDir() || path.endsWith(u".qml") || path.endsWith(u".js"))
             paths.append(path);
     }
     const QStringList missing = m_watcher.addPaths(paths);
@@ -126,7 +128,7 @@ void QmlHotReload::reload()
 {
     watchTree();
     m_engine->clearComponentCache();
-    QQmlComponent component(m_engine, u"Mars", u"Main");
+    QQmlComponent component(m_engine, u"Mars", m_rootType);
     QObject *fresh = component.create();
     if (!fresh) {
         log(u"qml error: reload after %1 failed, keeping the running UI\n%2"_s.arg(
