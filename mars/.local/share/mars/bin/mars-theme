@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mars-theme: render the chosen scheme (theme/schemes/*.toml over theme/base.toml) into every
 app's color file. The choice is per machine, in ~/.config/mars/settings.toml ([theme] scheme,
-accent; [wallpaper] file; [fonts.text] and [fonts.code] id, family; [browser] follow_theme, translucent, sites; [browser.site] <site>;
+accent; [wallpaper] file; [fonts] size; [fonts.text] and [fonts.code] id, family; [browser] follow_theme, translucent, sites; [browser.site] <site>;
 [terminal] prompt; [corners] each radius),
 written by the Settings app (or MARS_THEME_SETTINGS, the file of a choice the Settings app is
 trying before it is saved).
@@ -12,8 +12,8 @@ learn: Look: Recolour every app after editing a scheme or template
   mars-theme check     validate the scheme + templates, write nothing
 Also:
   mars-theme render    render only (setup.sh uses this; it restarts apps itself)
-  mars-theme gsettings     set GTK's interface fonts and theme (adw-gtk3, dark or light by the
-                       scheme) to the chosen ones (setup.sh uses this)
+  mars-theme gsettings     set GTK's interface fonts, text size and theme (adw-gtk3, dark or
+                       light by the scheme) to the chosen ones (setup.sh uses this)
   mars-theme restyle-zen   have a running Zen load its sheet again (setup.sh, after render)
 
 Template placeholders (in theme/templates/*):
@@ -47,6 +47,12 @@ next window) and VS Code's workbench.css.
 Needs an app restart or reload for a new family: VS Code ("Developer: Reload Window"), Zen
 (its page default fonts follow fontconfig at start), and any app that read fontconfig at its own
 start (Qt/GTK apps keep their font list until restarted).
+
+Text size ([fonts] size, a factor) reaches apps through one key, gsettings
+org.gnome.desktop.interface text-scaling-factor, which GTK 3 and 4 apps (and Flatpak ones, through
+the settings portal) follow at once. The font sizes stay as they are: GTK multiplies them by the
+factor. Ghostty scales its font-size by it on its next window or resize; Zen, Chromium and
+Electron apps grow as whole windows. Qt apps don't follow it (Mars sets no Qt font).
 """
 
 import colorsys
@@ -94,6 +100,8 @@ OUTPUT_OVERRIDES = {
     "fontconfig-fonts.conf": HOME / ".config/fontconfig/conf.d/50-mars-fonts.conf",
     # the Settings app's icon (Icon=com.marslinux.settings), the cog glyph in the scheme's text colour
     "settings-icon.svg": HOME / ".local/share/icons/hicolor/scalable/apps/com.marslinux.settings.svg",
+    # the Files app's icon (Icon=com.marslinux.files), the folder glyph likewise
+    "files-icon.svg": HOME / ".local/share/icons/hicolor/scalable/apps/com.marslinux.files.svg",
 }
 # VS Code redraws as soon as its theme file changes, and its loader then fetches
 # workbench.css again: so the theme file goes last, once the stylesheet is already new.
@@ -161,6 +169,24 @@ def font_family(settings: dict, kind: str, default: str) -> str:
     return family
 
 
+TEXT_SIZE_STOPS = (0.9, 1.0, 1.15, 1.3, 1.5)
+
+
+def text_stop(size: object) -> float | None:
+    if isinstance(size, bool) or not isinstance(size, (int, float)):
+        return None
+    return next((stop for stop in TEXT_SIZE_STOPS if math.isclose(stop, size)), None)
+
+
+def text_scale(settings: dict) -> float | None:
+    """[fonts] size when it is one of the stops core offers, 1 for any other value, and None
+    when there is no [fonts] size (core writes none at 1)."""
+    fonts = settings.get("fonts", {})
+    if "size" not in fonts:
+        return None
+    return text_stop(fonts["size"]) or 1.0
+
+
 def zsh_prompt(settings: dict) -> str:
     offered = json.loads((THEME_SRC / "prompts/prompts.json").read_text())
     picked = settings.get("terminal", {}).get("prompt")
@@ -200,6 +226,7 @@ def chosen() -> dict:
         "browser_site": browser.get("site", {}),
         "font_text": font_family(settings, "text", "Geist"),
         "font_code": font_family(settings, "code", "GeistMono Nerd Font"),
+        "text_scale": text_scale(settings),
         "zsh_prompt": zsh_prompt(settings),
         "corners": corners(settings),
         "base": base,
@@ -430,11 +457,21 @@ def running(name: str) -> bool:
     return subprocess.run(["pgrep", "-x", name], stdout=subprocess.DEVNULL).returncode == 0
 
 
+HYPRSKELETON_RECOLOUR = f"""
+for _, p in pairs(hl.get_loaded_plugins()) do
+    if p.name == "mars-hyprskeleton" then
+        local t = dofile([[{OUT_DIR / "hypr.lua"}]])
+        hl.config({{ plugin = {{ mars_hyprskeleton = {{ bg = t.bg, fg = t.fg }} }} }})
+    end
+end
+"""
+
+
 def recolour_hyprland() -> bool:
     """Run hypr/looknfeel.lua again, which reads the colours: every window is recoloured at
     once. (`hyprctl reload` would too, but it also re-applies the monitors, and the screens
     can blink.)"""
-    out = subprocess.run(["hyprctl", "eval", f"dofile([[{HYPR_LOOK}]])"],
+    out = subprocess.run(["hyprctl", "eval", f"dofile([[{HYPR_LOOK}]]) {HYPRSKELETON_RECOLOUR}"],
                          capture_output=True, text=True)
     if out.returncode != 0 or out.stdout.startswith("error"):
         print(f"mars-theme: Hyprland kept its colours: {(out.stdout or out.stderr).strip()}",
@@ -523,6 +560,28 @@ def set_gsettings_fonts() -> list[str]:
     return done
 
 
+def set_gsettings_text_scale() -> list[str]:
+    """GTK's text-scaling-factor to the chosen Text size, only when it differs. With no
+    [fonts] size, a factor set elsewhere stays; one of Mars's own stops goes back to 1."""
+    wanted = chosen()["text_scale"]
+    current = gsettings_get("text-scaling-factor")
+    if current is None:
+        return []
+    try:
+        now = float(current)
+    except ValueError:
+        now = None
+    if wanted is None:
+        if now is None or text_stop(now) in (None, 1.0):
+            return []
+        wanted = 1.0
+    elif now is not None and math.isclose(now, wanted):
+        return []
+    ok = subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor",
+                         str(wanted)]).returncode == 0
+    return ["text-scaling-factor"] if ok else []
+
+
 def set_gsettings_gtk_theme() -> list[str]:
     """GTK 3 apps look through adw-gtk3, which reads the colours gtk3.css names; its dark
     variant is chosen when the scheme's page colour is dark."""
@@ -537,16 +596,16 @@ def set_gsettings_gtk_theme() -> list[str]:
 
 
 def set_gsettings() -> list[str]:
-    return set_gsettings_fonts() + set_gsettings_gtk_theme()
+    return set_gsettings_fonts() + set_gsettings_text_scale() + set_gsettings_gtk_theme()
 
 
 def refresh_icon_cache(changed: set[Path]) -> None:
     """GTK and Qt trust an icon-theme.cache while it is newer than the theme's own folder, and
     a new icon deeper down leaves that folder's time alone: so a cache that's there is rebuilt.
     None is made where there was none, or every later icon put there by hand would go unseen."""
-    icon = OUTPUT_OVERRIDES["settings-icon.svg"]
-    theme = icon.parents[2]
-    if icon in changed and (theme / "icon-theme.cache").exists():
+    icons = {OUTPUT_OVERRIDES["settings-icon.svg"], OUTPUT_OVERRIDES["files-icon.svg"]}
+    theme = OUTPUT_OVERRIDES["settings-icon.svg"].parents[2]
+    if icons & changed and (theme / "icon-theme.cache").exists():
         subprocess.run(["gtk-update-icon-cache", "-q", "-t", "-f", str(theme)], check=False)
 
 
