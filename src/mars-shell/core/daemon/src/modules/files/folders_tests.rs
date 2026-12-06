@@ -13,6 +13,7 @@ use super::Done;
 use super::filter::{FilterName, RowFilter};
 use super::folder_read::FolderRead;
 use super::folders::{self, FolderView, Folders, PlaceFacts, Publishing};
+use super::left_folders::FORGOTTEN_AFTER;
 use super::listing::{Contents, Entry, Listing};
 use super::memory::Memory;
 use super::mime::{Kind as FileKind, MimeDb};
@@ -796,4 +797,50 @@ async fn a_folder_passed_through_quickly_is_never_read() {
         opened_when_settled.is_ok(),
         "a folder followed alone is read at once"
     );
+}
+
+async fn read_then_left(shown: &mut Shown, jobs: &mut JoinSet<Done>, folder: &Path) -> Value {
+    shown
+        .folders
+        .open_view(BIG, named_view(folder), jobs, &shown.mime);
+    land(shown, jobs).await;
+    shown.folders.close(BIG);
+    shown.hub.get(BIG).unwrap()
+}
+
+#[tokio::test]
+async fn a_folder_gone_back_to_shows_its_rows_before_it_is_read_again() {
+    let scratch = Scratch::new("back");
+    let big = many_files(&scratch, "Big");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    let whole = read_then_left(&mut shown, &mut jobs, &big).await;
+
+    shown
+        .folders
+        .open_view(FRESH, named_view(&big), &mut jobs, &shown.mime);
+    shown.publish(|folders, with| folders.publish_folder(&big, with));
+    assert_eq!(shown.hub.get(FRESH).unwrap(), whole);
+    land(&mut shown, &mut jobs).await;
+    assert_eq!(shown.hub.get(FRESH).unwrap(), whole);
+}
+
+#[tokio::test]
+async fn a_left_folder_is_forgotten_after_a_while() {
+    let scratch = Scratch::new("forgotten");
+    let big = many_files(&scratch, "Big");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    read_then_left(&mut shown, &mut jobs, &big).await;
+    let forget_at = shown.folders.forget_left_at().expect("the folder is kept");
+    assert!(forget_at >= tokio::time::Instant::now() + FORGOTTEN_AFTER - Duration::from_secs(5));
+
+    shown.folders.forget_left_before(forget_at);
+    assert!(shown.folders.forget_left_at().is_none());
+    shown
+        .folders
+        .open_view(FRESH, named_view(&big), &mut jobs, &shown.mime);
+    assert!(land_next(&mut shown, &mut jobs).await);
+    let first_rows = shown.hub.get(FRESH).unwrap().as_array().unwrap().len();
+    assert!(first_rows < STREAMED_ENTRIES, "{first_rows} rows first");
 }
