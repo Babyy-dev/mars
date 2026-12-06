@@ -50,9 +50,9 @@ QtObject {
             overview.choose(nums[at], "")
             return
         }
-        const labelled = overview.model.workspaces.find(w => event.text !== "" && w.label === event.text)
-        if (labelled)
-            overview.choose(labelled.num, "")
+        const keyed = overview.model.workspaces.find(w => event.text !== "" && w.key === event.text)
+        if (keyed)
+            overview.choose(keyed.num, "")
         else if (event.text === "")
             event.accepted = false
     }
