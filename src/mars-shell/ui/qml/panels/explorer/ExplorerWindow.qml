@@ -16,7 +16,8 @@ AppWindow {
     readonly property bool dropRefused: drops.refuses(dropAction, dropInto)
     property var shownDrive: null
     property string driveNote: ""
-    readonly property bool keysTaken: confirmDialog.isOpen || clashQuestion.isOpen || passwordQuestion.isOpen || fileBrowser.menu.open
+    readonly property bool keysTaken: confirmDialog.isOpen || clashQuestion.isOpen || passwordQuestion.isOpen || renameMany.isOpen
+                                      || fileBrowser.menu.open
     readonly property bool typing: fileBrowser.Window.activeFocusItem instanceof TextInput
 
     function status(): string {
@@ -109,6 +110,7 @@ AppWindow {
         entersArchives: true
         windowToken: explorerWindow.token
         renamesPacked: (path, name, answered) => Core.call("fileops.rename", { path: path, name: name, window: explorerWindow.token }, answered)
+        renamesMany: paths => renameMany.ask(paths)
         trashes: paths => explorerWindow.trashOrPurge(paths)
         anchors.fill: parent
         focus: true
@@ -211,6 +213,12 @@ AppWindow {
         id: passwordQuestion
         window: explorerWindow.token
         app: explorerWindow.app
+        browser: fileBrowser
+    }
+
+    RenameMany {
+        id: renameMany
+        window: explorerWindow.token
         browser: fileBrowser
     }
 

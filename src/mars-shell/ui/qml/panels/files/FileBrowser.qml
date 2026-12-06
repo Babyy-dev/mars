@@ -33,6 +33,7 @@ FocusScope {
         file: quickLookItem.showing ? quickLookItem.file : fileBrowser.chosenFiles.length === 1 ? fileBrowser.chosenFiles[0] : null
         wanted: quickLookItem.showing || fileBrowser.previewShown || fileBrowser.inColumns
         packed: fileBrowser.inArchive
+        whole: quickLookItem.showing
     }
     readonly property bool pickable: chosen.length > 0 && chosenFiles.length === chosen.length && chosenFiles.every(row => row.matches)
     readonly property bool searching: query !== ""
@@ -53,6 +54,8 @@ FocusScope {
     readonly property string searchPlaceName: placeName(searchRoot)
     readonly property bool canChange: folder !== "" && (inArchive ? archiveWritable : place.data.writable ?? false)
     readonly property bool canRename: chosen.length === 1 && !searching && canChange
+    readonly property bool canRenameMany: renamesMany !== null && chosen.length > 1 && !inArchive && !elsewhere
+                                          && (folder === "" || searching || canChange)
     property bool entersArchives: false
     readonly property var archive: folder !== "" ? place.data.archive ?? null : null
     readonly property bool inArchive: archive !== null
@@ -101,6 +104,7 @@ FocusScope {
     property string revealing: ""
     property string windowToken: ""
     property var renamesPacked: null
+    property var renamesMany: null
     property var trashes: paths => fileBrowser.trashPaths(paths)
     readonly property string placesMode: mode === "folder" ? "folder" : mode.startsWith("save") ? "save" : "open"
 
@@ -108,10 +112,11 @@ FocusScope {
     function goTo(path: string): void {
         if (path === folder && !elsewhere)
             return
+        const keptView = view === "columns" ? view : ""
         renameAt("")
         elsewhere = null
         folder = path
-        chosenView = view === "columns" ? view : ""
+        chosenView = keptView
         clearSearch()
         choice.clear()
         notice = ""
@@ -281,8 +286,14 @@ FocusScope {
         })
     }
     function startRename(): void {
-        if (canRename)
+        if (canRenameMany)
+            renamesMany(inWindowOrder(chosen))
+        else if (canRename)
             renameAt(chosen[0])
+    }
+    function inWindowOrder(paths: list<string>): list<string> {
+        const places = new Map(paths.map(path => [path, rows?.indexOf(rowId(path)) ?? -1]))
+        return Array.from(paths).sort((first, second) => places.get(first) - places.get(second))
     }
     function renameAt(path: string): void {
         renameEdit.save(true)
@@ -411,7 +422,7 @@ FocusScope {
             id: side
             browser: fileBrowser
             sections: fileBrowser.sections
-            width: Tokens.pickerSide
+            width: sideEdge.paneWidth
             height: parent.height
         }
         Hairline { vertical: true; height: parent.height }
@@ -450,6 +461,16 @@ FocusScope {
         }
     }
 
+    PaneEdge {
+        id: sideEdge
+        name: "files.side"
+        standard: Tokens.pickerSide
+        least: Tokens.pickerSideLeast
+        most: Tokens.pickerSideMost
+        room: fileBrowser.width - Tokens.pickerListLeast
+        x: side.width - width / 2
+        height: parent.height
+    }
     PathJump { id: pathJump; browser: fileBrowser; anchors.fill: parent }
     FileMenu { id: fileMenuItem; browser: fileBrowser }
     QuickLook {

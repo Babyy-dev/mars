@@ -96,10 +96,23 @@ Item {
     }
     function changing(file: var, files: list<var>): list<var> {
         if (picking)
-            return [renameEntry()].concat(file.kind === "folder" ? [pinEntry(file.path)] : [], browser.canChange ? [newFolderEntry()] : [])
-        if (!browsing || !editing)
+            return [renameEntry()].concat(pinning(file, files), browser.canChange ? [newFolderEntry()] : [])
+        if (!browsing)
             return []
-        return [renameEntry(), [keyed("Move to Trash", "trash"), () => verbs.trash(pathsOf(files)), leaving()]]
+        const pin = packed ? [] : pinning(file, files)
+        return editing ? [renameEntry()].concat(pin, [[keyed("Move to Trash", "trash"), () => verbs.trash(pathsOf(files)), leaving()]]) : pin
+    }
+    function pinning(file: var, files: list<var>): list<var> {
+        return files.length === 1 && file.kind === "folder" ? [pinEntry(file.path)] : []
+    }
+    function crumbChoices(path: string): list<var> {
+        if (path === "" || packed && path.startsWith(browser.archive.path))
+            return []
+        if (!browsing)
+            return picking ? [pinEntry(path)] : []
+        return lined([[[keyed("Open in New Window", "newWindow"), () => browser.newWindowAsked(path)], copyPathEntry([path])],
+                      [pinEntry(path)],
+                      [propertiesEntry([path])]])
     }
     function removing(files: list<var>): list<var> {
         if (picking)
@@ -117,7 +130,12 @@ Item {
     }
 
     function newFolderEntry(): var { return [keyed("New folder", "newFolder"), () => browser.newFolder()] }
-    function renameEntry(): var { return [keyed("Rename", "rename"), () => browser.startRename(), allowed(browser.canRename)] }
+    function renameEntry(): var {
+        const count = browser.chosen.length
+        if (count > 1 && browser.renamesMany !== null)
+            return [keyed(`Rename ${Format.number(count)} Items…`, "rename"), () => browser.startRename(), allowed(browser.canRenameMany)]
+        return [keyed("Rename", "rename"), () => browser.startRename(), allowed(browser.canRename)]
+    }
     function pasteEntry(into: string): var { return [keyed("Paste", "paste"), () => verbs.paste(into), allowed(verbs.canPaste())] }
     function copyPathEntry(paths: list<string>): var {
         return [keyed("Copy Path", "copyPath"), () => verbs.copyPaths(paths), allowed(paths.length > 0 || browser.folder !== "")]

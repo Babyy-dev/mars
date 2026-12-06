@@ -48,6 +48,10 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   clicked column (`held`), a file goes to its column and is chosen. Up/Down move in the
   focused column (opening folders as they pass), Right enters the newest column, Left goes
   back. Double-click opens files only. `FolderView.key()` is how a view takes keys first.
+- Rows in every column drag. One in an earlier column lifts alone and isn't chosen
+  (`FileCarry.choosable`), so the columns stay as they are during the drag. A drop on an
+  earlier column's empty space goes into that column's folder; the deepest column's falls
+  through to the body's drop target, like the other views.
 - Rows are chosen by path (`chosen`), the keyboard cursor by index, both held by `RowChoice`
   (C++). A row chosen from outside the shown folder (Just now) is kept by `chooseRow`, so the
   preview and accept still see it. Delegates ask `isChosen(path)` (`RowChoice.has`, a hash;
@@ -72,7 +76,11 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   keys (Shift+arrows, Ctrl+A), replies and column steps set it at once (`RoundCheck.springs`).
 - Space (and the menu's Preview) opens `QuickLook`, a `Lightbox` over the output with the
   first chosen file large, its name, kind, size and dimensions; Space, Escape, a click or
-  focus moving to a window that isn't the shell's (`FocusAway`) closes it. It grows from the
+  focus moving to a window that isn't the shell's (`FocusAway`) closes it. A file with pixel
+  dimensions that doesn't play is shaped to them and takes up to `pickerQuickLookOfOutput` of
+  the output (`Lightbox.room`), never more than its own pixels; text, media and glyphs stay at
+  `pickerQuickLook`. The shape is kept until the next file's details arrive, so stepping with
+  ← and → doesn't fall back to the small square in between. It grows from the
   centre, not from the row: the picker is an ordinary window, and Wayland never tells a client
   where its window sits, so a row's place on the output can't be known. It reads `showing`,
   not `isOpen`, so the content stays put while it fades out. The preview pane stays; it shows
@@ -97,6 +105,16 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   (`details.animated`) play through `AnimatedImage` while on screen (`OnScreen.shown`).
 - A photo's EXIF (`details.photo`) adds Taken, Camera, Lens and Exposure to the pane's
   Information and to Properties, both from `Format.photoFacts`, so the two never differ.
+- Text: the preview column shows the first `pickerPeekLines` of the peek, like a thumbnail; Quick
+  Look (`FileLook.whole`) asks for up to 256 KiB and shows it as one selectable `ReadText` in a
+  `ScrollBox`, the case Qt's TextEdit draws large text for (only the blocks in view), with a
+  caption when the file goes on. TextEdit lays the whole text out on open: 256 KiB took
+  ~0.15 s, 512 KiB ~0.35 s (2026-11-28). Big text parts in a ListView scrolled blank on the
+  live desktop. Markdown (`peek.markdown`) comes from core as HTML and shows
+  through `ReadText.markdown` (its `pageStyle` sets spacing, headings and the code font); the
+  column clips it to `pickerPeekLines` lines' height, since `maximumLineCount` doesn't apply to
+  rich text. Links open through `spawn.open`, relative ones against the file's folder. No
+  syntax colours for code (the user's call).
 - Video and audio: `MediaLook` imports QtMultimedia and is made only by `FileShow`'s
   `Loader.setSource` (a url, not a type, so the module and FFmpeg load at the first media
   preview, never before). It is unloaded when the file changes, the pane hides, the window
@@ -173,8 +191,10 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   The picker keeps the values (`choiceValues`, from each row's `value` at `open()`) and every
   answer (open, save, save_many, folder) sends `choices: [[id, value]]` when the app gave any.
 - Search says where it looks: Search “Downloads”, Nothing in “Downloads” matches “x”. The
-  picker's whole Pinned section (header, rows, caption) is a bare `DropZone` that pins a dropped
-  folder and lights while a drag is over it; an empty Pinned shows one caption saying how. Names
+  whole Pinned section (header, rows, caption) is a bare `DropZone` that pins a dropped
+  folder and lights while a drag is over it; an empty Pinned shows one caption saying how. In
+  the explorer a pinned row takes the drop itself (a move into that folder), so there the header
+  and caption are what pin. Names
   in rows and the sidebar set `AlignLeft`, so a right-to-left name keeps the list's edge.
 - Save mode grows the card, not the window: the Glass's size switches between the save box and
   the browser, its springs (`fitFeel`: `FIT` out, `LEAVE` back) draw it held at the top centre,
@@ -213,7 +233,12 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   paste, trash with undo, Open with, Properties…) and the same function adds its entries, by
   view (Trash, other views, archive, folder). Every label and hint comes from one builder and
   the `keys` table; `Menu.keyed` makes a hinted choice. `hiddenEntry` and `keyed` also serve the
-  explorer's view menu.
+  explorer's view menu. A lone folder's menu offers Pin in both. `crumbChoices(path)` is a path
+  bar crumb's menu (Open in New Window, Copy Path, Pin, Properties; Pin alone in the picker;
+  nothing for a crumb inside an archive or one with no path). A crumb with a menu also lifts as
+  its folder (`FileCarry`, never chosen) and, unless it is the current folder, takes drops. A
+  right-click on the preview pane is the chosen files' menu; its `MouseArea` keeps presses from
+  the body's, which would clear the choice.
 - Tab walks sidebar (`PlacesSide` is a `RowGroup`), path bar (Up, crumbs, view buttons, New
   folder, search), list (`BrowserBody`, the default), footer; Shift+Tab out of the list or the
   sidebar leaves it whole. The Menu key and Shift+F10 open the file menu at the cursor row
@@ -250,7 +275,7 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   Trash). Both confirms focus Cancel and draw the action red.
 - Changes the explorer makes its own way come in as functions the picker leaves at their
   defaults: `trashes(paths)` (`fileops.trash` via `trashPaths`; the explorer purges in its
-  Trash view) and `renamesPacked(path, name, answered)` (inside archives, which only the
+  Trash view), `renamesMany(paths)` and `renamesPacked(path, name, answered)` (inside archives, which only the
   explorer enters). Delete and rename call them, never a verb name.
 
 ## Zoom
@@ -270,6 +295,9 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 - Inside, `files.place.archive` is set (`inArchive`), `writable` is false (so `canChange` is),
   rename and trash refuse, folder rows take no drops, and rows drag with Copy only (a copy out
   becomes an extract job in core). The path bar gives the archive's crumb the archive glyph.
+- With 2+ chosen, `startRename` (F2, the menu's "Rename N Items…") hands the paths, in the
+  window's order, to `renamesMany` while `canRenameMany` (explorer/CONTEXT.md, "Rename many");
+  the picker leaves `renamesMany` null.
 - Rename (`startRename`, F2) works only while `canRename` (one chosen row, not searching, a
   folder that can change); menus disable Rename on the same flag. A new folder from core's
   reply is chosen, scrolled to once listed (`revealing`), and its row opens the inline name

@@ -152,7 +152,7 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   `apps_stamp` differs from the stamp of the list held (first use, or the installed apps
   changed: core rereads `.desktop` files when an `applications` folder's mtime moves). Nothing
   is fetched while no menu opens.
-- Rename is offered only while `browser.canRename`; Paste only while the folder can change
+- Rename is offered only while `browser.canRename` ("Rename N Items…" while `canRenameMany`); Paste only while the folder can change
   and the clipboard holds files; Cut and Move to Trash are off in a folder that can't change
   (Recents and search rows, whose folders vary, keep them).
 
@@ -241,3 +241,34 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   never offered for deletion. Two questions at once queue in `ConfirmDialog`.
 - `FileDrops` offers no Move to Trash for a listed trash, anything inside one, or a folder
   holding one (`trash.summary/all` `trashes`, via `TrashPlace.trashes`).
+
+## Rename many
+
+- 2+ chosen and Rename (menu, F2) opens `RenameMany`, a `WindowDialog`, through the browser's
+  `renamesMany`. It is offered where Cut is (`canRenameMany`): a folder that can change,
+  Recents, search; not inside archives or in the Trash view. The paths come in the window's
+  order, which is the order numbers count in.
+- Core works out every new name (INTERFACE `files.renaming`). The dialog follows
+  `files.renaming/ID` and `files.renaming_state/ID` only while shown, to the end of its leave so
+  the card doesn't empty as it fades (ID: window token, `-rename-`, the opening's count) and sends `files.renaming_set` `renameSettleMs` after the last
+  change. The client subscribes on the next tick, so the call at open can reach core first; core
+  keeps the rule and starts on it when the topics are followed. `Topic.ready` notifies on every
+  change, so nothing may send from its change handler (that looped once, thousands a second).
+- The field's `pieces` are the rule's pieces as sent (a pill's entry holds the contract's keys and
+  defaults, from `freshPiece` only, which an emptied number box falls back to; empty runs are
+  dropped). `hidden` is the window's show-hidden setting.
+- Rename waits for a ready state for the rule last sent, with no bad row, error or cap and
+  something changing, and no refusal in the footer: a refused `renaming_set` leaves the last
+  rule's preview up, so it would rename by a rule nobody saw. `fileops.rename_many` sends the
+  preview id and the `revision` of the state on screen, so core runs exactly the names shown,
+  and the window token, so Ctrl+Z undoes the whole batch.
+- Enter while a preview is still owed (the settle wait or an unanswered send) sends it at once
+  and runs when it settles (`runWhenShown`), unless it then shows a bad row; any further edit
+  drops the wish. Dropping Enter until the preview caught up made people press it twice. Its start clears the choice (those paths are
+  gone) and closes the dialog; a refusal stays in the footer line until the next change is
+  answered. The button counts what the ready preview changes, so typing doesn't flip its label.
+- A pill opens the dialog's `pieceMenu`: a `Menu` whose `overChoices` are the piece's settings
+  (`PieceSettings`) and whose one choice is Remove. The date's "Looks like" is a second Menu over
+  it; it is first opened after the piece menu, so it stacks on top. The popover shows a copy of
+  the piece (`pieceShown`), so Remove doesn't swap its contents while it fades. Escape closes the
+  top menu, then the dialog. Enter in a settings field puts the popover away.
