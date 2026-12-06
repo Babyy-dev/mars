@@ -8,6 +8,10 @@ SocketGroup=wheel
 SocketMode=0660
 DirectoryMode=0755
 Accept=yes
+# Four requests in any 10 s: each one generates locales for seconds, and a person changes the
+# language now and then. One past the limit waits in the backlog, inside core's 90 s wait.
+PollLimitIntervalSec=10s
+PollLimitBurst=4
 MaxConnections=1
 
 [Install]

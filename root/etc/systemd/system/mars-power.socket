@@ -8,6 +8,12 @@ SocketGroup=wheel
 SocketMode=0660
 DirectoryMode=0755
 Accept=yes
+# Twenty requests in any 2 s, shared by every wheel process: one change writes a few files
+# (mode, charge start and end), so the power panel never meets it, while a runaway or hostile
+# client can't keep root busy. A request past it waits in the backlog until the window ends,
+# well inside core's 5 s wait for an answer.
+PollLimitIntervalSec=2s
+PollLimitBurst=20
 MaxConnections=4
 
 [Install]
