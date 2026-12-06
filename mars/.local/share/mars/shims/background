@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds not started from a terminal take turns, two at a time: a third waits for one to end,
 # up to 10 minutes, then runs anyway. A build typed at a terminal, one inside another build
-# (setup.sh's are) and makepkg (it only wraps other builds) neither wait nor count.
+# (setup.sh's are) and makepkg (it only wraps other builds) neither wait nor count. cargo test
+# and bench hold a turn only while they compile (a --no-run pass first), not while tests run.
 tool=${0##*/}
 here=$(cd "${0%/*}" && pwd -P)
 IFS=: read -ra dirs <<<"$PATH"
@@ -39,19 +40,44 @@ builds() {
   esac
 }
 
-# The turn is a lock held by a detached tail that ends with this process, so the tool keeps
-# this pid and nothing it starts (an sccache server) can keep the lock.
+compiles_then_runs() {
+  [[ $tool == cargo ]] || return
+  local word runs=
+  for word; do
+    case $word in
+      test | t | bench) runs=1 ;;
+      --no-run) return 1 ;;
+      --) break ;;
+    esac
+  done
+  [[ $runs ]]
+}
+
+compile_only() {
+  local before=() after=() word split=
+  for word; do
+    [[ $word == -- ]] && split=1
+    if [[ $split ]]; then after+=("$word"); else before+=("$word"); fi
+  done
+  take_turn
+  exec systemd-run --user --scope --quiet --collect --slice=background.slice -- \
+    "$tool" "${before[@]}" --no-run "${after[@]}" </dev/null &>/dev/null
+}
+
+# The turn is a lock held by a detached tail that ends with the process that took it, so the
+# tool keeps that pid and nothing it starts (an sccache server) can keep the lock.
 hold_until_exit() {
   local fd
   for fd in /proc/$BASHPID/fd/*; do
     fd=${fd##*/}
     ((fd > 2 && fd != held)) && eval "exec $fd>&-"
   done
-  exec setsid tail --pid=$$ -s 0.5 -f /dev/null </dev/null &>/dev/null
+  exec setsid tail --pid=$owner -s 0.5 -f /dev/null </dev/null &>/dev/null
 }
 
 take_turn() {
   local turns=$runtime/mars-builds give_up=$((SECONDS + 600)) told= turn
+  owner=$BASHPID
   mkdir -p "$turns" 2>/dev/null || return
   while ((SECONDS < give_up)); do
     for turn in 1 2; do
@@ -71,6 +97,10 @@ take_turn() {
 }
 
 if [[ ! -t 0 ]] && builds "$@"; then
-  take_turn
+  if compiles_then_runs "$@"; then
+    (compile_only "$@")
+  else
+    take_turn
+  fi
 fi
 exec systemd-run --user --scope --quiet --collect --slice=background.slice -- "$tool" "$@"
