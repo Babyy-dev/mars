@@ -9,8 +9,8 @@ FocusScope {
     readonly property bool columns: browser.inColumns
     readonly property bool grid: browser.view === "grid" && !columns
     readonly property bool justNow: browser.justNowShown && browser.placesMode === "open" && browser.folder !== "" && !browser.searching && !columns
-    readonly property bool paneFits: width - Tokens.pickerPreview - 1 >= Tokens.pickerListLeast
-    readonly property real paneWidth: browser.previewShown && !columns && paneFits ? Tokens.pickerPreview : 0
+    readonly property bool paneFits: width - Tokens.pickerPreviewLeast - 1 >= Tokens.pickerListLeast
+    readonly property real paneWidth: browser.previewShown && !columns && paneFits ? previewEdge.paneWidth : 0
 
     function reveal(index: int): void { (shown.item as FolderView)?.reveal(index) }
     function moves(event: KeyEvent): bool {
@@ -88,6 +88,18 @@ FocusScope {
         height: body.height
         visible: body.paneWidth > 0
         browser: body.browser
+    }
+    PaneEdge {
+        id: previewEdge
+        name: "files.preview"
+        standard: Tokens.pickerPreview
+        least: Tokens.pickerPreviewLeast
+        most: Tokens.pickerPreviewWidest
+        room: body.width - Tokens.pickerListLeast - 1
+        growsLeft: true
+        x: listSide.width - width / 2
+        height: body.height
+        visible: body.paneWidth > 0
     }
 
     Component { id: listView; FolderList { browser: body.browser } }

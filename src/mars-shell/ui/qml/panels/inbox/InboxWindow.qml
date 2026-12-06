@@ -267,7 +267,7 @@ AppWindow {
         InboxSide {
             id: side
             host: inbox
-            width: Tokens.inboxSide
+            width: sideEdge.paneWidth
             height: parent.height
         }
 
@@ -278,6 +278,16 @@ AppWindow {
             viewerHost: keys
             x: side.width
             width: parent.width - x
+            height: parent.height
+        }
+        PaneEdge {
+            id: sideEdge
+            name: "inbox.side"
+            standard: Tokens.inboxSide
+            least: Tokens.inboxSideLeast
+            most: Tokens.inboxSideMost
+            room: parent.width - Tokens.inboxPaneLeast
+            x: side.width - width / 2
             height: parent.height
         }
 
