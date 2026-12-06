@@ -58,10 +58,10 @@ const FROSTED: Look = Look {
     rim: false,
 };
 const CLEAR: Look = Look {
-    focused: 68,
-    others: 58,
-    blur: 18,
-    darken: 50,
+    focused: 78,
+    others: 70,
+    blur: 50,
+    darken: 55,
     bend: 100,
     rim: true,
 };
@@ -360,7 +360,7 @@ mod tests {
         assert_eq!(ground(FROSTED.focused, true), 85);
         assert_eq!(ground(FROSTED.focused, false), 85);
         assert_eq!(ground(100, true), 100);
-        assert_eq!(ground(CLEAR.focused, true), 10);
+        assert_eq!(ground(CLEAR.focused, true), 31);
         assert_eq!(ground(CLEAR.focused, false), 45);
         let published =
             Look::in_effect(&WindowsSetting::default()).published(&WindowsSetting::default(), true);
@@ -373,8 +373,8 @@ mod tests {
         assert_eq!(panel_edge(CLEAR.focused), 100);
         assert_eq!(panel_edge(85), 100);
         assert_eq!(panel_edge(MOST_GROUND), 100);
-        assert_eq!(panel_edge(LEAST_GROUND_WITH_BEND), 36);
-        assert_eq!(panel_edge(36), 50);
+        assert_eq!(panel_edge(LEAST_GROUND_WITH_BEND), 24);
+        assert_eq!(panel_edge(56), 50);
     }
 
     #[test]

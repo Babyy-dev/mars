@@ -1,6 +1,7 @@
 mod glass;
 mod named_app;
 mod panel_look;
+mod terminal_glass;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,9 @@ impl Module for Windows {
             let chosen =
                 tokio::task::spawn_blocking(move || saved.in_effect_or_default().windows).await?;
             let mut windows = Choices { files, chosen };
+            if ctx.acting().is_ok() {
+                windows.terminal_follows().await;
+            }
             windows.publish(&ctx).await;
             windows.edge_caught_up().await;
             loop {
@@ -227,7 +231,14 @@ impl Choices {
                 .map_err(|error| CmdError::new("internal", error.to_string()))?
                 .map_err(|error| CmdError::new("failed", error.to_string()))?;
         self.chosen = settings.windows;
+        self.terminal_follows().await;
         choices_run_again().await
+    }
+
+    async fn terminal_follows(&self) {
+        if let Err(error) = terminal_glass::ghostty_follows(&self.chosen).await {
+            log::warn!("windows: writing the terminal's glass: {error}");
+        }
     }
 
     async fn edge_caught_up(&mut self) {

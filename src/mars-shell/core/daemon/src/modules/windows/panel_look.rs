@@ -221,10 +221,10 @@ mod tests {
 
     fn clear_windows() -> Look {
         Look {
-            focused: 68,
-            others: 58,
-            blur: 18,
-            darken: 50,
+            focused: 78,
+            others: 70,
+            blur: 50,
+            darken: 55,
             bend: 100,
             rim: true,
         }
@@ -258,8 +258,8 @@ mod tests {
         assert_eq!(
             with_bend,
             PanelLook {
-                ground: 10,
-                darken: 50,
+                ground: 31,
+                darken: 55,
                 bend: 100,
                 rim: true
             }
@@ -329,7 +329,7 @@ mod tests {
         let mut expected = vec![(PANEL_GLASS, Entry::Text("clear".into()))];
         expected.extend(CLEAR.entries());
         assert_eq!(asked, expected);
-        assert!(asked.contains(&(PANEL_EDGE, Entry::Integer(36))));
+        assert!(asked.contains(&(PANEL_EDGE, Entry::Integer(24))));
         let asked = entries(
             &json!({"panel_glass": "follow"}),
             &saved,
@@ -420,13 +420,13 @@ mod tests {
         assert_eq!(edge_out_of_step(&saved, true), None);
         saved.panel_glass = Some(CUSTOM.into());
         saved.panel_ground = Some(10);
-        assert_eq!(edge_out_of_step(&saved, true), Some(36));
-        saved.panel_edge = Some(36);
+        assert_eq!(edge_out_of_step(&saved, true), Some(24));
+        saved.panel_edge = Some(24);
         assert_eq!(edge_out_of_step(&saved, true), None);
         let floor_without_lens = glass::panel_edge(glass::least_ground(false));
         assert_eq!(edge_out_of_step(&saved, false), Some(floor_without_lens));
         saved.panel_edge = None;
-        assert_eq!(edge_out_of_step(&saved, true), Some(36));
+        assert_eq!(edge_out_of_step(&saved, true), Some(24));
     }
 
     #[test]
