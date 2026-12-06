@@ -1,0 +1,10 @@
+NAME="Mars"
+PRETTY_NAME="Mars"
+ID=mars
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;244;122;77"
+HOME_URL="https://github.com/marsian83/dotfiles"
+SUPPORT_URL="https://github.com/marsian83/dotfiles/issues"
+BUG_REPORT_URL="https://github.com/marsian83/dotfiles/issues"
+LOGO=mars-logo
