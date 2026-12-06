@@ -470,3 +470,9 @@ disabled. `savedScene` is the "Saved" side, clipped at the divider. `WallpaperPi
   never makes hundreds of rows. A time zone or network time change may bring the password ask;
   a language change makes missing locales (seconds each), then brings the password ask, while
   its row stays busy.
+- Firewall (`system/FirewallPage.qml`, core `firewall`, INTERFACE 3.25d): turning off or
+  unblocking may bring the password ask; a refusal shows core's line and the switch goes back.
+  While `changing` names keys, both switches wait and the named ones spin, whoever sent the
+  change; Block all waits too while the firewall is off. A row's sub line carries core's
+  `place` ("On the hotspot"). The allowances are read-only, `faded` while the firewall is off
+  or Block all is on.
