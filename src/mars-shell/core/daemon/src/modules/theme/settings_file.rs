@@ -8,6 +8,7 @@ use rustix::fs::{FlockOperation, Mode, OFlags};
 use thiserror::Error;
 use toml_edit::{DocumentMut, Item, Table, TomlError};
 
+use crate::modules::fonts::text_size::TextSize;
 use crate::util::xdg;
 
 const FILE_NAME: &str = "settings.toml";
@@ -33,7 +34,8 @@ pub(in crate::modules) const PERFORMANCE_ON_BATTERY: &str = "performance_on_batt
 pub(in crate::modules) const UPSCALE: &str = "upscale";
 pub(in crate::modules) const RENDER_SCALE: &str = "render_scale";
 pub(in crate::modules) const OVERLAY: &str = "overlay";
-const FONTS: &str = "fonts";
+pub(in crate::modules) const FONTS: &str = "fonts";
+pub(in crate::modules) const FONT_SIZE: &str = "size";
 const TEXT_FONT: &str = "text";
 const CODE_FONT: &str = "code";
 pub(in crate::modules) const TEXT_FONT_TABLE: &str = "fonts.text";
@@ -73,6 +75,14 @@ const FILE_MANAGER: &str = "file_manager";
 pub(in crate::modules) const TERMINAL: &str = "terminal";
 pub(in crate::modules) const PROMPT: &str = "prompt";
 pub(in crate::modules) const CORNERS: &str = "corners";
+pub(in crate::modules) const BAR: &str = "bar";
+pub(in crate::modules) const BAR_BACKGROUND: &str = "background";
+pub(in crate::modules) const BAR_NUMBERING: &str = "numbering";
+pub(in crate::modules) const BAR_ZERO_ICON: &str = "zero_icon";
+pub(in crate::modules) const BAR_WORKSPACES: &str = "workspaces";
+pub(in crate::modules) const BAR_LOGO: &str = "logo";
+pub(in crate::modules) const BAR_START: &str = "start";
+pub(in crate::modules) const BAR_END: &str = "end";
 pub(in crate::modules) const POINTER: &str = "pointer";
 pub(in crate::modules) const POINTER_THEME: &str = "theme";
 pub(in crate::modules) const POINTER_COLOUR: &str = "colour";
@@ -229,6 +239,7 @@ pub(in crate::modules) struct FontChoice {
 pub(in crate::modules) struct FontsSetting {
     pub text: Option<FontChoice>,
     pub code: Option<FontChoice>,
+    pub size: TextSize,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -315,6 +326,17 @@ pub(in crate::modules) struct PointerSetting {
     pub size: Option<i64>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct BarSetting {
+    pub background: Option<String>,
+    pub numbering: Option<String>,
+    pub zero_icon: Option<String>,
+    pub workspaces: Option<String>,
+    pub logo: Option<String>,
+    pub start: Vec<String>,
+    pub end: Vec<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::modules) struct ClockSetting {
     pub hours24: bool,
@@ -365,6 +387,7 @@ pub(in crate::modules) struct Settings {
     pub terminal: TerminalSetting,
     pub corners: BTreeMap<String, i64>,
     pub pointer: PointerSetting,
+    pub bar: BarSetting,
     pub clock: ClockSetting,
     pub idle: IdleSetting,
     pub battery: BatterySetting,
@@ -397,6 +420,19 @@ fn document(path: &Path) -> Result<DocumentMut, SettingsError> {
 
 fn text_in(table: Option<&Table>, key: &str) -> Option<String> {
     table?.get(key)?.as_str().map(String::from)
+}
+
+fn texts_in(table: Option<&Table>, key: &str) -> Vec<String> {
+    table
+        .and_then(|table| table.get(key))
+        .and_then(Item::as_array)
+        .map(|texts| {
+            texts
+                .iter()
+                .filter_map(|text| text.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn favourites_in(wallpaper: Option<&Table>) -> BTreeMap<String, Vec<String>> {
@@ -513,6 +549,7 @@ fn settings_in(document: &DocumentMut) -> Settings {
         },
         corners: integers_in(document.get(CORNERS).and_then(Item::as_table)),
         pointer: pointer_in(document.get(POINTER).and_then(Item::as_table)),
+        bar: bar_in(document.get(BAR).and_then(Item::as_table)),
         clock: ClockSetting {
             hours24: flag_in(document.get(CLOCK).and_then(Item::as_table), CLOCK_HOURS24)
                 .unwrap_or(ClockSetting::default().hours24),
@@ -551,6 +588,18 @@ fn battery_in(table: Option<&Table>) -> BatterySetting {
     }
 }
 
+fn bar_in(table: Option<&Table>) -> BarSetting {
+    BarSetting {
+        background: text_in(table, BAR_BACKGROUND),
+        numbering: text_in(table, BAR_NUMBERING),
+        zero_icon: text_in(table, BAR_ZERO_ICON),
+        workspaces: text_in(table, BAR_WORKSPACES),
+        logo: text_in(table, BAR_LOGO),
+        start: texts_in(table, BAR_START),
+        end: texts_in(table, BAR_END),
+    }
+}
+
 fn pointer_in(table: Option<&Table>) -> PointerSetting {
     PointerSetting {
         theme: text_in(table, POINTER_THEME),
@@ -583,16 +632,6 @@ fn camera_in(camera: Option<&Table>) -> CameraSetting {
             })
             .collect()
     });
-    let order = camera
-        .and_then(|table| table.get(CAMERA_ORDER))
-        .and_then(Item::as_array)
-        .map(|names| {
-            names
-                .iter()
-                .filter_map(|name| name.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
     CameraSetting {
         preset: text_in(camera, CAMERA_PRESET),
         fps: camera
@@ -600,7 +639,7 @@ fn camera_in(camera: Option<&Table>) -> CameraSetting {
             .and_then(Item::as_integer),
         values: integers_in(subtable(CAMERA_VALUES)),
         presets,
-        order,
+        order: texts_in(camera, CAMERA_ORDER),
         mirror: flag_in(camera, CAMERA_MIRROR).unwrap_or(false),
     }
 }
@@ -616,6 +655,9 @@ fn fonts_in(fonts: Option<&Table>) -> FontsSetting {
     FontsSetting {
         text: choice(TEXT_FONT),
         code: choice(CODE_FONT),
+        size: number_in(fonts, FONT_SIZE)
+            .and_then(TextSize::from_factor)
+            .unwrap_or_default(),
     }
 }
 
@@ -1015,6 +1057,41 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cleared.fonts, FontsSetting::default());
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_text_size_sits_beside_the_font_tables_and_reads_only_as_a_stop() {
+        let path = scratch("text-size");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "[fonts.text]\nid = \"inter\" # mine\nfamily = \"Inter\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read_settings(&path).unwrap().fonts.size,
+            TextSize::default()
+        );
+        let settings = update_table(&path, FONTS, &[(FONT_SIZE, Entry::Number(1.3))]).unwrap();
+        assert_eq!(settings.fonts.size, TextSize::from_factor(1.3).unwrap());
+        assert_eq!(settings.fonts.text.unwrap().family, "Inter");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("size = 1.3"), "{text}");
+        assert!(text.contains("id = \"inter\" # mine"), "{text}");
+        for off_step in ["1.2", "true", "\"1.3\"", "2"] {
+            fs::write(&path, format!("[fonts]\nsize = {off_step}\n")).unwrap();
+            assert_eq!(
+                read_settings(&path).unwrap().fonts.size,
+                TextSize::default(),
+                "{off_step}"
+            );
+        }
+        fs::write(&path, "[fonts]\nsize = 1\n").unwrap();
+        assert!(read_settings(&path).unwrap().fonts.size.is_default());
+        let cleared = update_table(&path, FONTS, &[(FONT_SIZE, Entry::Absent)]).unwrap();
+        assert!(cleared.fonts.size.is_default());
+        assert!(!fs::read_to_string(&path).unwrap().contains("size"));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
