@@ -200,13 +200,13 @@ def faces_of(characters: set[str]) -> dict[str, str]:
     return faces
 
 
-def face_of(ch: str, faces: dict[str, str], code_face: str) -> tuple[str, str | None]:
+def face_of(ch: str, faces: dict[str, str], code_face: str, emoji_face: str) -> tuple[str, str | None]:
     face = faces.get(ch)
     if face is None or face.startswith(code_face):
         return "", None
     if face.startswith(BUILT_IN):
         return "", BUILT_IN
-    if "Color Emoji" in face:
+    if face.startswith(emoji_face):
         return "e", None
     return "", face
 
@@ -215,13 +215,13 @@ def width_of(ch: str) -> int:
     return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
 
 
-def runs_of(rows, cursor, faces, code_face):
+def runs_of(rows, cursor, faces, code_face, emoji_face):
     lines = []
     for y, cells in enumerate(rows):
         runs = []
         column = 0
         for ch, fg, bg, style in cells:
-            mark, face = face_of(ch, faces, code_face)
+            mark, face = face_of(ch, faces, code_face, emoji_face)
             at_cursor = (column, y) == cursor
             column += width_of(ch)
             run = [ch, fg, bg, style + mark + ("c" if at_cursor else "")] + ([face] if face else [])
@@ -274,6 +274,8 @@ def main() -> None:
     code_face = subprocess.run(["ghostty", "+show-face", "--cp=0x41"], capture_output=True,
                                text=True).stdout
     code_face = re.search(r"face “([^”]+)”", code_face)[1].split(" Regular")[0]
+    emoji_face = subprocess.run(["fc-match", "--format", "%{family[0]}", "emoji"],
+                                capture_output=True, text=True, check=True).stdout
     with tempfile.TemporaryDirectory(prefix="prompts-") as tmp:
         root = Path(tmp)
         home = demo_home(root)
@@ -282,7 +284,7 @@ def main() -> None:
     characters = {ch for _, rows, _ in screens for row in rows for ch, *_ in row if ord(ch) > 127}
     faces = faces_of(characters)
     for theme, rows, cursor in screens:
-        lines = runs_of(rows, cursor, faces, code_face)
+        lines = runs_of(rows, cursor, faces, code_face, emoji_face)
         kept[theme] = {"id": theme, "lines": lines, "last": last_prompt(lines)}
     missing = [t for t in PICKS if t not in kept]
     if missing:
