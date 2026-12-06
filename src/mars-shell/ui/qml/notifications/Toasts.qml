@@ -5,7 +5,7 @@ LayerSurface {
     id: toasts
     name: "toasts"
     layer: LayerSurface.Overlay
-    anchors: LayerSurface.AnchorTop | LayerSurface.AnchorLeft
+    anchors: LayerSurface.AnchorTop | (atEnd ? LayerSurface.AnchorRight : LayerSurface.AnchorLeft)
     keyboard: writing ? LayerSurface.KeyboardOnDemand : LayerSurface.KeyboardNone
     exclusiveZone: -1
     marginTop: Tokens.barHeight
@@ -14,10 +14,14 @@ LayerSurface {
     required property var handlers
     required property ReplyDrafts drafts
     readonly property bool writing: core.list.some(r => r.id in drafts.texts)
+    readonly property bool atEnd: barTopic.data.logo === "right"
 
     readonly property int cardWidth: Tokens.toastWidth
     readonly property int reflowMs: Tokens.slideMs
-    implicitWidth: cardWidth + 8 + Tokens.shadowPackedRoom[0]
+    readonly property int edgeRoom: Tokens.gap
+    readonly property int shadowSide: Tokens.shadowPackedRoom[0]
+    readonly property int cardX: atEnd ? shadowSide : edgeRoom
+    implicitWidth: cardWidth + edgeRoom + shadowSide
     implicitHeight: 760
 
     property var cache: ({})
@@ -101,6 +105,7 @@ LayerSurface {
     }
 
     Topic { id: core; name: "notify.toasts" }
+    Topic { id: barTopic; name: "bar" }
     Connections {
         target: core
         function onListChanged() { toasts.sync() }
@@ -149,17 +154,18 @@ LayerSurface {
                     height: noteCard.height + 8 + 4
                     Presence {
                         id: presence
-                        x: 8
+                        x: toasts.cardX
                         y: 8
                         width: toasts.cardWidth
                         height: noteCard.height
-                        origin: Qt.point(0, 0)
+                        origin: Qt.point(toasts.atEnd ? 1 : 0, 0)
                         lift: Tokens.lift
                         NoteCard {
                             id: noteCard
                             objectName: "toasts.card." + slot.tid
                             width: toasts.cardWidth
                             glass: true
+                            edgeWay: toasts.atEnd ? 1 : -1
                             lines: 3
                             note: toasts.cache[slot.tid] ?? null
                             drafts: toasts.drafts

@@ -4,7 +4,6 @@ import QtQuick
 Popover {
     id: center
     name: "notifications"
-    end: false
 
     readonly property int cardWidth: 380
     readonly property int listMax: 640

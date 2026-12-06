@@ -6,8 +6,11 @@
 - A note's body is sanitised markup (b, i, u, a href) with `\n` line breaks, drawn as `<br>`
   (StyledText runs a `\n` into the line); a link opens through `spawn.cmd` with
   `xdg-open`. A card shows at most 3 actions plus a Copy button when core found a code.
-- Toasts are their own keyboard-less layer under the bar's left end so typing never stops for a
-  toast. Only the cards take clicks (`setInputItems`); the room around them is for their shadows.
+- Toasts are their own keyboard-less layer so typing never stops for a toast. They come out
+  under the logo, which opens the center: the top corner on the `bar` topic's `logo` side (left
+  when absent). `atEnd` mirrors the anchor, the card's place in its room (the gap on the screen's
+  side, the shadow's room on the inner one), the entrance origin and the swipe way; a changed
+  `logo` re-anchors the shown layer in place. Only the cards take clicks (`setInputItems`); the room around them is for their shadows.
   The region is a snapshot: it is each toast's `Presence` (where the card settles, not the card
   as drawn mid-entrance, which is shrunk, lifted and inside a room still opening, so above the
   surface), taken again when a toast's room finishes opening or its card changes height.

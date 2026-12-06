@@ -7,6 +7,7 @@ Swipe {
     required property var note
     property ReplyDrafts drafts: ReplyDrafts {}
     property bool glass: false
+    property int edgeWay: -1
     property int lines: 4
     property int gap: 0
     signal activate()
@@ -18,7 +19,7 @@ Swipe {
     readonly property bool critical: !!note && !!note.critical
     readonly property bool hovered: hover.hovered
 
-    ways: glass ? [-1] : [-1, 1]
+    ways: glass ? [edgeWay] : [-1, 1]
     collapse: !glass
     width: parent ? parent.width : 360
     onAway: card.dismiss()
@@ -78,7 +79,7 @@ Swipe {
                     visible: !picture.visible && !appIcon.visible
                     width: 40
                     text: Tokens.glyphBell
-                    font.pixelSize: 22
+                    font.pixelSize: Tokens.bellGlyph
                     color: Theme.alpha(Theme.fg, 0.5)
                 }
             }
