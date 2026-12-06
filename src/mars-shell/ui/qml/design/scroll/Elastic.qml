@@ -6,7 +6,6 @@ Item {
 
     property Flickable flickable
     default property alias content: holder.data
-    readonly property real resist: 0.55
     readonly property real bounceMax: 0.06
     readonly property real flingFor: 2.0
     readonly property real maxShare: 0.95
@@ -33,13 +32,10 @@ Item {
     }
 
     function stretch(p: real): real {
-        const d = Math.max(1, height)
-        return Math.sign(p) * d * (1 - 1 / (Math.abs(p) * resist / d + 1))
+        return Tokens.resisted(p, Math.max(1, height))
     }
     function unstretch(o: real): real {
-        const d = Math.max(1, height)
-        const share = Math.min(Math.abs(o) / d, maxShare)
-        return Math.sign(o) * (1 / (1 - share) - 1) * d / resist
+        return Tokens.unresisted(o, Math.max(1, height), maxShare)
     }
     function letGo(): void {
         held = false

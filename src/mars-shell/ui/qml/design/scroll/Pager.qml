@@ -19,7 +19,6 @@ Item {
     readonly property real gap: 24
     readonly property real switchShare: 0.55
     readonly property real claimPx: 8
-    readonly property real resist: 0.55
     readonly property real furthest: 2
     readonly property int speedMs: 100
     readonly property int stillMs: 60
@@ -43,8 +42,7 @@ Item {
         return at + by >= 0 && at + by < count
     }
     function stretched(px: real): real {
-        const d = Math.max(1, width)
-        return Math.sign(px) * d * (1 - 1 / (Math.abs(px) * resist / d + 1))
+        return Tokens.resisted(px, Math.max(1, width))
     }
 
     function hold(): void {
