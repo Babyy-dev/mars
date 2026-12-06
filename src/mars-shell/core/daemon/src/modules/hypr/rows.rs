@@ -6,6 +6,7 @@ use serde_json::Value;
 use serde_json::json;
 
 use super::monitor::Monitor;
+use crate::modules::bar::Numbering;
 use crate::util::py;
 
 #[must_use]
@@ -78,20 +79,40 @@ pub(super) fn active(window: &Value, props: Option<&Value>) -> Value {
     })
 }
 
-const HOME_LABEL: &str = "\u{f405}";
 const OTHER_LABEL: &str = "\u{ea71}";
+const NUMBERED: RangeInclusive<i64> = 1..=10;
+const DIGITS: i64 = 10;
 pub(super) const PERSISTENT: RangeInclusive<i64> = 1..=5;
 
-pub(super) fn label(num: i64) -> String {
-    match num {
-        1 => HOME_LABEL.into(),
-        2..=10 => (num - 1).to_string(),
-        _ => OTHER_LABEL.into(),
+#[must_use]
+pub(super) fn label(num: i64, numbering: Numbering) -> String {
+    match numbering {
+        _ if !NUMBERED.contains(&num) => OTHER_LABEL.into(),
+        Numbering::FromZero { zero_label } if num == 1 => zero_label.into(),
+        Numbering::FromZero { .. } => (num - 1).to_string(),
+        Numbering::FromOne => num.to_string(),
     }
 }
 
 #[must_use]
-pub(super) fn bar(connector: &str, workspaces: &Value, monitors: &Value) -> Option<Vec<Value>> {
+pub(super) fn key(num: i64, numbering: Numbering) -> Option<String> {
+    if !NUMBERED.contains(&num) {
+        return None;
+    }
+    let digit = match numbering {
+        Numbering::FromZero { .. } => num - 1,
+        Numbering::FromOne => num % DIGITS,
+    };
+    Some(digit.to_string())
+}
+
+#[must_use]
+pub(super) fn bar(
+    connector: &str,
+    workspaces: &Value,
+    monitors: &Value,
+    numbering: Numbering,
+) -> Option<Vec<Value>> {
     let monitor = monitors
         .as_array()?
         .iter()
@@ -119,7 +140,7 @@ pub(super) fn bar(connector: &str, workspaces: &Value, monitors: &Value) -> Opti
     Some(
         ids.into_iter()
             .map(|n| {
-                json!({"id": n.to_string(), "num": n, "label": label(n), "active": n == active,
+                json!({"id": n.to_string(), "num": n, "label": label(n, numbering), "active": n == active,
                        "empty": here.get(&n).copied().unwrap_or(0) == 0})
             })
             .collect(),
@@ -161,6 +182,51 @@ mod tests {
         assert_eq!(row["logical_width"], 1440);
         assert_eq!(row["logical_height"], 2560);
         assert_eq!(row["active_ws"], 4);
+    }
+
+    #[test]
+    fn numbered_from_zero_the_first_shows_its_icon_and_the_keys_are_one_less() {
+        let numbering = Numbering::FromZero {
+            zero_label: "\u{f427}",
+        };
+        let labels: Vec<String> = (1..=11).map(|num| label(num, numbering)).collect();
+        assert_eq!(
+            labels,
+            [
+                "\u{f427}", "1", "2", "3", "4", "5", "6", "7", "8", "9", "\u{ea71}"
+            ]
+        );
+        let keys: Vec<Option<String>> = [1, 2, 10, 11].map(|num| key(num, numbering)).into();
+        assert_eq!(
+            keys,
+            [Some("0".into()), Some("1".into()), Some("9".into()), None]
+        );
+    }
+
+    #[test]
+    fn numbered_from_one_ten_is_on_the_zero_key() {
+        let labels: Vec<String> = [1, 9, 10, 11, 0]
+            .map(|num| label(num, Numbering::FromOne))
+            .into();
+        assert_eq!(labels, ["1", "9", "10", "\u{ea71}", "\u{ea71}"]);
+        let keys: Vec<Option<String>> = [1, 9, 10, 11]
+            .map(|num| key(num, Numbering::FromOne))
+            .into();
+        assert_eq!(
+            keys,
+            [Some("1".into()), Some("9".into()), Some("0".into()), None]
+        );
+    }
+
+    #[test]
+    fn a_label_and_its_key_agree_whatever_the_numbering() {
+        for numbering in [Numbering::FromZero { zero_label: "0" }, Numbering::FromOne] {
+            for num in NUMBERED {
+                let shown = label(num, numbering);
+                let typed = key(num, numbering).unwrap();
+                assert!(shown.ends_with(&typed), "{num} {numbering:?}");
+            }
+        }
     }
 
     #[test]

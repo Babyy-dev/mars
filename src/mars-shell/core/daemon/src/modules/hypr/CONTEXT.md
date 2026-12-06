@@ -21,7 +21,8 @@ the workspace; the gesture module only follows the fingers for the bar's pill.
 `hypr.overview {monitor?}` (reading, works observing) answers the workspace overview's model: the focused monitor (or the named one), its logical size
 (transform swaps it), `reserved`, `active`, `rounding` (decoration:rounding), and
 its workspaces above 0 plus the persistent 1-5 not on another monitor
-plus the active one, then one `new` card numbered one past the last. Each carries its windows
+plus the active one, then one `new` card numbered one past the last. A card's `label` is the
+bar's, and `key` the digit the overview takes for it (null past workspace 10; `+` on `new`). Each carries its windows
 (mapped, not hidden: a group's background tabs are hidden) at monitor-relative logical
 positions, bottom to top: tiled under floating, older under newer (focusHistoryID), a
 fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel identifier.
@@ -153,6 +154,17 @@ modifiers, added }` that hypr/shortcuts.lua reads with `loadfile(path, "t", {})`
   come as lines; the gesture itself is in the plugin's shared memory, which the ui reads per
   frame. A begin and end in one batch still publish the new serial with `down: false`, so the
   ui acts on a new serial whatever `down` says. An end of another serial is not heard.
+- `hypr.swipe` (swipe.rs) comes from the `mars-swipe` plugin, which looks at Hyprland's swipe
+  each frame it draws: `marsswipe>>move,<session>,<monitor>,<from>,<to>,<shift>` while the page
+  is moved and `marsswipe>>end,<monitor>` the first frame it no longer is, however the swipe
+  stopped (landed, cancelled, a config reload, a touch swipe too). The page is what the shell
+  follows, not the fingers: the plugin stretches it past a neighbour and makes the fingers unwind
+  that before it moves back, which a replay of Hyprland's own rules (`gesture`) cannot see. The
+  direction is the shift's sign, not `to - from`: a workspace not made yet has no number until
+  Hyprland lands it, and with `workspace_swipe_use_r` off the next one along can wrap.
+- Swipe lines keep socket order against the workspace rows: moves of a batch go out before its
+  queries, its `end` and anything after it once the rows are published (Hyprland's workspace
+  events come before the `end`). Moves of one session in a batch keep only the last.
 - A blocking query exists for threads of their own: the touchpad reader asks Hyprland's options
   and workspaces as a swipe begins. Other modules use the
   async one (the launcher's windows and bindings).
@@ -198,7 +210,11 @@ modifiers, added }` that hypr/shortcuts.lua reads with `loadfile(path, "t", {})`
 - `hypr.bar/CONNECTOR`, computed from the same two queries while some bar follows it: the slots
   the bar on that monitor shows: its own workspaces above 0,
   the persistent 1-5 unless another monitor has them, and its active one, in number order.
-  `empty` (no windows) is drawn quiet, `active` carries the pill. Labels: workspace 1 is home,
-  2-10 count from 1, any other is a dot. The topic is None when Hyprland has no such monitor
+  `empty` (no windows) is drawn quiet, `active` carries the pill. Labels follow the `bar`
+  topic's numbering (followed through the hub, read again at each publish; none yet is
+  `from_zero` with the book): from 0, workspace 1 is workspace 0 (its icon) and 2-10 count from
+  1; from 1, 1-10 are their numbers. Any other is a dot. `rows::label` and `rows::key` are the
+  one place a number becomes what the bar, the overview and its keys show; the SUPER binds
+  (hypr/bindings/tiling.lua, `mars_bind_workspace_keys`) make the same map in Lua. The topic is None when Hyprland has no such monitor
   (the bar isn't there; the topic is left as it was). Goldens: `core/goldens/bar.jsonl`.
 - Until the first queries answer, the topics stay not ready.

@@ -8,8 +8,10 @@ use serde_json::json;
 use super::monitor;
 use super::monitor::Monitor;
 use super::rows::PERSISTENT;
+use super::rows::key;
 use super::rows::label;
 use super::socket::query;
+use crate::modules::bar::Numbering;
 use crate::util::py;
 
 const NEW_LABEL: &str = "+";
@@ -22,7 +24,7 @@ pub(super) struct Answers {
     pub rounding: i64,
 }
 
-pub(super) async fn read(monitor: Option<&str>) -> io::Result<Option<Value>> {
+pub(super) async fn read(monitor: Option<&str>, numbering: Numbering) -> io::Result<Option<Value>> {
     let (monitors, workspaces, clients, rounding) = tokio::join!(
         query("monitors"),
         query("workspaces"),
@@ -35,7 +37,7 @@ pub(super) async fn read(monitor: Option<&str>) -> io::Result<Option<Value>> {
         clients: clients?,
         rounding: py::int_of(rounding.ok().as_ref().and_then(|r| r.get("int"))),
     };
-    Ok(model(&answers, monitor))
+    Ok(model(&answers, monitor, numbering))
 }
 
 fn chosen_monitor<'a>(monitors: &'a [Monitor], wanted: Option<&str>) -> Option<&'a Monitor> {
@@ -46,7 +48,11 @@ fn chosen_monitor<'a>(monitors: &'a [Monitor], wanted: Option<&str>) -> Option<&
 }
 
 #[must_use]
-pub(super) fn model(answers: &Answers, wanted: Option<&str>) -> Option<Value> {
+pub(super) fn model(
+    answers: &Answers,
+    wanted: Option<&str>,
+    numbering: Numbering,
+) -> Option<Value> {
     let monitors = Monitor::all(&answers.monitors);
     let monitor = chosen_monitor(&monitors, wanted)?;
     let name = monitor.name.as_str();
@@ -58,9 +64,14 @@ pub(super) fn model(answers: &Answers, wanted: Option<&str>) -> Option<Value> {
     let new_num = spaces.keys().next_back().copied().unwrap_or(0) + 1;
     let mut rows: Vec<Value> = spaces
         .into_iter()
-        .map(|(num, windows)| json!({"num": num, "label": label(num), "new": false, "windows": windows}))
+        .map(|(num, windows)| {
+            json!({"num": num, "label": label(num, numbering), "key": key(num, numbering),
+                   "new": false, "windows": windows})
+        })
         .collect();
-    rows.push(json!({"num": new_num, "label": NEW_LABEL, "new": true, "windows": []}));
+    rows.push(
+        json!({"num": new_num, "label": NEW_LABEL, "key": NEW_LABEL, "new": true, "windows": []}),
+    );
     Some(json!({
         "monitor": name,
         "width": size.width,
@@ -198,7 +209,7 @@ mod tests {
 
     #[test]
     fn focused_monitor_with_persistent_slots_and_a_new_card() {
-        let m = model(&answers(), None).unwrap();
+        let m = model(&answers(), None, Numbering::default()).unwrap();
         let nums: Vec<i64> = m["workspaces"]
             .as_array()
             .unwrap()
@@ -208,13 +219,15 @@ mod tests {
         assert_eq!(nums, vec![1, 2, 4, 5, 7, 8]);
         assert_eq!(m["workspaces"][5]["new"], json!(true));
         assert_eq!(m["workspaces"][0]["label"], json!("\u{f405}"));
+        assert_eq!(m["workspaces"][0]["key"], json!("0"));
+        assert_eq!(m["workspaces"][5]["key"], json!("+"));
         assert_eq!(m["width"], json!(1800));
         assert_eq!(m["active"], json!(7));
     }
 
     #[test]
     fn windows_tiled_before_floating_older_first_relative_to_the_monitor() {
-        let m = model(&answers(), None).unwrap();
+        let m = model(&answers(), None, Numbering::default()).unwrap();
         let seven = &m["workspaces"][4]["windows"];
         let classes: Vec<&str> = seven
             .as_array()
@@ -228,9 +241,31 @@ mod tests {
     }
 
     #[test]
+    fn numbered_from_one_each_card_carries_the_key_that_takes_you_there() {
+        let m = model(&answers(), None, Numbering::FromOne).unwrap();
+        let cards: Vec<(&str, &Value)> = m["workspaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w["label"].as_str().unwrap(), &w["key"]))
+            .collect();
+        assert_eq!(
+            cards,
+            [
+                ("1", &json!("1")),
+                ("2", &json!("2")),
+                ("4", &json!("4")),
+                ("5", &json!("5")),
+                ("7", &json!("7")),
+                ("+", &json!("+")),
+            ]
+        );
+    }
+
+    #[test]
     fn a_named_monitor_is_shown_instead_of_the_focused_one() {
-        let m = model(&answers(), Some("HDMI-A-1")).unwrap();
+        let m = model(&answers(), Some("HDMI-A-1"), Numbering::default()).unwrap();
         assert_eq!(m["active"], json!(3));
-        assert!(model(&answers(), Some("DP-9")).is_none());
+        assert!(model(&answers(), Some("DP-9"), Numbering::default()).is_none());
     }
 }

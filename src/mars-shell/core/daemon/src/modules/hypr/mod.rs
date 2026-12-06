@@ -12,6 +12,7 @@ mod rows;
 mod shortcuts;
 mod slots;
 pub(super) mod socket;
+mod swipe;
 
 use std::collections::BTreeSet;
 use std::str;
@@ -23,9 +24,12 @@ use tokio::io::BufReader;
 use tokio::net::UnixStream;
 use tokio::task::JoinSet;
 
+use super::bar;
+use super::bar::Numbering;
 use super::input;
 use super::launch::WindowEvent;
 use super::windows;
+use crate::hub::Follower;
 use crate::mailbox::Cmd;
 use crate::module::BoxFuture;
 use crate::module::Ctx;
@@ -38,6 +42,7 @@ use pinch::{Pinch, PinchEvent};
 use shortcuts::Shortcuts;
 use slots::Slots;
 pub(super) use socket::query;
+use swipe::SwipeEvent;
 
 const RECONNECT_AFTER: Duration = Duration::from_secs(2);
 const EVENT_BUFFER_BYTES: usize = 16 * 1024;
@@ -98,6 +103,7 @@ impl Module for Hypr {
             ("hypr.bar/*".into(), Kind::List),
             (drag::TOPIC.into(), Kind::State),
             (pinch::TOPIC.into(), Kind::State),
+            (swipe::TOPIC.into(), Kind::Stream),
         ]
     }
 
@@ -111,11 +117,12 @@ impl Module for Hypr {
             let mut last_error = String::new();
             let mut tasks = JoinSet::new();
             let mut layout = Layout::new(Shortcuts::started(&mut tasks, &ctx));
+            let mut bar_changes = ctx.hub.follow(&[bar::TOPIC]);
             loop {
                 match socket::events().await {
                     Ok(stream) => {
                         last_error.clear();
-                        layout.follow(&ctx, stream).await;
+                        layout.follow(&ctx, stream, &mut bar_changes).await;
                         log::info!("Hyprland's event socket closed; trying again in 2 s");
                     }
                     Err(error) => {
@@ -147,6 +154,7 @@ struct Changed {
     drag_moved: Option<DragEvent>,
     drag_ended: bool,
     pinch_events: Vec<PinchEvent>,
+    swipe_events: Vec<SwipeEvent>,
     window_events: Vec<WindowEvent>,
     config_loads: usize,
 }
@@ -159,6 +167,7 @@ impl Changed {
         drag_moved: None,
         drag_ended: true,
         pinch_events: Vec::new(),
+        swipe_events: Vec::new(),
         window_events: Vec::new(),
         config_loads: 1,
     };
@@ -185,6 +194,16 @@ impl Changed {
         }
         if let Some(event) = PinchEvent::heard(line) {
             self.pinch_events.push(event);
+        }
+        if let Some(event) = SwipeEvent::heard(line) {
+            if self
+                .swipe_events
+                .last()
+                .is_some_and(|last| event.replaces(last))
+            {
+                self.swipe_events.pop();
+            }
+            self.swipe_events.push(event);
         }
     }
 }
@@ -239,11 +258,19 @@ impl Layout {
         let Some((_, args)) = mars_core_proto::topic::split(topic) else {
             return;
         };
-        let rows = rows::bar(&args[0], &self.workspaces, &self.monitors).unwrap_or_default();
+        let numbering = Numbering::of_bar(ctx.hub.get(bar::TOPIC).as_ref());
+        let rows =
+            rows::bar(&args[0], &self.workspaces, &self.monitors, numbering).unwrap_or_default();
         ctx.list(topic, rows);
     }
 
-    async fn follow(&mut self, ctx: &Ctx, stream: UnixStream) {
+    fn publish_bars(&self, ctx: &Ctx) {
+        for topic in &self.bars {
+            self.publish_bar(ctx, topic);
+        }
+    }
+
+    async fn follow(&mut self, ctx: &Ctx, stream: UnixStream, bar_changes: &mut Follower) {
         self.refresh(ctx, Changed::EVERYTHING).await;
         let mut events = BufReader::with_capacity(EVENT_BUFFER_BYTES, stream);
         let mut line = Vec::new();
@@ -256,6 +283,7 @@ impl Layout {
                     let changed = take_arrived_events(&mut events, &mut line).await;
                     self.refresh(ctx, changed).await;
                 }
+                _ = bar_changes.changed_topics() => self.publish_bars(ctx),
                 cmd = ctx.cmd() => self.command(ctx, cmd),
             }
         }
@@ -295,6 +323,8 @@ impl Layout {
             ctx.state(drag::TOPIC, self.drag.json());
         }
         self.hear_pinches(ctx, changed.pinch_events);
+        let (swipe_moves, swipe_over_and_after) = swipe::split_at_over(&changed.swipe_events);
+        publish_swipes(ctx, swipe_moves);
         if changed.layout {
             match tokio::join!(query("workspaces"), query("monitors")) {
                 (Ok(workspaces), Ok(monitors)) => {
@@ -304,9 +334,7 @@ impl Layout {
                     ctx.list("hypr.monitors", rows::monitors(&monitors));
                     self.workspaces = workspaces;
                     self.monitors = monitors;
-                    for topic in &self.bars {
-                        self.publish_bar(ctx, topic);
-                    }
+                    self.publish_bars(ctx);
                 }
                 (Err(error), _) | (_, Err(error)) => log::warn!("Hyprland: {error}"),
             }
@@ -320,6 +348,13 @@ impl Layout {
                 Err(error) => log::warn!("Hyprland: {error}"),
             }
         }
+        publish_swipes(ctx, swipe_over_and_after);
+    }
+}
+
+fn publish_swipes(ctx: &Ctx, events: &[SwipeEvent]) {
+    for event in events {
+        ctx.val(swipe::TOPIC, event.json());
     }
 }
 

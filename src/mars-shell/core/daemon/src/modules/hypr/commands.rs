@@ -11,6 +11,8 @@ use super::socket::LuaVerb;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
+use crate::modules::bar;
+use crate::modules::bar::Numbering;
 
 const RUN_BINDING_AFTER: Duration = Duration::from_millis(150);
 const DONE: &str = "ok";
@@ -137,8 +139,9 @@ fn answer_overview(ctx: &Ctx, cmd: Cmd) {
         .and_then(Value::as_str)
         .filter(|m| !m.is_empty())
         .map(str::to_string);
+    let numbering = Numbering::of_bar(ctx.hub.get(bar::TOPIC).as_ref());
     ctx.spawn(async move {
-        let answer = match overview::read(monitor.as_deref()).await {
+        let answer = match overview::read(monitor.as_deref(), numbering).await {
             Ok(Some(model)) => Ok(model),
             Ok(None) => Err(CmdError::new(
                 "failed",

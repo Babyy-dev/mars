@@ -59,6 +59,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::modules::bar::Numbering;
 
     fn reserved(token: &str) -> WindowEvent {
         WindowEvent::Reserved {
@@ -147,7 +148,7 @@ mod tests {
         let counted =
             slots.without_slots(json!([{"id": 3, "name": "3", "monitor": "B", "windows": 1}]));
         let monitors = json!([{"name": "B", "activeWorkspace": {"id": 3}}]);
-        let bar = super::super::rows::bar("B", &counted, &monitors).unwrap();
+        let bar = super::super::rows::bar("B", &counted, &monitors, Numbering::default()).unwrap();
         assert_eq!(bar.iter().find(|w| w["num"] == 3).unwrap()["empty"], true);
     }
 }
