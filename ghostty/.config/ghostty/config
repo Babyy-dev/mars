@@ -1,7 +1,10 @@
 # theme colors
 # colors: rendered by mars-theme from the chosen scheme (~/stow/theme/schemes)
 config-file = ?~/.config/mars/theme/ghostty
-# mars-theme reloads the config (SIGUSR2) at every scheme change: no toast saying so
+# the background's opacity: written by mars-core from Settings > Windows > Glass (Hyprland
+# fades only an unfocused window)
+config-file = ?~/.config/mars/theme/ghostty-glass
+# mars-theme and mars-core reload the config (SIGUSR2) when they change these: no toast saying so
 app-notifications = no-config-reload
 
 

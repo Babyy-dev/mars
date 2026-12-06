@@ -133,3 +133,16 @@ hl.window_rule({
     match = { class = "^(" .. table.concat(solid_classes, "|") .. ")$" },
     enabled = #solid_classes > 0,
 })
+
+-- Ghostty draws its own background at the focused number (mars-core writes it into
+-- ~/.config/mars/theme/ghostty-glass, 1 when Ghostty is always solid), so its text stays solid:
+-- focused, Hyprland leaves it whole; unfocused, it fades it by others/focused, which brings the
+-- background to the others' number. An opacity effect added again wins over the earlier ones,
+-- so this rule takes the new fade each run; windows.lua declares it before mars-always-solid,
+-- which then wins for an always-solid Ghostty.
+hl.window_rule({
+    name = "mars-terminal-glass",
+    match = { class = "^com\\.mitchellh\\.ghostty$" },
+    enabled = true,
+    opacity = string.format("1 override %.3f override 1", math.min(others / focused, 1)),
+})
