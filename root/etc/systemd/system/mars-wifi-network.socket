@@ -1,0 +1,21 @@
+[Unit]
+Description=mars wifi-network: a saved Wi-Fi network's settings and their changes, as polkit allows
+Documentation=file:///etc/mars/wifi-network
+
+[Socket]
+ListenStream=/run/mars/wifi-network.sock
+# anyone may connect; /etc/mars/wifi-network asks polkit about each request's caller
+SocketMode=0666
+DirectoryMode=0755
+Accept=yes
+# Twenty requests in any 10 s: the Wi-Fi panel reads a network's settings when its page opens
+# and after each change, so a person never meets it, while a runaway client can't keep root
+# busy. Three at once from one account (a read still answers while a change and the password
+# ask wait), so one account can't take every place; eight in all.
+PollLimitIntervalSec=10s
+PollLimitBurst=20
+MaxConnectionsPerSource=3
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

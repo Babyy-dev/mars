@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!-- A saved Wi-Fi network's settings, which /etc/mars/wifi-network (mars-wifi-network.socket)
+     checks with pkcheck for the process that asked; any process may be that, so the messages
+     name only what is asked (the password sheet names the process). Reading them (which
+     networks are saved, their own addresses and DNS servers) is the active local session's
+     alone, with no prompt: never another account's, an SSH login's or a session in the
+     background. Changing them can weaken the machine (its real hardware address, DNS servers
+     of the person's choosing), so it asks an admin, except wheel at the seat
+     (root/etc/polkit-1/rules.d/50-mars-wifi-network.rules). Showing the saved password asks an
+     admin's password every time, with no rule and no keep. -->
+<policyconfig>
+  <action id="com.marslinux.wifi-network.status">
+    <description>Read a saved Wi-Fi network's settings</description>
+    <message>Authentication is needed to read a saved Wi-Fi network's settings.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="com.marslinux.wifi-network.configure">
+    <description>Change a saved Wi-Fi network's hardware address, IP address or DNS servers</description>
+    <message>Authentication is needed to change a saved Wi-Fi network's hardware address, IP address or DNS servers.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="com.marslinux.wifi-network.password">
+    <description>Show a saved Wi-Fi network's password</description>
+    <message>Authentication is needed to show a saved Wi-Fi network's password.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

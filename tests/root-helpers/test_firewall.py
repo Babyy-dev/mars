@@ -3,8 +3,6 @@ import fcntl
 import io
 import os
 import shutil
-import socket
-import sys
 import tempfile
 import threading
 import unittest
@@ -110,7 +108,7 @@ class FirewallCase(unittest.TestCase):
             ("pacman", "-Qq"): (0, lambda argv: "".join(
                 f"{name}\n" for name in self.packages.split() if name in argv)),
         })
-        installed = self.commands.installed()
+        installed = self.commands.installed(answered=True)
         installed.__enter__()
         self.addCleanup(installed.__exit__, None, None, None)
 
@@ -352,27 +350,9 @@ class Changing(FirewallCase):
         pidfd = os.pidfd_open(child)
         self.addCleanup(os.close, pidfd)
         os.waitpid(child, 0)
-        for caller in (firewall.Caller(child, os.getuid(), pidfd),
-                       firewall.Caller(os.getpid(), os.getuid(), pidfd)):
-            with self.subTest(caller=caller):
-                self.assertEqual(self.asked_by("block\n", caller), "denied")
+        self.assertEqual(self.asked_by("block\n", firewall.Caller(child, os.getuid(), pidfd)), "denied")
         self.assertEqual(self.commands.given("pkcheck"), [])
         self.assertEqual(self.ufw_runs(), [])
-
-    def test_a_caller_is_named_by_its_real_uid_not_its_proc_entrys_owner(self):
-        self.keep("")
-        real_stat = os.stat
-        root_owned = os.stat_result((0o40555, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-        with mock.patch.object(os, "stat", lambda path, *args, **kwargs: (
-                root_owned if str(path).startswith("/proc/") else real_stat(path, *args, **kwargs))):
-            self.assertEqual(self.asked("block\n"), "ok")
-
-    def test_a_pid_of_another_user_is_denied(self):
-        self.keep("")
-        pidfd = os.pidfd_open(1)
-        self.addCleanup(os.close, pidfd)
-        self.assertEqual(self.asked_by("block\n", firewall.Caller(1, os.getuid(), pidfd)), "denied")
-        self.assertEqual(self.commands.given("pkcheck"), [])
 
     def test_a_caller_that_cant_be_named_is_denied(self):
         self.keep("")
@@ -381,17 +361,6 @@ class Changing(FirewallCase):
             raise OSError("no SO_PEERPIDFD")
         self.assertEqual(firewall.answer("block\n", unnamed), "denied")
         self.assertEqual(self.ufw_runs(), [])
-
-    def test_the_peer_is_named_by_pid_uid_and_a_pidfd_of_its_own(self):
-        ours, theirs = socket.socketpair()
-        self.addCleanup(ours.close)
-        self.addCleanup(theirs.close)
-        with mock.patch.object(sys, "stdin", ours):
-            caller = firewall.peer()
-        self.addCleanup(os.close, caller.pidfd)
-        self.assertEqual((caller.pid, caller.uid), (os.getpid(), os.getuid()))
-        self.assertEqual(firewall.pid_of(caller.pidfd), os.getpid())
-        self.assertTrue(firewall.alive(caller.pidfd))
 
     def test_without_ufw_every_request_says_so(self):
         with mock.patch.object(shutil, "which", lambda name: None):

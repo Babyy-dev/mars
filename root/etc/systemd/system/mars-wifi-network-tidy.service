@@ -1,0 +1,39 @@
+[Unit]
+Description=mars wifi-network: drop the addresses and DNS of Wi-Fi networks no longer saved
+Documentation=file:///etc/mars/wifi-network
+# No start limit: hitting one would fail mars-wifi-network-tidy.path, which then stops watching
+# (systemd.path), and a Forget after that would keep its settings until the next apply
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/etc/mars/wifi-network tidy
+# It reads iwd's folder to see what is saved (read-only here), removes the settings kept for
+# a network that isn't in its StateDirectory and that network's file in /etc/systemd/network,
+# and runs networkctl reload over the system bus. With no capabilities root reads by the
+# owner's bits: iwd's folder (0700) and its files (0600) are root's, so they read; a file
+# someone else owns can't be read, and tidy keeps that network's settings
+ProtectSystem=strict
+StateDirectory=mars/wifi-network
+StateDirectoryMode=0700
+ReadWritePaths=/etc/systemd/network
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

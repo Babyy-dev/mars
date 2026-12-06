@@ -95,6 +95,9 @@ class Process:
         return self.returncode
 
 
+REAL_POPEN = subprocess.Popen
+
+
 class Commands:
     """subprocess.run, recorded: each argv and its stdin, answered from a table (a code or
     an output may be a function of the argv); with popen, the children started, never run."""
@@ -123,15 +126,24 @@ class Commands:
         self.started.append(argv)
         return Process(argv)
 
+    def answered(self, argv, *args, **kwargs):
+        """subprocess.Popen, recorded as run records it: a real child that exits at once with
+        the table's code, so a caller can wait on it as on the real command."""
+        code = self.run(argv).returncode
+        return REAL_POPEN(["/bin/sh", "-c", f"exit {code}"], *args, **kwargs)
+
     def given(self, *head):
         return [stdin for argv, stdin in zip(self.argvs, self.inputs) if tuple(argv[:len(head)]) == head]
 
     @contextlib.contextmanager
-    def installed(self, popen=False):
+    def installed(self, popen=False, answered=False):
+        """popen: children started and never run; answered: children that exit as run says."""
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(subprocess, "run", self.run))
             if popen:
                 stack.enter_context(mock.patch.object(subprocess, "Popen", self.popen))
+            elif answered:
+                stack.enter_context(mock.patch.object(subprocess, "Popen", self.answered))
             yield self
 
 

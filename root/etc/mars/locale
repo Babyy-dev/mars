@@ -1,4 +1,4 @@
-#!/usr/bin/python3 -I
+#!/usr/bin/python3 -IB
 """The locales the system's language and formats need, made as root.
 
 mars-locale.socket runs this once per connection (wheel may connect). It reads one line,
@@ -12,14 +12,16 @@ line in /etc/locale.gen is turned on, so a later locale-gen keeps it. A locale t
 earlier (listed in /var/lib/mars-locale/made, the unit's StateDirectory) that is neither asked
 for nor set in /etc/locale.conf now is turned off there and removed from the archive again;
 locales the system had before are never touched. A name SUPPORTED doesn't list with UTF-8 is
-refused.
+refused. The request is read as mars_socket.py (beside this file) says.
 """
 
 import os
 import re
-import signal
 import subprocess
 import sys
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from mars_socket import serve  # noqa: E402
 
 SUPPORTED = "/usr/share/i18n/SUPPORTED"
 LOCALE_GEN = "/etc/locale.gen"
@@ -31,7 +33,6 @@ MADE_HERE = "/var/lib/mars-locale/made"
 CHARSET = "UTF-8"
 GEN_LINE = re.compile(rf"#?(\S+) {CHARSET}\s*")
 REQUEST_BYTES = 256
-REQUEST_WITHIN_SECONDS = 5
 
 
 def supported() -> set[str]:
@@ -160,12 +161,5 @@ def answer(request: str) -> str:
     return "ok"
 
 
-def request() -> str:
-    signal.alarm(REQUEST_WITHIN_SECONDS)
-    line = sys.stdin.buffer.readline(REQUEST_BYTES)
-    signal.alarm(0)
-    return line.decode("ascii", "replace")
-
-
 if __name__ == "__main__":
-    print(answer(request()))
+    serve(answer, REQUEST_BYTES)

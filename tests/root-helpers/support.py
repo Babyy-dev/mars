@@ -1,3 +1,4 @@
+import importlib
 import importlib.machinery
 import importlib.util
 import os
@@ -17,3 +18,10 @@ def load(name: str):
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
     return module
+
+
+def shared():
+    """mars_socket.py, the module the socket helpers share and import from their own folder."""
+    if str(HELPERS) not in sys.path:
+        sys.path.append(str(HELPERS))
+    return importlib.import_module("mars_socket")

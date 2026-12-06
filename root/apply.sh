@@ -83,8 +83,10 @@ swapfile=/swapfile
 # the first after-sleep repair for the Galaxy Book: systemd-sleep only runs hooks from
 # /usr/lib, so this one never ran. mars-galaxybook.service replaced it.
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
-# Nothing runs wifi-address through pkexec any more, so its rule goes
+# Nothing runs the Wi-Fi helper through pkexec any more, so its rule goes
 old_wifi_rule=root/etc/polkit-1/rules.d/50-mars-wifi.rules
+# The Wi-Fi helper's name before it served mars-wifi-network.socket as /etc/mars/wifi-network
+old_wifi_helper=/etc/mars/wifi-address
 # The Store's polkit actions under the apps' old id prefix
 old_store_policy=/usr/share/polkit-1/actions/dev.marsian.store.policy
 # keyd's config from when it turned the Copilot key into F24 (keyd is a "gone:" package now)
@@ -174,21 +176,43 @@ tmp_units=(mars-tmp.service mars-tmp-old.timer)
 # Wi-Fi privacy: each network sees its own hardware address (root/etc/iwd/main.conf), and the
 # hostname and the machine-wide DHCP identity stay off the networks the laptop joins
 # (the .network files' drop-ins). Networks saved
-# before this keep seeing the real address: /etc/mars/wifi-address keep-saved pins them
-# once, noted in $address_kept, and main.conf goes in only after that.
+# before this keep seeing the real address: /etc/mars/wifi-network keep-saved pins them
+# once, noted in $address_kept (its name from before the helper's), and main.conf goes in
+# only after that. A saved network's own addresses and DNS servers (Settings > Wi-Fi) are
+# /etc/systemd/network/10-mars-wifi-*.network, which /etc/mars/wifi-network makes from
+# 20-wlan.network and its drop-ins: made again on every apply (it changes only what is out of
+# date), and not counted as a sign that networking was set up another way. Whether networkd is
+# ours is decided here and recorded in $networkd_mark, which lists the .network files installed
+# here; the helper sets its files up only while /etc/systemd/network holds nothing but those and
+# its own. mars-wifi-network-tidy.path drops a network's when iwd forgets it, and every apply
+# does again what it may have missed.
 # The firewall (ufw): nothing comes in but what Mars allows, and everything goes out. Every
 # change to it goes through /etc/mars/firewall, under its lock: Mars's allowances (the profiles
 # in root/etc/ufw/applications.d/mars), ufw turned on the first time only, the rules naming a
 # changed profile updated, and ufw.service enabled so its rules come back at every boot.
 ufw_profiles=root/etc/ufw/applications.d/mars
 address_kept=/var/lib/mars/wifi-address-kept
+networkd_mark=/var/lib/mars/networkd-ours
+tidy_path=mars-wifi-network-tidy.path
 networkd_is_ours() {
   systemctl is-enabled -q systemd-networkd 2>/dev/null || return 1
   local f
   for f in /etc/systemd/network/*.network; do
     [ -e "$f" ] || continue
+    [[ ${f##*/} =~ ^10-mars-wifi-([0-9a-f]{2}){1,32}\.network$ ]] && continue
     [ -f "root$f" ] || return 1
   done
+}
+networkd_names() {
+  local f
+  for f in root/etc/systemd/network/*.network; do echo "${f##*/}"; done
+}
+networkd_marked() {
+  if networkd_is_ours; then
+    [ "$(cat $networkd_mark 2>/dev/null)" = "$(networkd_names)" ]
+  else
+    [ ! -e $networkd_mark ]
+  fi
 }
 network_files() {
   networkd_is_ours || return 0
@@ -323,7 +347,7 @@ if [ "$mode" = check ]; then
   [ -d /var/lib/mars-drivers ] || pending+=("/var/lib/mars-drivers (Settings > Drivers: a driver trial and the way back)")
   systemctl is-enabled -q mars-drivers-boot.service 2>/dev/null ||
     pending+=("enable mars-drivers-boot (a driver trial not kept goes back to the built-in driver)")
-  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)" "mars-firewall.socket (Settings > Firewall)"; do
+  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)" "mars-firewall.socket (Settings > Firewall)" "mars-wifi-network.socket (a Wi-Fi network's address, password and DNS)"; do
     systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
     systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
   done
@@ -346,6 +370,7 @@ if [ "$mode" = check ]; then
   in_input || pending+=("add $owner to the input group (key and click sounds, swipes; from the next login)")
   in_network || pending+=("add $owner to the network group (Wi-Fi; from the next login)")
   [ -e "$(record $old_wifi_rule)" ] && pending+=("remove /${old_wifi_rule#root/} (nothing uses it)")
+  [ -e $old_wifi_helper ] && pending+=("remove $old_wifi_helper (/etc/mars/wifi-network replaces it)")
   [ -e $old_store_policy ] && pending+=("remove $old_store_policy (renamed com.marslinux.store.policy)")
   shell_unseen && has_bash && pending+=("make zsh $owner's shell (the prompt and the commands in Settings; from the next login)")
   session_at_boot && pending+=("start the desktop at boot, at the lock screen (mars-session@$owner; from the next restart)")
@@ -359,6 +384,9 @@ if [ "$mode" = check ]; then
   for f in $(network_files); do
     changed "$f" && pending+=("${f#root} (addresses on cables, Wi-Fi and modems; the hostname stays off the network)")
   done
+  networkd_marked || pending+=("$networkd_mark (whether Settings > Wi-Fi may set a network's addresses and DNS)")
+  systemctl is-enabled -q $tidy_path 2>/dev/null || pending+=("enable $tidy_path (a forgotten Wi-Fi network's addresses and DNS go with it)")
+  systemctl is-active -q $tidy_path 2>/dev/null || pending+=("start $tidy_path")
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/firewall check)
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/browser-hook check)
@@ -372,10 +400,15 @@ set -e
 
 # pacman hooks and the scripts they run (root/etc/pacman.d/hooks, root/etc/mars), in place
 # before the installs below so their hooks fire, with the app profiles the firewall's hook
-# allows by name
+# allows by name; what isn't executable here (a module the helpers import, a sourced library)
+# isn't there either, and goes in first, so no helper runs without the code it imports
 for src in root/etc/mars/*; do
-  changed "$src" && install -Dm755 "$src" "/${src#root/}"
+  [ -f "$src" ] && [ ! -x "$src" ] && changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
+for src in root/etc/mars/*; do
+  [ -f "$src" ] && [ -x "$src" ] && changed "$src" && install -Dm755 "$src" "/${src#root/}"
+done
+rm -f $old_wifi_helper
 for src in root/etc/pacman.d/hooks/*.hook; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
@@ -591,7 +624,7 @@ changed_sockets=" "
 for f in "${old_oomd_files[@]}"; do
   [ -e "$f" ] && rm -f "$f" && units=1
 done
-for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket; do
+for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket mars-wifi-network.socket $tidy_path; do
   changed root/etc/systemd/system/$socket && changed_sockets+="$socket "
 done
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
@@ -618,9 +651,12 @@ fi
 # offers), for the power panel. mars-locale.socket: the language and formats, generated and set
 # for wheel (/etc/mars/locale takes only a UTF-8 locale glibc lists), for Settings > Date &
 # Language. mars-firewall.socket: the firewall's state for anyone, and its switches as polkit
-# allows the caller (/etc/mars/firewall), for Settings > Firewall. A changed socket file takes
-# effect once the socket restarts.
-for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket; do
+# allows the caller (/etc/mars/firewall), for Settings > Firewall. mars-wifi-network.socket: a
+# saved Wi-Fi network's settings for the active session, and its address, IP, DNS and
+# password as polkit allows the caller (/etc/mars/wifi-network), for the Wi-Fi panel;
+# $tidy_path, which runs the same helper as root when iwd's saved networks change, is kept
+# running the same way. A changed socket file takes effect once the socket restarts.
+for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket mars-wifi-network.socket $tidy_path; do
   systemctl is-enabled -q $socket || systemctl enable -q $socket
   if [[ $changed_sockets == *" $socket "* ]] || ! systemctl is-active -q $socket; then
     systemctl restart $socket || pkg_failed=1
@@ -671,16 +707,27 @@ for src in root/etc/systemd/networkd.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && networkd=1
 done
 [ $networkd = 1 ] && systemctl try-restart systemd-networkd
-# The .network files and their Wi-Fi privacy drop-ins first (networkctl reload asks DHCP
-# again, a second's blip), then the saved networks pinned, then main.conf: iwd only reads it
-# at start, so Wi-Fi is away for a few seconds and comes back on the same network with the
-# same address.
+# The .network files and their Wi-Fi privacy drop-ins first, with each saved network's own
+# file made again from them (networkctl reload asks DHCP again, a second's blip), then the
+# saved networks pinned, then main.conf: iwd only reads it at start, so Wi-Fi is away for a
+# few seconds and comes back on the same network with the same address.
 network_reload=0
 for src in $(network_files); do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && network_reload=1
 done
+# then the mark the helper reads, then the saved networks' files (it prints each one changed)
+if networkd_is_ours; then
+  mkdir -p "${networkd_mark%/*}"
+  networkd_names >"$networkd_mark.new"
+  chmod 644 "$networkd_mark.new"
+  mv -f "$networkd_mark.new" $networkd_mark
+else
+  rm -f $networkd_mark
+fi
+rendered=$(/etc/mars/wifi-network apply) || pkg_failed=1
+[ -n "$rendered" ] && network_reload=1
 [ $network_reload = 1 ] && networkctl reload
-[ -e $address_kept ] || once $address_kept /etc/mars/wifi-address keep-saved
+[ -e $address_kept ] || once $address_kept /etc/mars/wifi-network keep-saved
 if [ -e $address_kept ]; then
   iwd=0
   for src in root/etc/iwd/*.conf; do

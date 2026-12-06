@@ -1,0 +1,983 @@
+#!/usr/bin/python3 -IB
+"""A saved Wi-Fi network's settings that only root may read or change: the hardware address it
+sees, its saved password, and the addresses and DNS servers this computer uses on it.
+
+  wifi-network serve        mars-wifi-network.socket runs this once per connection; anyone may
+                            connect. It reads one line and answers one line (below).
+  wifi-network tidy         as root, by mars-wifi-network-tidy.service whenever /var/lib/iwd
+                            changes (mars-wifi-network-tidy.path): the settings of networks iwd
+                            no longer has saved (after a Forget) go, with their networkd files
+  wifi-network keep-saved   as root, once (root/apply.sh, before private addresses go on):
+                            every network saved so far keeps the real address
+  wifi-network apply        as root (root/apply.sh, on every apply, after the .network files
+                            and their drop-ins are installed): tidy's pass first (the path
+                            unit may have missed a Forget), each network's networkd file made
+                            again, and every 10-mars-wifi-*.network no kept settings claim
+                            removed; the path of each file changed printed; root/apply.sh
+                            reloads networkd. Nothing changes while a file can't be made.
+
+A network is HEX TYPE: its SSID's 1 to 32 bytes as lowercase hex, and iwd's type (psk, open or
+8021x). Every argument is checked against an allow-list and refused, never mended. Requests:
+
+  status HEX TYPE                  polkit com.marslinux.wifi-network.status (the active local
+                                   session, never a password): "ok " and JSON {"saved",
+                                   "private", "has_password", "managed", "ip": {"manual",
+                                   "address", "mask", "router"}, "dns": {"manual", "servers",
+                                   "max"}}; never the password. Which networks are saved and
+                                   their settings are no other account's business.
+  address private|real HEX TYPE    polkit com.marslinux.wifi-network.configure
+  ip auto HEX TYPE                 polkit ...configure
+  ip manual HEX TYPE ADDRESS MASK ROUTER
+                                   IPv4: a contiguous mask, the router in the subnet, neither
+                                   address the subnet's own or its broadcast; IPv6 stays
+                                   automatic. polkit ...configure
+  dns auto HEX TYPE                polkit ...configure
+  dns manual HEX TYPE SERVER...    1 to MAX_SERVERS IPv4 or IPv6 addresses. polkit ...configure
+  password HEX TYPE                psk only: "ok " and JSON {"password"}. polkit
+                                   com.marslinux.wifi-network.password (an admin's, every time)
+
+Answers: "ok", "ok JSON", "denied" (polkit said no, the ask was dismissed, the caller left while
+it was up, or the caller couldn't be named for certain), or a reason in words the panel shows.
+Every request's words are checked first, and then, before anything about the network is looked
+at, the caller must pass ...status (no prompt): one that doesn't gets "denied" and nothing else,
+whatever it asked, so no other account learns which networks are saved or how they are set.
+Every verb but status then needs the network saved (its file under /var/lib/iwd) and is
+checked in full before its own action is asked, and checked again under the lock before the
+change is made. A change already in effect is "ok" at once, with no ask. The request is read,
+the caller named and polkit asked as mars_socket.py (beside this file) says.
+
+Saved: a regular file of the network's name under /var/lib/iwd. A name that isn't there, is a
+link or is no regular file is not saved; one that can't be read for any other reason (EACCES,
+EIO, ...) is neither: a request says so, and tidy keeps that network's settings.
+
+Addresses: /etc/iwd/main.conf sets AddressRandomization=network, so iwd joins each network with
+an address made from its name and the real one. A network that should see the real one gets
+AddressOverride= in its file under /var/lib/iwd (root-only), which iwd reads again by itself;
+the address changes at the next join. The real one is the first card's in /sys/class/ieee80211.
+
+Password: the Passphrase= of the file's [Security], unescaped as iwd's settings files escape
+(\\s, \\t, \\r, \\n, \\\\). A file holding only PreSharedKey= (or an encrypted [Security]) has
+none to show.
+
+Addresses and DNS: kept as data, one JSON file per SSID in the unit's StateDirectory
+(/var/lib/mars/wifi-network/HEX.json, 0700 and 0600: root's alone, written whole and renamed
+into place), and rendered to /etc/systemd/network/10-mars-wifi-ID.network (root and the
+systemd-network group, which networkd runs as; 0640). ID is 16 random hex digits kept in that
+JSON ("id"), so the name, in a folder anyone may list, says nothing about the network. Kept
+settings always claim their file: the JSON (with ID) is written before the file is made, and
+the file removed before the JSON goes. "Already so" means the JSON says it and the file says
+what it should, so a change whose file couldn't be made is made in full when asked again.
+networkd applies the first .network file
+that matches a link and no other, so that file carries 20-wlan.network and its drop-ins
+(20-wlan.network.d/*.conf in /etc, /run, /usr/local/lib and /usr/lib's systemd/network, read
+as networkd reads them: sorted by name, a name in an earlier folder hiding the same name in a
+later one, a link to /dev/null hiding it and adding nothing), then a [Match] SSID= for this
+network and the chosen settings. A part with a setting before its first [Section] would land
+in the part before it, and one that isn't UTF-8 can't be copied: either is refused, and no
+file is made from it.
+  Manual IPv4: DHCPv4 off (DHCP= as the base set it, less IPv4), the address in an [Address]
+  section and the router in a [Route] one, both routes with the metric the base gives DHCPv4's
+  ([DHCPv4] RouteMetric=, networkd's 1024 by default), so a cable still wins. While DNS stays
+  automatic the router is its DNS server too, as a home router's DHCP would hand it out,
+  beside the ones router advertisements and DHCPv6 bring.
+  Manual DNS: DNS= with UseDNS=no for DHCPv4, DHCPv6 and router advertisements.
+networkd keys by SSID, so TYPE only checks the network is saved. After a change networkctl
+reload applies it to the link at once.
+
+"managed": networkd is Mars's here. root/apply.sh decides it (its networkd_is_ours: networkd
+enabled, and /etc/systemd/network holding no .network file but the repo's and these) and
+records it in MANAGED_MARK, one line per .network file it installed (or removes the mark). One
+rule, checked at status, before a change is asked, again under the lock as it is made, and at
+apply: managed while the mark lists names and /etc/systemd/network holds no .network file
+(none hidden, one that exists, as root/apply.sh's glob finds them) but those and this
+helper's own (10-mars-wifi- and 2 to 64 lowercase hex digits). A file someone adds later
+makes it unmanaged at once, without waiting for an apply. Unmanaged, ip and dns are refused
+and apply removes every 10-mars-wifi-*.network, the kept settings staying.
+
+SSID= takes shell globs, unquoted the way systemd unquotes a word (double or single quotes, a
+backslash an ordinary character), then fnmatch()ed against the SSID's bytes: every glob
+character is escaped with a backslash and a double quote goes in single quotes, so a name
+matches only itself (and reads the same where a backslash takes the next character as it is).
+A name that isn't UTF-8 or holds control characters can't be written there safely and gets no
+addresses or DNS of its own (refused, with the reason).
+
+The helper only ever opens names it made from the validated hex; iwd's files are opened
+without following a link.
+"""
+
+import contextlib
+import errno
+import fcntl
+import functools
+import grp
+import ipaddress
+import json
+import os
+import re
+import secrets
+import stat
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from collections.abc import Callable
+from pathlib import Path
+from typing import NamedTuple
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from mars_socket import Caller, authorized, peer, serve  # noqa: E402
+
+KEY = "AddressOverride"
+TYPES = ("psk", "open", "8021x")
+VERBATIM = re.compile(rb"[A-Za-z0-9 _-]+")
+MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
+HEX = re.compile(r"(?:[0-9a-f]{2}){1,32}")
+QUAD = re.compile(r"(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}")
+SERVER = re.compile(r"[0-9a-fA-F:.]{2,45}")
+RENDERED = re.compile(r"10-mars-wifi-((?:[0-9a-f]{2}){1,32})\.network")
+STATE = re.compile(r"((?:[0-9a-f]{2}){1,32})\.json")
+FILE_ID = re.compile(r"[0-9a-f]{16}")
+INSTALLED = re.compile(r"[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*\.network")
+GLOB = frozenset('*?[]\\!')
+UNESCAPED = {"s": " ", "t": "\t", "r": "\r", "n": "\n", "\\": "\\"}
+STATUS = "com.marslinux.wifi-network.status"
+CONFIGURE = "com.marslinux.wifi-network.configure"
+PASSWORD = "com.marslinux.wifi-network.password"
+BASE = "20-wlan.network"
+OTHER_NETWORKD_DIRS = ("/run/systemd/network", "/usr/local/lib/systemd/network",
+                       "/usr/lib/systemd/network")
+NETWORKD_GROUP = "systemd-network"
+DHCP_ROUTE_METRIC = "1024"      # networkd's [DHCPv4] RouteMetric= when the base sets none
+MAX_SERVERS = 4
+DENIED = "denied"
+NOT_A_REQUEST = "refused: not a wifi-network request"
+NOT_SAVED = "This network isn't saved."
+NOT_MANAGED = "This computer's addresses aren't set up by Mars, so they can't be changed here."
+NOT_TEXT = "This network's name isn't plain text, so it can't have addresses or DNS of its own."
+REQUEST_BYTES = 512
+os.environ.update(PATH="/usr/bin", LC_ALL="C")
+
+Parts = list[tuple[str, str]]
+
+
+class Refused(Exception):
+    """A request that can't be done, with the reason the panel shows."""
+
+
+class Network(NamedTuple):
+    ssid: bytes
+    kind: str
+
+    @property
+    def hex(self) -> str:
+        return self.ssid.hex()
+
+
+class Ip(NamedTuple):
+    address: str
+    mask: str
+    router: str
+
+
+class Settings(NamedTuple):
+    ip: Ip | None = None
+    dns: tuple[str, ...] | None = None
+
+
+def fail(msg: str) -> None:
+    print(f"wifi-network: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def overridable(name: str, default: str) -> Path:
+    """default, or for a test (never root) the folder its environment names."""
+    if os.geteuid() != 0 and name in os.environ:
+        return Path(os.environ[name])
+    return Path(default)
+
+
+def networks_dir() -> Path:
+    return overridable("MARS_IWD_DIR", "/var/lib/iwd")
+
+
+def networkd_dir() -> Path:
+    return overridable("MARS_NETWORKD_DIR", "/etc/systemd/network")
+
+
+def networkd_dirs() -> list[Path]:
+    """Where networkd reads .network files and their drop-ins from, the first one winning."""
+    others = OTHER_NETWORKD_DIRS
+    if os.geteuid() != 0 and "MARS_NETWORKD_OTHER_DIRS" in os.environ:
+        others = tuple(filter(None, os.environ["MARS_NETWORKD_OTHER_DIRS"].split(":")))
+    return [networkd_dir(), *(Path(folder) for folder in others)]
+
+
+def state_dir() -> Path:
+    return overridable("MARS_WIFI_STATE_DIR", "/var/lib/mars/wifi-network")
+
+
+def managed_mark() -> Path:
+    return overridable("MARS_NETWORKD_MARK", "/var/lib/mars/networkd-ours")
+
+
+def real_address() -> str:
+    """The card's own address, which stays readable while the interface wears another."""
+    if os.geteuid() != 0 and "MARS_WIFI_REAL_ADDRESS" in os.environ:
+        return os.environ["MARS_WIFI_REAL_ADDRESS"]
+    for phy in sorted(Path("/sys/class/ieee80211").glob("*/macaddress")):
+        address = phy.read_text().strip().lower()
+        if MAC.fullmatch(address):
+            return address
+    raise Refused("No Wi-Fi card was found.")
+
+
+def named(hex_ssid: str, kind: str) -> Network:
+    if not HEX.fullmatch(hex_ssid) or kind not in TYPES:
+        raise Refused(NOT_A_REQUEST)
+    return Network(bytes.fromhex(hex_ssid), kind)
+
+
+def network_file(network: Network) -> Path:
+    """iwd's name for a network's file: the SSID as it is, or = and its bytes in hex."""
+    ssid = network.ssid
+    stem = ssid.decode("ascii") if VERBATIM.fullmatch(ssid) else "=" + ssid.hex()
+    return networks_dir() / f"{stem}.{network.kind}"
+
+
+def iwd_text(path: Path) -> str | None:
+    """An iwd file's text, or None when path isn't there, is a link or is no regular file
+    (nothing else is opened: no device, no FIFO). Any other error is raised: a file that can't
+    be read may still be saved."""
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENXIO):
+            return None
+        raise
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        with open(fd, encoding="utf-8", errors="surrogateescape", closefd=False) as kept:
+            return kept.read()
+    finally:
+        os.close(fd)
+
+
+def saved_text(network: Network) -> str | None:
+    return iwd_text(network_file(network))
+
+
+def saved(network: Network) -> str:
+    text = saved_text(network)
+    if text is None:
+        raise Refused(NOT_SAVED)
+    return text
+
+
+def maybe_saved(ssid: bytes) -> bool:
+    """Saved under any type, or a file of its name that can't be read to tell."""
+    for kind in TYPES:
+        try:
+            if saved_text(Network(ssid, kind)) is not None:
+                return True
+        except OSError:
+            return True
+    return False
+
+
+def lines(text: str) -> list[str]:
+    """iwd's lines: split at newlines only."""
+    return text.removesuffix("\n").split("\n") if text else []
+
+
+def sectioned(text: str):
+    """Each line with the group it is in (None before the first), its key and its value (None
+    for a line that sets nothing)."""
+    section = None
+    for line in lines(text):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+            yield line, section, None, None
+            continue
+        key, is_set, value = line.partition("=")
+        if not is_set or stripped.startswith("#"):
+            yield line, section, None, None
+            continue
+        yield line, section, key.strip(), value.lstrip(" \t")
+
+
+def overridden(text: str) -> bool:
+    return any(section == "Settings" and key == KEY for _, section, key, _ in sectioned(text))
+
+
+def with_override(text: str, address: str | None) -> str:
+    """The file's text with [Settings] AddressOverride set to address, or gone for None."""
+    last, settings_end, out = None, None, []
+    for line, section, key, _ in sectioned(text):
+        if last == "Settings" and section != "Settings":
+            settings_end = len(out)
+        last = section
+        if section == "Settings" and key == KEY:
+            continue
+        out.append(line)
+    if last == "Settings":
+        settings_end = len(out)
+    if address is not None:
+        entry = f"{KEY}={address}"
+        if settings_end is None:
+            if out and out[-1].strip():
+                out.append("")
+            out += ["[Settings]", entry]
+        else:
+            while settings_end > 0 and not out[settings_end - 1].strip():
+                settings_end -= 1
+            out.insert(settings_end, entry)
+    return "\n".join(out) + "\n"
+
+
+def unescaped(value: str) -> str | None:
+    """An iwd settings value as it is meant, or None for an escape iwd doesn't know."""
+    out, chars = [], iter(value)
+    for char in chars:
+        if char == "\\":
+            char = UNESCAPED.get(next(chars, ""))
+            if char is None:
+                return None
+        out.append(char)
+    return "".join(out)
+
+
+def passphrase(text: str) -> str | None:
+    """[Security] Passphrase= as iwd means it; None when the file keeps none."""
+    for _, section, key, value in sectioned(text):
+        if section == "Security" and key == "Passphrase":
+            return unescaped(value) or None
+    return None
+
+
+def written_atomically(path: Path, text: str, mode: int,
+                       owner: tuple[int, int] | None = None) -> None:
+    """text at path, all of it or none: a temp file beside it, synced, renamed over it."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".mars-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        if owner is not None and os.geteuid() == 0:
+            os.chown(tmp, *owner)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def rewrite(path: Path, text: str, address: str | None) -> None:
+    """The iwd file at path, read as text, with its override set to address (None: gone),
+    keeping its mode and owner."""
+    new = with_override(text, address)
+    if new == text:
+        return
+    kept = os.stat(path, follow_symlinks=False)
+    written_atomically(path, new, kept.st_mode & 0o777, (kept.st_uid, kept.st_gid))
+
+
+def keep_saved() -> None:
+    """With nothing saved there is nothing to pin, and a machine without a Wi-Fi card is fine."""
+    folder = networks_dir()
+    if not folder.is_dir():
+        return
+    files = [path for kind in TYPES for path in sorted(folder.glob(f"*.{kind}"))]
+    try:
+        texts = [(path, iwd_text(path)) for path in files]
+    except OSError as error:
+        fail(f"{error.filename} can't be read ({error.strerror or error})")
+    unpinned = [(path, text) for path, text in texts if text is not None and not overridden(text)]
+    if not unpinned:
+        return
+    try:
+        address = real_address()
+    except Refused:
+        fail("no Wi-Fi card")
+    for path, text in unpinned:
+        rewrite(path, text, address)
+
+
+def quad(text: str, what: str) -> ipaddress.IPv4Address:
+    """A dotted quad with no leading zeros, or Refused naming what it should have been."""
+    try:
+        if not QUAD.fullmatch(text):
+            raise ValueError
+        return ipaddress.IPv4Address(text)
+    except ValueError:
+        raise Refused(f"{what} isn't written like 192.168.1.20.") from None
+
+
+def usable(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """An address one machine on a network can have."""
+    if address.version == 4 and address in ipaddress.IPv4Network("0.0.0.0/8"):
+        return False
+    return not (address.is_unspecified or address.is_loopback or address.is_multicast
+                or address.is_reserved)
+
+
+def prefix_of(mask: ipaddress.IPv4Address) -> int:
+    """The mask's length; Refused unless its ones are contiguous and leave room for hosts."""
+    hosts = ~int(mask) & 0xFFFFFFFF
+    length = 32 - hosts.bit_length()
+    if hosts & (hosts + 1) or not 1 <= length <= 30:
+        raise Refused("The subnet mask isn't one a network uses, like 255.255.255.0.")
+    return length
+
+
+def checked_ip(address: str, mask: str, router: str) -> Ip:
+    own = quad(address, "The IP address")
+    length = prefix_of(quad(mask, "The subnet mask"))
+    gateway = quad(router, "The router's address")
+    subnet = ipaddress.IPv4Network(f"{own}/{length}", strict=False)
+    reserved = (subnet.network_address, subnet.broadcast_address)
+    if not usable(own):
+        raise Refused("That IP address can't be used on a network.")
+    if own in reserved:
+        raise Refused("That IP address is the subnet's own or its broadcast address.")
+    if not usable(gateway) or gateway not in subnet:
+        raise Refused("The router isn't in that subnet.")
+    if gateway in reserved:
+        raise Refused("The router's address is the subnet's own or its broadcast address.")
+    if gateway == own:
+        raise Refused("The router can't have this computer's own address.")
+    return Ip(str(own), str(subnet.netmask), str(gateway))
+
+
+def checked_servers(servers: list[str]) -> tuple[str, ...]:
+    if not 1 <= len(servers) <= MAX_SERVERS:
+        raise Refused(f"Give 1 to {MAX_SERVERS} DNS servers.")
+    out = []
+    for server in servers:
+        try:
+            if not SERVER.fullmatch(server):
+                raise ValueError
+            address = (ipaddress.IPv4Address(server) if QUAD.fullmatch(server)
+                       else ipaddress.IPv6Address(server))
+        except ValueError:
+            raise Refused("A DNS server isn't an IPv4 or IPv6 address.") from None
+        if address.is_unspecified or address.is_multicast:
+            raise Refused(f"{address} can't be a DNS server.")
+        if str(address) in out:
+            raise Refused(f"{address} is listed twice.")
+        out.append(str(address))
+    return tuple(out)
+
+
+def matchable(ssid: bytes) -> str:
+    """The SSID as text networkd's SSID= can name exactly; Refused when it can't."""
+    try:
+        text = ssid.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refused(NOT_TEXT) from None
+    if any(unicodedata.category(char) == "Cc" for char in text):
+        raise Refused(NOT_TEXT)
+    return text
+
+
+def ssid_match(text: str) -> str:
+    """SSID='s value naming text and nothing else: each glob character backslashed (systemd
+    keeps the backslash, fnmatch reads it), " in single quotes, the rest in double ones."""
+    out, run, quote = [], [], ""
+    for char in text:
+        wanted = "'" if char == '"' else '"'
+        if wanted != quote and run:
+            out.append(quote + "".join(run) + quote)
+            run = []
+        quote = wanted
+        run.append("\\" + char if char in GLOB else char)
+    out.append(quote + "".join(run) + quote)
+    return "".join(out)
+
+
+def settings_file(hex_ssid: str) -> Path:
+    return state_dir() / f"{hex_ssid}.json"
+
+
+def rendered_file(file_id: str) -> Path:
+    return networkd_dir() / f"10-mars-wifi-{file_id}.network"
+
+
+class Kept(NamedTuple):
+    settings: Settings
+    file_id: str | None     # the name of its networkd file, once it has had one
+
+
+def read_kept(hex_ssid: str) -> Kept:
+    """The kept settings, checked again as a request's are: anything off reads automatic."""
+    try:
+        kept = json.loads(settings_file(hex_ssid).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return Kept(Settings(), None)
+    if not isinstance(kept, dict):
+        return Kept(Settings(), None)
+    ip = dns = None
+    with contextlib.suppress(Refused, TypeError, KeyError, AttributeError):
+        if kept.get("ip") is not None:
+            ip = checked_ip(kept["ip"]["address"], kept["ip"]["mask"], kept["ip"]["router"])
+    with contextlib.suppress(Refused, TypeError, AttributeError):
+        if kept.get("dns") is not None and all(isinstance(s, str) for s in kept["dns"]):
+            dns = checked_servers(list(kept["dns"]))
+    file_id = kept.get("id")
+    if not isinstance(file_id, str) or not FILE_ID.fullmatch(file_id):
+        file_id = None
+    return Kept(Settings(ip, dns), file_id)
+
+
+def read_settings(hex_ssid: str) -> Settings:
+    return read_kept(hex_ssid).settings
+
+
+def write_settings(hex_ssid: str, settings: Settings, file_id: str) -> None:
+    path = settings_file(hex_ssid)
+    if settings == Settings():
+        path.unlink(missing_ok=True)
+        return
+    kept = {"id": file_id, "ip": settings.ip._asdict() if settings.ip else None,
+            "dns": list(settings.dns) if settings.dns is not None else None}
+    written_atomically(path, json.dumps(kept, indent=1) + "\n", 0o600)
+
+
+def installed_names() -> set[str] | None:
+    """The .network files root/apply.sh installed, as its mark lists them; None without a mark
+    or with one that doesn't read as such a list."""
+    try:
+        names = managed_mark().read_text(encoding="ascii").split()
+    except (OSError, ValueError):
+        return None
+    if not names or not all(INSTALLED.fullmatch(name) for name in names):
+        return None
+    return set(names)
+
+
+def managed() -> bool:
+    """The mark's names and this helper's own files are all the .network files networkd reads
+    from /etc/systemd/network (as root/apply.sh's networkd_is_ours counts them)."""
+    names = installed_names()
+    if names is None:
+        return False
+    folder = networkd_dir()
+    try:
+        entries = os.listdir(folder)
+    except OSError:
+        return False
+    for entry in entries:
+        if entry.startswith(".") or not entry.endswith(".network"):
+            continue
+        if entry in names or RENDERED.fullmatch(entry) or not os.path.exists(folder / entry):
+            continue
+        return False
+    return True
+
+
+def drop_ins() -> list[Path]:
+    """BASE's drop-ins as networkd finds them: by name, the first folder's file of a name
+    hiding the rest."""
+    found = {}
+    for folder in reversed(networkd_dirs()):
+        with contextlib.suppress(OSError):
+            for name in os.listdir(folder / f"{BASE}.d"):
+                if name.endswith(".conf") and not name.startswith("."):
+                    found[name] = folder / f"{BASE}.d" / name
+    return [found[name] for name in sorted(found)]
+
+
+def unit_lines(text: str):
+    """Each (section, key, value) a systemd config file sets; section None before the first."""
+    section = None
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if not stripped or stripped[0] in "#;":
+            continue
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+            continue
+        key, _, value = stripped.partition("=")
+        yield section, key.strip(), value.strip()
+
+
+def part(path: Path) -> tuple[str, str]:
+    """(path, text) for one part of the base; Refused when it can't be copied in as it is."""
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except OSError as error:
+        raise Refused(f"{path} can't be read ({error.strerror or error}), so this network's "
+                      "settings can't be made from it.") from None
+    except UnicodeDecodeError:
+        raise Refused(f"{path} isn't UTF-8 text, so this network's settings can't be made "
+                      "from it.") from None
+    if any(section is None for section, _, _ in unit_lines(text)):
+        raise Refused(f"{path} sets something before its first [Section], so this network's "
+                      "settings can't be made from it.")
+    return str(path), text
+
+
+def base_parts() -> Parts:
+    """20-wlan.network and its drop-ins, each (path, text) in networkd's order."""
+    base = networkd_dir() / BASE
+    if not base.is_file():
+        raise Refused(f"{base} isn't there, so this network's settings can't be made from it.")
+    return [part(base), *(part(path) for path in drop_ins() if path.is_file())]
+
+
+def base_value(parts: Parts, section: str, key: str, default: str) -> str:
+    """The last value the parts give section's key (an empty one: back to default)."""
+    value = default
+    for _, text in parts:
+        for at, name, given in unit_lines(text):
+            if at == section and name == key:
+                value = given or default
+    return value
+
+
+def without_ipv4(dhcp: str) -> str:
+    return "ipv6" if dhcp.lower() in ("yes", "true", "on", "1", "both", "ipv6") else "no"
+
+
+def render(ssid: str, settings: Settings, parts: Parts) -> str:
+    out = ["# Made by /etc/mars/wifi-network for one Wi-Fi network: 20-wlan.network and its",
+           "# drop-ins as installed, then the addresses or DNS servers kept for this network.",
+           "# Made again whenever any of them changes: an edit here doesn't last.", ""]
+    for name, text in parts:
+        out += [f"# {name}", text.rstrip("\n"), ""]
+    out += ["# this network", "[Match]", f"SSID={ssid_match(ssid)}", "", "[Network]"]
+    if settings.ip:
+        out += [f"DHCP={without_ipv4(base_value(parts, 'Network', 'DHCP', 'no'))}",
+                "Address=", "Gateway="]
+        if settings.dns is None:
+            out.append(f"DNS={settings.ip.router}")
+    if settings.dns is not None:
+        out += ["DNS=", *(f"DNS={server}" for server in settings.dns)]
+    if settings.ip:
+        metric = base_value(parts, "DHCPv4", "RouteMetric", DHCP_ROUTE_METRIC)
+        length = prefix_of(ipaddress.IPv4Address(settings.ip.mask))
+        out += ["", "[Address]", f"Address={settings.ip.address}/{length}",
+                f"RouteMetric={metric}", "", "[Route]", f"Gateway={settings.ip.router}",
+                f"Metric={metric}"]
+    if settings.dns is not None:
+        for section in ("DHCPv4", "DHCPv6", "IPv6AcceptRA"):
+            out += ["", f"[{section}]", "UseDNS=no"]
+    return "\n".join(out) + "\n"
+
+
+def wanted_file(hex_ssid: str, settings: Settings, parts: Callable[[], Parts],
+                ours: bool) -> str | None:
+    """What the network's networkd file should say; None for no file. Refused while the base
+    can't be read as it must."""
+    if settings == Settings() or not ours:
+        return None
+    try:
+        ssid = matchable(bytes.fromhex(hex_ssid))
+    except Refused:
+        return None
+    return render(ssid, settings, parts())
+
+
+def current_file(file_id: str | None) -> str | None:
+    if file_id is None:
+        return None
+    try:
+        return rendered_file(file_id).read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def known_ssids() -> list[str]:
+    """Every SSID with kept settings, as hex."""
+    try:
+        entries = os.listdir(state_dir())
+    except OSError:
+        return []
+    return sorted(match.group(1) for match in map(STATE.fullmatch, entries) if match)
+
+
+def networkd_owner() -> tuple[int, int]:
+    """root, and the group networkd reads its files as (root's while there is none)."""
+    try:
+        return 0, grp.getgrnam(NETWORKD_GROUP).gr_gid
+    except KeyError:
+        return 0, 0
+
+
+def put(file_id: str | None, wanted: str | None) -> bool:
+    """The networkd file named file_id made to say wanted (None: gone): whether it changed."""
+    if file_id is None or wanted == current_file(file_id):
+        return False
+    path = rendered_file(file_id)
+    if wanted is None:
+        path.unlink(missing_ok=True)
+    else:
+        written_atomically(path, wanted, 0o640, networkd_owner())
+    return True
+
+
+def kept_as(hex_ssid: str, kept: Kept, settings: Settings, wanted: str | None) -> Path | None:
+    """The network's settings kept and its file made, in the order that leaves no file its
+    kept settings don't claim: the settings (with the file's id) before a file is made, the
+    file gone before they go. The file, when it changed."""
+    file_id = kept.file_id or secrets.token_hex(8)
+    changed = None
+    if wanted is None and put(kept.file_id, None):
+        changed = rendered_file(kept.file_id)
+    if settings != kept.settings or (settings != Settings() and kept.file_id is None):
+        write_settings(hex_ssid, settings, file_id)
+    if wanted is not None and put(file_id, wanted):
+        changed = rendered_file(file_id)
+    return changed
+
+
+def reload_networkd() -> None:
+    """The link takes the new file now; a networkd that isn't running reads it when it starts."""
+    run = subprocess.run(["networkctl", "reload"], capture_output=True, text=True, check=False)
+    if run.returncode != 0:
+        print(f"wifi-network: networkctl reload: {run.stderr.strip()}", file=sys.stderr)
+
+
+@contextlib.contextmanager
+def locked():
+    """One change at a time, from the socket, the tidy unit and root/apply.sh alike."""
+    folder = state_dir()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def status(network: Network) -> dict:
+    text = saved_text(network)
+    settings = read_settings(network.hex)
+    ip = settings.ip or Ip("", "", "")
+    return {"saved": text is not None,
+            "private": text is None or not overridden(text),
+            "has_password": (network.kind == "psk" and text is not None
+                             and passphrase(text) is not None),
+            "managed": managed(),
+            "ip": {"manual": settings.ip is not None, **ip._asdict()},
+            "dns": {"manual": settings.dns is not None, "servers": list(settings.dns or ()),
+                    "max": MAX_SERVERS}}
+
+
+def answered(value: dict) -> str:
+    return "ok " + json.dumps(value, separators=(",", ":"))
+
+
+class Change(NamedTuple):
+    action: str                 # the polkit action that decides
+    done: Callable[[], bool]    # already so: "ok" with no ask; checks the network, may be Refused
+    run: Callable[[], None]     # under the lock; may still be Refused
+
+
+def address_change(mode: str, network: Network) -> Change:
+    want_real = mode == "real"
+
+    def done() -> bool:
+        return overridden(saved(network)) == want_real
+
+    def run() -> None:
+        address = real_address() if want_real else None
+        rewrite(network_file(network), saved(network), address)
+    return Change(CONFIGURE, done, run)
+
+
+def settings_change(network: Network, changed: Callable[[Settings], Settings]) -> Change:
+    def planned() -> tuple[Kept, Settings, str | None]:
+        """What is kept, what it becomes and the file that says it; Refused unless the network
+        is saved, networkd is Mars's and the base can be read."""
+        saved(network)
+        if not managed():
+            raise Refused(NOT_MANAGED)
+        parts = base_parts()
+        kept = read_kept(network.hex)
+        new = changed(kept.settings)
+        return kept, new, wanted_file(network.hex, new, lambda: parts, True)
+
+    def done() -> bool:
+        kept, new, wanted = planned()
+        return new == kept.settings and current_file(kept.file_id) == wanted
+
+    def run() -> None:
+        kept, new, wanted = planned()
+        if kept_as(network.hex, kept, new, wanted) is not None:
+            reload_networkd()
+    return Change(CONFIGURE, done, run)
+
+
+def ip_change(args: list[str]) -> Change:
+    if len(args) == 3 and args[0] == "auto":
+        return settings_change(named(*args[1:]), lambda kept: kept._replace(ip=None))
+    if len(args) == 6 and args[0] == "manual":
+        network = named(*args[1:3])
+        ip = checked_ip(*args[3:])
+        matchable(network.ssid)
+        return settings_change(network, lambda kept: kept._replace(ip=ip))
+    raise Refused(NOT_A_REQUEST)
+
+
+def dns_change(args: list[str]) -> Change:
+    if len(args) == 3 and args[0] == "auto":
+        return settings_change(named(*args[1:]), lambda kept: kept._replace(dns=None))
+    if len(args) >= 3 and args[0] == "manual":
+        network = named(*args[1:3])
+        servers = checked_servers(args[3:])
+        matchable(network.ssid)
+        return settings_change(network, lambda kept: kept._replace(dns=servers))
+    raise Refused(NOT_A_REQUEST)
+
+
+def password_of(network: Network) -> str:
+    if network.kind != "psk":
+        raise Refused("Only a network with a password has one to show.")
+    kept = passphrase(saved(network))
+    if kept is None:
+        raise Refused("This network's password isn't kept, only a key made from it.")
+    return kept
+
+
+def unsaved() -> list[str]:
+    """The SSIDs with kept settings that iwd no longer has saved; none while iwd's folder can't
+    be read to say what is saved."""
+    folder = networks_dir()
+    if not folder.is_dir() or not os.access(folder, os.R_OK | os.X_OK):
+        return []
+    return [hex_ssid for hex_ssid in known_ssids() if not maybe_saved(bytes.fromhex(hex_ssid))]
+
+
+def forget(hex_ssids: list[str]) -> list[Path]:
+    """These networks' files and kept settings gone; the files that were there."""
+    gone = []
+    for hex_ssid in hex_ssids:
+        path = kept_as(hex_ssid, read_kept(hex_ssid), Settings(), None)
+        if path is not None:
+            gone.append(path)
+        settings_file(hex_ssid).unlink(missing_ok=True)
+    return gone
+
+
+def tidy() -> None:
+    """The settings of networks iwd no longer has saved, and their files, gone."""
+    with locked():
+        changed = forget(unsaved())
+    if changed:
+        reload_networkd()
+
+
+def allowed(action: str, caller: Callable[[], Caller], interactive: bool = True) -> bool:
+    try:
+        return authorized(action, caller(), interactive)
+    except OSError:
+        return False
+
+
+def asked(change: Change, caller: Callable[[], Caller]) -> str:
+    """A change: "ok" at once when already so, else polkit's answer, then the change made."""
+    if change.done():
+        return "ok"
+    if not allowed(change.action, caller):
+        return DENIED
+    with locked():
+        if not change.done():
+            change.run()
+    return "ok"
+
+
+def shown_password(network: Network, caller: Callable[[], Caller]) -> str:
+    password_of(network)
+    if not allowed(PASSWORD, caller):
+        return DENIED
+    return answered({"password": password_of(network)})
+
+
+def parsed(verb: str, args: list[str]) -> Callable[[Callable[[], Caller]], str]:
+    """The request's words checked, nothing about the network looked at yet: what answers it."""
+    if verb == "status" and len(args) == 2:
+        network = named(*args)
+        return lambda caller: answered(status(network))
+    if verb == "address" and len(args) == 3 and args[0] in ("private", "real"):
+        change = address_change(args[0], named(*args[1:]))
+    elif verb == "ip":
+        change = ip_change(args)
+    elif verb == "dns":
+        change = dns_change(args)
+    elif verb == "password" and len(args) == 2:
+        network = named(*args)
+        return lambda caller: shown_password(network, caller)
+    else:
+        raise Refused(NOT_A_REQUEST)
+    return lambda caller: asked(change, caller)
+
+
+def answer(request: str, caller: Callable[[], Caller]) -> str:
+    words = request.removesuffix("\n").split(" ")
+    if not request.isascii() or "" in words:
+        return NOT_A_REQUEST
+    try:
+        answering = parsed(words[0], words[1:])
+        if not allowed(STATUS, caller, interactive=False):
+            return DENIED
+        return answering(caller)
+    except Refused as refused:
+        return str(refused)
+    except OSError as error:
+        return f"That couldn't be done: {error.strerror or error}."
+
+
+def apply() -> None:
+    """Every file worked out first, so one that can't be made leaves them all as they are."""
+    parts = functools.cache(base_parts)
+    with locked():
+        dropped = unsaved()
+        ours = managed()
+        kept = {hex_ssid: read_kept(hex_ssid) for hex_ssid in known_ssids()
+                if hex_ssid not in dropped}
+        try:
+            pending = {hex_ssid: wanted_file(hex_ssid, now.settings, parts, ours)
+                       for hex_ssid, now in kept.items()}
+        except Refused as refused:
+            fail(str(refused))
+        changed = forget(dropped)
+        for hex_ssid, wanted in pending.items():
+            path = kept_as(hex_ssid, kept[hex_ssid], kept[hex_ssid].settings, wanted)
+            if path is not None:
+                changed.append(path)
+        claimed = {now.file_id for now in map(read_kept, known_ssids())}
+        with contextlib.suppress(OSError):
+            for entry in sorted(os.listdir(networkd_dir())):
+                match = RENDERED.fullmatch(entry)
+                if match and match.group(1) not in claimed:
+                    (networkd_dir() / entry).unlink(missing_ok=True)
+                    changed.append(networkd_dir() / entry)
+    for path in changed:
+        print(path)
+
+
+def main(argv: list[str]) -> None:
+    if argv == ["serve"]:
+        serve(lambda line: answer(line, peer), REQUEST_BYTES, whole_line=True)
+    elif argv == ["tidy"]:
+        tidy()
+    elif argv == ["keep-saved"]:
+        keep_saved()
+    elif argv == ["apply"]:
+        apply()
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,15 @@
+[Unit]
+Description=mars wifi-network: a forgotten Wi-Fi network's addresses and DNS go with it
+Documentation=file:///etc/mars/wifi-network
+
+[Path]
+# iwd adds, rewrites (a temp file renamed over it) and removes a network's file here; files
+# whose names start with a dot (iwd's .known_network.freq, the helper's own temp files) are
+# ignored. The tidy unit only reads this folder, so its own run never sets this off again;
+# the serve unit's rewrites of a network's file (AddressOverride=) do, harmlessly: tidy finds
+# nothing to drop.
+PathChanged=/var/lib/iwd
+Unit=mars-wifi-network-tidy.service
+
+[Install]
+WantedBy=paths.target
