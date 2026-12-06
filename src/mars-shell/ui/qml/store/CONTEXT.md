@@ -35,7 +35,11 @@ module, as Settings is. Words: `src/mars-shell/GLOSSARY.md`, "Store". Topics and
   every row as tall as the tallest. One column below two `storeRowLeast`. The lines are a
   `RowLines` over the topic's `rows`, never `Topic.list`: each icon that lands is a row update,
   and a whole-array model rebinds every shown row per update and resets the view as the list
-  grows; `RowLines` redraws only the changed line and adds lines at the end.
+  grows; `RowLines` redraws only the changed line and adds lines at the end. The list reuses its
+  lines (`reuseItems`): a line of two `AppRow`s is dozens of items and fifteen springs, and
+  making and dropping one for every line scrolled past cost more than the frame. A row given
+  another app jumps its motion to rest (`AppRow.appId`), so a reused line never plays the last
+  app's install ring.
 - `InstalledPage` lists `store.installed.rows` in one list: the first `updates.apps` rows are the
   waiting app updates ("1.2 → 1.3"), then every installed app by name (version · size), with a
   heading over each part only while updates wait. The other waiting packages
@@ -85,6 +89,9 @@ module, as Settings is. Words: `src/mars-shell/GLOSSARY.md`, "Store". Topics and
   sheet stays open, spinning, until `store.run` answers, so a refusal (`busy`, ...) lands in it.
 - Each ask bumps a counter; a reply to an older ask, or one after the sheet was dismissed, is
   dropped.
+- Settings > Drivers uses the same flow through `askWith` (another verb that answers a plan,
+  `drivers.plan`), with `follows` holding `store.job` while the page needs it and `dropped` when a
+  sheet is dismissed (settings/devices/CONTEXT.md).
 - `store.dismiss`: a done job with nothing to read (no restart, hook errors or new settings
   files) and a canceled one go as soon as the window is active; a failed job, or a done one
   with something to say, stays until the next ask, so its words stay where they were shown.

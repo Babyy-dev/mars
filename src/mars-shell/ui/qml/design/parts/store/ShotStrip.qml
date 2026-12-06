@@ -53,16 +53,9 @@ Flickable {
                 width: Math.round(strip.shotHeight * strip.aspectOf(modelData))
                 height: strip.shotHeight
 
-                RoundedBox {
-                    anchors.fill: parent
-                    visible: !picture.arrived
-                    Concentric.minimum: Tokens.control
-                    color: strip.ground
-                }
-
                 ShotPicture {
-                    id: picture
                     anchors.fill: parent
+                    ground: strip.ground
                     path: StoreShots.pathOf(shot.url)
                     blurhash: shot.modelData.blurhash ?? ""
                 }

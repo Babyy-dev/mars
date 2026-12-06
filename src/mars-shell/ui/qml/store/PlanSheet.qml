@@ -9,6 +9,7 @@ WindowDialog {
     property bool loading: false
     property bool running: false
     property string problem
+    property string note
     property list<string> handled
     property bool listOpen: false
     signal continued()
@@ -96,6 +97,13 @@ WindowDialog {
         visible: sheet.plan !== null && sheet.plan.systemFirst === null
         role: "sub"
         text: sheet.plan?.restart ? "Restart needed" : "No restart needed"
+    }
+    Txt {
+        width: parent.width
+        visible: text !== ""
+        role: "sub"
+        wrapMode: Text.Wrap
+        text: sheet.note
     }
     Txt {
         width: parent.width

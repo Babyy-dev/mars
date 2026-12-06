@@ -5,10 +5,12 @@ Item {
     id: flow
 
     property bool seeing: false
+    property bool follows: true
     property int asked: 0
     property var plan: null
 
     readonly property var job: jobTopic.data
+    readonly property bool followed: jobTopic.ready
     readonly property bool jobEnded: ["done", "failed", "canceled"].includes(job.stage ?? "")
     readonly property bool endSaysNothing: job.stage === "canceled" || job.error?.code === "canceled"
                                            || (job.stage === "done" && job.outcome?.restart !== true
@@ -18,14 +20,20 @@ Item {
 
     onDismissNowChanged: if (dismissNow) dismissEndedJob()
 
+    signal dropped()
+
     function ask(kind: string, id: string): void {
-        dismissEndedJob()
-        const mine = ++asked
-        plan = null
         StorePlanning.id = kind === "install" ? id : ""
         if (kind === "update_all" || kind === "repair")
             planSheet.wait(kind)
-        Core.call("store.plan", id === "" ? { kind: kind } : { kind: kind, id: id }, (ok, reply) => {
+        askWith("store.plan", id === "" ? { kind: kind } : { kind: kind, id: id }, kind, "")
+    }
+    function askWith(verb: string, args: var, kind: string, note: string): void {
+        dismissEndedJob()
+        const mine = ++asked
+        plan = null
+        planSheet.note = note
+        Core.call(verb, args, (ok, reply) => {
             if (mine !== flow.asked)
                 return
             if (!ok) {
@@ -100,16 +108,22 @@ Item {
             Core.call("store.dismiss", { job: job.id }, Core.logged("store: dismiss a finished job"))
     }
 
-    Topic { id: jobTopic; name: "store.job" }
+    Topic { id: jobTopic; name: flow.follows ? "store.job" : "" }
 
     PlanSheet {
         id: planSheet
         onContinued: flow.afterPlanSheet()
-        onDismissed: flow.asked++
+        onDismissed: {
+            flow.asked++
+            flow.dropped()
+        }
     }
     AurSheet {
         id: aurSheet
         onContinued: flow.run()
-        onDismissed: flow.asked++
+        onDismissed: {
+            flow.asked++
+            flow.dropped()
+        }
     }
 }

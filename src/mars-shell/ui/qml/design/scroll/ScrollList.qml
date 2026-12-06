@@ -10,6 +10,7 @@ Item {
     property alias footer: list.footer
     property alias spacing: list.spacing
     property alias indent: list.leftMargin
+    property alias reuseItems: list.reuseItems
     readonly property alias contentHeight: list.contentHeight
     readonly property real indicatorRoom: indicator.room
 

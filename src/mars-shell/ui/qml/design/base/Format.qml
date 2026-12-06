@@ -214,6 +214,21 @@ QtObject {
     function failure(reply: var): string {
         return reply.msg ?? reply.code ?? ""
     }
+    function storeStage(job: var): string {
+        const step = job.step
+        switch (job.stage) {
+        case "waiting_lock": return "Waiting for another install to finish"
+        case "waiting_other": return "Another package manager is running"
+        case "auth": return "Waiting for your password"
+        case "plan": return "Getting ready"
+        case "download": return job.bytes_total > 0 ? `Downloading · ${bytesOf(job.bytes_done, job.bytes_total)}` : "Downloading"
+        case "build": return step ? `Building ${step.package} · ${step.n} of ${step.of}` : "Building"
+        case "install": return "Installing"
+        case "remove": return "Removing"
+        case "elsewhere": return "Busy in another Store window"
+        }
+        return ""
+    }
     function nameIn(path: var): string {
         return path ? baseName(path) || path : ""
     }

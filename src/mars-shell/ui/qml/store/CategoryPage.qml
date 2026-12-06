@@ -67,6 +67,7 @@ FocusScope {
         id: rowList
         anchors.fill: parent
         indent: categoryPage.columnX
+        reuseItems: true
         model: lines
         header: Column {
             width: categoryPage.columnWidth

@@ -38,7 +38,6 @@ Item {
         sourceSize: Qt.size(Math.ceil(appIcon.size * Shell.devicePixelRatio(appIcon)), Math.ceil(appIcon.size * Shell.devicePixelRatio(appIcon)))
         fillMode: Image.PreserveAspectFit
         smooth: true
-        mipmap: true
         asynchronous: true
     }
 }

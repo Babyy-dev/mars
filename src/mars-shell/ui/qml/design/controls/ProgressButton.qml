@@ -19,6 +19,11 @@ Item {
     readonly property bool mapped: OnScreen.shown
     readonly property real pillWidth: caption.implicitWidth + 2 * (primary ? face.primaryPadX : face.roundedPadX)
 
+    function settle(): void {
+        for (const spring of [narrow, shown, ringShown, measured, swept, offered])
+            spring.jump(spring.target)
+    }
+
     implicitWidth: Math.max(pillWidth, face.naturalHeight + Tokens.controlGap + cancel.implicitWidth)
     implicitHeight: face.naturalHeight
 

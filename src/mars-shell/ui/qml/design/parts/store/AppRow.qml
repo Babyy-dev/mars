@@ -13,12 +13,18 @@ Nudge {
     signal installAsked(string id)
     signal menuAsked(real x, real y)
     readonly property list<Item> parts: [lockup.iconItem, lockup.nameItem, lockup.summaryItem, button]
+    readonly property string appId: row.id
 
     function aim(): void {
         aimed(appRow, parts, ground.radius, row.id)
     }
     function pick(): void {
         picked(appRow, parts, ground.radius, row.id)
+    }
+
+    onAppIdChanged: {
+        settle()
+        button.settle()
     }
 
     pressed: tap.pressed

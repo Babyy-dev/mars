@@ -8,6 +8,7 @@ Item {
     property string blurhash
     Concentric.minimum: Tokens.control
     property real radius: Concentric.largest
+    property color ground: "transparent"
     property bool decoding: false
     readonly property bool arrived: arrival.value >= 1
     readonly property bool landing: arrival.running
@@ -19,11 +20,18 @@ Item {
             arrival.jump(status === Image.Ready ? 1 : 0)
     }
 
+    RoundedBox {
+        anchors.fill: parent
+        radius: shotPicture.radius
+        color: shotPicture.ground
+        opacity: 1 - arrival.value
+    }
+
     RoundImage {
         anchors.fill: parent
         radius: shotPicture.radius
         asynchronous: false
-        visible: arrival.value < 1
+        opacity: 1 - arrival.value
         source: shotPicture.blurhash !== "" ? "image://blurhash/" + encodeURIComponent(shotPicture.blurhash) : ""
     }
 
