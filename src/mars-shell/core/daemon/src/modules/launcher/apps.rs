@@ -329,6 +329,11 @@ impl Apps {
     }
 
     #[must_use]
+    pub(super) fn knows(&self, desktop_id: &str) -> bool {
+        self.by_id.contains_key(desktop_id)
+    }
+
+    #[must_use]
     pub(super) fn icon(&self, desktop_id: &str) -> Option<&str> {
         let &index = self.by_id.get(desktop_id)?;
         self.installed[index].entry.icon.as_deref()

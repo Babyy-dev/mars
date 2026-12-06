@@ -514,6 +514,22 @@ fn a_page_visited_while_zen_runs_shows_at_the_next_open() {
 }
 
 #[test]
+fn no_pages_are_listed_once_zen_is_uninstalled() {
+    let world = world("uninstalled");
+    let browser = running_browser(&world.places);
+    browse(&browser);
+    fs::remove_file(world.dir.join("data/applications/zen.desktop")).unwrap();
+    let core = start(&world);
+    let mut results = Results::follow(&core);
+    let mut ui = core.client(Role::Ui);
+    let shown = typed(&mut ui, &mut results, 1, "example");
+    assert_eq!(rows_seen(&shown), [seen("example", "Search Google", "Web")]);
+    drop(core);
+    drop(browser);
+    remove_dir_if_present(&world.dir);
+}
+
+#[test]
 fn an_unreadable_history_gives_no_pages() {
     let world = world("unreadable");
     fs::write(&world.places, "not a database").unwrap();

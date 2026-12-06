@@ -339,7 +339,8 @@ Arithmetic is worked out here with CPython's number rules, which the goldens pin
 - A row: the title (else the address), the site without `www.` below it, history adds "visited
   3 h ago" (`util/age.rs`, shared with projects' "used …"); caption Bookmark or History; Zen's icon.
   Enter is `spawn.cmd {argv: [zen-browser, URL], app: true}`: a running Zen opens it in its
-  window.
+  window. With no Zen desktop entry installed (the profile folder outlives the package) no page
+  rows are listed.
 - Not here: open tabs (they need a browser extension).
 
 ## Open tabs in Zen (`zen_tabs.rs`, `tabs.rs`)

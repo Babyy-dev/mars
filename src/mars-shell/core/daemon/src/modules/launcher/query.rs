@@ -108,7 +108,9 @@ fn zen_rows(words: &[String], index: &Index, joined: Joined, now: f64) -> ZenRow
         .filter(|page| !open_urls.contains(page.url.as_str()))
         .collect();
     let mut rows = tabs.rows;
-    rows.extend(pages::rows(words, &not_open, icon, now));
+    if index.apps.knows(pages::ZEN_DESKTOP_ID) {
+        rows.extend(pages::rows(words, &not_open, icon, now));
+    }
     ZenRows {
         rows,
         claimed_windows,
