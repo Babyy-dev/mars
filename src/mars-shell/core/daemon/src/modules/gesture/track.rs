@@ -6,7 +6,6 @@ use crate::modules::hypr::monitor::Monitor;
 
 const FINGERS: i32 = 3;
 const TRAVEL_BEFORE_PICKING_AXIS: f64 = 5.0;
-const SHORTEST_SWIPE_THAT_MOVES: f64 = 2.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum OptionKind {
@@ -32,6 +31,9 @@ pub(super) trait Hyprland {
     fn touchpad_off(&mut self) -> bool {
         false
     }
+    fn modifier_held(&mut self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -49,8 +51,6 @@ struct SwipeOptions {
     create_new: bool,
     direction_lock: bool,
     direction_lock_threshold: f64,
-    cancel_ratio: f64,
-    min_speed_to_force: f64,
 }
 
 impl SwipeOptions {
@@ -66,11 +66,6 @@ impl SwipeOptions {
             direction_lock_threshold: py::number(
                 option("direction_lock_threshold", OptionKind::Int).as_ref(),
                 10.0,
-            ),
-            cancel_ratio: py::number(option("cancel_ratio", OptionKind::Float).as_ref(), 0.5),
-            min_speed_to_force: py::number(
-                option("min_speed_to_force", OptionKind::Int).as_ref(),
-                30.0,
             ),
         }
     }
@@ -90,8 +85,6 @@ pub(super) struct Track {
     total_y: f64,
     delta: f64,
     direction: i32,
-    speed: f64,
-    points: f64,
     options: SwipeOptions,
     pub begin_id: i64,
     neighbours: Neighbours,
@@ -124,7 +117,7 @@ impl Track {
     }
 
     fn begin(&mut self, hyprland: &mut dyn Hyprland) -> bool {
-        if hyprland.touchpad_off() {
+        if hyprland.touchpad_off() || hyprland.modifier_held() {
             return false;
         }
         self.options = SwipeOptions::read(hyprland);
@@ -222,8 +215,6 @@ impl Track {
     fn move_by(&mut self, dx: f64) -> (f64, i64) {
         let options = &self.options;
         let moved = self.delta + if options.invert { -dx } else { dx };
-        self.speed = (self.speed * self.points + (self.delta - moved).abs()) / (self.points + 1.0);
-        self.points += 1.0;
         let delta = python_clamp(moved, options.distance);
         self.delta = delta;
         if self.nothing_that_way(delta) {
@@ -265,18 +256,6 @@ impl Track {
             self.neighbours.right
         }
     }
-
-    #[must_use]
-    pub(super) fn end(&self) -> Option<i64> {
-        let travel = self.delta.abs();
-        let options = &self.options;
-        let too_short = travel < options.distance * options.cancel_ratio;
-        let too_slow = options.min_speed_to_force == 0.0 || self.speed < options.min_speed_to_force;
-        if (too_short && too_slow) || travel < SHORTEST_SWIPE_THAT_MOVES {
-            return None;
-        }
-        Some(self.toward())
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -307,51 +286,88 @@ mod goldens {
 
     const GOLDENS: &str = include_str!("../../../../goldens/swipe.jsonl");
 
-    struct FakeHyprland<'case>(&'case Value);
+    struct FakeHyprland<'case> {
+        case: &'case Value,
+        modifier_held: bool,
+    }
 
     impl Hyprland for FakeHyprland<'_> {
         fn option(&mut self, name: &str, _kind: OptionKind) -> Option<Value> {
             let short = name
                 .strip_prefix("gestures:workspace_swipe_")
                 .unwrap_or(name);
-            self.0["options"].get(short).cloned()
+            self.case["options"].get(short).cloned()
         }
 
         fn query(&mut self, what: &str) -> Option<Value> {
-            Some(self.0[what].clone())
+            Some(self.case[what].clone())
         }
+
+        fn modifier_held(&mut self) -> bool {
+            self.modifier_held
+        }
+    }
+
+    fn cases() -> impl Iterator<Item = (&'static str, Value)> {
+        GOLDENS
+            .lines()
+            .map(|line| (line, serde_json::from_str(line).unwrap()))
+    }
+
+    fn swipe_with(case: &Value, hyprland: &mut FakeHyprland) -> (Track, Vec<Option<(f64, i64)>>) {
+        let fingers = i32::try_from(case["fingers"].as_i64().unwrap()).unwrap();
+        let mut track = Track::new(fingers);
+        let moves = case["updates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|update| {
+                track.update(
+                    update[0].as_f64().unwrap(),
+                    update[1].as_f64().unwrap(),
+                    hyprland,
+                )
+            })
+            .collect();
+        (track, moves)
     }
 
     #[test]
     fn swipes_against_their_python() {
-        let mut cases = 0;
-        let mut moves = 0;
-        for line in GOLDENS.lines() {
-            let case: Value = serde_json::from_str(line).unwrap();
-            let mut hyprland = FakeHyprland(&case);
-            let fingers = i32::try_from(case["fingers"].as_i64().unwrap()).unwrap();
-            let mut track = Track::new(fingers);
-            let got: Vec<Value> = case["updates"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|update| {
-                    let dx = update[0].as_f64().unwrap();
-                    let dy = update[1].as_f64().unwrap();
-                    let moved = track.update(dx, dy, &mut hyprland);
-                    moves += usize::from(moved.is_some());
-                    moved.map_or(Value::Null, |(progress, to)| json!([progress, to]))
-                })
+        let mut cases_seen = 0;
+        let mut moves_seen = 0;
+        for (line, case) in cases() {
+            let mut hyprland = FakeHyprland {
+                case: &case,
+                modifier_held: false,
+            };
+            let (track, moves) = swipe_with(&case, &mut hyprland);
+            moves_seen += moves.iter().filter(|moved| moved.is_some()).count();
+            let got: Vec<Value> = moves
+                .into_iter()
+                .map(|moved| moved.map_or(Value::Null, |(progress, to)| json!([progress, to])))
                 .collect();
             assert_eq!(Value::Array(got), case["out"]["moves"], "{line}");
-            let end = if track.is_following() {
-                json!(track.end())
-            } else {
-                json!("inactive")
-            };
-            assert_eq!(end, case["out"]["end"], "{line}");
-            cases += 1;
+            assert_eq!(
+                track.is_following(),
+                case["out"]["end"] != "inactive",
+                "{line}"
+            );
+            cases_seen += 1;
         }
-        assert_eq!((cases, moves), (48, 713));
+        assert_eq!((cases_seen, moves_seen), (48, 713));
+    }
+
+    #[test]
+    fn a_held_modifier_stops_every_swipe() {
+        for (line, case) in cases() {
+            let mut hyprland = FakeHyprland {
+                case: &case,
+                modifier_held: true,
+            };
+            let (track, moves) = swipe_with(&case, &mut hyprland);
+            assert!(moves.iter().all(Option::is_none), "{line}");
+            assert!(!track.is_following(), "{line}");
+        }
     }
 }

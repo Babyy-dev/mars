@@ -9,6 +9,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::keys;
 use super::libinput::Gestures;
 use super::libinput::SwipeEvent;
 use super::libinput::Touchpad;
@@ -19,6 +20,7 @@ use super::vertical::Rise;
 use super::vertical::Vertical;
 use crate::modules::hypr::socket;
 use crate::util::send_if_listening;
+use crate::util::system_root;
 
 const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(30);
 const STOP_CHECK_EVERY: Duration = Duration::from_millis(500);
@@ -32,14 +34,12 @@ pub(super) enum Fingers {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Swipe {
     Move { from: i64, to: i64, progress: f64 },
-    End { from: i64, to: Option<i64> },
+    End { from: i64 },
 }
 
 #[must_use]
 fn touchpad_path() -> Option<String> {
-    let root = std::env::var_os("MARS_SYSROOT")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    let root = system_root();
     let mut devices: Vec<PathBuf> = fs::read_dir(root.join("sys/class/input"))
         .ok()?
         .flatten()
@@ -77,6 +77,10 @@ impl Hyprland for LiveHyprland {
         mars_core_proto::paths::runtime_dir()
             .join("mars-touchpad-off")
             .exists()
+    }
+
+    fn modifier_held(&mut self) -> bool {
+        keys::modifier_held()
     }
 }
 
@@ -176,7 +180,6 @@ fn track_event(track: &mut Option<Track>, event: SwipeEvent) -> Option<Swipe> {
             let ended = track.take().filter(Track::is_following)?;
             Some(Swipe::End {
                 from: ended.begin_id,
-                to: ended.end(),
             })
         }
     }

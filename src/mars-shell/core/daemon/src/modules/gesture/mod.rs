@@ -76,9 +76,9 @@ fn publish(ctx: &Ctx, swipe: Swipe, moving: &mut bool) {
             *moving = true;
             json!({"phase": phase, "from": from, "to": to, "progress": progress})
         }
-        Swipe::End { from, to } => {
+        Swipe::End { from } => {
             *moving = false;
-            json!({"phase": "end", "from": from, "to": to, "progress": null})
+            json!({"phase": "end", "from": from, "to": null, "progress": null})
         }
     };
     ctx.val("gesture.swipe", message);
