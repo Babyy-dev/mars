@@ -64,7 +64,6 @@ key("media.previous", "XF86AudioPrev", "Previous track", "media-previous", "mars
 -- mars-clamshell reads the real lid state, so both edges run the same thing.
 hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("mars-clamshell lid"), { locked = true })
 hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("mars-clamshell lid"), { locked = true })
--- key("SUPER + XF86AudioMute", "Switch audio output", "omarchy-cmd-audio-switch", { locked = true })
 
 -- Power key -> suspend (hypridle locks before sleep). logind would power off by
 -- default; autostart.lua holds a handle-power-key inhibitor so it ignores the key.
