@@ -25,6 +25,7 @@ AppWindow {
         { key: "sounds", name: "Sounds", glyph: Tokens.glyphSound, heading: "Look & Feel", page: soundsPage },
         { key: "pointer", name: "Pointer", glyph: Tokens.glyphPointer, heading: "Look & Feel", page: pointerPage },
         { key: "windows", name: "Windows", glyph: Tokens.glyphWindows, heading: "Look & Feel", page: windowsPage },
+        { key: "bar", name: "Bar & Panels", glyph: Tokens.glyphBar, heading: "Look & Feel", page: barPage },
         { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
         { key: "terminal", name: "Terminal", glyph: Tokens.glyphPrompt, heading: "Look & Feel", page: terminalPage },
         { key: "arrangement", name: "Arrangement", glyph: Tokens.glyphArrangement, heading: "Devices", page: arrangementPage },
@@ -32,6 +33,7 @@ AppWindow {
         { key: "phones", name: "Phones & Tablets", glyph: Tokens.glyphPhones, heading: "Devices", page: phonesPage },
         { key: "input", name: "Keyboard & Mouse", glyph: Tokens.glyphMouse, heading: "Devices", page: keyboardPage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Devices", page: shortcutsPage },
+        { key: "drivers", name: "Drivers", glyph: Tokens.glyphChip, heading: "Devices", page: driversPage },
         { key: "activity", name: "Activity", glyph: Tokens.glyphActivity, heading: "System", page: activityPage },
         { key: "game", name: "Play", glyph: Tokens.glyphGame, heading: "System", page: gamePage },
         { key: "lock", name: "Lock & Sleep", glyph: Tokens.glyphLocked, heading: "System", page: lockPage },
@@ -133,6 +135,10 @@ AppWindow {
     }
 
     Component {
+        id: barPage
+        BarPage {}
+    }
+    Component {
         id: appsPage
         AppsPage {}
     }
@@ -160,6 +166,11 @@ AppWindow {
     Component {
         id: keyboardPage
         KeyboardPage {}
+    }
+
+    Component {
+        id: driversPage
+        DriversPage {}
     }
 
     Component {

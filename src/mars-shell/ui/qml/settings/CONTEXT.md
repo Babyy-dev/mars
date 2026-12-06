@@ -27,7 +27,7 @@ Facts the code can't show:
   `Topic.ready`: it only drops after the link has been down a second, and a core restart can be
   quicker.
 - Apps' "Default apps" follows the `handlers.defaults` topic, so a default an app sets for
-  itself shows while the page is open; rows in core's order, the page only names the roles it
+  itself shows while the page is open, with no notice (owner's choice); rows in core's order, the page only names the roles it
   knows, made by index so a republish doesn't remake a row mid-pick. A pick holds in a
   `HeldPick` until the topic has it; each role's failure is its own `runFor` thing. The pick
   menu shows each app's icon (SettingsRow pick options' fourth item). A role's app shows even
@@ -84,7 +84,7 @@ Facts the code can't show:
   wallpapers scroll under it. It is the shell's own parts on a scene the size of this window's
   output: the wallpaper file, an editor, terminal and inbox window laid out as a desk,
   `BarFace`, and `MediaCard`, `WifiCard` or a toast `NoteCard` hung where the
-  live panel hangs (centred under its bar module, as `Popover.hang`; toasts at the top left).
+  live panel hangs (centred under its bar module, as `Popover.hang`; toasts at the top corner on the logo's side, as `Toasts`).
   They read `Theme` and live topics, so they look as the shell does; the scene is disabled, so
   nothing in it reaches a module or sends a command. A card's topics are followed only while
   its panel shows in the preview.
@@ -190,6 +190,55 @@ Facts the code can't show:
   names core gives (`solid_apps`, and `windows.open_apps` asked on each click: Settings is a
   `ctl` client, so no `ui.shown` can gate a live list in the topic). The menu shows no icons.
 
+## Bar & Panels
+
+- Every pick saves and applies at once (`bar.set`), as Windows' do.
+- "Bar & panels look" is the panels' glass (`windows.set` with `panel_glass` and the `panel_*` numbers; core's
+  `windows.panel_glass`), the same `GlassRow` as Windows' with a Follow windows choice first,
+  whose sample is the windows' glass in effect. Its sliders are Windows' Custom rows without Blur (panels use the
+  windows' blur; the preset samples take their blur from the windows' presets), with Opacity
+  (the ground) starting at core's `least_ground`.
+- Items are moved on the bar drawn at the top of the page (`BarPlacesEditor`): the bar itself
+  (`bar/BarPlaces`, the part the live bar is made of) over the top of the wallpaper (screen aspect,
+  in a `RoundedLayer` `barPreviewRows` bar heights tall). It is laid out as wide as the screen's
+  bar and scaled down as one `PreviewStage` to fit the card, so the room between the places shows as it
+  does on the bar, with the wallpaper at the same scale. It is never scaled below
+  `barPreviewLeastFit`: on a wider screen it is laid out narrower than the bar instead, and below
+  that only when the pieces would not fit. The layer covers the whole band, so a lifted piece's
+  shadow is not cut at the bar's edge. Each piece is a `BarPiece`: a `CarryChip` around the real
+  item (`BarItems.of`), inert, so the drawing shows what the bar shows. An item that is not
+  showing right now (nothing playing, no recording) is drawn as its dim stand-in
+  (`bar/BarStandIns`) so it can still be moved.
+  The piece hands the item's `BarLayout.extraBefore` and `fill` on to the layout, which sees only
+  the piece.
+- The screen is the item's own (`Screen`, attached). `Window.window as Window` is null in an app
+  window (a plain `QQuickWindow`), which left the workspaces without a screen to follow.
+- The rules are core's (bar places, item runs): the page never makes `places`. A drag or an arrow
+  key works out only what was asked (`BarMoves`: the logo's end, the strip's place or the two item
+  runs) and sends it with `bar.set` when it differs from the topic (a neighbour crossed, a
+  threshold passed), never per pixel. What was asked is compared with what the bar will show once
+  the calls in flight land (`expected`), so a step back or an Escape before core answers is still
+  sent, and key repeat steps on from the last step. A change core refused is not asked again until
+  another one is. The logo's end, the strip's place and an item's side of the strip change one
+  `controlGap` past their line, so a pointer resting on a line does not flip them. Escape puts back
+  only the choice the carried piece changes. A piece is lifted once the pointer has moved
+  `Carry`'s threshold, so a click lifts nothing, and the stage keeps its scale while one is
+  carried. When `places` arrive during a carry the pointer's place is worked out again. Pieces go
+  where core's `places` put them (`BarLayout`), and the live bar moves with the drag. The carried
+  piece is the layout's too: `hold(key, x)` draws it at the pointer while its slot stays laid out
+  (the `LandingSlot`), `letGo(key, speed)` sends it home on `landFeel` (kept if `places` change before it is home), and `settled(key)` ends
+  its place above the others. Reset is `bar.reset_places`, enabled while the topic's `moved`.
+  Pieces are in visual order (Tab follows the bar), and a move never remakes one.
+- A carried item passes a neighbour when its leading edge crosses the neighbour's centre (its
+  right edge going right, its left edge going left), so a wide item held at the bar's inset still
+  gets past a narrow last one. Its run, with the strip in the middle, is the side of the strip its
+  centre is on.
+- The carried piece is held 1:1 within its limits (not past the logo; an item not past a strip at
+  an end) and resists past them (`Tokens.resisted`). With the strip at an end the two runs keep
+  their boundary: a piece dropped on it stays in the run it came from.
+- `lift(id)`, `carry(centre)` (stage coordinates), `drop()`, `cancel()` and `step(id, way)` are
+  the editor's whole interface, used by pointer and keys alike, so a rig can drive it.
+
 ## Activity
 
 Its notes are in `system/activity/CONTEXT.md`.
@@ -249,6 +298,8 @@ line, "Label: value", on the clipboard (`clipboard.copy`, logged as Commands' co
 - A pick applies and saves at once through core (`fonts.set`, `fonts.choose`), as Sounds' do; a dev
   core answers `denied`. The header spins when `fonts.busy` is that kind and the pick came from
   elsewhere. One call per kind at a time: a pick or a file choice while one is out is ignored.
+- Text size is a `SliderRow` over the indexes of `fonts.size.steps` (the stops aren't evenly
+  spaced): `fonts.size.preview` while it rests mid-drag, `fonts.size` on release, saved at once.
 - A row (`FontRow`) loads its catalog `preview` URL with `FontLoader` straight from the network
   into the Settings process's memory (no disk cache is set, nothing is written), only once the row
   comes within `fontSeenAhead` of view (`NearView`). Settings exits when its window closes, so the fonts go with
@@ -261,7 +312,8 @@ line, "Label: value", on the clipboard (`clipboard.copy`, logged as Commands' co
   workspace numbers, `minor` captions, mono fields, the preview desk's code) follows the coding
   font. Workspace labels mix digits and Nerd glyphs (home, other), so the bar strip and the
   overview's card labels pick per label (`Tokens.isGlyph`: a Private Use Area first character):
-  Qt's fallback for a glyph missing from a loaded coding font picked a far smaller icon.
+  Qt's fallback for a glyph missing from a loaded coding font picked a far smaller icon. A
+  label from Mars Icons (workspace 0 may show the mark) is measured and drawn in that font.
 
 ## Pointer
 
@@ -284,132 +336,9 @@ line, "Label: value", on the clipboard (`clipboard.copy`, logged as Commands' co
   colours in the drawings; the catalog doesn't list them). Picking it keeps the Custom colours
   in effect, else starts from the theme's first dot; Reset goes back to that dot.
 
-## Camera
+## Camera, Arrangement, Phones & Tablets
 
-- Everything goes through core's `camera` topic and commands (core/INTERFACE.md); a dev core
-  answers `denied`, which shows in the line under the preview. The page shows nothing but the
-  preview until the topic has `ranges`.
-- The preview is `VideoCompare` on `VideoFeed`'s `camera` source (src/video/CONTEXT.md, "The camera
-  preview"): left of the divider the camera alone, right of it with the look. It plays only while
-  the page shows; holding it is what keeps the camera on, so leaving the page or closing Settings
-  lets the camera go about 1.5 s later unless an app uses it. No pause, no buttons on it.
-- The line under it says which apps also use the camera (`apps`), or "Starting the camera…" until
-  the first frame, or a failed call.
-- Presets use `design/PresetRows` (Save as Preset row, Forget row, `pick`, `arrange`) as Sound's tuning presets do: built-ins and own ones in one reorderable `PillRow`
-  (`camera.arrange`), "Save as Preset…" names the current values (`camera.save`, an `InlineEdit`
-  that waits for core's answer: a built-in's name is refused), "Forget" asks in a Menu heading.
-- Sliders send `camera.set` while dragging through `SliderRow`'s `act` (one call in flight per
-  row, the newest move next, the knob held until the topic has the newest value, values snapped
-  to the range's `step`).
-- Mirror is no preset's: core keeps it apart (`camera.set {mirror}`), so picking a preset never
-  flips the picture back. The stream turns it live, on both sides of the split.
-- Groups follow where a setting runs: Camera (Intel's processing and the stream's noise
-  reduction, both sides of the split) and Look (the GPU's `vapostproc`, the right side only). Warmth is pills, not a slider: 0 is the
-  camera's auto white balance and any other value a fixed colour temperature
-  (src/mars-camera/README.md), so the values next to 0 aren't close to it. Usage shows while the stream runs.
-
-## Arrangement
-
-- Everything follows core's `arrangement` topic (core/INTERFACE.md). Core publishes before it
-  replies, so the page keeps no copy of its own; a switch holds its flip until the topic has it. The one exception is a dropped screen: it keeps the place it was dropped on
-  until `arrangement.place` answers, then follows the topic like the rest.
-- The picture is `ScreenStage` (qml/design) on a `Group`; the page passes `things` and hears
-  `placed` and `madeMain`. Its scale fits the group of lit, unmirrored screens plus
-  `arrangementAir` of the widest and tallest one, so a landing slot on any side is at least half in
-  view; capped (`arrangementFitMost`) so a lone laptop is not drawn huge. A mirroring screen sits
-  behind the main one, `mirrorOffset` down and right, dimmed, and moves with it.
-- Tiles are keyed by the thing's id (a ListModel synced on each publish, as the wallpaper rows
-  are), so a publish never remakes them and a newly plugged screen arrives on its own. A carry, a
-  bar carry or an aim whose screen is gone is let go.
-- Where a dragged screen lands is `Snap` (src/arrangement): the prototype's rule, held to core's
-  copy by `tests/snapcheck` over core's `snap.json`. The slot shows that landing while held; let
-  go, the screen springs there on `ARRIVE` with the pointer's speed (as a `Reorder` drop does).
-  There is no projection of the fling: the slot shown is where it goes.
-- A tile is laid out at its place and drawn moved and scaled toward it (a `Scale` and a
-  `Translate` on springs), so nothing is laid out per frame; a window resize jumps them.
-- The bar strip is the top `barStripGrab` px of the main screen. Let go over an extended screen it
-  sends `arrangement.main` and flies to that screen's top; a miss flies back to the main's.
-- "Keep these settings?" is `ConfirmDialog`, opened when `trying` appears, its words following
-  `left`; core ending the trial (Keep, the countdown) `withdraw()`s it, and once answered it stays
-  shut until `trying` is gone (a countdown publish can still be on its way). Go back, Escape and a
-  press outside answer it with `arrangement.revert` (`askWithAnswer`; an answer after the trial
-  ended sends nothing). Advanced is a `WindowDialog` behind the cog.
-- Brightness is the `display` topic's backlight, shown only for a thing with `backlight: true`.
-  Its slider sends `display.brightness` through `SliderRow`'s `act`, one call in flight: a call
-  per move once queued every step of a drag behind a backlight write, so the level played the
-  drag back after it ended and the 65th step failed with `busy`.
-- The picked screen is kept by id; gone or turned off, the first lit external screen is picked,
-  else the main one. One screen alone shows no ring and no hint.
-- Phones and tablets are core's `devices` (every linked one nearby, with or without a pointer
-  route), drawn in the same `ScreenStage` as tiles of their own kind (`ScreenTile.device` wears
-  `DeviceOutline` fed the device's `screen` and `face`, as on every device surface), with the same drag, slot and springs. Their `Snap` lands against the lit screens and the other
-  devices (they are magnets as well as obstacles), leaving out the devices hanging from the
-  carried one (found through each device's `beside`), as core does; a screen's drag ignores
-  devices. Those descendants ride with the carried device: while it is held, thrown or landing,
-  each one's springs are jumped to the carried tile's drawn spot plus its own offset, so they
-  move in the same frame, lifted with it and drawn under it; when the ride ends they glide from
-  where they were drawn to core's place. A tile is sized
-  from the device's logical size, so a turned tablet re-shapes on GLIDE as a resized screen does.
-  The bar strip can't land on a device. Devices count in the fit, so they stay in view; with
-  one screen and a device the hint line shows and the device has a ring when picked.
-- A picked device shows its name, `detail`, "Use as display" when it can be one, and "Share
-  pointer and keyboard" (`arrangement.device`). That switch is greyed (the shared disabled
-  state of the row and `Switch`) while core says `pointer_able` is false, keeps showing the saved
-  `pointer`, and `pointer_note` is its sub line. A "Bluetooth" row with the pair button shows
-  when `can_pair` (`arrangement.pair_bluetooth`; the button reads "Ask again" while
-  `pair_asked`). A "Play its sound on this laptop" switch follows it when `bluetooth_paired`
-  (`arrangement.device {id, bluetooth_audio}`, shows `bluetooth_audio`). All wording comes from
-  core.
-- Night Light (`NightLightGroup`) sits under the screen's groups and is the same for every
-  screen: the `display` topic's `nightlight` (core display/CONTEXT.md, INTERFACE 3.10). The
-  switch's sub is core's `stated` ("On until sunrise (06:18)", "Off"); greyed while the daemon
-  isn't running (feature off in Activity), with a line saying so.
-  Schedule, From and To hold their pick until the topic has it (`HeldPick`); From and To show
-  only for Custom, in half hours (a saved off-grid time is added; each leaves out the other's time, as core
-  refuses From = To), in `Format.timePattern`, so
-  they follow `[clock] hours24`. Sunset to Sunrise is left out while `place_known` is false (a
-  zone such as UTC), and a "Time zone" row opens Date & Language instead; chosen, its sub shows
-  today's sun times and the zone's city, so a zone wider than its city's sun is visible.
-  Warmth runs right = warmer (the slider's values are minus the kelvin) over the topic's
-  `warmth_min`-`warmth_max` (core's accepted range, the one source): `preview` while a drag
-  rests (`display.nightlight_preview`, the daemon holds it 2 s), saved on let-go.
-
-## Phones & Tablets
-
-- Everything follows core's `link` topic (core/INTERFACE.md 3.1j; mars-link is the service).
-  Core publishes before it replies, so the page keeps no copy of its own. A refused call (a dev
-  core's `denied`, mars-link not running) shows in the line under the title.
-- `link.group` (the direct Wi-Fi group's state from mars-link's `GroupState`) shows one quiet row
-  above "Pair a Phone or Tablet…", "Direct Wi-Fi link is off" with the helper's words under it,
-  only while `group.state` is "error". "starting" and "waiting" (Wi-Fi not connected yet) say
-  nothing, and the Devices panel never shows it.
-- Pairing is a card that grows open under "Pair a Phone or Tablet…" (the row's `detail`, no
-  chevron), once core's code is in; it stays made while it folds, drawing the last pairing it
-  showed. Left a stage (`pairStage`) with three faces that blur into each other (`BlurFade`):
-  the pairing code, the setup network's Wi-Fi code, and the asking device (`DevicePortrait`:
-  `DeviceOutline` from core's `asking.screen`, the fallback phone shape when the device told
-  none, with a spinner, a check or a red mark). Right its words and buttons. Codes are `QrTile`
-  on `paper` (black on white in both themes: phone cameras read light-on-dark codes badly) at
-  `qrScanTarget`; a stale code is covered by `QrTile.over` ("Expired", "A phone joined").
-  `QrTile` pads every code by at least `qrQuietModules` (4) modules.
-- What the card says is worked out from core alone: `pairing.ended`, `asking` (and `answered`),
-  and `setup` (a network up with no finished download is step 1, "A phone joined" once one is
-  on it, with the download's progress; after a download the pairing code is step 2). Only the
-  moment between pressing "The phone doesn't have mars-link yet" and core's answer is the
-  page's own (`setupAsk`, held until `setup` is up or the call fails). The countdown counts to
-  `closes_at` once a second while shown.
-- A device that scanned the code is named with Decline and Pair; nothing takes focus then, so a
-  key pressed by habit never pairs a stranger. Core keeps a "paired" pairing published (it
-  stops only the pairing window and setup network); the page folds the card `pairedHoldMs`
-  after it reads "paired" (`pairedHold`, `livePairing` null from then) and sends nothing, so
-  the "Pair a Phone or Tablet…" row is free again; the device is already at the top of the list (core lists
-  the newest first). The row doesn't arrive with motion yet: `Arrive` around a `SettingsRow`
-  breaks its group corners and dividers (they read the Column's `Positioner`).
-- The row spins only after `pendingShownAfterMs`: making the code can take ~10 s (mars-link
-  raises a Wi-Fi Direct group first), often it is quick.
-- Leaving the page (another section) sends `link.cancel`; closing Settings needs nothing: core's
-  link module calls it off when `settings.window` turns closed.
-- Remove… asks in a Menu heading, as Camera's presets do. A row's dot is on while linked.
+Their notes are in `devices/CONTEXT.md` (Arrangement's also holds the Night Light group).
 
 ## Its parts in qml/design
 
