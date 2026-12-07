@@ -44,7 +44,7 @@ impl Hub {
     }
 
     pub(super) fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.0.lock().expect("no code panics under the hub lock")
+        crate::util::held_or_restart(&self.0, "the hub")
     }
 
     pub(super) fn declare(&self, name: &str, kind: Kind, owner: &str) {

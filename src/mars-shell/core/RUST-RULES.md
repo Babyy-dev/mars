@@ -137,7 +137,10 @@ runs them with warnings as errors. Where this file and a lint disagree, fix the 
 - One tokio runtime. Nothing blocking inside a task: no `std::fs` on a hot path, no
   `thread::sleep`, no synchronous D-Bus. Use `tokio::fs`, `spawn_blocking`, or a task.
 - Never hold a `std::sync::Mutex` guard across an `.await` (`await_holding_lock`).
-- Never reach into a poisoned mutex. Prefer message passing (channels, the hub's mailboxes)
+- Never reach into a poisoned mutex whose state a panic could leave half-changed: take it
+  with `util::held_or_restart`, which ends the core so systemd starts a clean one. Only a value
+  no panic can leave half-changed (replaced whole, or changed by one push, insert or remove) may
+  go on with `PoisonError::into_inner`. Prefer message passing (channels, the hub's mailboxes)
   over shared locks.
 - Every spawned task has an owner that stops it. No detached task outlives its module.
 

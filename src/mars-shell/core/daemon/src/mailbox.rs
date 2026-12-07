@@ -219,7 +219,7 @@ fn send_err(out: &Outbox, id: &str, error: CmdError) {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("no code panics under a mailbox lock")
+    crate::util::held_or_restart(mutex, "a mailbox")
 }
 
 struct Queued {
@@ -248,10 +248,10 @@ impl Mailbox {
         if let Some(after) = self.module.timeout(&cmd.verb) {
             cmd.reply.arm(after);
         }
-        let mut queue = lock(&self.queue);
         let latest_key = (delivery == Delivery::LatestWins && !cmd.reply.wanted())
             .then(|| self.module.latest_key(&cmd.verb, &cmd.args))
             .flatten();
+        let mut queue = lock(&self.queue);
         if let Some(key) = &latest_key
             && let Some(earlier) = queue
                 .iter_mut()

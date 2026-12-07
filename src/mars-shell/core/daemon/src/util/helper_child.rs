@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use mars_core_proto::child::{Down, Up};
@@ -20,10 +20,7 @@ impl Writer {
 
     fn write(&self, message: &Up) {
         let line = message.encode();
-        let mut out = self
-            .out
-            .lock()
-            .expect("no code panics under the helper's output lock");
+        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
         if out.write_all(&line).and_then(|()| out.flush()).is_err() {
             std::process::exit(0);
         }
@@ -127,9 +124,7 @@ pub(crate) fn serve(dispatch: fn(Request)) -> ! {
 }
 
 fn tells_of(tells: &Tells) -> std::sync::MutexGuard<'_, HashMap<u64, Sender<Value>>> {
-    tells
-        .lock()
-        .expect("no code panics under the helper's tells lock")
+    tells.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

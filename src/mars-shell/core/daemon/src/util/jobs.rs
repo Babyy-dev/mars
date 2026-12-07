@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use tokio::task::AbortHandle;
 
@@ -66,13 +66,10 @@ impl PauseGate {
             .0
             .1
             .wait_while(paused, |paused| *paused && !stop.is_set())
-            .expect("no code panics under the pause lock");
+            .unwrap_or_else(PoisonError::into_inner);
     }
 
     fn paused(&self) -> MutexGuard<'_, bool> {
-        self.0
-            .0
-            .lock()
-            .expect("no code panics under the pause lock")
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

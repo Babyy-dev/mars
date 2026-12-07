@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -124,10 +125,7 @@ impl Progress {
     }
 
     pub(super) fn set_current(&self, name: Option<String>) {
-        *self
-            .current
-            .lock()
-            .expect("no code panics under the progress lock") = name;
+        *self.current_lock() = name;
     }
 
     pub(super) fn set_arriving(&self, folder: PathBuf, name: String, merging: bool, total: u64) {
@@ -200,15 +198,11 @@ impl Progress {
     }
 
     fn current_lock(&self) -> std::sync::MutexGuard<'_, Option<String>> {
-        self.current
-            .lock()
-            .expect("no code panics under the progress lock")
+        self.current.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn arriving_lock(&self) -> std::sync::MutexGuard<'_, Option<Arriving>> {
-        self.arriving
-            .lock()
-            .expect("no code panics under the progress lock")
+        self.arriving.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     #[must_use]
@@ -221,11 +215,7 @@ impl Progress {
             items_done: self.items_done.load(Ordering::Relaxed),
             bytes_done: self.bytes_done.load(Ordering::Relaxed),
             totals,
-            current: self
-                .current
-                .lock()
-                .expect("no code panics under the progress lock")
-                .clone(),
+            current: self.current_lock().clone(),
         }
     }
 }

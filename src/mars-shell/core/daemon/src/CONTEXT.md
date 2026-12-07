@@ -24,7 +24,9 @@ in `modules/`; this folder is the host around it. The hub has its own `hub/CONTE
   just opened. Files and folders are left alone so a write, a rename or a file lock in flight
   behaves as it always did at exit. A panic in `run` is caught and takes the same way out
   (exit code 101): unwinding would drop the runtime, which waits for the parked thread
-  forever. A core that is killed outright, or aborted by the watchdog, runs none of this.
+  forever. A poisoned hub, outbox or mailbox lock takes it too (`util::held_or_restart`):
+  what it guards may be half-changed, and every later lock would panic again. A core that is
+  killed outright, or aborted by the watchdog, runs none of this.
 - The state directory is 0700 and each socket in it 0600; the peer's uid is checked per
   connection as well.
 

@@ -39,7 +39,8 @@ Every topic's current value, every client, and the fan-out between them (INTERFA
 ## Locking
 
 One hub lock, never held across an await and never while module code runs. Lock order: the hub,
-then a client's outbox. A poisoned lock is a bug: nothing panics under it.
+then a client's outbox. A poisoned lock is a bug: nothing panics under it; if one is
+poisoned anyway the core exits as after a panic and systemd starts a clean one.
 
 A lock, not an owner task with messages: every module task, every connection's reader, the
 listener and the front door call the hub synchronously and some need its answer at once

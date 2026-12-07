@@ -5,7 +5,7 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use mars_core_proto::child::{Down, Up};
@@ -335,9 +335,7 @@ impl<K: Eq + Hash + Clone + Send + Sync + 'static> HelperPool<K> {
 }
 
 fn lock<K>(members: &Members<K>) -> std::sync::MutexGuard<'_, HashMap<K, Helper>> {
-    members
-        .lock()
-        .expect("no code panics under the helper pool lock")
+    members.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct Running {

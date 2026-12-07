@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
 
@@ -63,7 +63,7 @@ impl ArrivalBoard {
         self.shared
             .arrivals
             .lock()
-            .expect("no code panics under the arrivals lock")
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

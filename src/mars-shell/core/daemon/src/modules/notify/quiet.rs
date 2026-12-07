@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
+use std::sync::PoisonError;
 
 use super::note::Note;
 
@@ -24,9 +25,7 @@ pub(crate) struct Quieters(Arc<Mutex<Vec<Registered>>>);
 
 impl Quieters {
     fn registered(&self) -> MutexGuard<'_, Vec<Registered>> {
-        self.0
-            .lock()
-            .expect("no quieter runs while the list is locked, so nothing can poison it")
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn register(&self, owner: &str, quieter: Quieter) {

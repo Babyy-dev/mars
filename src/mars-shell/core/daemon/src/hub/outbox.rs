@@ -66,7 +66,7 @@ impl Outbox {
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.st.lock().expect("no code panics under an outbox lock")
+        crate::util::held_or_restart(&self.st, "an outbox")
     }
 
     pub(crate) fn push(&self, line: Line) {

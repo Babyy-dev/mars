@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::task::{Context, Poll};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,9 +25,7 @@ fn now_ns() -> u64 {
 }
 
 fn slot(name: &str) -> usize {
-    let mut names = TASK_NAMES
-        .lock()
-        .expect("no thread panics holding the task names");
+    let mut names = TASK_NAMES.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(slot) = names.iter().position(|known| known == name) {
         return slot;
     }
@@ -100,9 +98,7 @@ fn check_forever(every: Duration, limit: Duration) {
         let held = Duration::from_nanos(now_ns().saturating_sub(running.since_ns));
         if held > limit {
             reported = Some(running);
-            let names = TASK_NAMES
-                .lock()
-                .expect("no thread panics holding the task names");
+            let names = TASK_NAMES.lock().unwrap_or_else(PoisonError::into_inner);
             let name = names.get(running.slot).map_or("", String::as_str);
             log::warn!(
                 "module {name} has held the loop for {} ms",
