@@ -71,6 +71,15 @@ problem() {
   echo "setup.sh: $1${2:+ ($2)}" >&2
   notifier_up && notify-send -a Setup -u critical "setup.sh: $1" "$2"
 }
+# stow ARGS: stow, but a failure (a conflict with a file that is not ours) is reported with
+# stow's own words, the keybind having nowhere to show them
+stow() {
+  local out why
+  out=$(command stow "$@" 2>&1) && return 0
+  why=$(printf '%s' "$out" | grep -i 'existing target\|cannot\|error' | head -n2 | tr '\n' ' ')
+  problem "stow ${*: -1} failed" "${why:-${out%%$'\n'*}}"
+  return 1
+}
 notice() {
   echo "setup.sh: $1: $2" >&2
   notifier_up && notify-send -a Setup -u critical "$1" "$2"
