@@ -3589,8 +3589,9 @@ When unsure: core. Moving code from core to the ui later is cheaper than keeping
   `wifi.join_hidden`) to the helper or the D-Bus reply. Never in a topic, a reply, or a log line,
   save the `wifi.password` reply (a saved network's passphrase, after an admin's password; the
   command logger writes no replies).
-  The command logger redacts `prompt.answer`, `wifi.join_hidden.password`, `hotspot.set.password`,
-  `inbox.call_method` args of `Password`, `users.password` and `users.add.password`.
+  The command logger redacts any top-level `secret`, `password`, `old` or `new` argument of any
+  verb, the `text` of `prompt.answer`, `hotspot.qr` and a sensitive `clipboard.copy`, and
+  `inbox.call_method` args of `Password` and `SignIn` methods.
 - Written to disk only here: `hotspot.json` (0600), the VPN import work dir in
   tmpfs (0700, removed after), the calendars file (0600). The calendar URLs never leave core.
 - The hotspot password is in the `hotspot` topic because the panel shows it.

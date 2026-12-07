@@ -122,8 +122,11 @@ removed so programs core starts don't see them.
 
 Every command is logged at debug level (`MARS_CORE_LOG=debug`, or `mars_core::cmd=debug` for
 these alone), with secrets replaced before the line is made: passwords, passphrases and PINs
-never reach a log line. `inbox.call_method` passes D-Bus arguments through, so any method about
-a password hides all of them.
+never reach a log line. Any top-level argument named `secret`, `password`, `old` or `new` is
+hidden for every verb, so a new verb can't leak. A few verbs carry a secret under another name:
+the `text` of `prompt.answer`, of `hotspot.qr` (a join code holds the passphrase) and of a
+sensitive `clipboard.copy`; and `inbox.call_method`, which passes D-Bus arguments through, so
+any method about a password hides all of them.
 
 ## Command arguments (args.rs)
 

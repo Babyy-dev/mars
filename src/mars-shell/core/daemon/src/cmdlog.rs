@@ -4,52 +4,11 @@ use crate::mailbox::Cmd;
 
 const HIDDEN: &str = "<redacted>";
 
-struct SecretArgs {
-    verb: &'static str,
-    args: &'static [&'static str],
-}
-
-const SECRETS: &[SecretArgs] = &[
-    SecretArgs {
-        verb: "prompt.answer",
-        args: &["text"],
-    },
-    SecretArgs {
-        verb: "wifi.join_hidden",
-        args: &["password"],
-    },
-    SecretArgs {
-        verb: "hotspot.set",
-        args: &["password"],
-    },
-    SecretArgs {
-        verb: "vpn.import",
-        args: &["password"],
-    },
-    SecretArgs {
-        verb: "inbox.account_password",
-        args: &["password"],
-    },
-    SecretArgs {
-        verb: "inbox.account_sign_in",
-        args: &["password"],
-    },
-    SecretArgs {
-        verb: "drives.connect",
-        args: &["password"],
-    },
-    SecretArgs {
-        verb: "users.password",
-        args: &["old", "new"],
-    },
-    SecretArgs {
-        verb: "users.add",
-        args: &["password"],
-    },
-];
+const SECRET_NAMES: [&str; 4] = ["secret", "password", "old", "new"];
 const SECRET_METHODS: [&str; 2] = ["Password", "SignIn"];
 const PASSED_THROUGH: &[&str] = &["args"];
-const COPIED_SECRET: &[&str] = &["text"];
+const SECRET_TEXT: &[&str] = &["text"];
+const TEXT_VERBS: [&str; 2] = ["prompt.answer", "hotspot.qr"];
 
 pub(super) fn log(cmd: &Cmd) {
     if !log::log_enabled!(target: "mars_core::cmd", log::Level::Debug) {
@@ -71,7 +30,8 @@ fn redact(verb: &str, args: &Value) -> Value {
     let shown = fields
         .iter()
         .map(|(name, value)| {
-            let value = if hidden.contains(&name.as_str()) {
+            let secret = SECRET_NAMES.contains(&name.as_str()) || hidden.contains(&name.as_str());
+            let value = if secret {
                 Value::String(HIDDEN.into())
             } else {
                 value.clone()
@@ -83,12 +43,12 @@ fn redact(verb: &str, args: &Value) -> Value {
 }
 
 fn hidden_args(verb: &str, args: &Value) -> &'static [&'static str] {
-    if let Some(secrets) = SECRETS.iter().find(|secrets| secrets.verb == verb) {
-        return secrets.args;
+    if TEXT_VERBS.contains(&verb) {
+        return SECRET_TEXT;
     }
     let sensitive = args.get("sensitive").and_then(Value::as_bool) == Some(true);
     if verb == "clipboard.copy" && sensitive {
-        return COPIED_SECRET;
+        return SECRET_TEXT;
     }
     let secret_method = args
         .get("method")
@@ -140,14 +100,19 @@ mod tests {
             json!({"service":"Gmail","address":"a@b.c","password":"<redacted>"})
         );
         let r = redact(
-            "drives.connect",
-            &json!({"uri":"smb://nas/photos","user":"me","password":"pw"}),
+            "drives.answer",
+            &json!({"id":"c1","user":"me","password":"pw"}),
         );
-        assert_eq!(
-            r,
-            json!({"uri":"smb://nas/photos","user":"me","password":"<redacted>"})
-        );
+        assert_eq!(r, json!({"id":"c1","user":"me","password":"<redacted>"}));
         let r = redact("audio.set", &json!({"volume":0.5}));
         assert_eq!(r, json!({"volume":0.5}));
+        let r = redact("hotspot.qr", &json!({"text":"WIFI:T:WPA;S:x;P:pw;;"}));
+        assert_eq!(r, json!({"text":"<redacted>"}));
+        let r = redact("lock.check", &json!({"secret":"pw"}));
+        assert_eq!(r, json!({"secret":"<redacted>"}));
+        let r = redact("users.password", &json!({"old":"a","new":"b"}));
+        assert_eq!(r, json!({"old":"<redacted>","new":"<redacted>"}));
+        let r = redact("future.verb", &json!({"password":"pw","name":"x"}));
+        assert_eq!(r, json!({"password":"<redacted>","name":"x"}));
     }
 }
