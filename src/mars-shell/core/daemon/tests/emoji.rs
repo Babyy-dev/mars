@@ -146,7 +146,7 @@ fn saved_tone_and_use_are_followed(core: &Core, ui: &mut Client, state: &Path) {
         .unwrap();
     assert_eq!(
         suggested["items"][0],
-        json!({"glyph": "👋🏽", "name": "waving hand"}),
+        json!({"id": "👋", "glyph": "👋🏽", "name": "waving hand"}),
         "{suggested}"
     );
 }

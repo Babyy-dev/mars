@@ -413,7 +413,7 @@ impl Picker {
             .data
             .suggest(word, &self.state, util::now_s())
             .into_iter()
-            .map(|found| json!({"glyph": found.glyph, "name": found.name}))
+            .map(|found| json!({"id": found.id, "glyph": found.glyph, "name": found.name}))
             .collect();
         json!({"items": items})
     }

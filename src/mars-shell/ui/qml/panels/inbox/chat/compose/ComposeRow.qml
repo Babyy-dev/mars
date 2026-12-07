@@ -6,6 +6,7 @@ Row {
 
     required property Composer composer
     required property MentionList mentions
+    required property EmojiOffer emojiOffer
     readonly property alias field: field
     signal pollAsked()
     signal placeAsked()
@@ -54,7 +55,7 @@ Row {
                 event.accepted = true
                 return
             }
-            if (!row.composer.mail && row.mentions.key(event))
+            if (row.emojiOffer.key(event) || (!row.composer.mail && row.mentions.key(event)))
                 return
             const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
             if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) {

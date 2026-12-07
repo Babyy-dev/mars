@@ -3053,7 +3053,8 @@ placeholder. Nothing runs while the list is empty.
   `emoji.kitchen {state, msg: s?}`. List `emoji.mixes/GLYPH {id, path?}`. **As built:** + list
   `emoji.kaomoji`; `emoji.table` is the rows of `emoji.tsv` that the system's emoji face draws as
   one glyph (fontconfig's `emoji` family, asked at start), published once and again only when a skin tone
-  changes; `emoji.kitchen` carries the Kitchen's list while it shows; `emoji.suggest` is the composer's.
+  changes; `emoji.kitchen` carries the Kitchen's list while it shows; `emoji.suggest {word}` -> `{items: [{id, glyph, name}]}`
+  (`id` the base emoji, as in `emoji.table`; `glyph` in the chosen tone) is the composer's.
   **As built (core small items):** `emoji.table` rows have `mix: b` (whether the emoji has Kitchen
   mixes: the "⌃K mix" hint), from the Kitchen list's first fields, read at start and when the file
   changes; no list: every emoji `true` (kitchen_has()'s "offer it"). `emoji.mixes/GLYPH` (GLYPH

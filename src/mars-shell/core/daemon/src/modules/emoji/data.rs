@@ -423,6 +423,7 @@ pub(super) struct Asked<'query> {
 }
 
 pub(super) struct Suggestion {
+    pub id: String,
     pub glyph: String,
     pub name: String,
 }
@@ -613,6 +614,7 @@ impl Data {
             .map(|(_, _, _, index)| {
                 let emoji = &self.emoji[index];
                 Suggestion {
+                    id: emoji.base.clone(),
                     glyph: emoji.glyph(state.tone(emoji)).to_string(),
                     name: emoji.name.clone(),
                 }

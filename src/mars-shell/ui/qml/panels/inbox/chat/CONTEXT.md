@@ -250,3 +250,5 @@ its failures (the field's placeholder, `ChatView.complain`).
 - A reaction pill's tip names who reacted, asked (`Reactors`) each time it is hovered, only in chats with `replies` (Slack).
 - "#" suggests the account's channels (its chats list, kinds channel and private) in chats whose
   state has `replies`; "@" shows Slack's @here/@channel ("!…") and groups ("S…") as such.
+- ":" and two letters or more offers emoji (`EmojiOffer`, core's `emoji.suggest`: the picker's
+  ranking and your most used), in every composer; ":)" and "10:30" ask nothing. A pick counts as a use.

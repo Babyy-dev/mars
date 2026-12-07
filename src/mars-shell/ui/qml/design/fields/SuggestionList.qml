@@ -46,9 +46,19 @@ ScrollBox {
                 height: parent.height
                 spacing: Tokens.pad
                 Avatar {
+                    visible: entry.modelData.glyph === undefined
                     anchors.verticalCenter: parent.verticalCenter
                     size: Tokens.faceS
                     name: entry.modelData.face ?? entry.modelData.title
+                }
+                Txt {
+                    visible: entry.modelData.glyph !== undefined
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Tokens.faceS
+                    horizontalAlignment: Text.AlignHCenter
+                    role: "emoji"
+                    size: Math.round(Tokens.glyph * Tokens.emojiScale)
+                    text: entry.modelData.glyph ?? ""
                 }
                 Txt {
                     anchors.verticalCenter: parent.verticalCenter

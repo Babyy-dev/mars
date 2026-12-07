@@ -52,6 +52,7 @@ FocusScope {
         delete kept[newKey]
         drafts = kept
         mentionList.forget()
+        emojiList.forget()
         history.reset()
         key = newKey
     }
@@ -77,7 +78,7 @@ FocusScope {
         linkPreview.drop()
     }
     function stepBack(): bool {
-        if (poll.close() || place.close() || mentionList.shut())
+        if (poll.close() || place.close() || mentionList.shut() || emojiList.shut())
             return true
         if (replying === null && editing === null && held.length === 0 && !recording)
             return false
@@ -268,6 +269,11 @@ FocusScope {
             field: composing.field
             onChosen: (name, id) => composing.picked = composing.picked.concat([{ name: name, id: id }])
         }
+        EmojiOffer {
+            id: emojiList
+            width: column.width
+            field: composing.field
+        }
         Item {
             visible: composing.mail
             width: column.width
@@ -309,6 +315,7 @@ FocusScope {
             width: column.width
             composer: composing
             mentions: mentionList
+            emojiOffer: emojiList
             onPollAsked: {
                 composing.replying = null
                 composing.editing = null
