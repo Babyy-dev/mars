@@ -251,7 +251,8 @@ active focus in a window that never gets the keyboard.
 
 ## QML hot reload (qmlhotreload.cpp)
 
-Dev only, for a live trial UI that must not restart: run with `MARS_UI_QML_DIR=<repo>/ui/qml`,
+Dev only, and only in a build configured with `MARS_UI_RIG=on` (a slot's; the installed build
+ignores the variable): run with `MARS_UI_QML_DIR=<repo>/ui/qml`,
 as the shell or with `--app`: the root that reloads is the one the process was started as.
 The module is mirrored into a temp import path (symlinks to the folder's .qml and .js files plus generated
 qmldirs), so the design module and singletons resolve as usual; a watcher on the folder (paths re-added after each change, since editors replace files) clears
@@ -259,6 +260,15 @@ the component cache after 150 ms and builds a fresh root; when that fails the er
 (`qml error:`) and the old one keeps running, when it works the old root is deleted (open panels
 close, the bar is rebuilt). A new .qml or .js file needs a restart (the mirror is built at start). C++ singletons and Tokens/Tip keep their instance until a restart.
 Each reload logs `qml: reloaded after <file>`.
+
+## Offscreen (tools/rig)
+
+A `MARS_UI_RIG=on` build keeps a `QT_QPA_PLATFORM` it is started with, so `tools/rig` can run it
+on Qt's offscreen platform. There a layer surface has no compositor to size it and would stay
+1x1, where pointer handlers decline every point, so it takes its screen's width and its own
+height (the screen's when it has none). The offscreen platform gets its OpenGL context through
+X, so the rig keeps `DISPLAY`; it opens no window there. `QSG_RENDER_LOOP=basic`: the software
+threaded loop hangs in `~QQuickWindow` when a layer surface's window is destroyed.
 
 ## Our own lock (SessionLock, LockSurface)
 

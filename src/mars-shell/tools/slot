@@ -66,7 +66,7 @@ def paths(number):
 
 
 def exports(number):
-    settings = {**paths(number), "MARS_UI_QML_CACHEGEN": "off"}
+    settings = {**paths(number), "MARS_UI_QML_CACHEGEN": "off", "MARS_UI_RIG": "on"}
     return "\n".join(f"export {key}={shlex.quote(value)}" for key, value in settings.items())
 
 

@@ -70,7 +70,7 @@ void log(const QString &line)
 
 bool QmlHotReload::requested()
 {
-    return qEnvironmentVariableIsSet("MARS_UI_QML_DIR");
+    return MARS_UI_RIG && qEnvironmentVariableIsSet("MARS_UI_QML_DIR");
 }
 
 QmlHotReload::QmlHotReload(QQmlApplicationEngine *engine, const QString &root, QObject *parent)

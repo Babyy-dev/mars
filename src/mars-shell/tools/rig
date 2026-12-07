@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+USAGE = """usage: tools/rig up [WIDTHxHEIGHT]            a dev core and an offscreen mars-ui for this slot
+       tools/rig down                         stop them
+       tools/rig send WORD...                 words to the rig's front door (open hands click NAME)
+       tools/rig shot OBJ FILE.png            OBJ (an objectName, or @PANEL) drawn into a picture
+       tools/rig clip OBJ FILE.mp4 MS [WORD...]
+                                              OBJ recorded for MS ms; WORDs are sent as it starts
+       tools/rig log                          the ui's log so far
+run it in a slot: eval "$(tools/slot env N)" first"""
+
+SCREEN = "1800x1125"
+PROBE = "rig-probe"
+START_SECONDS = 90
+STOP_SECONDS = 5
+SHOT_SECONDS = 10
+LEFT_OUT = ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DBUS_SESSION_BUS_ADDRESS")
+OFFSCREEN = {"QSG_RENDER_LOOP": "basic", "QT_QUICK_BACKEND": "rhi", "QSG_RHI_BACKEND": "opengl"}
+
+
+def slot_setting(name):
+    value = os.environ.get(name)
+    if not value:
+        sys.exit(USAGE)
+    return value
+
+
+def rig_dir():
+    runtime = os.environ.get("MARS_RIG_USER_RUNTIME_DIR") or os.environ["XDG_RUNTIME_DIR"]
+    return Path(runtime) / "mars-rig" / slot_setting("SLOT")
+
+
+def ui_binary():
+    binary = Path(slot_setting("MARS_UI_BUILD_DIR")) / "mars-ui"
+    if not binary.exists():
+        sys.exit(f"no {binary}: build it first (ui/build, with the slot's exports)")
+    built_for_rig = "MARS_UI_RIG:STRING=on\n" in (binary.parent / "CMakeCache.txt").read_text()
+    if not built_for_rig:
+        sys.exit(f"{binary} was not built for the rig: configure it again with -DMARS_UI_RIG=on")
+    return binary
+
+
+def core_binary():
+    own = Path(slot_setting("CARGO_TARGET_DIR")) / "debug" / "mars-core"
+    if own.exists():
+        return str(own)
+    installed = shutil.which("mars-core")
+    if not installed:
+        sys.exit("no mars-core: build the slot's (cargo build -p mars-core) or install one")
+    return installed
+
+
+def session_pid(rig):
+    try:
+        pid = int((rig / "session.pid").read_text())
+        os.kill(pid, 0)
+        return pid
+    except (FileNotFoundError, ValueError, ProcessLookupError):
+        return None
+
+
+def up(args):
+    width, height = (int(n) for n in (args[0] if args else SCREEN).split("x"))
+    rig = rig_dir()
+    down()
+    shutil.rmtree(rig, ignore_errors=True)
+    (rig / "core").mkdir(parents=True, mode=0o700)
+    rig.chmod(0o700)
+    screens = {"screens": [{"name": "RIG-1", "x": 0, "y": 0, "width": width, "height": height}]}
+    (rig / "screens.json").write_text(json.dumps(screens))
+    env = {key: value for key, value in os.environ.items() if key not in LEFT_OUT}
+    env["MARS_RIG_USER_RUNTIME_DIR"] = os.environ["XDG_RUNTIME_DIR"]
+    env["XDG_RUNTIME_DIR"] = str(rig)
+    env["MARS_RIG_UI"] = str(ui_binary())
+    env["MARS_RIG_CORE"] = core_binary()
+    session = subprocess.Popen(
+        ["dbus-run-session", "--", sys.executable, "-I", str(Path(__file__).resolve()), "session"],
+        env=env,
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=open(rig / "session.log", "w"),
+        stderr=subprocess.STDOUT,
+    )
+    (rig / "session.pid").write_text(str(session.pid))
+    deadline = time.monotonic() + START_SECONDS
+    while time.monotonic() < deadline:
+        if session.poll() is not None:
+            sys.exit(f"the rig stopped while starting: see {rig}/session.log, core.log and ui.log")
+        if hands_answer(rig):
+            print(f"rig up in {rig}")
+            return
+        time.sleep(0.3)
+    down()
+    sys.exit(f"the ui took over {START_SECONDS} s to start: see {rig}/ui.log")
+
+
+def hands_answer(rig):
+    if not (rig / "core" / "front.sock").exists() or not (rig / "ui.log").exists():
+        return False
+    send(["open", "hands", "find", PROBE])
+    return f"hands: nothing called '{PROBE}'" in log_since(rig, 0)
+
+
+def session():
+    rig = Path(os.environ["XDG_RUNTIME_DIR"])
+    core = subprocess.Popen(
+        [os.environ["MARS_RIG_CORE"], "--profile", "dev", "--dir", str(rig / "core")],
+        stdout=open(rig / "core.log", "w"),
+        stderr=subprocess.STDOUT,
+    )
+    sock = rig / "core" / "core.sock"
+    while not sock.exists():
+        if core.poll() is not None:
+            sys.exit("mars-core stopped while starting")
+        time.sleep(0.1)
+    qml = Path(os.environ["TREE"]) / "src" / "mars-shell" / "ui" / "qml"
+    env = {
+        **os.environ,
+        **OFFSCREEN,
+        "QT_QPA_PLATFORM": f"offscreen:configfile={rig / 'screens.json'}",
+        "MARS_UI_QML_DIR": str(qml),
+    }
+    ui = subprocess.Popen(
+        [os.environ["MARS_RIG_UI"], "--profile", "dev", "--socket", str(sock)],
+        env=env,
+        stdout=open(rig / "ui.log", "w"),
+        stderr=subprocess.STDOUT,
+    )
+    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+    while core.poll() is None and ui.poll() is None:
+        if signal.sigtimedwait([signal.SIGTERM], 0.5):
+            break
+    for child in (ui, core):
+        if child.poll() is None:
+            child.terminate()
+    for child in (ui, core):
+        try:
+            child.wait(STOP_SECONDS)
+        except subprocess.TimeoutExpired:
+            child.kill()
+
+
+def down():
+    rig = rig_dir()
+    pid = session_pid(rig)
+    if pid is None:
+        return
+    os.killpg(pid, signal.SIGTERM)
+    deadline = time.monotonic() + 2 * STOP_SECONDS
+    while session_pid(rig) is not None and time.monotonic() < deadline:
+        time.sleep(0.1)
+    if session_pid(rig) is not None:
+        os.killpg(pid, signal.SIGKILL)
+    (rig / "session.pid").unlink(missing_ok=True)
+
+
+def send(words):
+    rig = rig_dir()
+    if session_pid(rig) is None:
+        sys.exit("the rig is not up: tools/rig up")
+    door = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    door.sendto("\0".join(words).encode(), str(rig / "core" / "front.sock"))
+
+
+def log_length(rig):
+    return (rig / "ui.log").stat().st_size
+
+
+def log_since(rig, offset):
+    with open(rig / "ui.log", errors="replace") as log:
+        log.seek(offset)
+        return log.read()
+
+
+def shot(args):
+    if len(args) != 2:
+        sys.exit(USAGE)
+    target = Path(args[1]).resolve()
+    target.unlink(missing_ok=True)
+    send(["open", "hands", "shot", args[0], str(target)])
+    deadline = time.monotonic() + SHOT_SECONDS
+    while time.monotonic() < deadline:
+        if target.exists() and target.stat().st_size:
+            print(target)
+            return
+        time.sleep(0.05)
+    sys.exit(f"no picture of {args[0]} after {SHOT_SECONDS} s: tools/rig log")
+
+
+def clip(args):
+    if len(args) < 3 or not args[2].isdigit():
+        sys.exit(USAGE)
+    name, target, ms, words = args[0], Path(args[1]).resolve(), int(args[2]), args[3:]
+    rig = rig_dir()
+    frames = target.with_suffix(".frames")
+    shutil.rmtree(frames, ignore_errors=True)
+    frames.mkdir(parents=True)
+    offset = log_length(rig)
+    send(["open", "hands", "clip", name, str(frames), str(ms)])
+    if words:
+        send(words)
+    deadline = time.monotonic() + ms / 1000 + SHOT_SECONDS
+    while "hands: clip done" not in log_since(rig, offset):
+        if time.monotonic() > deadline:
+            sys.exit(f"the clip of {name} never finished: tools/rig log")
+        time.sleep(0.05)
+    times = {}
+    for line in log_since(rig, offset).splitlines():
+        if "hands: clip frame " in line:
+            frame, at = line.split("hands: clip frame ")[1].split()
+            times[int(frame)] = float(at)
+    order = sorted(times)
+    listing = frames / "frames.txt"
+    with open(listing, "w") as out:
+        for frame, following in zip(order, order[1:] + order[-1:]):
+            out.write(f"file '{frames}/{frame:05d}.jpg'\n")
+            out.write(f"duration {max(times[following] - times[frame], 0.001):.4f}\n")
+        out.write(f"file '{frames}/{order[-1]:05d}.jpg'\n")
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+         "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-fps_mode", "passthrough", "-pix_fmt", "yuv420p", str(target)],
+        check=True,
+    )
+    shutil.rmtree(frames)
+    seconds = times[order[-1]] - times[order[0]]
+    print(f"{target}: {len(order)} frames in {seconds:.2f} s ({len(order) / max(seconds, 0.001):.0f} a second)")
+
+
+def main():
+    command, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
+    if command == "up":
+        up(args)
+    elif command == "down":
+        down()
+    elif command == "send" and args:
+        send(args)
+    elif command == "shot":
+        shot(args)
+    elif command == "clip":
+        clip(args)
+    elif command == "log":
+        sys.stdout.write((rig_dir() / "ui.log").read_text(errors="replace"))
+    elif command == "session":
+        session()
+    else:
+        sys.exit(USAGE)
+
+
+main()

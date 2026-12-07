@@ -23,6 +23,10 @@ keyboard in that panel's window (`key @calendar Left`).
   keyboard inside its window.
 - `shot OBJ PATH`: the item drawn into a PNG (grabToImage), also while the outputs are locked or
   hidden.
+- `clip OBJ FOLDER [MS]`: for MS ms (2000), OBJ drawn into `FOLDER/00000.jpg`, `00001.jpg`...
+  one after another as fast as grabs come back; each logs `hands: clip frame N T` (T when it
+  was asked for) and the last `hands: clip done FOLDER`. `tools/rig clip` turns them into a
+  video that keeps those times.
 - `call PANEL FN [ARGS]`: a panel's function as a test's shortcut (`call osd present JSON`).
 - `find OBJ`: logs where it is.
 - `track OBJ [MS]`: for MS ms (3000), every frame of OBJ's window logs `hands: track OBJ T

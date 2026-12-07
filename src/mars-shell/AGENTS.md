@@ -103,9 +103,15 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
   changed C++ type no longer recompiles every QML file. The QML lints still run. The installed
   build compiles its QML (the Makefile configures with `-DMARS_UI_QML_CACHEGEN=on`), so
   measure start-up and first-open times only on an installed build.
-- To try QML edits with no build at all, run a slot's `mars-ui` with
-  `MARS_UI_QML_DIR=$TREE/src/mars-shell/ui/qml`: it reloads the shell, or the `--app` it was
-  started as, on every save (`ui/src/shell/CONTEXT.md`, "QML hot reload").
+- To see and drive the shell with nothing on anyone's screen, use the rig: in a slot,
+  `tools/rig up` starts a dev core and the slot's `mars-ui` offscreen, reloading the slot's QML on
+  every save (no build for a QML edit). `tools/rig send WORD...` is its front door
+  (`toggle calendar`, `open hands click NAME`: `ui/qml/dev/CONTEXT.md`), `tools/rig shot OBJ
+  FILE.png` a still, `tools/rig clip OBJ FILE.mp4 MS [WORD...]` the motion, `tools/rig down` ends
+  it. There is no compositor behind it: no blur, no wallpaper, and frame pacing means nothing.
+- The rig and QML hot reload need a build made for them (`MARS_UI_RIG=on`, which
+  `tools/slot env` exports). The installed build is configured with it off, and
+  `tools/devonlycheck.py` fails when anything that reaches a machine names the rig.
 - `tools/check` runs every check (format, lints, the comment rule, context file sizes, tests).
   A change is done when it passes.
 - Test against the dev profile (`mars-core --profile dev --dir <tmp>`): it refuses every command

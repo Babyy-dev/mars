@@ -92,6 +92,24 @@ QtObject {
         window.afterAnimating.connect(report)
     }
 
+    function clip(item: Item, folder: string, ms: int): void {
+        const until = Shell.now() + ms / 1000
+        let frame = 0
+        const grab = () => {
+            const at = Shell.now()
+            item.grabToImage(result => {
+                result.saveToFile(`${folder}/${String(frame).padStart(5, "0")}.jpg`)
+                Shell.log(`hands: clip frame ${frame} ${at.toFixed(4)}`)
+                frame++
+                if (at < until)
+                    grab()
+                else
+                    Shell.log(`hands: clip done ${folder}`)
+            })
+        }
+        grab()
+    }
+
     function toggle(a: var): void { open(a) }
     function close(): void {}
     function open(args: var): void {
@@ -113,6 +131,10 @@ QtObject {
             return
         if (verb === "track") {
             track(item, a[1], Number(a[2] ?? 3000))
+            return
+        }
+        if (verb === "clip") {
+            clip(item, a[2], Number(a[3] ?? 2000))
             return
         }
         if (verb === "typebench") {

@@ -26,6 +26,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr int kExitUsage = 2;
+constexpr bool kRigBuild = MARS_UI_RIG;
 constexpr auto kAppIdPrefix = u"com.marslinux.";
 
 int signalPipe[2];
@@ -68,7 +69,8 @@ Process processOf(const Arguments &arguments)
 void setQtEnvironment()
 {
     qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
-    qputenv("QT_QPA_PLATFORM", "wayland");
+    if (!kRigBuild || !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "wayland");
     if (!qEnvironmentVariableIsSet("QSG_RENDER_LOOP"))
         qputenv("QSG_RENDER_LOOP", "threaded");
     qputenv("QSG_NO_DEPTH_BUFFER", "1");

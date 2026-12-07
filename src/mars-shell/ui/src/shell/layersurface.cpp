@@ -319,6 +319,9 @@ void LayerSurface::createWindow()
     m_target = screen;
     m_screen = screen ? screen : QGuiApplication::primaryScreen();
     m_window->resize(std::max(1, m_size.width()), std::max(1, m_size.height()));
+    if (MARS_UI_RIG && QGuiApplication::platformName() == u"offscreen")
+        m_window->resize(m_screen->size().width(),
+                         m_size.height() > 0 ? m_size.height() : m_screen->size().height());
     m_layerWin = LayerShellQt::Window::get(m_window);
     configure();
 
