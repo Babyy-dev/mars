@@ -8,10 +8,10 @@ QtObject {
     readonly property bool held: SessionLock.held
     property list<LockSurface> surfaces: []
     property list<LockFace> veilFaces: []
+    property list<LockFace> drawnVeilFaces: []
     property bool veiled: false
-    property int veilsDrawn: 0
     property bool following: false
-    property bool coverWaiting: false
+    property bool covering: false
     property real grabbedAt: 0
     property bool leaving: false
     property string failure: ""
@@ -22,7 +22,7 @@ QtObject {
     readonly property bool fingerWaiting: unlockTopic.data.state === "waiting"
     readonly property bool fingerReading: fingerWaiting && unlockTopic.data.reading === true
     readonly property real stretchGive: 0.55
-    readonly property bool barTimeAway: veiled && veilsDrawn > 0
+    readonly property bool barTimeAway: veiled && drawnVeilFaces.length > 0
     readonly property bool compositorLocked: !!sessionTopic.data.compositor_locked
     readonly property bool musicPlaying: (nowTopic.data.title ?? "") !== ""
                                          && (nowTopic.data.status === "Playing" || nowTopic.data.status === "Paused")
@@ -48,32 +48,39 @@ QtObject {
         }
         following = false
         showVeils(0)
-        coverWaiting = true
+        covering = true
         coverOnceDrawn()
     }
 
     function coverOnceDrawn(): void {
-        if (!coverWaiting || veilFaces.length === 0 || veilsDrawn < veilFaces.length)
+        if (!covering || !everyVeilDrawn())
             return
-        coverWaiting = false
         for (const face of veilFaces)
             face.release(1, 0)
+        if (veilFaces.length === 0)
+            veilCovered()
+    }
+
+    function everyVeilDrawn(): bool {
+        return veilFaces.every(face => drawnVeilFaces.includes(face))
     }
 
     function lockNow(): void {
         if (held)
             return
         following = false
-        coverWaiting = false
+        covering = false
         leaving = false
         SessionLock.lock()
     }
 
     function uncover(): void {
         following = false
-        coverWaiting = false
+        covering = false
         for (const face of veilFaces)
             face.release(0, 0)
+        if (veilFaces.length === 0)
+            veilUncovered()
     }
 
     function showVeils(at: real): void {
@@ -81,7 +88,7 @@ QtObject {
             return
         for (const face of veilFaces)
             face.follow(at)
-        veilsDrawn = 0
+        drawnVeilFaces = []
         veiled = true
     }
 
@@ -107,16 +114,17 @@ QtObject {
             return
         const progress = stretched(grabbedAt - fingers.travel / Tokens.lockTravelMm)
         if (fingers.phase === "end") {
-            if (following)
-                letGo(progress, -(fingers.speed ?? 0))
+            const tracked = following
             following = false
+            if (tracked)
+                letGo(progress, -(fingers.speed ?? 0))
             return
         }
         if (!following && !swipeLocks(fingers))
             return
         if (!following) {
             following = true
-            coverWaiting = false
+            covering = false
             grabbedAt = veiled && veilFaces.length > 0 ? veilFaces[0].coverValue : 0
             showVeils(0)
         }
@@ -131,13 +139,16 @@ QtObject {
     function letGo(progress: real, downSpeed: real): void {
         const flick = Tokens.lockFlickMmS
         const commits = downSpeed > flick || (progress >= Tokens.lockCommitAt && downSpeed > -flick)
+        covering = commits
         for (const face of veilFaces)
             face.release(commits ? 1 : 0, downSpeed / Tokens.lockTravelMm)
     }
 
     function veilCovered(): void {
-        if (!held && !leaving && !following)
-            SessionLock.lock()
+        if (held || leaving || following)
+            return
+        covering = false
+        SessionLock.lock()
     }
 
     function veilUncovered(): void {
@@ -147,10 +158,38 @@ QtObject {
         leaving = false
     }
 
-    function veilDrawn(): void {
-        veilsDrawn += 1
+    function veilDrawn(face: LockFace): void {
+        drawnVeilFaces.push(face)
         coverOnceDrawn()
-        if (leaving && held && veilsDrawn >= veilFaces.length)
+        unlockIfReady()
+    }
+
+    function veilMade(face: LockFace): void {
+        veilFaces.push(face)
+        if (held)
+            face.follow(1)
+        Qt.callLater(resumeVeils)
+    }
+
+    function veilGone(face: LockFace): void {
+        veilFaces = Array.from(veilFaces).filter(f => f !== face)
+        drawnVeilFaces = Array.from(drawnVeilFaces).filter(f => f !== face)
+        Qt.callLater(resumeVeils)
+    }
+
+    function resumeVeils(): void {
+        if (!veiled || following)
+            return
+        if (held)
+            unlockIfReady()
+        else if (covering)
+            coverOnceDrawn()
+        else
+            uncover()
+    }
+
+    function unlockIfReady(): void {
+        if (leaving && SessionLock.stage === SessionLock.Locked && everyVeilDrawn())
             SessionLock.unlock()
     }
 
@@ -158,16 +197,26 @@ QtObject {
         if (leaving || !held)
             return
         leaving = true
-        if (Shell.outputs.length === 0) {
-            SessionLock.unlock()
-            return
-        }
-        showVeils(1)
+        if (veiled)
+            coverAtOnce()
+        else
+            showVeils(1)
+        unlockIfReady()
+    }
+
+    function coverAtOnce(): void {
+        following = false
+        covering = false
+        const short = Array.from(veilFaces).filter(face => face.coverValue < 1)
+        for (const face of short)
+            face.follow(1)
+        drawnVeilFaces = Array.from(drawnVeilFaces).filter(face => !short.includes(face))
     }
 
     function stageMoved(): void {
         if (SessionLock.stage === SessionLock.Locked && !leaving)
             veiled = false
+        unlockIfReady()
         if (!held && leaving)
             uncover()
     }
@@ -304,7 +353,6 @@ QtObject {
 
             required property string modelData
             required property int index
-            property bool drawn: false
 
             name: "lockveil"
             output: modelData
@@ -315,7 +363,6 @@ QtObject {
             inputTransparent: true
             shown: lock.veiled
             onShownChanged: {
-                drawn = false
                 if (shown)
                     veilFace.barTime = lock.barTimeOn(veil.modelData)
             }
@@ -330,8 +377,8 @@ QtObject {
                 music: veil.index === 0 && lock.musicPlaying
                 onCovered: lock.veilCovered()
                 onUncovered: lock.veilUncovered()
-                Component.onCompleted: lock.veilFaces.push(veilFace)
-                Component.onDestruction: lock.veilFaces = Array.from(lock.veilFaces).filter(f => f !== veilFace)
+                Component.onCompleted: lock.veilMade(veilFace)
+                Component.onDestruction: lock.veilGone(veilFace)
 
                 LockNowBar {
                     active: veilFace.music
@@ -342,11 +389,8 @@ QtObject {
 
             property Connections swaps: Connections {
                 target: veil.window
-                enabled: veil.shown && !veil.drawn
-                function onFrameSwapped() {
-                    veil.drawn = true
-                    lock.veilDrawn()
-                }
+                enabled: veil.shown && !lock.drawnVeilFaces.includes(veilFace)
+                function onFrameSwapped() { lock.veilDrawn(veilFace) }
             }
         }
     }

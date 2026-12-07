@@ -37,9 +37,16 @@ veil shows (the bar registers its icons after the faces are made). Hyprland must
   at rest, does `SessionLock.lock()` run; Hyprland keeps drawing the veil until our lock surfaces
   have drawn, then the lock. At `Locked` the veils go. A refused lock takes the veil back off.
 - Out: an accepted password or finger maps veils at 1 behind the lock and waits for each to swap
-  a frame, then unlocks: the next frame Hyprland draws is the veil, and it springs to 0, the
+  a frame, then unlocks (an accept that lands while the stage is still `Locking` unlocks once
+  `Locked` arrives): the next frame Hyprland draws is the veil, and it springs to 0, the
   clock landing on the bar's time, which stays hidden while any veil is up (`Shell.shown` has
   `lockveil`).
+- An output plugged or unplugged while the veils are up makes every veil anew (the model is the
+  output list), so "every veil drew" means every face now present is among the drawn ones, never a
+  count, and the step under way runs again once the set has settled (`Qt.callLater`): a veil made
+  while the lock is held starts at 1, a cover waits for the new veils' frames and springs again, a
+  way out springs the new ones off. With no veils left the unlock goes ahead and the way out ends
+  at once.
 - The veil's springs only start after the unlock: a window under the lock gets no frames, and a
   spring on a window that doesn't present jumps to its end.
   The stage leaves `Locked` at that same moment (held ends, `lock` leaves `Shell.shown`), and the
