@@ -1,4 +1,5 @@
 pub(crate) mod child;
+pub(crate) mod compress;
 pub(crate) mod index;
 pub(crate) mod names;
 pub(crate) mod note;

@@ -399,6 +399,23 @@ rename. An archive whose identity can't be read is `unreadable` (it has no bomb 
 - Password: first the one the files module keeps for this archive (`files/archive/unlocked.rs`,
   matched by dev, inode, size, mtime), then a `files.archive_password` prompt (job's `window`).
 
+## Compress (compressing.rs)
+
+- A job like a duplicate (no `into`; the sources' folder, which admission requires to be one
+  and writable). `bsdtar` writes the zip in a helper child (files/archive/CONTEXT.md,
+  "Compress") into `.NAME.zip.mars-part-JOB` beside the items (journaled, cleaned like any
+  temp); the zip leaves it by a NOREPLACE rename, numbered when the name is taken, then the
+  folder is fsynced (and `syncfs`ed where the mount needs a flush). The undo token is the zip
+  (`Placed`, trashed only while unchanged).
+- An item the tool left out is `special` when it is a pipe, socket or device, else `failed`.
+  Once a zip has landed the job has nothing to rerun (`retry` refuses, as after an archive
+  edit): a rerun would only make a numbered second zip.
+- Never a helped job, as extract: the job thread waits on the child through the runtime,
+  checking cancel every 250 ms; cancel kills the helper, and the tool dies with it. Pause
+  doesn't stop the tool (nor extract's). Staging, numbered landing and undo are
+  `staging.rs`, shared with extract; the helper call and its answer are `archive_calls.rs`,
+  shared with extract and archive edits.
+
 ## Archive edits (archive_edits.rs, archive_editing.rs)
 
 - Verbs become `archive_edit` jobs in the admission check (`archive_edits::routed`): copy and

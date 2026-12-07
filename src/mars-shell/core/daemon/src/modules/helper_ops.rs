@@ -9,6 +9,7 @@ pub(crate) fn run(request: Request) {
         "archives.list" => super::files::archive::child::list(request),
         "archives.extract" => super::files::archive::child::extract(request),
         "archives.rebuild" => super::files::archive::rebuild::rebuild(request),
+        "archives.compress" => super::files::archive::compress::compress(request),
         "archives.split" => super::files::archive::path::split_in_child(request),
         #[cfg(test)]
         "test.echo" => test_ops::echo(request),

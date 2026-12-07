@@ -236,7 +236,7 @@ QtObject {
         return ({ copy: "Copying", move: "Moving", duplicate: "Duplicating", link: "Linking",
                   trash: "Moving to Trash", delete: "Deleting", undo: "Undoing", restore: "Putting back",
                   purge: "Deleting", empty: "Emptying the Trash", permissions: "Changing permissions",
-                  extract: "Extracting", archive_edit: "Updating" })[kind] ?? "Copying"
+                  extract: "Extracting", archive_edit: "Updating", compress: "Compressing" })[kind] ?? "Copying"
     }
     function stemLength(name: string): int {
         const compressedTar = /\.tar\.(gz|bz2|xz|zst)$/i.exec(name)

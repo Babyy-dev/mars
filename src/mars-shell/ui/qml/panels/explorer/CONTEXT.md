@@ -155,6 +155,9 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 - Rename is offered only while `browser.canRename` ("Rename N Items…" while `canRenameMany`); Paste only while the folder can change
   and the clipboard holds files; Cut and Move to Trash are off in a folder that can't change
   (Recents and search rows, whose folders vary, keep them).
+- Compress (“NAME” for one, N Items for several) is one `fileops.compress` job: a zip beside
+  the chosen items. Offered in a folder only (not Recents, search or inside an archive, where
+  the chosen items may span folders) and off where the folder can't change.
 
 ## Drives
 

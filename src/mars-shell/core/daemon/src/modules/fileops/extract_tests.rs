@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use super::super::files::archive::unlocked::Unlocked;
 use super::super::files::trash::{self, Mount, MountTable, TrashPlace};
-use super::extracting;
 use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, LandedAs, ProblemCode, Request};
+use super::staging;
 use super::tests::{Scratch, problems};
 use super::undo::{Removal, UndoPlan, Undoable};
 use super::undo_tests::forget_trashed_from;
@@ -487,7 +487,7 @@ fn a_wrapping_folder_that_landed_before_a_halt_is_settled_so_a_rerun_finishes_in
         controls,
     );
 
-    let outcome = extracting::settle_sources(&work, 0, Some(&landed), Err(Halt::NoSpace));
+    let outcome = staging::settle_sources(&work, 0, Some(&landed), Err(Halt::NoSpace));
     drop(work);
 
     assert!(outcome.is_err(), "the halt still stops the job");

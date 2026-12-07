@@ -51,6 +51,8 @@ SettingsRow {
         const verb = Format.jobVerb(job.kind)
         if (job.kind === "archive_edit")
             return `${verb} “${Format.nameIn(job.into)}”`
+        if (job.kind === "compress")
+            return `${verb} in “${Format.nameIn(job.from)}”`
         const into = job.into && job.kind !== "trash" ? ` to “${Format.nameIn(job.into)}”` : ""
         const from = job.from ? ` from “${Format.nameIn(job.from)}”` : ""
         return verb + into + from

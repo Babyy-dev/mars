@@ -17,7 +17,7 @@ use super::work::{End, Note};
 use crate::util::fingerprint::ItemId;
 use crate::util::wire_path::StoredPath;
 
-const KINDS: [(JobKind, &str); 14] = [
+const KINDS: [(JobKind, &str); 15] = [
     (JobKind::Copy, "copy"),
     (JobKind::Move, "move"),
     (JobKind::Duplicate, "duplicate"),
@@ -32,6 +32,7 @@ const KINDS: [(JobKind, &str); 14] = [
     (JobKind::Extract, "extract"),
     (JobKind::ArchiveEdit, "archive_edit"),
     (JobKind::Rename, "rename"),
+    (JobKind::Compress, "compress"),
 ];
 
 const PHASES: [(Phase, &str); 9] = [

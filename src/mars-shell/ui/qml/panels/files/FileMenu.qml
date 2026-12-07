@@ -100,7 +100,13 @@ Item {
         if (!browsing)
             return []
         const pin = packed ? [] : pinning(file, files)
-        return editing ? [renameEntry()].concat(pin, [[keyed("Move to Trash", "trash"), () => verbs.trash(pathsOf(files)), leaving()]]) : pin
+        return editing ? [renameEntry()].concat(compressing(files), pin, [[keyed("Move to Trash", "trash"), () => verbs.trash(pathsOf(files)), leaving()]]) : pin
+    }
+    function compressing(files: list<var>): list<var> {
+        if (packed || browser.searching || browser.folder === "")
+            return []
+        const label = files.length === 1 ? `Compress “${files[0].name}”` : `Compress ${Format.number(files.length)} Items`
+        return [[label, () => verbs.compress(pathsOf(files)), allowed(browser.canChange)]]
     }
     function pinning(file: var, files: list<var>): list<var> {
         return files.length === 1 && file.kind === "folder" ? [pinEntry(file.path)] : []

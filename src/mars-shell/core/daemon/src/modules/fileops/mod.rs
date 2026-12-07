@@ -1,10 +1,12 @@
 mod admission;
+mod archive_calls;
 mod archive_editing;
 mod archive_edits;
 mod changing_modes;
 mod clash_list;
 mod clip;
 mod commands;
+mod compressing;
 mod copied;
 mod durable;
 mod end_note;
@@ -30,6 +32,7 @@ mod removing;
 mod renaming;
 mod restoring;
 mod serving;
+mod staging;
 mod summary;
 mod trashed;
 mod tree_copy;
@@ -47,6 +50,8 @@ mod admission_tests;
 mod archive_edit_tests;
 #[cfg(test)]
 mod clip_tests;
+#[cfg(test)]
+mod compress_tests;
 #[cfg(test)]
 mod empty_tests;
 #[cfg(test)]

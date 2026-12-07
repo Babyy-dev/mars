@@ -491,16 +491,9 @@ fn finished(status: ExitStatus, said: &Path) -> Result<(), Refusal> {
         return Ok(());
     }
     let text = fs::read_to_string(said).unwrap_or_default();
-    if text.to_lowercase().contains("wrong password") {
-        return Err(refusal("encrypted", "The password doesn't open it"));
-    }
-    if text.contains("No space left") {
-        return Err(refusal("no_space", "The disk is full"));
-    }
-    let last = text.lines().rev().find(|line| !line.trim().is_empty());
-    Err(refusal(
-        "failed",
-        last.unwrap_or("The archive couldn't be rewritten").trim(),
+    Err(child::tool_refusal(
+        &text,
+        "The archive couldn't be rewritten",
     ))
 }
 

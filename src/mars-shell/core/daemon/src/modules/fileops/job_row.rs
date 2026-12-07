@@ -21,6 +21,7 @@ const SHOWN_PROBLEMS: usize = 50;
 const STALLED_AFTER: Duration = Duration::from_secs(15);
 const SWEEPING: &str = "Its unfinished pieces are still being removed";
 const REWRITTEN: &str = "The archive was already rewritten, so it isn't tried again";
+const ALREADY_MADE: &str = "The archive was already made, so it isn't made again";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Asks {
@@ -165,7 +166,7 @@ impl Job {
     }
 
     fn has_something_to_rerun(&self) -> bool {
-        if self.rewrote_its_archive() {
+        if self.wrote_an_archive() {
             return false;
         }
         self.request.sources.is_empty()
@@ -176,8 +177,8 @@ impl Job {
                 .any(|source| !self.finished(source))
     }
 
-    fn rewrote_its_archive(&self) -> bool {
-        self.request.kind == JobKind::ArchiveEdit
+    fn wrote_an_archive(&self) -> bool {
+        matches!(self.request.kind, JobKind::ArchiveEdit | JobKind::Compress)
             && self
                 .settled
                 .values()
@@ -190,7 +191,10 @@ impl Job {
             return Some(SWEEPING);
         }
         let failed = self.problems.iter().any(Problem::is_a_failure);
-        (failed && self.rewrote_its_archive()).then_some(REWRITTEN)
+        (failed && self.wrote_an_archive()).then_some(match self.request.kind {
+            JobKind::Compress => ALREADY_MADE,
+            _ => REWRITTEN,
+        })
     }
 
     fn actions(&self, shown: ShownPhase) -> &'static [&'static str] {

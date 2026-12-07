@@ -23,6 +23,7 @@ impl Serving {
             "fileops.purge" => self.admit(JobKind::Purge, cmd),
             "fileops.permissions" => self.admit(JobKind::Permissions, cmd),
             "fileops.extract" => self.admit(JobKind::Extract, cmd),
+            "fileops.compress" => self.admit(JobKind::Compress, cmd),
             "fileops.rename" => self.admit(JobKind::ArchiveEdit, cmd),
             "fileops.rename_many" => self.admit_renaming(cmd),
             "fileops.new_folder" => self.answer_making(cmd, making_folder),

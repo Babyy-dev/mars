@@ -49,6 +49,7 @@ pub(super) enum JobKind {
     Extract,
     ArchiveEdit,
     Rename,
+    Compress,
 }
 
 impl JobKind {
@@ -82,7 +83,7 @@ impl JobKind {
     #[must_use]
     pub(super) fn can_run_in_a_job_child(self) -> bool {
         match self {
-            JobKind::Extract | JobKind::ArchiveEdit => false,
+            JobKind::Extract | JobKind::ArchiveEdit | JobKind::Compress => false,
             JobKind::Rename
             | JobKind::Copy
             | JobKind::Move

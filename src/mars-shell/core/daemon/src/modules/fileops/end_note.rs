@@ -116,6 +116,7 @@ fn noun(kind: JobKind) -> &'static str {
         JobKind::Extract => "Extract",
         JobKind::ArchiveEdit => "Archive update",
         JobKind::Rename => "Rename",
+        JobKind::Compress => "Compress",
     }
 }
 
@@ -132,5 +133,6 @@ fn participle(kind: JobKind) -> &'static str {
         JobKind::Extract => "extracted",
         JobKind::ArchiveEdit => "updated",
         JobKind::Rename => "renamed",
+        JobKind::Compress => "compressed",
     }
 }

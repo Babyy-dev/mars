@@ -6,6 +6,7 @@ use super::super::trash::lookup;
 use super::archive_editing;
 use super::changing_modes;
 use super::clash_list::Answers;
+use super::compressing;
 use super::extracting;
 use super::job::{Halt, ItemError, JobKind, LandedAs, Phase, ProblemCode};
 use super::mounts::MountKind;
@@ -39,6 +40,7 @@ pub(super) fn run(work: &Work) {
         JobKind::Permissions => counted(work).and_then(|()| changing_modes::change_all(work)),
         JobKind::Copy | JobKind::Move | JobKind::Duplicate | JobKind::Link => placed_all(work),
         JobKind::Extract => extracting::extract_all(work),
+        JobKind::Compress => compressing::compress_all(work),
         JobKind::ArchiveEdit => archive_editing::edit_all(work),
         JobKind::Rename => renaming::rename_all(work),
         JobKind::Undo => work
@@ -254,7 +256,7 @@ fn same_entry(parent: &Folder, name: &std::ffi::OsStr, into: &Folder) -> bool {
     }
 }
 
-fn flushed(copier: &Copier<'_>, into: Option<&Folder>) -> Result<(), Halt> {
+pub(super) fn flushed(copier: &Copier<'_>, into: Option<&Folder>) -> Result<(), Halt> {
     let Some(into) = into.filter(|_| copier.target.needs_flush()) else {
         return Ok(());
     };

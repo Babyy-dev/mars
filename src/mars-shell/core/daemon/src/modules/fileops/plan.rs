@@ -197,7 +197,11 @@ pub(super) fn scanned_for(
             | JobKind::Extract
             | JobKind::Rename => Measure::TopOnly,
             JobKind::Move if renames_in_place(&parent, &name, into) => Measure::TopOnly,
-            JobKind::Copy | JobKind::Move | JobKind::Duplicate | JobKind::ArchiveEdit => {
+            JobKind::Copy
+            | JobKind::Move
+            | JobKind::Duplicate
+            | JobKind::ArchiveEdit
+            | JobKind::Compress => {
                 Measure::Walked(scan.tree_totals(&parent, &name, Mounts::Cross)?)
             }
             JobKind::Permissions => Measure::Walked(Totals {

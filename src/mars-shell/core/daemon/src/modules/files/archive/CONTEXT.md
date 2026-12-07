@@ -189,6 +189,28 @@ disk run has one. A memory run that can't be claimed sends the unpack to disk to
 - The listing's `done` also says `header_encrypted` (it went through the 7z tool), so a
   remembered password keeps `-mhe=on` and skips the test unpack.
 
+## Compress (compress.rs, op `archives.compress`)
+
+- `bsdtar -c --format zip`, not `7z a`: 7z opens a named pipe inside a folder for reading and
+  hangs there for good (it ignores SIGTERM too); bsdtar leaves pipes and sockets out with a
+  warning. Every name goes in as `./NAME` (a leading `@` would read another archive, a `-` a
+  switch) and the `./` is dropped by an `-s` rule.
+- bsdtar exits 1 when it left something out, and how much it left out depends on why. A pipe,
+  socket or device the zip writer refuses is that item alone (its line says the path twice:
+  `p/pipe: p/pipe: zip format cannot archive named pipes`), and so is a passed item gone before
+  the start (`./NAME: Cannot stat: ...`). Any other failure can cut more than it names: a file it
+  can't open (``Can't open `NAME'``) ends the whole walk, and a `Cannot stat` inside a folder
+  drops the rest of that folder unnamed. So a run that exits 1 counts only when it printed at
+  least one line and every line is one of those two shapes about a passed name (matched on
+  bytes, since a name need not be UTF-8); each comes back in `skipped`.
+- Either way the zip must end with its end-of-central-directory record (bsdtar writes no
+  comment): libarchive's streaming reader lists a zip cut off before its central directory
+  without an error, so a listing alone can't tell. Then it must list at least one entry.
+- Under `C.UTF-8` bsdtar marks every name UTF-8 and stores one that isn't as its raw bytes:
+  unzip and 7z take it back byte for byte, Python's `zipfile` refuses the archive.
+- Progress is `rchar` of the tool's `/proc/PID/io` against the scanned bytes: the tool prints
+  no progress of its own, and the bytes written are compressed.
+
 ## FUSE and network mounts
 
 On FUSE and network mounts the folder read finds the archive

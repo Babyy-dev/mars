@@ -43,6 +43,9 @@ QtObject {
         for (const sources of jobs)
             browser.run("fileops.extract", { sources: sources, into: into, window: window }, null)
     }
+    function compress(paths: list<string>): void {
+        browser.run("fileops.compress", { sources: paths, window: window }, null)
+    }
     function extractTo(paths: list<string>): void {
         const archive = browser.archive?.path ?? ""
         const start = archive !== "" ? Shell.parentPath(archive) : browser.folder

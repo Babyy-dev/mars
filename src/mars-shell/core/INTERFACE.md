@@ -1840,7 +1840,7 @@ the ui, given back in the row.
 
 **Topic** `fileops.jobs` (list, newest first):
 ```
-{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions|extract|archive_edit|rename,
+{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions|extract|archive_edit|rename|compress,
  phase: queued|scanning|running|paused|asking|stalled|flushing|done|failed|canceled|interrupted,
  window: s|null, from: folder|null, into: folder|null, sources: [s] (first 3), source_count,
  current: name|null, items_done, items_total|null, bytes_done, bytes_total|null,
@@ -2001,6 +2001,15 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   folder named after the archive (`photos.zip` → `photos`, numbered when taken). Problems:
   `encrypted`, `bomb`, `unreadable`, `refused` (entries that would land outside, left out).
   Undo sends what was placed to the Trash.
+- `fileops.compress {sources, window?}` *acts* → `{job}`, kind `compress`: `sources` are
+  items of one folder (else `bad_request`; inside an archive `read_only`), packed into one zip
+  beside them: `NAME.zip` for one item (`notes.txt.zip`), `Archive.zip` for several, numbered
+  when taken. The zip is written by `bsdtar` in a helper child into a hidden
+  `.NAME.zip.mars-part-JOB` folder and renamed into place only once it reads back whole.
+  A pipe, socket or device the zip can't hold (`special`) and an item gone before the job
+  (`failed`) are problems on a job that still places the zip; anything else the tool couldn't
+  read, or nothing readable at all → `failed`, no zip; a full disk → `no_space`. A job whose zip landed can't be retried. Progress is the
+  bytes the tool has read against the scanned total. Undo sends the zip to the Trash.
 - Edits inside an archive whose `archive.writable` is true are jobs of kind `archive_edit`
   (`into` the archive, `sources` the added items): `fileops.copy`/`move` with `into` inside an
   archive add the sources there (a move sends them to the Trash once the archive holds them),

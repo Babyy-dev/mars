@@ -3,37 +3,33 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rustix::fs::{Mode, RenameFlags};
+use rustix::fs::Mode;
 use rustix::io::Errno;
 use serde_json::json;
 use tokio::runtime::Handle;
 
 use super::super::files::archive::Inside;
-use super::super::files::archive::note::ArchiveNote;
 use super::super::files::archive::path::{parent_of, split, split_from_wire};
 use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::mime::MimeDb;
+use super::archive_calls::{EXITS_WITH_THE_CALL, answer_of, called};
 use super::clash_list::{Answers, Clash};
 use super::job::{Halt, ItemError, LandedAs, Phase, ProblemCode, Request};
 use super::lane::Lane;
 use super::mounts::{self, MountKind};
-use super::placing;
 use super::plan;
 use super::progress::Totals;
-use super::tree_copy::{Copier, Landed, landed_folder};
+use super::staging::{keep_undoable, landed_numbered, settle_sources, staging_folder};
+use super::tree_copy::{Copier, landed_folder};
 use super::tree_move;
-use super::undo::Undoable;
 use super::walking::{Folder, MADE_FOLDER};
 use super::work::Work;
 use crate::mailbox::CmdError;
 use crate::util::fingerprint::Fingerprint;
-use crate::util::helper::{Call, Helper, HelperError, Reply};
+use crate::util::helper::{Call, Helper, HelperError};
 use crate::util::wire_path::wire_path;
 
-const EXITS_WITH_THE_CALL: Duration = Duration::ZERO;
-const LOOK_AT_CANCEL_EVERY: Duration = Duration::from_millis(250);
 const SPLIT_LIMIT: Duration = Duration::from_secs(2);
-const STAGING_MODE: u32 = 0o700;
 const USUAL_UMASK: u32 = 0o022;
 const TAR_SUFFIX: &str = ".tar";
 
@@ -224,12 +220,10 @@ pub(super) fn extract_all(work: &Work) -> Result<(), Halt> {
     };
     let mut copier = Copier::new(work, MountKind::of(&into_path));
     copier.list_contents_where_no_trash(&into_path);
-    let staging = copier.placer.temp_name(&archive_name);
-    work.journal_temp_folder(&into_path);
-    if let Err(error) = rustix::fs::mkdirat(&into, &staging, Mode::from_raw_mode(STAGING_MODE)) {
-        return work.noted(&into_path, Err(ItemError::from(error)));
-    }
-    copier.placer.track(&into, &staging);
+    let staging = match staging_folder(&mut copier, &into, &archive_name) {
+        Ok(staging) => staging,
+        Err(error) => return work.noted(&into_path, Err(error)),
+    };
     let mut landed = None;
     let placed = unpacked(work, &picked, &into_path.join(&staging)).and_then(|unpacked| {
         if !unpacked {
@@ -246,22 +240,6 @@ pub(super) fn extract_all(work: &Work) -> Result<(), Halt> {
         landed.as_ref(),
         placed.and_then(|()| work.noted(&into_path, cleaned)),
     )
-}
-
-pub(super) fn settle_sources(
-    work: &Work,
-    failures: usize,
-    landed: Option<&LandedAs>,
-    outcome: Result<(), Halt>,
-) -> Result<(), Halt> {
-    for source in &work.request.sources {
-        match (&outcome, landed) {
-            (Ok(()), _) => work.settled(source, failures, landed.cloned()),
-            (Err(_), Some(wrapping)) => work.landed_then_halted(source, wrapping.clone()),
-            (Err(_), None) => {}
-        }
-    }
-    outcome
 }
 
 fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> {
@@ -288,11 +266,7 @@ fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> 
             "limit": bomb_limit(picked.bytes()),
             "password": password,
         });
-        let called = runtime.block_on(async {
-            Helper::spawn(EXITS_WITH_THE_CALL)
-                .and_then(|helper| helper.call("archives.extract", args))
-        });
-        let call = match called {
+        let call = match called(runtime, "archives.extract", args, EXITS_WITH_THE_CALL) {
             Ok(call) => call,
             Err(error) => {
                 work.problem(&picked.archive, ProblemCode::Failed, error.to_string());
@@ -327,54 +301,39 @@ enum Followed {
 fn followed(
     work: &Work,
     runtime: &Handle,
-    mut call: Call,
+    call: Call,
     picked: &Picked,
     asked: bool,
 ) -> Result<Followed, Halt> {
     let archive_bytes = picked.bytes();
     let mut unlocking = asked;
-    loop {
-        if let Err(halt) = work.checkpoint() {
-            call.helper().kill();
-            return Err(halt);
-        }
-        let reply = runtime
-            .block_on(async { tokio::time::timeout(LOOK_AT_CANCEL_EVERY, call.next()).await });
-        if unlocking && !matches!(&reply, Err(_) | Ok(Reply::Failed(_))) {
-            unlocking = false;
+    let answer = answer_of(work, runtime, call, |note| {
+        if std::mem::take(&mut unlocking) {
             work.password_taken();
         }
-        match reply {
-            Err(_) => {}
-            Ok(Reply::Failed(failure)) if failure.code == "encrypted" => {
-                return Ok(Followed::Locked);
-            }
-            Ok(Reply::Note(note)) => {
-                let bytes = ArchiveNote::read(note).share_of(archive_bytes);
-                work.progress.settle(Totals { items: 0, bytes });
-            }
-            Ok(Reply::Done(done)) => {
-                if let Some(refused) = done["refused"].as_u64().filter(|refused| *refused > 0) {
-                    work.problem(
-                        &picked.archive,
-                        ProblemCode::Refused,
-                        format!("{refused} entries would have landed outside their folder and were left out"),
-                    );
-                }
-                return Ok(Followed::Unpacked);
-            }
-            Ok(Reply::Failed(failure)) => {
-                work.problem(&picked.archive, problem_code(&failure.code), failure.msg);
-                return Ok(Followed::Failed);
-            }
-            Ok(Reply::Gone) => {
+        let bytes = note.share_of(archive_bytes);
+        work.progress.settle(Totals { items: 0, bytes });
+    })?;
+    if unlocking && answer.is_ok() {
+        work.password_taken();
+    }
+    match answer {
+        Err(failure) if failure.code == "encrypted" => Ok(Followed::Locked),
+        Err(failure) => {
+            work.problem(&picked.archive, problem_code(&failure.code), failure.msg);
+            Ok(Followed::Failed)
+        }
+        Ok(done) => {
+            if let Some(refused) = done["refused"].as_u64().filter(|refused| *refused > 0) {
                 work.problem(
                     &picked.archive,
-                    ProblemCode::Failed,
-                    "The archive reader stopped".into(),
+                    ProblemCode::Refused,
+                    format!(
+                        "{refused} entries would have landed outside their folder and were left out"
+                    ),
                 );
-                return Ok(Followed::Failed);
             }
+            Ok(Followed::Unpacked)
         }
     }
 }
@@ -409,7 +368,7 @@ fn placed_out(
         .find_map(|source| work.request.landed_as(source));
     let Some(landed) = partly_landed else {
         rustix::fs::fchmod(&staging, usual_folder_mode())?;
-        return wrapped(copier, into, staging_name, &stem_of(archive_name));
+        return landed_numbered(copier, into, staging_name, into, &stem_of(archive_name));
     };
     if let Some(wrapping) = landed_folder(work, landed) {
         moved_out(copier, picked, &staging, &names, &wrapping)?;
@@ -460,34 +419,6 @@ fn in_the_archive(clashes: &[Clash], staging: &Folder, picked: &Picked) -> Vec<C
         .collect()
 }
 
-fn wrapped(
-    copier: &mut Copier<'_>,
-    into: &Folder,
-    staging_name: &OsStr,
-    stem: &OsStr,
-) -> Result<Option<LandedAs>, ItemError> {
-    let listing = copier.listed_before_landing(into, staging_name);
-    let mut number = 1;
-    loop {
-        let target = if number == 1 {
-            stem.to_os_string()
-        } else {
-            placing::numbered(stem, number)
-        };
-        match rustix::fs::renameat_with(into, staging_name, into, &target, RenameFlags::NOREPLACE) {
-            Ok(()) => {
-                copier.note_landed(into, &target, &target, listing);
-                return Ok(copier.landed.last().map(|landed| LandedAs {
-                    path: landed.now_at.clone(),
-                    print: landed.print,
-                }));
-            }
-            Err(Errno::EXIST) => number += 1,
-            Err(error) => return Err(error.into()),
-        }
-    }
-}
-
 fn usual_folder_mode() -> Mode {
     let umask = std::fs::read_to_string("/proc/self/status")
         .ok()
@@ -513,23 +444,6 @@ fn stem_of(archive_name: &OsStr) -> OsString {
         return archive_name.to_os_string();
     }
     OsString::from(stem)
-}
-
-fn keep_undoable(copier: &mut Copier<'_>, archive: &Path) {
-    for Landed {
-        now_at,
-        print,
-        contents,
-        ..
-    } in std::mem::take(&mut copier.landed)
-    {
-        copier.work.undoable(Undoable::Placed {
-            now_at,
-            came_from: archive.to_path_buf(),
-            print,
-            contents,
-        });
-    }
 }
 
 #[cfg(test)]

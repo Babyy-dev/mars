@@ -7,6 +7,7 @@ use tokio::task::{JoinError, JoinHandle};
 use super::super::files::places;
 use super::super::files::trash::MountTable;
 use super::archive_edits;
+use super::compressing;
 use super::extracting;
 use super::job::{JobKind, Request};
 use super::lane::Lane;
@@ -117,6 +118,11 @@ fn checked(mut checking: Request) -> Checked {
         return (verdict, None, checking);
     }
     if let Err(error) = archive_edits::routed(&mut checking) {
+        return (Err(error), None, checking);
+    }
+    if checking.kind == JobKind::Compress
+        && let Err(error) = compressing::refuse_several_folders(&checking)
+    {
         return (Err(error), None, checking);
     }
     if checking.kind == JobKind::Copy

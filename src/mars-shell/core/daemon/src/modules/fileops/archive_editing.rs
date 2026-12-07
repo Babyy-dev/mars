@@ -12,11 +12,11 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 
 use super::super::files::archive::index::{Index, NodeKind};
-use super::super::files::archive::note::ArchiveNote;
 use super::super::files::archive::path::{joined, name_of, parent_of};
 use super::super::files::archive::rebuild::{self, Changes, Plan, Tool};
 use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::trash::{self, MountTable, Untrashable};
+use super::archive_calls::{answer_of, called};
 use super::archive_edits::Edit;
 use super::clash_list::{Answers, Clash, Reason, Side};
 use super::job::{ClashAnswer, Halt, ItemError, LandedAs, Phase, ProblemCode};
@@ -33,11 +33,10 @@ use super::walking::{self, Folder};
 use super::went_in::{Fate, WentIn};
 use super::work::Work;
 use crate::util::fingerprint::Fingerprint;
-use crate::util::helper::{Call, Failure, Helper, Reply};
+use crate::util::helper::Call;
 use crate::util::wire_path::wire_path;
 
 const LINGERS_AFTER_A_CALL: Duration = Duration::from_secs(1);
-const LOOK_AT_CANCEL_EVERY: Duration = Duration::from_millis(250);
 const PRIVATE_FOLDER: u32 = 0o700;
 const STAGED: &str = ".mars-staged";
 const CHECKED: &str = ".mars-checked";
@@ -537,42 +536,11 @@ impl Editing<'_> {
     }
 
     fn call(&self, op: &str, args: Value) -> Option<Call> {
-        let called = self.runtime.block_on(async {
-            Helper::spawn(LINGERS_AFTER_A_CALL).and_then(|helper| helper.call(op, args))
-        });
-        match called {
+        match called(&self.runtime, op, args, LINGERS_AFTER_A_CALL) {
             Ok(call) => Some(call),
             Err(error) => {
                 self.refuse(ProblemCode::Failed, &error.to_string());
                 None
-            }
-        }
-    }
-
-    fn followed(
-        &self,
-        mut call: Call,
-        mut noted: impl FnMut(ArchiveNote),
-    ) -> Result<Result<Value, Failure>, Halt> {
-        loop {
-            if let Err(halt) = self.work.checkpoint() {
-                call.helper().kill();
-                return Err(halt);
-            }
-            let reply = self
-                .runtime
-                .block_on(async { tokio::time::timeout(LOOK_AT_CANCEL_EVERY, call.next()).await });
-            match reply {
-                Err(_) => {}
-                Ok(Reply::Note(note)) => noted(ArchiveNote::read(note)),
-                Ok(Reply::Done(done)) => return Ok(Ok(done)),
-                Ok(Reply::Failed(failure)) => return Ok(Err(failure)),
-                Ok(Reply::Gone) => {
-                    return Ok(Err(Failure {
-                        code: "failed".into(),
-                        msg: "The archive tool stopped".into(),
-                    }));
-                }
             }
         }
     }
@@ -585,7 +553,7 @@ impl Editing<'_> {
                 return Ok(false);
             };
             let mut index = Index::new("");
-            let outcome = self.followed(call, |note| {
+            let outcome = answer_of(self.work, &self.runtime, call, |note| {
                 if index.format.is_empty() {
                     index.format = note.format;
                 }
@@ -656,7 +624,7 @@ impl Editing<'_> {
             let Some(call) = self.call("archives.extract", args) else {
                 return Ok(false);
             };
-            match self.followed(call, |_| {})? {
+            match answer_of(self.work, &self.runtime, call, |_| {})? {
                 Ok(_) => {
                     self.work.password_taken();
                     return Ok(true);
@@ -679,7 +647,7 @@ impl Editing<'_> {
             return Ok(false);
         };
         let progress = &self.work.progress;
-        let outcome = self.followed(call, |note| {
+        let outcome = answer_of(self.work, &self.runtime, call, |note| {
             let bytes = adding + note.share_of(rewriting);
             progress.settle(Totals { items: 0, bytes });
         })?;

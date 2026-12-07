@@ -22,7 +22,7 @@ pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> 
         JobKind::Copy | JobKind::Move | JobKind::Link | JobKind::Extract => {
             ("sources", Some(absolute(args, "into")?))
         }
-        JobKind::Duplicate => ("sources", None),
+        JobKind::Duplicate | JobKind::Compress => ("sources", None),
         JobKind::Trash | JobKind::Delete | JobKind::Undo | JobKind::Rename => ("paths", None),
         JobKind::Restore | JobKind::Purge | JobKind::Empty => return trashed::request(kind, args),
         JobKind::Permissions => return permissions_request(args),
