@@ -9,6 +9,8 @@ layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
     vec2 size;
+    float boxX;
+    float boxWidth;
     float radius;
     vec4 tint;
     vec4 edge;
@@ -30,10 +32,11 @@ vec4 over(vec4 top, vec4 under)
 
 void main()
 {
-    vec2 p = qt_TexCoord0 * size;
-    float d = roundedBox(p, size * 0.5, size * 0.5, radius);
+    vec2 box = vec2(boxWidth, size.y);
+    vec2 p = qt_TexCoord0 * size - vec2(boxX, 0.0);
+    float d = roundedBox(p, box * 0.5, box * 0.5, radius);
     float depth = -d;
-    float down = clamp(p.y / max(size.y, 1.0), 0.0, 1.0);
+    float down = clamp(p.y / max(box.y, 1.0), 0.0, 1.0);
 
     float sheenFade = 1.0 - smoothstep(0.0, sheenDepth, p.y);
     float shadeFade = (1.0 - smoothstep(0.0, shadeWidth, depth)) * mix(0.35, 1.0, down);

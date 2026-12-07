@@ -7,14 +7,18 @@ ShaderEffect {
     property real ground: Tokens.glassAlpha
     property bool blurred: false
     readonly property bool showsBackdrop: blurred && ground < 1
-    property real edgeAlpha: showsBackdrop && Tokens.glassEdgeFromLens ? 0 : Tokens.hairlineAlpha
+    readonly property real materialEdgeAlpha: showsBackdrop && Tokens.glassEdgeFromLens ? 0 : Tokens.hairlineAlpha
+    readonly property real materialRim: Theme.dark ? Tokens.glassRimDark : Tokens.glassRimLight
+    property real edgeAlpha: materialEdgeAlpha
     property real hairline: 1
+    property real boxX: 0
+    property real boxWidth: width
 
     property size size: Qt.size(width, height)
     property color tint: Theme.alpha(Theme.bg, ground)
     property color edge: Theme.alpha(Theme.fg, edgeAlpha)
     property color light: "white"
-    property real rim: Theme.dark ? Tokens.glassRimDark : Tokens.glassRimLight
+    property real rim: materialRim
     property real rimFloor: Tokens.glassRimFloor
     property real rimWidth: Tokens.glassRimWidth
     property real sheen: Theme.dark ? Tokens.glassSheenDark : Tokens.glassSheenLight

@@ -9,8 +9,8 @@ LayerSurface {
     name: "bar"
     layer: LayerSurface.Top
     anchors: LayerSurface.AnchorTop | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
-    implicitHeight: Tokens.barHeight
-    exclusiveZone: Tokens.barHeight
+    implicitHeight: face.room
+    exclusiveZone: face.room
     keyboard: LayerSurface.KeyboardNone
     shown: Shell.barVisible
 

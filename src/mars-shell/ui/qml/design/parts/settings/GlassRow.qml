@@ -9,6 +9,8 @@ SettingsRow {
     required property string chosen
     property var act: null
     property bool followsWindows: false
+    property string barShape: ""
+    property bool solidBar: false
 
     readonly property var sentences: ({
         follow: "Matches the windows' glass.",
@@ -28,6 +30,8 @@ SettingsRow {
             chosen: row.chosen
             act: row.act
             followsWindows: row.followsWindows
+            barShape: row.barShape
+            solidBar: row.solidBar
         }
     }
 }

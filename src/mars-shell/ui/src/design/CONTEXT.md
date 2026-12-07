@@ -215,3 +215,30 @@ when the islands are not drawn.
 An item with no parent keeps its corners and does nothing until it gets one. An item being
 destroyed loses its parent inside `~QQuickItem`, after its subclass's destructor ran: a recompute
 there would call into a half-destroyed `RoundedBox`.
+
+## BarFaces
+
+The bar's faces in every shape, one list model (`BarLayout.faces`), in the band's coordinates.
+`BarLayout` owns it and hands it the island boxes at the end of each polish, so a shape that
+turns islands on is placed against the boxes that shape lays out, never the ones before it.
+
+- A face is a rounded box (`left`..`right`, `top`, `height`, `corner`, `edge`: the hairline and
+  rim's share) and the span of it that shows (`shownX`, `shownWidth`). `GlassFace` draws its box
+  from `boxX`, `boxWidth` and the item is the span, so a face can be cut straight.
+- One face to several: each island starts as its tile of the old face, cut at the midpoints
+  between neighbouring islands. A tile's box reaches the face's height past each cut, which
+  keeps its curve, rim and hairline off the cut and gives every pixel inside it the depth it
+  has in the whole face: the tiles together draw the old face exactly, so the swap is not seen.
+  Several to one is the same in reverse, with the cuts taken once from where the islands are
+  when it starts; when everything settles the tiles become the one face. A tile's straight
+  side rounds off as its box closes on its span.
+- One `Animated` steps every value of every face, the band's `top` and the `ground`, and sends
+  one `dataChanged` a frame: a `Spring` per value would send one per value. Positions settle
+  within half a pixel, as an arrival does, so the merge and the shrinking room wait for no tail.
+- `roomAbove` (the room over the band) grows the moment a shape needs more and shrinks only
+  when the glide has settled, so a face is never cut by the bar's surface.
+- A shape not known yet (`shape` empty, drawn as Full) and the first one known are placed at
+  once, the ground too. After that a shape change glides on GLIDE and `solid` fades the ground
+  on FADE; a new `glass` (the material's opacity being dragged) takes effect at once, as the
+  panels' does. A move of the islands at rest (an item opening) is taken at once; during a
+  glide it becomes the glide's new target.

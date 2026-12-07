@@ -21,7 +21,7 @@ QtObject {
     property point pressAt
     property point grabbed
     readonly property int movePx: 8
-    readonly property real top: Tokens.barHeight + Tokens.gap
+    readonly property real top: Tokens.barReach + Tokens.gap
     signal resized(real contentWidth)
     signal resizeStarted()
 

@@ -15,8 +15,8 @@ registering panel anchors.
   groups, each group a list of ids), made from its `workspaces` and `logo` picks and its `items`
   (the start and end item runs). The UI keeps none of its own, so until the topic arrives the bar
   is empty.
-- `BarPlaces` is the bar as it is drawn, whatever its pieces are: the ground, the island faces and
-  a `BarLayout` (C++, `src/design`) holding one piece per id. `BarFace` gives it `BarItems`;
+- `BarPlaces` is the bar as it is drawn, whatever its pieces are: the faces and a `BarLayout`
+  (C++, `src/design`) holding one piece per id, both on one band `barHeight` tall. `BarFace` gives it `BarItems`;
   Settings > Bar gives it a chip around each item. Both are therefore laid out by one rule.
 - Pieces are flat and keyed: one `KeyOrder` of every id, one Repeater, each piece a direct child
   of the layout, which is told which id it is (`adopt`). Groups and places are only where a piece
@@ -67,14 +67,19 @@ registering panel anchors.
 
 ## Look and behaviour
 
-- The background is the `bar` topic's: opaque, glass or islands (opaque while core has no such
-  topic). Opaque and glass are `BarGround`: a plain fill, or `GlassFace` at the panels'
-  `glassAlpha` with no hairline and no rim, since the bar runs from screen edge to screen edge and has no
-  card edge to draw. Islands leaves the bar itself empty and draws a `BarIslandFace`
-  under each group, at the box the layout gives it (`BarLayout.islands`, a list model with a `box` per row, so a
-  box that changes moves one face and a count that changes keeps the others): the panels' glass as a
-  pill, with its hairline and rim and no shadow, which the bar's surface would cut off. A face
-  takes its new box at once while the pieces glide, since a width is not animated. A piece is not
+- The look is the `bar` topic's `shape` (full, floating, islands) and `solid` (full and solid
+  while core has no such topic). Every shape is drawn from one list of faces, `BarLayout.faces`
+  (`BarFaces`, `src/design/CONTEXT.md`), each row a `BarGround`. Full is one face over the band,
+  square, with no hairline and no rim, since it runs from screen edge to screen edge and has no
+  card edge to draw. Floating is one face set in by the windows' outer gap (`hyprGapsOut`) at the
+  top, left and right, with the `barCorner` corner, the hairline and the rim; the band moves
+  down by that gap (one `y`, the pieces are not laid out again) and the bar's surface and
+  exclusive zone grow by it (`room`). Islands is a face under each group at the box the layout
+  gives it: the panels' glass as a pill, with its hairline and rim and no shadow, which the
+  bar's surface would cut off. A face is the panels' glass at `glassAlpha`, or at 1 with no
+  blur while `solid`, so islands can be solid too. A shape change glides; the first one known
+  (the topic arriving, a new screen) is drawn at once. At rest an island takes its new box at
+  once while the pieces glide, since a width is not animated. A piece is not
   inside its island's item, so the layout makes each piece a `Concentric` container with the
   island's bounds (`src/design/CONTEXT.md`). A drawn island has one rule for whatever it holds: the room above and below the content's fills (`fillHeight`:
   a module's hover fill, the workspaces' highlight) is the room it keeps at its ends, from
@@ -88,10 +93,9 @@ registering panel anchors.
   at an end sits the same. It is about the room above and below the text's capitals, since a
   fill at a pill's end is curved and text closer to it than that looks pushed against the edge. An island with
   nothing in it isn't drawn. Pills keep `controlGap` between them when the workspaces are pushed
-  aside. Opaque is a plain fill and not the glass face at full strength: the face's edge is
-  softened over a logical pixel, which at a fractional scale leaves the surface's last row partly
-  see-through. A pick changes the background at once, as an app window's ground
-  does when it turns solid. The blur is the compositor's and asked only by the live bar
+  aside. A solid square face is a plain fill and not the glass face at full strength: the face's
+  edge is softened over a logical pixel, which at a fractional scale leaves the surface's last
+  row partly see-through. The blur is the compositor's and asked only by the live bar
   (`blurred`): in the Settings preview the face sits inside an app window, where the wallpaper
   under it is a picture the compositor can't blur.
 - The bar reads topics' data, not their readiness: while core restarts the last state stays drawn

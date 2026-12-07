@@ -20,7 +20,7 @@ QtObject {
     property real dockedX: 0
     property point dockedOrigin
     property point glideAlong
-    readonly property real dockedTop: Tokens.barHeight + Tokens.gap
+    readonly property real dockedTop: Tokens.barReach + Tokens.gap
     readonly property point glideFeel: Tokens.springy(Feels.thrown)
 
     function begin(sx: real, sy: real): void {

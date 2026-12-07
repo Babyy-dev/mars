@@ -9,6 +9,8 @@ Row {
     property string chosen
     property var act: null
     property bool followsWindows: false
+    property string barShape: ""
+    property bool solidBar: false
 
     readonly property var ownLooks: [
         { key: "solid", name: "Solid" },
@@ -24,15 +26,23 @@ Row {
 
     Repeater {
         model: choices.looks
-        GlassChoice {
+        SampleChoice {
+            id: choice
             required property var modelData
-            wallpaper: choices.wallpaper
-            look: choices.presets[modelData.key] ?? null
-            custom: modelData.key === "custom"
-            name: modelData.name
-            chosen: modelData.key === hold.shown
-            busy: hold.holds(modelData.key)
-            onPicked: hold.choose(modelData.key, choices.act)
+            name: choice.modelData.name
+            chosen: choice.modelData.key === hold.shown
+            busy: hold.holds(choice.modelData.key)
+            onPicked: hold.choose(choice.modelData.key, choices.act)
+
+            GlassSample {
+                anchors.fill: parent
+                corner: choice.corner
+                wallpaper: choices.wallpaper
+                look: choices.presets[choice.modelData.key] ?? null
+                custom: choice.modelData.key === "custom"
+                barShape: choices.barShape
+                solidBar: choices.solidBar
+            }
         }
     }
 }

@@ -17,7 +17,6 @@ constexpr QQuickItemPrivate::ChangeTypes kWatched =
     QQuickItemPrivate::Geometry | QQuickItemPrivate::Visibility;
 
 constexpr std::array kPlaceNames{"left"_L1, "middle"_L1, "right"_L1};
-constexpr int kBoxRole = Qt::UserRole;
 
 QStringList flat(const QList<QStringList> &groups)
 {
@@ -52,52 +51,17 @@ void BarLayoutAttached::setFill(const QRectF &fill)
     if (m_fill == fill)
         return;
     m_fill = fill;
-    if (BarLayout *around = layout(); around && around->drawn())
+    if (BarLayout *around = layout(); around && around->islandsDrawn())
         around->polish();
     Q_EMIT fillChanged();
 }
 
-int BarIslands::rowCount(const QModelIndex &parent) const
+BarLayout::BarLayout(QQuickItem *parent) : QQuickItem(parent)
 {
-    return parent.isValid() ? 0 : static_cast<int>(m_boxes.size());
+    for (const auto reshaped :
+         {&BarFaces::shapeChanged, &BarFaces::insetChanged, &BarFaces::cornerChanged})
+        connect(&m_faces, reshaped, this, &BarLayout::polish);
 }
-
-QVariant BarIslands::data(const QModelIndex &index, int role) const
-{
-    if (role != kBoxRole || index.row() < 0 || index.row() >= rowCount())
-        return {};
-    return m_boxes[static_cast<std::size_t>(index.row())];
-}
-
-QHash<int, QByteArray> BarIslands::roleNames() const
-{
-    return {{kBoxRole, "box"}};
-}
-
-void BarIslands::show(const std::vector<QRectF> &boxes)
-{
-    const int before = rowCount();
-    const int now = static_cast<int>(boxes.size());
-    if (now < before) {
-        beginRemoveRows({}, now, before - 1);
-        m_boxes.resize(boxes.size());
-        endRemoveRows();
-    }
-    for (int row = 0; row < std::min(before, now); ++row) {
-        const auto at = static_cast<std::size_t>(row);
-        if (m_boxes[at] == boxes[at])
-            continue;
-        m_boxes[at] = boxes[at];
-        Q_EMIT dataChanged(index(row), index(row), {kBoxRole});
-    }
-    if (now > before) {
-        beginInsertRows({}, before, now - 1);
-        m_boxes.insert(m_boxes.end(), boxes.begin() + before, boxes.end());
-        endInsertRows();
-    }
-}
-
-BarLayout::BarLayout(QQuickItem *parent) : QQuickItem(parent) {}
 
 BarLayout::~BarLayout()
 {
@@ -170,15 +134,6 @@ void BarLayout::setSide(qreal side)
     m_side = side;
     polish();
     Q_EMIT sideChanged();
-}
-
-void BarLayout::setDrawn(bool drawn)
-{
-    if (m_drawn == drawn)
-        return;
-    m_drawn = drawn;
-    polish();
-    Q_EMIT drawnChanged();
 }
 
 void BarLayout::setIslandHeight(qreal islandHeight)
@@ -383,7 +338,7 @@ void BarLayout::measure(Span &span) const
             span.row += gapBetween(*m_row[at - 1], *m_row[at]);
         span.row += m_row[at]->item->width();
     }
-    if (!m_drawn) {
+    if (!islandsDrawn()) {
         span.width = span.row;
         return;
     }
@@ -503,22 +458,22 @@ void BarLayout::show(Piece &piece)
 
 void BarLayout::frame(Piece &piece)
 {
-    if (!piece.corners && !m_drawn)
+    if (!piece.corners && !islandsDrawn())
         return;
     if (!piece.corners)
         piece.corners =
             qobject_cast<Concentric *>(qmlAttachedPropertiesObject<Concentric>(piece.item));
     piece.corners->setBounds(piece.island.translated(-piece.item->position()));
-    piece.corners->setRadius(m_drawn ? m_islandHeight / 2 : -1);
+    piece.corners->setRadius(islandsDrawn() ? m_islandHeight / 2 : -1);
 }
 
-void BarLayout::showIslands()
+void BarLayout::placeFaces()
 {
     m_boxes.clear();
-    if (m_drawn)
+    if (islandsDrawn())
         for (const Span &span : m_spans)
             m_boxes.push_back(span.island);
-    m_islands.show(m_boxes);
+    m_faces.place(m_boxes, width(), height());
 }
 
 void BarLayout::updatePolish()
@@ -538,7 +493,7 @@ void BarLayout::updatePolish()
     m_row.clear();
     m_rearranged = false;
     setImplicitWidth(leastWidth(widths));
-    showIslands();
+    placeFaces();
     if (moved)
         Q_EMIT slotsChanged();
 }

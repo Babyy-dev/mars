@@ -10,7 +10,10 @@
   glass lights rims there (`glassEdgeFromLens`) it leaves its hairline out, as app windows do, so
   the plugin's lit edge is not covered by a flat ring. That keys on core's `lens_draws` (the
   plugin is drawing), not on it being installed: a plugin that fell back to plain blur keeps the
-  hairline and the shell's own rim.
+  hairline and the shell's own rim. `boxX`/`boxWidth` draw the box from elsewhere than the item's
+  own rect, so the item shows a straight-cut part of a wider face (the bar's tiles,
+  `src/design/CONTEXT.md`, "BarFaces"); `materialEdgeAlpha` and `materialRim` are the material's
+  own values, for a face that scales them.
 - Popover `inUse` is open or still leaving. What fills the card (a panel's topics, a clock it
   follows) keys on it, not `isOpen`: `isOpen` turns false as the leave starts, and a topic
   dropped then empties its rows, so the card collapsed in place instead of leaving whole. `ui.shown` still follows `isOpen`.

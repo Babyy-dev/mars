@@ -181,7 +181,7 @@ LayerSurface {
         Presence {
             id: entrance
             objectName: popover.name + ".presence"
-            y: popover.hangs ? Tokens.barHeight + Tokens.gap : 0
+            y: popover.hangs ? Tokens.barReach + Tokens.gap : 0
             lift: Tokens.lift
             origin: popover.corner
             fitsCard: true

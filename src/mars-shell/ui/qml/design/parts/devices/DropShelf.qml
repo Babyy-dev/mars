@@ -41,9 +41,9 @@ Item {
     readonly property real fullHeight: 2 * Tokens.pad + tileSide
     readonly property real seedWidth: Math.max(seedHeight, iconWidth)
     readonly property real centreX: iconWidth > 0 ? iconLeft + iconWidth / 2 : iconAtEnd ? width - Tokens.gap - fullWidth / 2 : Tokens.gap + fullWidth / 2
-    readonly property real cardTop: Tokens.barHeight + Tokens.gap
+    readonly property real cardTop: Tokens.barReach + Tokens.gap
     readonly property rect fullRect: Qt.rect(leftFor(fullWidth), cardTop, fullWidth, fullHeight)
-    readonly property rect iconRect: Qt.rect(iconWidth > 0 ? iconLeft : centreX, 0, iconWidth, Tokens.barHeight)
+    readonly property rect iconRect: Qt.rect(iconWidth > 0 ? iconLeft : centreX, Tokens.barTop, iconWidth, Tokens.barHeight)
     readonly property real opened: open.value
     readonly property real openShare: Tokens.unit(opened)
     readonly property real cardWidth: seedWidth + (fullWidth - seedWidth) * opened

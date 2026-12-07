@@ -8,7 +8,7 @@ LayerSurface {
     anchors: LayerSurface.AnchorTop | (atEnd ? LayerSurface.AnchorRight : LayerSurface.AnchorLeft)
     keyboard: writing ? LayerSurface.KeyboardOnDemand : LayerSurface.KeyboardNone
     exclusiveZone: -1
-    marginTop: Tokens.barHeight
+    marginTop: Tokens.barReach
 
     required property Topic history
     required property var handlers

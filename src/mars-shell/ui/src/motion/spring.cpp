@@ -18,12 +18,6 @@ constexpr double kFirstFrameSeconds = 1.0 / 60;
 constexpr double kLongestFrameSeconds = 0.05;
 constexpr double kEnvelopeSettledDistance = 1e-3;
 
-bool presenting(QQuickWindow *window)
-{
-    return window
-           && (window->isVisible() || window->property(FrameClock::kDrawnOffscreen).toBool());
-}
-
 }
 
 double monotonicNow()
@@ -31,6 +25,12 @@ double monotonicNow()
     timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return double(now.tv_sec) + double(now.tv_nsec) * 1e-9;
+}
+
+bool presenting(QQuickWindow *window)
+{
+    return window
+           && (window->isVisible() || window->property(FrameClock::kDrawnOffscreen).toBool());
 }
 
 QQuickWindow *windowOf(QObject *object)

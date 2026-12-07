@@ -44,7 +44,9 @@ never changes how it is used. New parts go in the folder whose first line fits t
   Everything in the bar (`barHeight`, `barModuleHeight`, `barIslandHeight`, `barText`, `barLogoSize`,
   `barClawdSize`, `barCupSize`, `barRingSize`) is `barSized`, from the saved `size.factor`: its
   exclusive zone changes once, on release, and its text never outgrows it mid-drag. Bar pieces
-  use `barText`, never `secondary`.
+  use `barText`, never `secondary`. `barHeight` is the bar's band; `barReach` is the room the bar
+  takes at the top of a screen (the band plus `barTop`, the windows' outer gap while the `bar`
+  topic's shape is floating), which everything placed below the bar starts from.
   Pictures (app icons, avatars, album art) and controls' own geometry keep their size; a button
   or field grows from its content (`Math.max(token, implicitHeight)`), so no label clips.
 - `bodyClass` 14.3 is 1.1 x body. Txt role `body` uses it, with fg at 0.75.

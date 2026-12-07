@@ -5,13 +5,14 @@ SettingsPage {
     id: page
 
     readonly property var bar: barTopic.data
-    readonly property string background: bar.background ?? ""
+    readonly property string shape: bar.shape ?? ""
+    readonly property bool solidBar: bar.solid === true
     readonly property string numbering: bar.numbering ?? ""
     readonly property bool fromZero: numbering !== "from_one"
     readonly property bool moved: bar.moved === true
-    readonly property var backgroundSubs: ({
-        opaque: "A solid bar in the theme's colour.",
-        glass: "The desktop shows through the bar, blurred.",
+    readonly property var shapeSubs: ({
+        full: "Edge to edge along the top of the screen.",
+        floating: "One rounded bar, set in from the screen's edges.",
         islands: "The bar's items sit on glass pills, with the wallpaper between them."
     })
     readonly property var numberingSubs: ({
@@ -23,6 +24,7 @@ SettingsPage {
     readonly property var glass: windowsTopic.data.panel_glass ?? ({})
     readonly property string glassChoice: glass.choice ?? "follow"
     readonly property bool customShown: glassChoice === "custom"
+    readonly property var panelLook: Object.assign({ blur: page.windowGlass.blur ?? 0 }, page.glass)
 
     readonly property var samplePresets: {
         const windowPresets = page.windowGlass.presets ?? ({})
@@ -67,13 +69,16 @@ SettingsPage {
     Gap {}
     SettingsGroup {
         SettingsRow {
-            title: "Background"
-            sub: page.backgroundSubs[page.background] ?? ""
+            title: "Shape"
+            sub: page.shapeSubs[page.shape] ?? ""
+            fitsTrail: true
             trail: Component {
-                PillRow {
-                    choices: [{ key: "opaque", name: "Opaque" }, { key: "glass", name: "Glass" }, { key: "islands", name: "Islands" }]
-                    chosen: page.background
-                    act: (key, done) => page.runFor("bar.background", "bar.set", { background: key }, done)
+                BarShapeChoices {
+                    wallpaper: wallpaperTopic.data
+                    look: page.panelLook
+                    solid: page.solidBar
+                    chosen: page.shape
+                    act: (key, done) => page.runFor("bar.shape", "bar.set", { shape: key }, done)
                 }
             }
         }
@@ -81,11 +86,13 @@ SettingsPage {
     Gap {}
     SettingsGroup {
         GlassRow {
-            title: "Bar & panels look"
+            title: "Material"
             wallpaper: wallpaperTopic.data
             presets: page.samplePresets
             chosen: page.glassChoice
             followsWindows: true
+            barShape: page.shape
+            solidBar: page.solidBar
             act: (key, done) => page.setGlass({ panel_glass: key }, done)
         }
         SliderRow {
@@ -132,6 +139,18 @@ SettingsPage {
                 Switch {
                     checked: !!page.glass.rim
                     act: (on, done) => page.setGlass({ panel_rim: on }, done)
+                }
+            }
+        }
+        SettingsRow {
+            nested: true
+            visible: page.glassChoice !== "solid"
+            title: "Solid bar"
+            sub: page.solidBar ? "The bar stays solid. Panels keep the material." : "The bar uses the material too."
+            trail: Component {
+                Switch {
+                    checked: page.solidBar
+                    act: (on, done) => page.runFor("bar.solid", "bar.set", { solid: on }, done)
                 }
             }
         }

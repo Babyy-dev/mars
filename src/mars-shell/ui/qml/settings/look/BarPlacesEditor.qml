@@ -173,9 +173,9 @@ Item {
             BarPlaces {
                 id: barPlaces
                 width: barStage.width
-                height: Tokens.barHeight
                 places: placesEditor.places
-                background: placesEditor.bar.background ?? "opaque"
+                shape: placesEditor.bar.shape ?? ""
+                solid: placesEditor.bar.solid ?? true
                 piece: BarPiece {
                     editor: placesEditor
                 }
@@ -184,7 +184,7 @@ Item {
                     id: slot
                     property rect box
                     x: slotX.value
-                    y: Math.round((barPlaces.height - height) / 2)
+                    y: Math.round((Tokens.barHeight - height) / 2)
                     width: box.width
                     height: Tokens.barModuleHeight
                     shown: placesEditor.carriedId !== ""

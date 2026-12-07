@@ -199,13 +199,15 @@ Facts the code can't show:
 ## Bar & Panels
 
 - Every pick saves and applies at once (`bar.set`), as Windows' do.
-- "Bar & panels look" is the panels' glass (`windows.set` with `panel_glass` and the `panel_*` numbers; core's
-  `windows.panel_glass`), the same `GlassRow` as Windows' with a Follow windows choice first,
-  whose sample is the windows' glass in effect. Its sliders are Windows' Custom rows without Blur (panels use the
-  windows' blur; the preset samples take their blur from the windows' presets), with Opacity
-  (the ground) starting at core's `least_ground`.
+- Shape (`bar.set {shape}`) is picked as Material's looks are (`BarShapeChoices`); its bars wear the
+  material in effect (the panels' numbers, the windows' blur, ground 1 while the bar is solid).
+- Material is the panels' glass (`windows.set` `panel_glass`/`panel_*`; core's `windows.panel_glass`),
+  Windows' `GlassRow` led by Follow windows (the windows' glass in effect), its samples in the chosen shape. Its
+  sliders are Windows' Custom rows without Blur (panels and preset samples take the windows' blur),
+  Opacity starting at core's `least_ground`. Solid bar (`bar.set {solid}`) hides while it is Solid.
 - Items are moved on the bar drawn at the top of the page (`BarPlacesEditor`): the bar itself
-  (`bar/BarPlaces`, the part the live bar is made of) over the top of the wallpaper (screen aspect,
+  (`bar/BarPlaces`, the part the live bar is made of, in the topic's shape and solid, gliding
+  between them as the live bar does) over the top of the wallpaper (screen aspect,
   in a `RoundedLayer` `barPreviewRows` bar heights tall). It is laid out as wide as the screen's
   bar and scaled down as one `PreviewStage` to fit the card, so the room between the places shows as it
   does on the bar, with the wallpaper at the same scale. It is never scaled below

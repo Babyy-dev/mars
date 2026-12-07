@@ -4,20 +4,21 @@ import QtQuick
 Column {
     id: choice
 
-    required property var wallpaper
-    property var look: null
-    property bool custom: false
     property string name
     property bool chosen: false
     property bool busy: false
+    default property alias drawing: face.data
     signal picked()
 
+    readonly property real corner: Tokens.control
+    readonly property int sampleWidth: 56
+    readonly property int sampleHeight: 36
     readonly property int nameAbove: 5
 
     Nudge {
         id: tile
-        width: sample.implicitWidth
-        height: sample.implicitHeight
+        width: choice.sampleWidth
+        height: choice.sampleHeight
         pressed: tap.pressed
         activeFocusOnTab: true
         Accessible.role: Accessible.RadioButton
@@ -30,28 +31,25 @@ Column {
             }
         }
 
-        GlassSample {
-            id: sample
+        Item {
+            id: face
             width: tile.width
             height: tile.height
-            wallpaper: choice.wallpaper
-            look: choice.look
-            custom: choice.custom
-            Spinner {
-                anchors.centerIn: parent
-                visible: waiting.shown
-                spinning: waiting.shown
-            }
+        }
+        Spinner {
+            anchors.centerIn: parent
+            visible: waiting.shown
+            spinning: waiting.shown
         }
         ChosenRing {
-            corner: sample.corner
+            corner: choice.corner
             chosen: choice.chosen
             hovered: hover.hovered
         }
         FocusRing {
             visible: tile.activeFocus && !choice.chosen
-            around: sample
-            cornerRadius: sample.corner
+            around: face
+            cornerRadius: choice.corner
         }
 
         Pending { id: waiting; active: choice.busy }

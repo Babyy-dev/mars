@@ -50,6 +50,7 @@ private:
 };
 
 QQuickWindow *windowOf(QObject *object);
+bool presenting(QQuickWindow *window);
 double monotonicNow();
 
 class Spring : public QObject, public QQmlParserStatus, public Animated

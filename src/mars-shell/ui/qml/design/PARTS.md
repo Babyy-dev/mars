@@ -117,17 +117,24 @@ qml/settings/CONTEXT.md; the arrangement's `ScreenStage`/`ScreenTile`: qml/setti
   a wrapping row of `Swatch`es with a `glyph`: the chosen one rings in the accent, a pick holds
   through a HeldPick on `chosen` with `act` as PillRow's. Disabled, it fades by opacity alone: a
   layer would cut the chosen ring off, which reaches outside the row.
-- `GlassRow` is the Glass row of Settings > Windows and Bar & Panels: the choice's sentence and
-  `GlassChoices`, which leads with a Follow windows choice for the panels (`followsWindows`).
-- `GlassChoices` is the row of glass looks, each a `GlassChoice`:
-  a `GlassSample` over a ringed label, held through a HeldPick as GlyphChoices. A sample is the
-  current wallpaper at the sample's own size (one shared decode for all of them, since no smaller
-  copy of the applied, recoloured picture exists) with two panes drawn in that look: the pane's
-  blur is the picture under it rendered small and scaled up (`ShaderEffectSource.textureSize`,
-  never a blur effect), darken a black layer, the ground and rim the `GlassFace` the shell's own
-  glass uses, at core's `ground` (front pane) and `others_ground` (back pane, else `ground`). A
-  null `look` (Custom) shows the tune glyph instead. The preset looks are core's
-  (`windows.glass.presets`, `windows.panel_glass.presets`); none of their numbers live in QML.
+- `SampleChoice` is one small drawing picked from a row (Glass/Material looks, the bar's Shape):
+  its children are the drawing, filling its tile, under the chosen and focus rings, press nudge,
+  keys and `busy` spinner; its row holds the pick through a HeldPick as GlyphChoices.
+- `WallpaperSample` is the current wallpaper at a sample's size (one shared decode for all, since
+  no smaller copy of the applied, recoloured picture exists) in a `RoundedLayer`, which cuts a
+  full-width bar at its corners. A `GlassPane` on it is a glass shape at `area` (shares of the
+  picture): blur is the picture under it rendered small and scaled up
+  (`ShaderEffectSource.textureSize`, never a blur effect), darken a black layer, ground and rim
+  the `GlassFace` the shell's own glass uses, from a `look` as core's presets give it.
+- `GlassRow` is the Glass row of Settings > Windows and the Material row of Bar & Panels: the
+  choice's sentence and `GlassChoices`, a `GlassSample` per look, led by Follow windows for the
+  panels (`followsWindows`). A sample is two windows (core's `ground` on the front one,
+  `others_ground`, else `ground`, on the back one), or, given a `barShape`, that shape's
+  `BarShapeSample` (at ground 1 while `solidBar`) over one panel. A null `look` (Custom) shows the tune glyph. The preset looks are
+  core's (`windows.glass.presets`, `windows.panel_glass.presets`); no number of theirs is in QML.
+- `BarShapeChoices` picks the bar's shape from `BarShapeSample`s over the wallpaper: the bar as a
+  top-edge strip, a rounded strip set in from the edges, or three pills, in the panels' look
+  (ground 1 while `solid`).
 - `ChoiceCard` is every card picked in a `ChoiceGrid` (`SchemeCard`, `SoundThemeCard`,
   `PointerCard`'s card): the press nudge, Tab and Space/Enter, the `CardFace` with its chosen
   ring, the focus ring, hover and `ReleaseWithinBounds` tap, and `busy` as a spinner (after
@@ -205,8 +212,8 @@ qml/settings/CONTEXT.md; the arrangement's `ScreenStage`/`ScreenTile`: qml/setti
   owner moves it. Its landing place is a `LandingSlot`. A rubber band past a limit is
   `Tokens.resisted`, the one curve `Elastic` and `Pager` stretch by (`Tokens.unresisted` is its
   inverse).
-- `BarIslandFace` is the island's glass pill, drawn by `bar/BarPlaces` for each row of
-  `BarLayout.islands`.
+- `BarGround` is one of the bar's faces, drawn by `bar/BarPlaces` for each row of
+  `BarLayout.faces`: a `GlassFace`, or a plain fill while square and solid.
 - `NameLine.org`: a Slack Connect company after the name, in tertiary ink, at most half the room.
 - `WindowDialog` (ConfirmDialog is one) sits under menus (z), so a row's
   Menu opens over it, gives the keyboard back to what had it when it closes, and closes on a press

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QAbstractListModel>
 #include <QPointF>
 #include <QQuickItem>
 #include <QRectF>
@@ -14,6 +13,8 @@
 #include <map>
 #include <memory>
 #include <vector>
+
+#include "barfaces.h"
 
 class BarLayout;
 class Concentric;
@@ -45,22 +46,6 @@ private:
     QRectF m_fill;
 };
 
-class BarIslands : public QAbstractListModel
-{
-    Q_OBJECT
-    QML_ANONYMOUS
-public:
-    using QAbstractListModel::QAbstractListModel;
-
-    int rowCount(const QModelIndex &parent = {}) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-    void show(const std::vector<QRectF> &boxes);
-
-private:
-    std::vector<QRectF> m_boxes;
-};
-
 class BarLayout : public QQuickItem, private QQuickItemChangeListener
 {
     Q_OBJECT
@@ -71,7 +56,6 @@ class BarLayout : public QQuickItem, private QQuickItemChangeListener
     Q_PROPERTY(QStringList ends READ ends NOTIFY endsChanged FINAL)
     Q_PROPERTY(qreal spacing READ spacing WRITE setSpacing NOTIFY spacingChanged FINAL)
     Q_PROPERTY(qreal side READ side WRITE setSide NOTIFY sideChanged FINAL)
-    Q_PROPERTY(bool drawn READ drawn WRITE setDrawn NOTIFY drawnChanged FINAL)
     Q_PROPERTY(qreal islandHeight READ islandHeight WRITE setIslandHeight NOTIFY islandHeightChanged
                    FINAL)
     Q_PROPERTY(qreal fillHeight READ fillHeight WRITE setFillHeight NOTIFY fillHeightChanged FINAL)
@@ -79,7 +63,7 @@ class BarLayout : public QQuickItem, private QQuickItemChangeListener
     Q_PROPERTY(QPointF landFeel READ landFeel WRITE setLandFeel NOTIFY landFeelChanged FINAL)
     Q_PROPERTY(QVariantMap items READ items NOTIFY itemsChanged FINAL)
     Q_PROPERTY(QVariantMap slots READ slotsByKey NOTIFY slotsChanged FINAL)
-    Q_PROPERTY(BarIslands *islands READ islands CONSTANT FINAL)
+    Q_PROPERTY(BarFaces *faces READ faces CONSTANT FINAL)
 public:
     explicit BarLayout(QQuickItem *parent = nullptr);
     ~BarLayout() override;
@@ -93,8 +77,7 @@ public:
     void setSpacing(qreal spacing);
     qreal side() const { return m_side; }
     void setSide(qreal side);
-    bool drawn() const { return m_drawn; }
-    void setDrawn(bool drawn);
+    bool islandsDrawn() const { return m_faces.drawsIslands(); }
     qreal islandHeight() const { return m_islandHeight; }
     void setIslandHeight(qreal islandHeight);
     qreal fillHeight() const { return m_fillHeight; }
@@ -105,7 +88,7 @@ public:
     void setLandFeel(QPointF landFeel);
     QVariantMap items() const;
     QVariantMap slotsByKey() const;
-    BarIslands *islands() { return &m_islands; }
+    BarFaces *faces() { return &m_faces; }
 
     Q_INVOKABLE void adopt(const QString &key, QQuickItem *item);
     Q_INVOKABLE void hold(const QString &key, qreal x);
@@ -116,7 +99,6 @@ Q_SIGNALS:
     void endsChanged();
     void spacingChanged();
     void sideChanged();
-    void drawnChanged();
     void islandHeightChanged();
     void fillHeightChanged();
     void feelChanged();
@@ -187,20 +169,19 @@ private:
     void rest(Piece &piece);
     void show(Piece &piece);
     void frame(Piece &piece);
-    void showIslands();
+    void placeFaces();
 
     Groups m_places;
     std::map<QString, Piece> m_pieces;
     std::vector<Piece *> m_row;
     std::vector<Span> m_spans;
     std::vector<QRectF> m_boxes;
-    BarIslands m_islands;
+    BarFaces m_faces{this};
     QPointF m_feel;
     QPointF m_landFeel;
     qreal m_spacing = 0;
     qreal m_side = 0;
     qreal m_islandHeight = 0;
     qreal m_fillHeight = 0;
-    bool m_drawn = false;
     bool m_rearranged = false;
 };

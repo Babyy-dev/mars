@@ -126,6 +126,7 @@ qt_add_qml_module(mars-ui
         src/design/inkstroke.h src/design/inkstroke.cpp
         src/design/columnfit.h src/design/columnfit.cpp
         src/design/barlayout.h src/design/barlayout.cpp
+        src/design/barfaces.h src/design/barfaces.cpp
         src/design/columnmath.h src/design/columnmath.cpp
         src/design/cornermath.h src/design/cornermath.cpp
         src/design/concentric.h src/design/concentric.cpp

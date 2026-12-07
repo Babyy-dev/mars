@@ -10,6 +10,7 @@ Item {
     property bool blurred: false
     readonly property Workspaces strip: itemOf("workspaces") as Workspaces
     readonly property var items: barPlaces.layout.items
+    readonly property real room: barPlaces.room
     property var panelAnchors: ({})
 
     signal anchorPlaced(string panel, Item anchor, bool atEnd)
@@ -55,7 +56,8 @@ Item {
         id: barPlaces
         anchors.fill: parent
         places: barTopic.data.places ?? ({})
-        background: barTopic.data.background ?? "opaque"
+        shape: barTopic.data.shape ?? ""
+        solid: barTopic.data.solid ?? true
         blurred: face.blurred
         piece: barItems
     }

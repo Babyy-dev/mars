@@ -14,8 +14,8 @@ Item {
 
     readonly property var note: ({ app: "WhatsApp", summary: "Mom", body: "Did you eat? Call me when you are free", ts: Clock.minute * 60000,
         actions: [["reply", "Reply"], ["read", "Mark read"]] })
-    readonly property rect usable: Qt.rect(Tokens.hyprGapsOut, Tokens.barHeight + Tokens.hyprGapsOut,
-        width - 2 * Tokens.hyprGapsOut, height - Tokens.barHeight - 2 * Tokens.hyprGapsOut)
+    readonly property rect usable: Qt.rect(Tokens.hyprGapsOut, Tokens.barReach + Tokens.hyprGapsOut,
+        width - 2 * Tokens.hyprGapsOut, height - Tokens.barReach - 2 * Tokens.hyprGapsOut)
     readonly property real splitX: usable.x + Math.round(usable.width * Tokens.deskSplit)
     readonly property real splitY: usable.y + Math.round(usable.height / 2)
     readonly property rect codeRect: Qt.rect(usable.x, usable.y, splitX - Tokens.hyprGapsIn - usable.x, usable.height)
@@ -80,13 +80,13 @@ Item {
     BarFace {
         id: face
         width: screen.width
-        height: Tokens.barHeight
+        height: face.room
         connector: screen.connector
     }
 
     Appear {
         id: music
-        y: Tokens.barHeight + Tokens.gap
+        y: Tokens.barReach + Tokens.gap
         x: screen.hungX(face.centreOf("media"), musicCard.width, face.width)
         origin: Qt.point(0.5, 0)
         shown: screen.panel === "music"
@@ -97,7 +97,7 @@ Item {
     }
     Appear {
         id: wifi
-        y: Tokens.barHeight + Tokens.gap
+        y: Tokens.barReach + Tokens.gap
         x: screen.hungX(face.centreOf("wifi"), wifiCard.width, face.width)
         origin: Qt.point(0.5, 0)
         shown: screen.panel === "wifi"
@@ -109,7 +109,7 @@ Item {
     Appear {
         id: toast
         x: screen.toastAtEnd ? screen.width - Tokens.gap - noteCard.width : Tokens.gap
-        y: Tokens.barHeight + Tokens.gap
+        y: Tokens.barReach + Tokens.gap
         origin: Qt.point(screen.toastAtEnd ? 1 : 0, 0)
         shown: screen.panel === "notif"
         NoteCard {

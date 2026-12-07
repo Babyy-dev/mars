@@ -8,7 +8,7 @@ LayerSurface {
     anchors: LayerSurface.AnchorTop | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
     keyboard: LayerSurface.KeyboardNone
     exclusiveZone: Tokens.overlaysBar
-    marginTop: Tokens.barHeight
+    marginTop: Tokens.barReach
     implicitHeight: card.height + Tokens.gap + Tokens.shadowPackedRoom[2]
 
     readonly property bool coreHasIt: Core.catalog.indexOf("claude.popup") >= 0
