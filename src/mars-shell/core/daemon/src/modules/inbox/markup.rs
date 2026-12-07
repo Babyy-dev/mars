@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fmt::Write;
 use std::sync::LazyLock;
 
@@ -5,6 +6,7 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 use super::look::{self, Piece};
+use super::web_addresses;
 use crate::util::py;
 
 const QUOTE_BAR: &str = "<font color=\"#73808080\">\u{258e}</font> ";
@@ -421,8 +423,15 @@ fn words(text: &str, mentions: &Names, marks: Marks, first: bool) -> String {
                 )
                 .expect("writing to a String can't fail");
             }
-            Named::Words(words) if marks == Marks::Kept => out.push_str(&marked(words)),
-            Named::Link { words, .. } | Named::Words(words) => out.push_str(words),
+            Named::Words(words) => {
+                let made = if marks == Marks::Kept {
+                    Cow::Owned(marked(words))
+                } else {
+                    Cow::Borrowed(words)
+                };
+                out.push_str(&web_addresses::with_addresses_linked(&made));
+            }
+            Named::Link { words, .. } => out.push_str(words),
         }
     }
     out

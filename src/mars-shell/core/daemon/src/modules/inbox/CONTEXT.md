@@ -124,6 +124,18 @@ UI reaches the daemons only through core.
   a line break included. So a line break is `<br>` and every space that isn't a single ASCII
   space after a word is a character reference, which StyledText keeps as it is.
 - Crossed marks turn plain: a nesting check of the tags made.
+- A bare address is linked as `https://` after the marks are drawn (web_addresses.rs), so a mark
+  around it stays and code or a mention keeps its words. A missed address beats a link on
+  words, so it is stricter than WhatsApp Web's finder (2026-12-08: that one links `README.md`,
+  `ok.so`, `ASP.NET`, `self.net`, `done.Now`). The ending is lower case and nothing is joined
+  before or after (`@`, `/`, a letter, an accent, `(`). Alone: `com`, `org`, `edu`, `gov`, `io`
+  with a name of 2+ letters. Any other ending needs a path, `www.`, a registry pair (`co.in`)
+  or a subdomain over a name of 4+ letters (`n.alicedoe.me`, which `come.with.me` also
+  passes); a file type or code word (`md`, `rs`, `in`, `so`, `id`, `ms`) never takes the
+  subdomain way. Both kinds of link end before look.rs `LINK_ENDS_BEFORE`. A path is scanned
+  once for every address that starts inside it, so a crafted message costs one pass. Marks inside a bare path cut
+  it at the mark (`x.com/*new*`). Telegram's `Url` entities aren't carried, so one rule
+  serves every service.
 - `\d` (one-time codes) is Unicode's Nd, the regex crate's `\d`; `\w` is look.rs `word`.
 - A document whose name has no extension says its type as Gio does: the first `<comment>` of
   `/usr/share/mime/TYPE.xml`, else "TYPE type".
@@ -132,7 +144,7 @@ UI reaches the daemons only through core.
 
 - A chat of kind "mail" is a Gmail thread; each of its rows carries a `mail` object beside the
   bubble's fields. Its `rich` is the daemon's `html` as it comes (the daemon already cut it down
-  to the tags Qt's RichText draws), else the plain text escaped, links made links and line
+  to the tags Qt's RichText draws), else the plain text escaped, links and bare addresses made links and line
   breaks `<br>`, without the chat marks: a `*` in a mail is a star.
 - `to` and `cc` name people as the head of a mail does: the name of each "Name <address>", the
   address where there is no name, and "me" for the service's `Account` (the signed-in address,

@@ -12,9 +12,14 @@ const SECONDS_PER_DAY: f64 = 86_400.0;
 
 pub(super) static BLOCK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)```(.+?)```").expect("the block pattern is valid"));
+pub(super) const LINK_ENDS_BEFORE: &str =
+    ".,;:!?)]}\"'>\u{201d}\u{2019}\u{bb}\u{203a}\u{300d}\u{300f}\u{2026}";
 pub(super) static LINK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"https?://[^\s\x1c-\x1f<>"']+[^\s\x1c-\x1f<>"'.,;:!?)\]]"#)
-        .expect("the link pattern is valid")
+    let ends_before = regex::escape(LINK_ENDS_BEFORE);
+    Regex::new(&format!(
+        r#"https?://[^\s\x1c-\x1f<>"']+[^\s\x1c-\x1f<>"'{ends_before}]"#
+    ))
+    .expect("the link pattern is valid")
 });
 
 pub(super) fn word(c: char) -> bool {

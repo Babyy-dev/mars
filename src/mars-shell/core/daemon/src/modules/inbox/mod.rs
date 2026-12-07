@@ -38,6 +38,7 @@ mod typing;
 mod video_stills;
 mod view;
 mod watching;
+mod web_addresses;
 mod workspaces;
 
 use self::bridge::BridgeError;
