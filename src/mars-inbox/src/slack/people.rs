@@ -70,7 +70,8 @@ pub fn person_of(user: &Value, now: i64) -> Option<(String, Person)> {
         .into_iter()
         .find(|n| !n.is_empty())
         .unwrap_or_else(|| id.clone());
-    let image = ["image_72", "image_48", "image_192"].iter().map(|key| text(profile, key)).find(|url| !url.is_empty()).unwrap_or_default();
+    let team = text(Some(user), "team_id");
+    let image = image_of(&id, &team, profile);
     let time = |from: Option<&Value>, key: &str| from.and_then(|v| v.get(key)).and_then(Value::as_i64).unwrap_or(0);
     let huddle_state = [text(profile, "huddle_state"), text(Some(user), "huddle_state")].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
     let huddle_until = time(profile, "huddle_state_expiration_ts").max(time(Some(user), "huddle_state_expiration_ts"));
@@ -80,7 +81,7 @@ pub fn person_of(user: &Value, now: i64) -> Option<(String, Person)> {
             name,
             real,
             image,
-            team: text(Some(user), "team_id"),
+            team,
             bot: user.get("is_bot").and_then(Value::as_bool).unwrap_or(false),
             deleted: user.get("deleted").and_then(Value::as_bool).unwrap_or(false),
             at: now,
@@ -91,6 +92,19 @@ pub fn person_of(user: &Value, now: i64) -> Option<(String, Person)> {
             huddle_until,
         },
     ))
+}
+
+/// Their 72 px picture's address. The edge cache's users carry no image fields, only the
+/// picture's hash, which names it on Slack's avatar host (a default picture as well, without
+/// the redirect its gravatar address answers with).
+fn image_of(id: &str, team: &str, profile: Option<&Value>) -> String {
+    let text = |key: &str| profile.and_then(|p| p.get(key)).and_then(Value::as_str).unwrap_or_default();
+    let team = [text("team"), team].into_iter().find(|t| !t.is_empty()).unwrap_or_default();
+    let hash = text("avatar_hash");
+    if !hash.is_empty() && !team.is_empty() {
+        return format!("https://ca.slack-edge.com/{team}-{id}-{hash}-72");
+    }
+    ["image_72", "image_48", "image_192"].iter().map(|key| text(key)).find(|url| !url.is_empty()).unwrap_or_default().to_string()
 }
 
 /// Someone as an event's user object tells, over what was known of them: what it leaves out
@@ -128,8 +142,13 @@ pub struct People {
 }
 
 impl People {
+    /// Those kept without a picture are asked about again once.
     pub fn load(file: &Path) -> Self {
-        let known = std::fs::read_to_string(file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let mut known: HashMap<String, Person> =
+            std::fs::read_to_string(file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        for person in known.values_mut().filter(|p| p.image.is_empty()) {
+            person.at = 0;
+        }
         Self { known: Mutex::new(known), file: file.to_path_buf(), asked: Mutex::default(), pictures_asked: Mutex::default() }
     }
 
@@ -283,8 +302,8 @@ fn picture_file(dir: &Path, id: &str) -> PathBuf {
 /// asked for; their chat is announced again once it's here).
 pub fn picture(sl: &Sl, id: &str) -> String {
     let file = picture_file(&sl.pictures, id);
-    if file.exists() {
-        return file.to_string_lossy().into_owned();
+    if let Some(cached) = super::cached(&file) {
+        return cached;
     }
     let Some(url) = sl.people.get(id).map(|p| p.image).filter(|url| !url.is_empty()) else { return String::new() };
     if !sl.people.pictures_asked.lock().unwrap().insert(id.to_string()) {
@@ -315,6 +334,31 @@ pub fn picture(sl: &Sl, id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_named_by_its_hash_on_slacks_avatar_host() {
+        let edge = json!({"id": "U1", "team_id": "T1", "profile": {"real_name": "Alice", "avatar_hash": "g4ff5", "team": "T1"}});
+        assert_eq!(person_of(&edge, 0).unwrap().1.image, "https://ca.slack-edge.com/T1-U1-g4ff5-72");
+        let guest = json!({"id": "U2", "team_id": "T1", "profile": {"avatar_hash": "abc", "team": "T9"}});
+        assert_eq!(person_of(&guest, 0).unwrap().1.image, "https://ca.slack-edge.com/T9-U2-abc-72", "a Slack Connect guest's own workspace");
+        let hashless = json!({"id": "B1", "profile": {"image_72": "https://a/72.jpg"}});
+        assert_eq!(person_of(&hashless, 0).unwrap().1.image, "https://a/72.jpg");
+    }
+
+    #[test]
+    fn people_kept_without_a_picture_are_asked_about_once_more() {
+        let file = std::env::temp_dir().join(format!("mars-inbox-bare-{}.json", std::process::id()));
+        let people = People::load(&file);
+        people.known.lock().unwrap().insert("U1".into(), Person { name: "Alice".into(), image: "https://a/72.jpg".into(), at: 100, ..Person::default() });
+        people.known.lock().unwrap().insert("U2".into(), Person { name: "Bob".into(), at: 100, ..Person::default() });
+        people.save();
+        let people = People::load(&file);
+        let ids: Vec<String> = ["U1", "U2"].iter().map(|s| s.to_string()).collect();
+        let now = 100 + FRESH_FOR - 1;
+        assert_eq!(people.wanted(&ids, now), ["U2"]);
+        assert!(people.wanted(&ids, now).is_empty(), "asked already");
+        let _ = std::fs::remove_file(&file);
+    }
 
     #[test]
     fn a_users_name_is_their_display_name_else_their_full_name() {

@@ -38,8 +38,8 @@ fn picture_file(sl: &Sl, url: &str) -> std::path::PathBuf {
 /// message is told again once it's here).
 fn picture(sl: &Sl, chat: &str, message: &str, url: &str) -> String {
     let file = picture_file(sl, url);
-    if file.exists() {
-        return file.to_string_lossy().into_owned();
+    if let Some(cached) = super::cached(&file) {
+        return cached;
     }
     if !url.starts_with("https://") || !sl.previews_asked.lock().unwrap().insert(url.to_string()) {
         return String::new();

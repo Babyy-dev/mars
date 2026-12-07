@@ -36,7 +36,7 @@ mod text;
 mod unfurls;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
@@ -79,6 +79,12 @@ pub fn now() -> i64 {
 }
 
 /// An event as a short line for the log.
+/// A fetched file kept in the cache, as a path to show; an empty one (left by a failed
+/// fetch) is not kept.
+pub fn cached(file: &Path) -> Option<String> {
+    file.metadata().is_ok_and(|m| m.len() > 0).then(|| file.to_string_lossy().into_owned())
+}
+
 pub fn shortened(value: &Value) -> String {
     let text = value.to_string();
     if text.len() <= 300 { text } else { format!("{}…", &text[..text.floor_char_boundary(300)]) }
@@ -344,8 +350,8 @@ impl Sl {
     fn emoji_file(&self, name: &str) -> String {
         let Some(emoji::Custom::Picture(url)) = self.custom.lock().unwrap().get(name).cloned() else { return String::new() };
         let file = emoji::file(&self.emoji_dir, name, &url);
-        if file.exists() {
-            return file.to_string_lossy().into_owned();
+        if let Some(cached) = cached(&file) {
+            return cached;
         }
         if !self.emoji_asked.lock().unwrap().insert(name.to_string()) {
             return String::new();
@@ -512,8 +518,8 @@ impl Sl {
         }
         let dir = self.cache_dir.join("teams");
         let file = emoji::file(&dir, team, url);
-        if file.exists() {
-            return file.to_string_lossy().into_owned();
+        if let Some(cached) = cached(&file) {
+            return cached;
         }
         let fetched = api::fetch_public(url, &self.ua, ICON_BYTES).await.and_then(|bytes| {
             std::fs::create_dir_all(&dir)?;

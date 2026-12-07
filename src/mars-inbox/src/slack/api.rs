@@ -540,10 +540,15 @@ pub async fn fetch_public(url: &str, ua: &str, limit: u64) -> Result<Vec<u8>> {
     let (url, ua) = (url.to_string(), ua.to_string());
     tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
         let mut response = public_agent().get(&url).header("user-agent", &ua).call()?;
-        if response.status().as_u16() >= 400 {
-            bail!("HTTP {}", response.status().as_u16());
+        let status = response.status().as_u16();
+        if status >= 300 {
+            bail!("HTTP {status}");
         }
-        Ok(response.body_mut().with_config().limit(limit).read_to_vec()?)
+        let bytes = response.body_mut().with_config().limit(limit).read_to_vec()?;
+        if bytes.is_empty() {
+            bail!("HTTP {status} with nothing in it");
+        }
+        Ok(bytes)
     })
     .await?
 }
