@@ -55,7 +55,8 @@ so a watch on one lasts. A run that gave up exits
 REFUSED (turned away for a reason the user can fix: no Wi-Fi adapter, ap0 in use; the units
 count it as success, so nothing stays in `systemctl --failed`) or SET_UP_FAILED, and only then
 does clean (told by systemd's EXIT_CODE and EXIT_STATUS) keep its STATE; a stopped or crashed
-run leaves the folder empty.
+run leaves the folder empty. The hotspot's unit starts a crashed run again (Restart=on-failure),
+never one that gave up, and stops trying after five starts in half a minute.
 
 link: the same access point for mars-link's paired phones and tablets, which join it through
 Android's Wi-Fi Direct API (with the name and passphrase their pairing code gave them) and keep
@@ -955,7 +956,8 @@ class Hotspot:
             while not self.stop:
                 self.tick()
                 for key, _ in self.sel.select(timeout=1.0):
-                    key.data.readable()
+                    if self.sel.get_map().get(key.fd) is key:
+                        key.data.readable()
                 if self.resumed:
                     self.resumed = False
                     self.hinted = None
