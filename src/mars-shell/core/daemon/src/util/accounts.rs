@@ -1,6 +1,9 @@
 use std::fs;
+use std::path::Path;
 
 const PASSWD: &str = "/etc/passwd";
+const PASSWD_UNDER_ROOT: &str = "etc/passwd";
+const REAL_NAME_END: char = ',';
 
 pub(crate) struct Accounts {
     users: Vec<(u32, String)>,
@@ -38,6 +41,34 @@ impl Accounts {
 #[must_use]
 pub(crate) fn login_shell(uid: u32) -> Option<String> {
     login_shell_in(&fs::read_to_string(PASSWD).ok()?, uid).map(String::from)
+}
+
+#[must_use]
+pub(crate) fn shown_name(root: &Path, uid: u32) -> Option<String> {
+    shown_name_in(&fs::read_to_string(root.join(PASSWD_UNDER_ROOT)).ok()?, uid)
+}
+
+fn shown_name_in(passwd: &str, uid: u32) -> Option<String> {
+    passwd.lines().find_map(|line| {
+        let fields: Vec<&str> = line.split(':').collect();
+        let [login, _, id, _, comment, ..] = fields[..] else {
+            return None;
+        };
+        if id.parse::<u32>().ok()? != uid {
+            return None;
+        }
+        let real_name = comment
+            .split(REAL_NAME_END)
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let shown = if real_name.is_empty() {
+            login
+        } else {
+            real_name
+        };
+        Some(shown.to_string())
+    })
 }
 
 fn login_shell_in(passwd: &str, uid: u32) -> Option<&str> {
@@ -85,6 +116,19 @@ mod tests {
         assert_eq!(accounts.user_name(1000), Some("mars"));
         assert_eq!(accounts.user_name(7), None);
         assert_eq!(accounts.group_name(100), Some("users"));
+    }
+
+    #[test]
+    fn the_shown_name_is_the_real_name_before_the_first_comma_else_the_login() {
+        let passwd = "root:x:0:0:root:/root:/bin/bash\n\
+                      alice:x:1000:1000:Alice Liddell,,,:/home/alice:/bin/zsh\n\
+                      bob:x:1001:1001::/home/bob:/bin/zsh\nbroken:x\n";
+        assert_eq!(
+            shown_name_in(passwd, 1000).as_deref(),
+            Some("Alice Liddell")
+        );
+        assert_eq!(shown_name_in(passwd, 1001).as_deref(), Some("bob"));
+        assert_eq!(shown_name_in(passwd, 1002), None);
     }
 
     #[test]

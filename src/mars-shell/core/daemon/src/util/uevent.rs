@@ -8,8 +8,9 @@ use tokio::io::unix::AsyncFd;
 use tokio::time;
 
 const KERNEL_BROADCAST_GROUP: u32 = 1;
-const RECEIVE_BUFFER_BYTES: usize = 65536;
+const MESSAGE_MOST_BYTES: usize = 8192;
 const FIELD_SEPARATOR: u8 = 0;
+pub(crate) const USB: &[u8] = b"SUBSYSTEM=usb\0";
 
 pub(crate) struct Uevents(AsyncFd<OwnedFd>);
 
@@ -69,10 +70,10 @@ impl Uevents {
         }
     }
 
-    pub(crate) async fn messages(&self) -> io::Result<Vec<Uevent>> {
+    pub(crate) async fn messages_carrying(&self, needle: &[u8]) -> io::Result<Vec<Uevent>> {
         loop {
             let mut guard = self.0.readable().await?;
-            let read = drained(guard.get_inner());
+            let read = drained_carrying(guard.get_inner(), needle);
             guard.clear_ready();
             if !read.is_empty() {
                 return Ok(read);
@@ -81,15 +82,37 @@ impl Uevents {
     }
 }
 
-fn drained(fd: &OwnedFd) -> Vec<Uevent> {
-    let mut buf = vec![0u8; RECEIVE_BUFFER_BYTES];
+enum Received<'buf> {
+    Whole(&'buf [u8]),
+    Cut,
+    Drained,
+    Failed(Errno),
+}
+
+fn received<'buf>(fd: &OwnedFd, buf: &'buf mut [u8; MESSAGE_MOST_BYTES]) -> Received<'buf> {
+    loop {
+        match net::recv(fd, &mut buf[..], RecvFlags::DONTWAIT | RecvFlags::TRUNC) {
+            Ok((_, length)) if length > MESSAGE_MOST_BYTES => return Received::Cut,
+            Ok((length, _)) => return Received::Whole(&buf[..length]),
+            Err(Errno::INTR) => {}
+            Err(Errno::AGAIN) => return Received::Drained,
+            Err(error) => return Received::Failed(error),
+        }
+    }
+}
+
+fn drained_carrying(fd: &OwnedFd, needle: &[u8]) -> Vec<Uevent> {
+    let mut buf = [0u8; MESSAGE_MOST_BYTES];
     let mut read = Vec::new();
     loop {
-        match net::recv(fd, &mut buf[..], RecvFlags::DONTWAIT) {
-            Ok((length, _)) => read.push(Uevent::parse(&buf[..length.min(buf.len())])),
-            Err(Errno::INTR) => {}
-            Err(Errno::AGAIN) => return read,
-            Err(error) => {
+        match received(fd, &mut buf) {
+            Received::Whole(message) if contains(message, needle) => {
+                read.push(Uevent::parse(message));
+            }
+            Received::Whole(_) => {}
+            Received::Cut => log::debug!("uevents: a message past {MESSAGE_MOST_BYTES} bytes"),
+            Received::Drained => return read,
+            Received::Failed(error) => {
                 log::debug!("uevents: {error}");
                 return read;
             }
@@ -98,14 +121,14 @@ fn drained(fd: &OwnedFd) -> Vec<Uevent> {
 }
 
 fn drain_any_carrying(fd: &OwnedFd, needle: &[u8]) -> bool {
-    let mut buf = vec![0u8; RECEIVE_BUFFER_BYTES];
+    let mut buf = [0u8; MESSAGE_MOST_BYTES];
     let mut hit = false;
     loop {
-        match net::recv(fd, &mut buf[..], RecvFlags::DONTWAIT) {
-            Ok((n, _)) => hit |= contains(&buf[..n.min(buf.len())], needle),
-            Err(Errno::AGAIN) => return hit,
-            Err(Errno::INTR) => {}
-            Err(_) => return true,
+        match received(fd, &mut buf) {
+            Received::Whole(message) => hit |= contains(message, needle),
+            Received::Cut => hit = true,
+            Received::Drained => return hit,
+            Received::Failed(_) => return true,
         }
     }
 }
@@ -127,5 +150,37 @@ mod tests {
         assert_eq!(uevent.field("DEVTYPE"), Some("usb_device"));
         assert_eq!(uevent.field("PRODUCT"), Some("46d/c52b/1211"));
         assert_eq!(uevent.field("DRIVER"), None);
+    }
+
+    #[test]
+    fn the_subsystem_needle_ends_at_its_separator() {
+        assert!(contains(
+            b"ACTION=add\0SUBSYSTEM=usb\0DEVTYPE=usb_device\0",
+            USB
+        ));
+        assert!(!contains(b"ACTION=add\0SUBSYSTEM=usbmisc\0", USB));
+    }
+
+    #[test]
+    fn a_message_longer_than_any_uevent_is_dropped_whole() {
+        let (sender, receiver) = net::socketpair(
+            AddressFamily::UNIX,
+            SocketType::DGRAM,
+            net::SocketFlags::CLOEXEC,
+            None,
+        )
+        .unwrap();
+        let mut long = vec![b'x'; MESSAGE_MOST_BYTES + 1];
+        long[..USB.len()].copy_from_slice(USB);
+        net::send(&sender, &long, net::SendFlags::empty()).unwrap();
+        net::send(
+            &sender,
+            b"ACTION=add\0SUBSYSTEM=usb\0",
+            net::SendFlags::empty(),
+        )
+        .unwrap();
+        let read = drained_carrying(&receiver, USB);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].field("ACTION"), Some("add"));
     }
 }

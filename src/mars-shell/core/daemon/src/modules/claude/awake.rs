@@ -15,6 +15,7 @@ use crate::util::battery;
 use crate::util::battery::Batteries;
 use crate::util::charge::Levels;
 use crate::util::cpu_sensor::cpu_celsius;
+use crate::util::lid;
 use crate::util::remove_if_present;
 use crate::util::spawn_detached;
 
@@ -27,7 +28,6 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 const HOLD_AT_MOST: Duration = Duration::from_hours(3);
 const HOT_CELSIUS: f64 = 90.0;
 const HOT_CHECKS_IN_A_ROW: u32 = 3;
-const LID_BUTTONS: &str = "/proc/acpi/button/lid";
 const SYSTEM_ROOT: &str = "/";
 
 #[derive(PartialEq, Eq)]
@@ -130,8 +130,8 @@ impl Awake {
             self.check_at = None;
             return;
         };
-        let hot =
-            lid_closed() && cpu_celsius(Path::new(SYSTEM_ROOT)).is_some_and(|c| c >= HOT_CELSIUS);
+        let root = Path::new(SYSTEM_ROOT);
+        let hot = lid::is_shut(root) && cpu_celsius(root).is_some_and(|c| c >= HOT_CELSIUS);
         self.hot_checks = if hot { self.hot_checks + 1 } else { 0 };
         let levels = idle::starting_battery_levels(ctx).await;
         if held > HOLD_AT_MOST || battery_low(levels) || self.hot_checks >= HOT_CHECKS_IN_A_ROW {
@@ -171,14 +171,4 @@ fn battery_low(levels: Levels) -> bool {
     Batteries::read(Path::new(battery::POWER_SUPPLIES)).is_some_and(|batteries| {
         batteries.status() == battery::DISCHARGING && levels.is_low(batteries.percent())
     })
-}
-
-fn lid_closed() -> bool {
-    let Ok(buttons) = fs::read_dir(LID_BUTTONS) else {
-        return false;
-    };
-    buttons
-        .flatten()
-        .find_map(|button| fs::read_to_string(button.path().join("state")).ok())
-        .is_some_and(|state| state.contains("closed"))
 }

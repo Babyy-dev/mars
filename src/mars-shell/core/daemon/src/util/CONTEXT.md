@@ -203,10 +203,10 @@ Each module looks up the functions for its own events with `Libinput::symbol`.
 
 ## Kernel uevents (uevent.rs)
 
-The kernel's own broadcasts on a netlink socket (group 1, open to any user; udev's re-sent
-copies are group 2). A message is `ACTION@DEVPATH` then `KEY=VALUE` fields, NUL-separated.
-power waits for one carrying a needle; sounds reads every message of a burst. An overflow
-(ENOBUFS: the kernel dropped some) ends a read.
+The kernel's broadcasts on netlink group 1 (open to any user; udev's copies are group 2):
+`ACTION@DEVPATH`, then NUL-separated `KEY=VALUE`, at most 2 KiB plus the header (8 KiB read, as
+udev does; longer is dropped, or a hit for `event`). Every socket wakes for every subsystem, so the
+needle is matched on raw bytes (BPF can't find a field at a varying offset); ENOBUFS ends a read.
 
 ## Downloads and caches (mars-fetch download.rs, recently_used.rs)
 

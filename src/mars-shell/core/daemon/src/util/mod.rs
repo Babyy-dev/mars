@@ -33,6 +33,7 @@ pub(super) mod jobs;
 pub(super) mod kept_lines;
 pub(super) mod libarchive;
 pub(super) mod libinput;
+pub(super) mod lid;
 pub(super) mod lines;
 pub(super) mod name_owner;
 pub(super) mod objmgr;
