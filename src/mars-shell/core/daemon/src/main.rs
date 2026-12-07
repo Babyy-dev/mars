@@ -2,6 +2,7 @@ mod args;
 mod cmdlog;
 mod conn;
 mod front;
+mod hang_up;
 mod hub;
 mod listen;
 mod mailbox;
@@ -17,6 +18,7 @@ use std::fs;
 use std::fs::Permissions;
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
+use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,6 +39,7 @@ const BLOCKING_THREAD_KEEP_ALIVE: Duration = Duration::from_secs(10);
 const STALL_LIMIT: Duration = Duration::from_secs(1);
 const EXIT_FAILED: i32 = 1;
 const EXIT_BAD_USAGE: i32 = 2;
+const EXIT_PANICKED: i32 = 101;
 
 fn main() {
     if std::env::args_os()
@@ -66,13 +69,16 @@ fn main() {
         .thread_keep_alive(BLOCKING_THREAD_KEEP_ALIVE)
         .build()
         .expect("a tokio runtime");
-    let code = match runtime.block_on(run(opts, systemd)) {
-        Ok(()) => 0,
-        Err(error) => {
+    let ran = std::panic::catch_unwind(AssertUnwindSafe(|| runtime.block_on(run(opts, systemd))));
+    let code = match ran {
+        Ok(Ok(())) => 0,
+        Ok(Err(error)) => {
             log::error!("{error:#}");
             EXIT_FAILED
         }
+        Err(_reported_by_the_panic_hook) => EXIT_PANICKED,
     };
+    hang_up::on_all_but_files_and_folders();
     std::process::exit(code);
 }
 

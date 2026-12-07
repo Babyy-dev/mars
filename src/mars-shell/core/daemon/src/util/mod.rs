@@ -49,6 +49,8 @@ pub(super) mod shell_words;
 pub(super) mod state_file_watch;
 pub(super) mod steam;
 pub(super) mod sysfs;
+#[cfg(test)]
+pub(super) mod test_process;
 pub(super) mod trash_news;
 pub(super) mod tree_walk;
 pub(super) mod uevent;

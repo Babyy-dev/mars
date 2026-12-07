@@ -12,6 +12,19 @@ in `modules/`; this folder is the host around it. The hub has its own `hub/CONTE
   thread exists: changing the environment is only sound then.
 - The blocking pool's threads go after 10 s idle, so an idle core has none (INTERFACE 5.1).
 - Each socket file is removed on exit only if core made it; one systemd passed in stays.
+- The last thing before exit is `hang_up::on_all_but_files_and_folders`: every fd above the
+  standard streams that isn't a regular file or a directory (sockets, pipes, FIFOs, devices,
+  event fds) is pointed at an `O_PATH` handle, which lets go of what it named exactly as the
+  exit would. A thread parked on a hung mount (a FUSE server that took the request and never
+  answers, or a lookup waiting behind one) cannot be killed, so the process stays a zombie
+  whose fd table stays open: the session bus would go on holding its names and its polkit
+  agent registration (the next core is refused both), logind an inhibitor, helpers their
+  stdin. The numbers stay taken and the stand-in refuses every read and write, so a thread
+  still working in that last moment gets an error and never reaches a file another thread
+  just opened. Files and folders are left alone so a write, a rename or a file lock in flight
+  behaves as it always did at exit. A panic in `run` is caught and takes the same way out
+  (exit code 101): unwinding would drop the runtime, which waits for the parked thread
+  forever. A core that is killed outright, or aborted by the watchdog, runs none of this.
 - The state directory is 0700 and each socket in it 0600; the peer's uid is checked per
   connection as well.
 
