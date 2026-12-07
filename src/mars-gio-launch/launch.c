@@ -39,7 +39,7 @@ static bool core_socket(struct sockaddr_un *address) {
 
 static size_t json_string(char *out, size_t room, const char *text) {
     size_t length = 0;
-    if (room < 2)
+    if (room < 3)
         return 0;
     out[length++] = '"';
     for (const unsigned char *at = (const unsigned char *)text; *at; at++) {
@@ -55,6 +55,7 @@ static size_t json_string(char *out, size_t room, const char *text) {
         }
     }
     out[length++] = '"';
+    out[length] = '\0';
     return length;
 }
 

@@ -34,6 +34,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -291,6 +292,7 @@ static struct wl_buffer *transparent_pixel(void) {
 }
 
 int main(void) {
+    signal(SIGPIPE, SIG_IGN);
     const char *runtime = getenv("XDG_RUNTIME_DIR");
     snprintf(path, sizeof path, "%s/mars-caret", runtime ? runtime : "/tmp");
     snprintf(tmp_path, sizeof tmp_path, "%s.tmp", path);

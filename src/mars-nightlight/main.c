@@ -698,6 +698,7 @@ static void state_file(char *path, size_t size, const char *variable, const char
 }
 
 int main(int argc, char **argv) {
+    signal(SIGPIPE, SIG_IGN);
     if (argc < 2 || argc > 3) {
         usage();
         return 2;

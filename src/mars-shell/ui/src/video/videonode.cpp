@@ -94,6 +94,7 @@ QSGTexture *VideoNode::textureForDmabuf(GstSample *sample, QQuickWindow *window)
     if (m_imported.contains(id))
         return m_textures.forBuffer(id, DmabufPlanes{}, window);
     if (m_imported.size() >= kMostPooledFrames) {
+        m_texture = nullptr;
         m_textures.clear();
         m_imported.clear();
     }
