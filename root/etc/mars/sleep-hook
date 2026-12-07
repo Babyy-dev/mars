@@ -4,20 +4,25 @@
 # SYSTEMD_SLEEP_ACTION says which phase: in a suspend-then-hibernate it's "suspend" first and
 # "hibernate" twelve hours later. Runs while the session is frozen: nothing to talk to.
 
-# The sleep log (/var/lib/mars/sleep.jsonl, read by mars-sleep-log): the battery's charge in
-# µAh at both ends of every phase, so the drain of a sleep reads in milliwatts, not in whole
-# percent. Also the platform's deep-sleep counter (µs) and whether the charger was in.
+# The sleep log (/var/lib/mars/sleep.jsonl, read by mars-sleep-log): what the battery holds at
+# both ends of every phase, in the unit it counts in (µAh, or µWh on a battery that counts
+# energy), so the drain of a sleep reads in milliwatts, not in whole percent. The battery is
+# the first supply of type Battery that isn't a device's own (a mouse's: scope Device),
+# whatever its name. Also the platform's deep-sleep counter (µs) and whether the charger was in.
 log_sleep() {
   log=/var/lib/mars/sleep.jsonl
-  bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+  bat=
   ac=null
   for p in /sys/class/power_supply/*; do
-    [ "$(cat "$p/type" 2>/dev/null)" = Mains ] && { ac=$(rd "$p/online"); break; }
+    case $(cat "$p/type" 2>/dev/null) in
+      Mains) [ "$ac" = null ] && ac=$(rd "$p/online") ;;
+      Battery) [ -z "$bat" ] && [ "$(cat "$p/scope" 2>/dev/null)" != Device ] && bat=$p ;;
+    esac
   done
   mkdir -p /var/lib/mars
-  printf '{"t": %s, "event": "%s", "action": "%s", "charge_uah": %s, "voltage_uv": %s, "ac": %s, "deep_us": %s}\n' \
-    "$(date +%s)" "$1" "${SYSTEMD_SLEEP_ACTION:-$2}" "$(rd "$bat/charge_now")" "$(rd "$bat/voltage_now")" \
-    "$ac" "$(rd "$(deep_sleep_counter)")" >> $log
+  printf '{"t": %s, "event": "%s", "action": "%s", "charge_uah": %s, "energy_uwh": %s, "voltage_uv": %s, "ac": %s, "deep_us": %s}\n' \
+    "$(date +%s)" "$1" "${SYSTEMD_SLEEP_ACTION:-$2}" "$(rd "$bat/charge_now")" "$(rd "$bat/energy_now")" \
+    "$(rd "$bat/voltage_now")" "$ac" "$(rd "$(deep_sleep_counter)")" >> $log
   # keep the last 1000 lines (a few months of sleeps)
   if [ "$(wc -l < $log)" -gt 1200 ]; then
     tail -n 1000 $log > $log.new && mv $log.new $log

@@ -124,7 +124,16 @@ impl Sys {
     }
 
     pub(super) fn write_limit(&self, level: i64) -> Result<(), RootFailure> {
-        let limit = self.limit_path().ok_or_else(no_limit_file)?;
+        let limits = self.limit_paths();
+        if limits.is_empty() {
+            return Err(no_limit_file());
+        }
+        limits
+            .iter()
+            .try_for_each(|limit| self.write_limit_at(limit, level))
+    }
+
+    fn write_limit_at(&self, limit: &Path, level: i64) -> Result<(), RootFailure> {
         let start = limit.with_file_name(CHARGE_START);
         let start_wanted = if level < FULL {
             level - START_BELOW_LIMIT
@@ -135,7 +144,7 @@ impl Sys {
         if start_set.is_some_and(|at| at > start_wanted) {
             self.move_start_level(&start, start_wanted);
         }
-        self.write(&limit, &level.to_string())?;
+        self.write(limit, &level.to_string())?;
         if start_set.is_some_and(|at| at < start_wanted) {
             self.move_start_level(&start, start_wanted);
         }

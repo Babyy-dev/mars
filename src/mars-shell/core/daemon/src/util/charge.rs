@@ -1,13 +1,14 @@
-use std::fs;
+use std::path::Path;
 
 use serde_json::{Value, json};
+
+use super::battery;
 
 pub(crate) const CRITICAL_AT: i64 = 10;
 pub(crate) const WARN_AT_CHOICES: [i64; 4] = [15, 20, 25, 30];
 pub(crate) const SAVER_BELOW_CHOICES: [i64; 3] = [0, 20, 30];
 pub(crate) const HOT_AT_CELSIUS: f64 = 40.0;
 const REARM_MARGIN: i64 = 5;
-const POWER_SUPPLIES: &str = "/sys/class/power_supply";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Levels {
@@ -61,13 +62,7 @@ pub(crate) fn is_critical(level: i64) -> bool {
 
 #[must_use]
 pub(crate) fn has_battery() -> bool {
-    let Ok(supplies) = fs::read_dir(POWER_SUPPLIES) else {
-        return false;
-    };
-    supplies.flatten().any(|entry| {
-        entry.file_name().to_string_lossy().starts_with("BAT")
-            && entry.path().join("capacity").exists()
-    })
+    !battery::system_battery_folders(Path::new(battery::POWER_SUPPLIES)).is_empty()
 }
 
 #[must_use]

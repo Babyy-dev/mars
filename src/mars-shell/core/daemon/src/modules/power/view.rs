@@ -8,7 +8,9 @@ use jiff::{Span, Timestamp};
 use serde_json::{Map, Value, json};
 
 use super::apply::NO_ACCESS;
-use super::info::{self, FIRMWARE_SWITCHES, GLYPH_PLUGGED, GLYPHS, GLYPHS_CHARGING, Info, Limit};
+use super::info::{
+    self, FIRMWARE_SWITCHES, GLYPH_PLUGGED, GLYPHS, GLYPHS_CHARGING, Info, Limit, Wear,
+};
 use super::sys::SwitchState;
 use crate::util::package_energy::PackageCounters;
 use crate::util::py;
@@ -17,6 +19,7 @@ use crate::util::{age, charge};
 const CPU_LINE_MIN_GAP: Duration = Duration::from_millis(300);
 const TREND_BASELINE_DAYS: i64 = 30;
 const TREND_MIN_AGE_DAYS: i64 = 7;
+const BETWEEN_BATTERIES: &str = " and ";
 
 pub(super) struct EnergySample {
     pub counters: PackageCounters,
@@ -44,13 +47,10 @@ pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str, low_at: i
     } else {
         "discharging"
     };
-    let footer: Vec<String> = [
-        i.health.map(|h| format!("Health {h}%")),
-        (i.cycles != 0).then(|| format!("{} cycles", i.cycles)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+    let footer: Vec<String> = [health_text(&i.wear), cycles_text(&i.wear)]
+        .into_iter()
+        .flatten()
+        .collect();
     let mut shown = charge::shown(Some(capacity), ac, i.seconds, low_at);
     shown["charging"] = i.charging.into();
     let mut out = json!({
@@ -287,18 +287,35 @@ pub(super) fn health_trend(log: &[Value], today: Date) -> Option<String> {
     Some(text.replacen('-', "−", 1))
 }
 
+fn health_text(wear: &[Wear]) -> Option<String> {
+    let each: Vec<String> = wear
+        .iter()
+        .filter_map(|battery| Some(format!("{}%", battery.health?)))
+        .collect();
+    (!each.is_empty()).then(|| format!("Health {}", each.join(BETWEEN_BATTERIES)))
+}
+
+fn cycles_text(wear: &[Wear]) -> Option<String> {
+    let each: Vec<String> = wear
+        .iter()
+        .filter_map(|battery| Some(battery.cycles?.to_string()))
+        .collect();
+    (!each.is_empty()).then(|| format!("{} cycles", each.join(BETWEEN_BATTERIES)))
+}
+
 #[must_use]
 pub(super) fn capacity_text(i: &Info, trend: Option<&str>) -> Option<String> {
     if i.full == 0 || i.design == 0 {
         return None;
     }
-    let ampere_hours = format!(
-        "{:.2} of {:.2} Ah",
+    let full_of_design = format!(
+        "{:.2} of {:.2} {}",
         i.full as f64 / 1e6,
-        i.design as f64 / 1e6
+        i.design as f64 / 1e6,
+        i.unit.hours_symbol()
     );
     match trend.filter(|t| !t.is_empty()) {
-        Some(trend) => Some(format!("{ampere_hours} · {trend}")),
-        None => Some(ampere_hours),
+        Some(trend) => Some(format!("{full_of_design} · {trend}")),
+        None => Some(full_of_design),
     }
 }

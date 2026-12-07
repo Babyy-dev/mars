@@ -11,11 +11,12 @@ use tokio::time::Instant;
 use crate::module::Ctx;
 use crate::modules::idle;
 use crate::options::Profile;
+use crate::util::battery;
+use crate::util::battery::Batteries;
 use crate::util::charge::Levels;
 use crate::util::cpu_sensor::cpu_celsius;
 use crate::util::remove_if_present;
 use crate::util::spawn_detached;
-use crate::util::sysfs;
 
 pub(super) const SLEEP_DUE_FILE_NAME: &str = "sleep-due";
 pub(super) const LID_AWAKE_FILE_NAME: &str = "lid-awake";
@@ -26,7 +27,6 @@ const CHECK_EVERY: Duration = Duration::from_secs(30);
 const HOLD_AT_MOST: Duration = Duration::from_hours(3);
 const HOT_CELSIUS: f64 = 90.0;
 const HOT_CHECKS_IN_A_ROW: u32 = 3;
-const POWER_SUPPLIES: &str = "/sys/class/power_supply";
 const LID_BUTTONS: &str = "/proc/acpi/button/lid";
 const SYSTEM_ROOT: &str = "/";
 
@@ -168,19 +168,9 @@ fn replace_file(path: &Path, text: &str) -> io::Result<()> {
 }
 
 fn battery_low(levels: Levels) -> bool {
-    let Ok(supplies) = fs::read_dir(POWER_SUPPLIES) else {
-        return false;
-    };
-    supplies
-        .flatten()
-        .filter(|entry| entry.file_name().to_string_lossy().starts_with("BAT"))
-        .any(|entry| {
-            let battery = entry.path();
-            let discharging =
-                sysfs::text(&battery.join("status")).is_some_and(|s| s == "Discharging");
-            let capacity = sysfs::text(&battery.join("capacity")).and_then(|c| c.parse().ok());
-            discharging && capacity.is_some_and(|c: i64| levels.is_low(c))
-        })
+    Batteries::read(Path::new(battery::POWER_SUPPLIES)).is_some_and(|batteries| {
+        batteries.status() == battery::DISCHARGING && levels.is_low(batteries.percent())
+    })
 }
 
 fn lid_closed() -> bool {

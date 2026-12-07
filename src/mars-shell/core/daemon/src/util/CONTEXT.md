@@ -330,6 +330,30 @@ or null), `charging`, `low` (at or under the `low_at` given), `critical` (false 
 `warn_at`; claude's keep-awake guard asks `Levels::is_low`. The ui words the rest (`Format.charge`) and colours it
 (`Tokens.batteryTone`).
 
+## battery (battery.rs)
+
+The one reader of the machine's own batteries under `/sys/class/power_supply`, for power,
+Activity, the idle levels and claude's keep-awake guard.
+
+- A battery is a supply whose `type` is Battery, whose `scope` isn't Device (a mouse's or a
+  phone's own) and that has a `capacity`, `charge_now` or `energy_now` file; `present` 0 (an
+  empty bay) is left out. Never by name: the kernel names it after the firmware's node
+  (BAT0, BAT1, CMB0, BATT). `system_battery_folders` answers from those files alone, with no
+  trip to the embedded controller.
+- All of a battery's attributes come from one read of `uevent` (one trip to the EC), keys
+  lowercased without `POWER_SUPPLY_`. When that gives no level (the kernel gives up on the
+  whole file when one attribute fails), the listed attributes are read one by one.
+- Firmware counts in charge (`charge_*` µAh, `current_now` µA) or in energy (`energy_*` µWh,
+  `power_now` µW), never both; `Gauge` keeps the battery's own unit. A rate missing in that
+  unit is worked out from the other one and `voltage_now`. Signs differ by driver, so a rate
+  is its absolute value.
+- Several batteries add up as energy: one counting charge is converted with
+  `voltage_min_design` (else `voltage_now`), since amp-hours at different voltages don't add.
+  The percent is the summed amount over the summed full (the mean of their percents when one
+  has no gauge); the status is Charging or Discharging when any is, Full only when all are.
+- Health is full over design, at most 100 (a new battery can hold more than its design);
+  none when either is 0. A cycle count of 0 or less means the firmware doesn't count.
+
 ## Fingerprints (fingerprint.rs)
 
 - `Fingerprint`: the one "is this still that item" record (dev, inode, birth time, size, mtime,

@@ -2691,7 +2691,7 @@ placeholder. Nothing runs while the list is empty.
   {warn_at: i, saver_below: i, choices: {warn_at: [i], saver_below: [i]}}}`, the values in effect
   and the levels each may take (Settings offers these); `virtual_machine` is what
   `systemd-detect-virt --vm` said at core's start (the page says why sleep is never there);
-  `battery` only on a machine with one (a `BAT*` power supply with a capacity).
+  `battery` only on a machine with one (a power supply of type Battery that is the machine's own).
 - Command `idle.set {dim?: i, lock?: i, screen_off?: i, sleep?: i, lid?: s, battery?: {warn_at?: i,
   saver_below?: i}}` → `{}` (acting;
   refused on the dev core). Seconds run 0 to 86400; the steps that aren't never must keep the

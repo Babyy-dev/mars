@@ -221,8 +221,8 @@ estimated apart.
    its time moved on by how long the reply took, so a slow or throttled reply stretches the
    CPU interval and the energy interval alike, and the split divides this tick's watts among
    this tick's rows. A failed read drops the last reading, so the next pairs with nothing.
-2. The system battery (`scope` not `Device`) while `Discharging`: `power_now`, else
-   `voltage_now × |current_now|`. Whole machine, but the EC updates it every few seconds.
+2. The machine's batteries (`util::battery`) while `Discharging`: their rate in watts. Whole
+   machine, but the EC updates it every few seconds.
 3. None: watts are null, levels come from the model's prior rates alone.
 
 The core/uncore/dram subzones and perf's `power/energy-{cores,gpu,ram}` read the same MSRs;

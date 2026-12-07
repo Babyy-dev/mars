@@ -12,6 +12,8 @@ use super::info::{
     PoweredBy, SwitchFile,
 };
 use super::profile::ProfileWatch;
+use crate::util::battery;
+use crate::util::battery::Batteries;
 use crate::util::cpu_sensor;
 use crate::util::package_energy;
 use crate::util::package_energy::PackageReading;
@@ -49,17 +51,6 @@ const MICROSECONDS_PER_SECOND: f64 = 1e6;
 const PYTHON_INDENT: &[u8] = b"  ";
 
 const UCSI_SUPPLY_PREFIX: &str = "ucsi-source-psy-";
-
-const BATTERY_ATTRIBUTES: [&str; 8] = [
-    "status",
-    "capacity",
-    "charge_now",
-    "charge_full",
-    "charge_full_design",
-    "current_now",
-    "voltage_now",
-    "cycle_count",
-];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Charger {
@@ -146,31 +137,15 @@ pub(super) fn num(path: &Path, default: i64) -> i64 {
 }
 
 #[must_use]
-pub(super) fn battery_attributes(battery: &Path) -> Map<String, Value> {
-    let mut attributes = Map::new();
-    for line in py::splitlines(&sysfs::text(&battery.join("uevent")).unwrap_or_default()) {
-        let (key, value) = line.split_once('=').unwrap_or((line, ""));
-        attributes.insert(
-            key.strip_prefix("POWER_SUPPLY_")
-                .unwrap_or(key)
-                .to_lowercase(),
-            Value::String(value.into()),
-        );
+fn limit_at(limit: &Path) -> Option<i64> {
+    let custom_unused = sysfs::text(&limit.with_file_name(CHARGE_TYPES)).is_some_and(|types| {
+        let types = ChargeTypes(&types);
+        types.lists(CHARGE_TYPE_CUSTOM) && types.active() != Some(CHARGE_TYPE_CUSTOM)
+    });
+    if custom_unused {
+        return Some(FULL);
     }
-    if attributes.contains_key("capacity") {
-        return attributes;
-    }
-    BATTERY_ATTRIBUTES
-        .iter()
-        .map(|name| (name, battery.join(name)))
-        .filter(|(_, path)| path.exists())
-        .map(|(name, path)| {
-            (
-                (*name).to_string(),
-                Value::String(sysfs::text(&path).unwrap_or_default()),
-            )
-        })
-        .collect()
+    sysfs::int(limit)
 }
 
 fn entries_in_kernel_order(dir: &Path) -> Vec<(String, PathBuf)> {
@@ -242,37 +217,29 @@ fn charger_kind(operation_mode: &str) -> &'static str {
 
 impl Sys {
     #[must_use]
-    pub(super) fn battery(&self) -> Option<PathBuf> {
-        let mut batteries: Vec<(String, PathBuf)> =
-            entries_in_kernel_order(&self.path(POWER_SUPPLY))
-                .into_iter()
-                .filter(|(n, _)| n.starts_with("BAT"))
-                .collect();
-        batteries.sort();
-        batteries
+    pub(super) fn batteries(&self) -> Option<Batteries> {
+        Batteries::read(&self.path(POWER_SUPPLY))
+    }
+
+    #[must_use]
+    pub(super) fn limit_paths(&self) -> Vec<PathBuf> {
+        battery::system_battery_folders(&self.path(POWER_SUPPLY))
             .into_iter()
-            .map(|(_, p)| p)
-            .find(|p| p.join("capacity").exists())
+            .map(|battery| battery.join(CHARGE_LIMIT))
+            .filter(|limit| limit.exists())
+            .collect()
     }
 
     #[must_use]
     pub(super) fn limit_path(&self) -> Option<PathBuf> {
-        self.battery()
-            .map(|b| b.join(CHARGE_LIMIT))
-            .filter(|p| p.exists())
+        self.limit_paths().into_iter().next()
     }
 
     #[must_use]
     pub(super) fn limit_in_effect(&self) -> Option<i64> {
-        let limit = self.limit_path()?;
-        let custom_unused = sysfs::text(&limit.with_file_name(CHARGE_TYPES)).is_some_and(|types| {
-            let types = ChargeTypes(&types);
-            types.lists(CHARGE_TYPE_CUSTOM) && types.active() != Some(CHARGE_TYPE_CUSTOM)
-        });
-        if custom_unused {
-            return Some(FULL);
-        }
-        sysfs::int(&limit)
+        let mut limits = self.limit_paths().into_iter().map(|limit| limit_at(&limit));
+        let first = limits.next()??;
+        limits.all(|limit| limit == Some(first)).then_some(first)
     }
 
     #[must_use]
@@ -427,7 +394,9 @@ impl Sys {
                 self.path(FIRMWARE).join(switch.id).join("current_value")
             }
             SwitchFile::BatteryChargeTypes => {
-                let battery = self.battery()?;
+                let battery = battery::system_battery_folders(&self.path(POWER_SUPPLY))
+                    .into_iter()
+                    .next()?;
                 if battery.join(CHARGE_LIMIT).exists() {
                     return None;
                 }
@@ -568,6 +537,10 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
+    use crate::modules::power::info::Eta;
+    use crate::modules::power::info::Info;
+    use crate::modules::power::info::ReadTime;
+    use crate::modules::power::view;
 
     const HOUR_OF_DEEP_SLEEP: &str = "3600000000\n";
 
@@ -653,5 +626,87 @@ mod tests {
             .with(INTEL_DEEP_SLEEP_MICROSECONDS, HOUR_OF_DEEP_SLEEP)
             .with(SLEEP_STATES, "[s2idle] deep\n");
         assert_eq!(idles.deep_sleep_seconds(), Some(3600.0));
+    }
+
+    const WATT_HOUR_BATTERY: &str = "POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=60\n\
+        POWER_SUPPLY_ENERGY_NOW=30000000\nPOWER_SUPPLY_ENERGY_FULL=50000000\n\
+        POWER_SUPPLY_ENERGY_FULL_DESIGN=57000000\nPOWER_SUPPLY_POWER_NOW=10000000\n\
+        POWER_SUPPLY_CYCLE_COUNT=212\n";
+    const SECOND_WATT_HOUR_BATTERY: &str = "POWER_SUPPLY_STATUS=Unknown\nPOWER_SUPPLY_CAPACITY=100\n\
+        POWER_SUPPLY_ENERGY_NOW=20000000\nPOWER_SUPPLY_ENERGY_FULL=20000000\n\
+        POWER_SUPPLY_ENERGY_FULL_DESIGN=24000000\nPOWER_SUPPLY_POWER_NOW=0\n\
+        POWER_SUPPLY_CYCLE_COUNT=0\n";
+
+    impl Tree {
+        fn with_battery(self, name: &str, uevent: &str) -> Tree {
+            let battery = format!("{POWER_SUPPLY}/{name}");
+            self.with(&format!("{battery}/type"), "Battery\n")
+                .with(&format!("{battery}/capacity"), "60\n")
+                .with(&format!("{battery}/uevent"), uevent)
+        }
+
+        fn sys(&self) -> Sys {
+            Sys::new(self.0.clone(), self.0.clone(), self.0.clone())
+        }
+
+        fn battery_info(&self) -> Info {
+            let at = ReadTime {
+                mono: 1000.0,
+                wall: 1_800_000_000.0,
+            };
+            info::battery_info(&self.sys(), &mut Eta::default(), at).expect("a battery in the tree")
+        }
+    }
+
+    #[test]
+    fn a_watt_hour_battery_shows_its_draw_its_time_left_and_its_size() {
+        let info = Tree::new("watt-hours")
+            .with_battery("BAT0", WATT_HOUR_BATTERY)
+            .battery_info();
+        assert_eq!(
+            (info.capacity, info.health, info.cycles),
+            (60, Some(88), 212)
+        );
+        assert!((info.watts - 10.0).abs() < 1e-9);
+        assert_eq!(info.seconds, Some(3 * 3600));
+        assert_eq!(
+            view::capacity_text(&info, None).as_deref(),
+            Some("50.00 of 57.00 Wh")
+        );
+    }
+
+    #[test]
+    fn a_battery_by_another_name_is_still_the_battery() {
+        let info = Tree::new("other-name")
+            .with_battery("CMB0", WATT_HOUR_BATTERY)
+            .battery_info();
+        assert_eq!(info.capacity, 60);
+    }
+
+    #[test]
+    fn two_batteries_show_as_one_with_each_ones_wear() {
+        let info = Tree::new("two-batteries")
+            .with_battery("BAT0", WATT_HOUR_BATTERY)
+            .with_battery("BAT1", SECOND_WATT_HOUR_BATTERY)
+            .battery_info();
+        assert_eq!((info.capacity, info.status.as_str()), (71, "Discharging"));
+        assert_eq!((info.now, info.full), (50_000_000, 70_000_000));
+        assert_eq!(info.seconds, Some(5 * 3600));
+        let shown = view::battery(Some(&info), false, "Balanced", 20);
+        assert_eq!(shown["footer"], "Health 88% and 83% · 212 cycles");
+    }
+
+    #[test]
+    fn a_charge_limit_counts_only_when_every_battery_holds_it() {
+        let limit = |name: &str| format!("{POWER_SUPPLY}/{name}/{CHARGE_LIMIT}");
+        let tree = Tree::new("limits")
+            .with_battery("BAT0", WATT_HOUR_BATTERY)
+            .with_battery("BAT1", SECOND_WATT_HOUR_BATTERY)
+            .with(&limit("BAT0"), "80\n")
+            .with(&limit("BAT1"), "80\n");
+        assert_eq!(tree.sys().limit_in_effect(), Some(80));
+        assert_eq!(tree.sys().limit_paths().len(), 2);
+        let uneven = tree.with(&limit("BAT1"), "100\n");
+        assert_eq!(uneven.sys().limit_in_effect(), None);
     }
 }

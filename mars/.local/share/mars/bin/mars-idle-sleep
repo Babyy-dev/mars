@@ -6,6 +6,7 @@
 # still away. A low battery (at or under Settings > Lock & Sleep's "Warn at", settings.toml
 # [battery] warn_at, the level mars-core's own Claude check uses) sleeps anyway. mars-core
 # keeps the list of levels and writes only those; here any whole number 1-100 counts, else 20 %.
+# A battery is any supply of type Battery that isn't a device's own (scope Device), by any name.
 # (Only the idle sleep waits: the lid, the power key and Sleep in the session panel don't.)
 dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mars-shell
 playerctl -a status 2>/dev/null | grep -q Playing && exit 0
@@ -14,7 +15,8 @@ warn_at=$(awk -F= '/^[[:space:]]*\[/ { table = $0 } table ~ /^[[:space:]]*\[batt
 case $warn_at in '' | *[!0-9]* | ????*) warn_at=20 ;; esac
 [ "$warn_at" -ge 1 ] && [ "$warn_at" -le 100 ] || warn_at=20
 low() {
-    for b in /sys/class/power_supply/BAT*; do
+    for b in /sys/class/power_supply/*; do
+        [ "$(cat "$b/type" 2>/dev/null)" = Battery ] && [ "$(cat "$b/scope" 2>/dev/null)" != Device ] || continue
         [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -le "$warn_at" ] && return 0
     done
     return 1

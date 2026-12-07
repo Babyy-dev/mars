@@ -812,6 +812,7 @@ mod goldens {
     use jiff::tz::TimeZone;
 
     use super::*;
+    use crate::modules::power::goldens::type_the_recorded_batteries;
     use crate::modules::power::info::{Eta, HISTORY_SPAN, ReadTime};
     use crate::modules::power::sys::{self, Sys};
     use crate::modules::power::view;
@@ -1041,6 +1042,7 @@ mod goldens {
         }
         fs::create_dir_all(&state).unwrap();
         apply(&root, case["files"].as_object().unwrap());
+        type_the_recorded_batteries(&root);
         if case.get("state").is_some() {
             fs::write(state.join("power.json"), case["state"].to_string()).unwrap();
         }
@@ -1065,6 +1067,7 @@ mod goldens {
         fake.effects.clear();
         let root = fake.sys.root.clone();
         apply(&root, case["change"].as_object().unwrap());
+        type_the_recorded_batteries(&root);
         fake.clock = clock_of(case);
         fake.panel_open = case["panel_open"].as_bool().unwrap();
         let woke = Woke {

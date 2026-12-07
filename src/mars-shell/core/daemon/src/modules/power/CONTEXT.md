@@ -35,10 +35,15 @@ read runs on the blocking pool.
 
 - `read()` is the file's text, stripped; "" for a missing, unreadable or non-UTF-8 file.
 - Directory listings keep the kernel's order; glob's `*` skips hidden names.
-- The battery: the first `BAT*` (sorted) with a `capacity` file. All its attributes come from
-  one read of `uevent` (one trip to the EC), keys lowercased without `POWER_SUPPLY_`. When that
-  file has no capacity (the kernel gives up on the whole file when one attribute fails), the
-  attributes are read one by one.
+- The batteries: `util::battery` (which supplies count, the one `uevent` read, the units:
+  `util/CONTEXT.md`). Several show as one battery; the footer gives each one's health and
+  cycles ("Health 88% and 83%").
+- Amounts stay in the unit the battery counts in (`Info::unit`: µAh with a rate in µA, or µWh
+  with a rate in µW). Time left is amount ÷ rate in either, so nothing is converted on a
+  machine with one battery, and the health log and the sleep report keep that unit. The size
+  line names it (Ah or Wh).
+- The charge limit is written to every battery that has the file, and reads as in effect only
+  when all of them hold the same level, so the keeper writes again when one differs.
 - On AC: any supply of type Mains that is online; USB supplies don't count.
 - Profile choices: the firmware's, in its order, only those with a mode here. Writable: there
   is a profile file and this user may connect to the root side's socket (below), or, where
@@ -222,6 +227,11 @@ act saves it.
 
 A state machine over a `World` (what it reads and does), so the decisions and the effects are
 apart. The goldens run it over a fake tree that applies them (`goldens/power_daemon.jsonl`).
+The trees in both power goldens were recorded when a battery was known by its name, so their
+`BAT*` folders have no `type` file: the replays write the one the kernel always gives
+(`type_the_recorded_batteries`). Three steps of `power.jsonl` put a second battery in the
+tree to pin "the first one wins"; several batteries now add up, so those steps are skipped
+and `sys.rs` and `util/battery.rs` test two batteries instead.
 daemon.rs is the real `World` and runs each turn on the
 blocking pool, in the module's own loop: a power_supply uevent, the profile's POLLPRI and the
 daemon's own due time each turn it. Its effects act in a core

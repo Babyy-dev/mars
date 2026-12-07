@@ -163,7 +163,7 @@ SettingsPage {
             ["AI accelerator", summary.npu?.name ?? ""],
             ["Memory", summary.memory?.total_bytes > 0 ? format.bytes(summary.memory.total_bytes) : ""],
             ["Storage", disk?.total_bytes > 0 ? `${format.bytes(disk.total_bytes)}, ${format.bytes(disk.used_bytes)} used` : ""],
-            ["Battery", battery?.health_percent ? `${battery.health_percent}% health, ${format.counted(battery.cycles ?? 0, "cycle", "cycles")}` : ""],
+            ["Battery", battery?.health_percent ? [`${battery.health_percent}% health`].concat(battery.cycles ? [format.counted(battery.cycles, "cycle", "cycles")] : []).join(", ") : ""],
             ["Screen", screen?.width ? `${screen.width} × ${screen.height}, ${Math.round(screen.refresh_hz)} Hz` : ""]
         ].filter(line => line[1] !== "")
     }

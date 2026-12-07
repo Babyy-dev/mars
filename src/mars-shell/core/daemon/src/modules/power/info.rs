@@ -3,7 +3,10 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::sys::{self, Sys};
+use super::sys::Sys;
+use crate::util::battery;
+use crate::util::battery::Batteries;
+use crate::util::battery::Unit;
 use crate::util::py;
 
 pub(super) struct PowerMode {
@@ -179,7 +182,6 @@ const RATE_MIN_LOST_PERCENT: f64 = 3.0 * GAUGE_STEP_PERCENT;
 const TYPICAL_DRAIN_MIN_SPAN: Duration = Duration::from_mins(30);
 const SAMPLE_GAP_TOLERANCE: f64 = 2.5;
 const HELD_MARGIN_PERCENT: f64 = 2.0;
-const PICO: f64 = 1e12;
 
 pub(super) const GLYPHS: [&str; 10] = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"];
 pub(super) const GLYPHS_CHARGING: [&str; 10] = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"];
@@ -259,7 +261,7 @@ impl Limit {
         }
     }
 
-    fn charge_at(self, full: i64) -> f64 {
+    fn amount_at(self, full: i64) -> f64 {
         match self {
             Limit::Int(i) => full.saturating_mul(i) as f64 / 100.0,
             Limit::Float(f) => full as f64 * f / 100.0,
@@ -307,14 +309,15 @@ pub(super) struct ReadTime {
 #[derive(Clone, Copy, Debug)]
 struct Draw {
     pub flow: Option<ChargeFlow>,
-    pub current_microamps: i64,
-    pub remaining_microamp_hours: f64,
+    pub unit: Unit,
+    pub rate: i64,
+    pub remaining: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Estimate {
     pub hours: f64,
-    pub average_microamps: f64,
+    pub average_rate: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -326,7 +329,8 @@ struct ShownEstimate {
 #[derive(Debug, Default)]
 pub(super) struct Eta {
     flow: Option<ChargeFlow>,
-    average_microamps: Option<f64>,
+    unit: Option<Unit>,
+    average_rate: Option<f64>,
     averaged_at: f64,
     shown: Option<ShownEstimate>,
 }
@@ -342,24 +346,25 @@ impl Eta {
         t: f64,
         typical_drain: impl FnOnce() -> Option<f64>,
     ) -> Option<Estimate> {
-        if draw.flow != self.flow {
+        if draw.flow != self.flow || Some(draw.unit) != self.unit {
             self.flow = draw.flow;
-            self.average_microamps = None;
+            self.unit = Some(draw.unit);
+            self.average_rate = None;
             self.averaged_at = t;
             self.shown = None;
             if draw.flow == Some(ChargeFlow::Discharging) {
-                self.average_microamps = typical_drain();
+                self.average_rate = typical_drain();
             }
         }
         draw.flow?;
-        if draw.current_microamps > 0 {
-            self.average_in(draw.current_microamps as f64, t);
+        if draw.rate > 0 {
+            self.average_in(draw.rate as f64, t);
         }
-        let average_microamps = self.average_microamps.filter(|a| *a != 0.0)?;
-        if draw.remaining_microamp_hours <= 0.0 {
+        let average_rate = self.average_rate.filter(|a| *a != 0.0)?;
+        if draw.remaining <= 0.0 {
             return None;
         }
-        let fresh = draw.remaining_microamp_hours / average_microamps;
+        let fresh = draw.remaining / average_rate;
         let hours = self.kept_estimate(fresh, t).unwrap_or_else(|| {
             self.shown = Some(ShownEstimate {
                 hours: fresh,
@@ -369,15 +374,15 @@ impl Eta {
         });
         Some(Estimate {
             hours,
-            average_microamps,
+            average_rate,
         })
     }
 
-    fn average_in(&mut self, current: f64, t: f64) {
+    fn average_in(&mut self, rate: f64, t: f64) {
         let weight = 1.0 - (-(t - self.averaged_at) / ETA_TIME_CONSTANT.as_secs_f64()).exp();
-        self.average_microamps = Some(match self.average_microamps {
-            None => current,
-            Some(average) => average + (current - average) * weight,
+        self.average_rate = Some(match self.average_rate {
+            None => rate,
+            Some(average) => average + (rate - average) * weight,
         });
         self.averaged_at = t;
     }
@@ -426,6 +431,14 @@ pub(super) struct Info {
     pub design: i64,
     pub cycles: i64,
     pub health: Option<i64>,
+    pub unit: Unit,
+    pub wear: Vec<Wear>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Wear {
+    pub health: Option<i64>,
+    pub cycles: Option<i64>,
 }
 
 impl Info {
@@ -440,84 +453,77 @@ impl Info {
 }
 
 pub(super) fn battery_info(sys: &Sys, eta: &mut Eta, at: ReadTime) -> Option<Info> {
-    let battery = sys.battery()?;
-    let attributes = sys::battery_attributes(&battery);
-    Some(info_from(sys, &attributes, eta, at))
+    let batteries = sys.batteries()?;
+    Some(info_from(sys, &batteries, eta, at))
 }
 
-struct Attributes<'map>(&'map Map<String, Value>);
-
-impl Attributes<'_> {
-    fn text(&self, key: &str) -> &str {
-        self.0.get(key).and_then(Value::as_str).unwrap_or("")
-    }
-
-    fn number(&self, key: &str) -> i64 {
-        py::int(self.text(key)).unwrap_or(0)
-    }
-}
-
-fn info_from(sys: &Sys, attributes: &Map<String, Value>, eta: &mut Eta, at: ReadTime) -> Info {
-    let read = Attributes(attributes);
-    let capacity = read.number("capacity");
-    let status = status_now(sys, attributes);
-    let (now, full, design) = (
-        read.number("charge_now"),
-        read.number("charge_full"),
-        read.number("charge_full_design"),
-    );
-    let current = read.number("current_now").saturating_abs();
-    let voltage = read.number("voltage_now");
-    let limit = limit_now(sys, &read);
-    let watts = current.saturating_mul(voltage) as f64 / PICO;
-    let draining = status == "Charging" && capacity as f64 > limit.percent();
-    let charging = status == "Charging" && !draining;
+fn info_from(sys: &Sys, batteries: &Batteries, eta: &mut Eta, at: ReadTime) -> Info {
+    let capacity = batteries.percent();
+    let status = status_now(sys, batteries.status());
+    let gauge = batteries.gauge();
+    let voltage = batteries.microvolts();
+    let limit = limit_now(sys, batteries);
+    let watts = batteries.watts();
+    let draining = status == battery::CHARGING && capacity as f64 > limit.percent();
+    let charging = status == battery::CHARGING && !draining;
     let flow = if draining {
         Some(ChargeFlow::DrainingToLimit)
     } else if charging {
         Some(ChargeFlow::Charging)
     } else {
-        (status == "Discharging").then_some(ChargeFlow::Discharging)
+        (status == battery::DISCHARGING).then_some(ChargeFlow::Discharging)
     };
     let draw = Draw {
         flow,
-        current_microamps: current,
-        remaining_microamp_hours: remaining_charge(flow, now, limit.charge_at(full)),
+        unit: gauge.unit,
+        rate: gauge.rate,
+        remaining: remaining_amount(flow, gauge.now, limit.amount_at(gauge.full)),
     };
     let estimate = eta.estimate(draw, at.mono, || {
-        typical_drain(&sys.load_history(HISTORY_SPAN * 2, at.wall), full)
+        typical_drain(&sys.load_history(HISTORY_SPAN * 2, at.wall), gauge.full)
     });
-    let held = status == "Not charging" && capacity as f64 >= limit.percent() - HELD_MARGIN_PERCENT;
+    let held =
+        status == battery::NOT_CHARGING && capacity as f64 >= limit.percent() - HELD_MARGIN_PERCENT;
     Info {
         capacity,
         seconds: estimate.map(|e| eta_seconds(e.hours)),
-        average_watts: estimate.map_or(watts, |e| e.average_microamps * voltage as f64 / PICO),
+        average_watts: estimate.map_or(watts, |e| gauge.unit.watts(e.average_rate, voltage)),
         held,
         status,
         limit,
         charging,
         draining,
         watts,
-        now,
-        full,
-        design,
-        cycles: read.number("cycle_count"),
-        health: (full != 0 && design != 0)
-            .then(|| py::round(full.saturating_mul(100) as f64 / design as f64)),
+        now: gauge.now,
+        full: gauge.full,
+        design: gauge.design,
+        cycles: batteries.most_cycles().unwrap_or(0),
+        health: gauge.health_percent(),
+        unit: gauge.unit,
+        wear: batteries
+            .each()
+            .iter()
+            .map(|battery| Wear {
+                health: battery.gauge().health_percent(),
+                cycles: battery.cycles(),
+            })
+            .collect(),
     }
 }
 
-fn limit_now(sys: &Sys, read: &Attributes) -> Limit {
-    if !read.0.contains_key("charge_control_end_threshold") {
-        return sys.saved_limit(&sys.load_state());
-    }
-    match read.number("charge_control_end_threshold") {
-        0 => Limit::Int(100),
-        firmware_limit => Limit::Int(firmware_limit),
+fn limit_now(sys: &Sys, batteries: &Batteries) -> Limit {
+    let firmware_limit = batteries
+        .each()
+        .iter()
+        .find_map(|battery| battery.text("charge_control_end_threshold"));
+    match firmware_limit.map(|limit| py::int(limit).unwrap_or(0)) {
+        None => sys.saved_limit(&sys.load_state()),
+        Some(0) => Limit::Int(100),
+        Some(firmware_limit) => Limit::Int(firmware_limit),
     }
 }
 
-fn remaining_charge(flow: Option<ChargeFlow>, now: i64, target: f64) -> f64 {
+fn remaining_amount(flow: Option<ChargeFlow>, now: i64, target: f64) -> f64 {
     match flow {
         Some(ChargeFlow::DrainingToLimit) => now as f64 - target,
         Some(ChargeFlow::Charging) => target - now as f64,
@@ -525,14 +531,11 @@ fn remaining_charge(flow: Option<ChargeFlow>, now: i64, target: f64) -> f64 {
     }
 }
 
-fn status_now(sys: &Sys, attributes: &Map<String, Value>) -> String {
-    let status = attributes
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or("Unknown");
-    let lags_the_adapter = matches!(status, "Charging" | "Not charging" | "Full");
+fn status_now(sys: &Sys, status: &str) -> String {
+    let lags_the_adapter =
+        [battery::CHARGING, battery::NOT_CHARGING, battery::FULL].contains(&status);
     if lags_the_adapter && !sys.on_ac() {
-        return "Discharging".into();
+        return battery::DISCHARGING.into();
     }
     status.to_string()
 }

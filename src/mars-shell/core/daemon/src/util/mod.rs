@@ -5,6 +5,7 @@ pub(super) mod app_scope;
 pub(super) mod arrivals;
 pub(super) mod atomic_file;
 pub(super) mod base64;
+pub(super) mod battery;
 pub(super) mod bus_call;
 pub(super) mod charge;
 pub(super) mod clipboard;

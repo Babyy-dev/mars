@@ -10,17 +10,16 @@ use super::history::History;
 use super::memory_info::MemoryBytes;
 use super::sampler::Sample;
 use super::throughput::Rates;
+use crate::util::battery;
+use crate::util::battery::Batteries;
 use crate::util::sysfs;
 
 pub(in crate::modules) const PCI_IDS: &str = "/usr/share/hwdata/pci.ids";
 const GPUS: &str = "/sys/class/drm";
 const GPU_PREFIX: &str = "card";
 const NPUS: &str = "/sys/class/accel";
-const BATTERIES: &str = "/sys/class/power_supply";
-const BATTERY_PREFIX: &str = "BAT";
 const BLOCK_DEVICES: &str = "/sys/dev/block";
 const ROOT: &str = "/";
-const CHARGING: &str = "Charging";
 const FULL_SHARE: f64 = 100.0;
 const IDLE_FIELDS: [usize; 2] = [3, 4];
 const COUNTED_CPU_FIELDS: usize = 8;
@@ -205,34 +204,14 @@ impl CpuTimes {
 
 #[must_use]
 pub(super) fn battery_json(power_supplies: &Path) -> Value {
-    let Ok(entries) = fs::read_dir(power_supplies) else {
+    let Some(batteries) = Batteries::read(power_supplies) else {
         return Value::Null;
     };
-    let mut batteries: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with(BATTERY_PREFIX)
-        })
-        .map(|entry| entry.path())
-        .collect();
-    batteries.sort();
-    let Some(battery) = batteries.first() else {
-        return Value::Null;
-    };
-    let number = |name: &str| sysfs::int(&battery.join(name));
-    let health = number("charge_full")
-        .zip(number("charge_full_design"))
-        .or_else(|| number("energy_full").zip(number("energy_full_design")))
-        .filter(|(_, design)| *design > 0)
-        .map(|(full, design)| full * 100 / design);
     json!({
-        "percent": number("capacity"),
-        "health_percent": health,
-        "cycles": number("cycle_count"),
-        "charging": sysfs::text(&battery.join("status")).as_deref() == Some(CHARGING),
+        "percent": batteries.percent(),
+        "health_percent": batteries.gauge().health_percent(),
+        "cycles": batteries.most_cycles(),
+        "charging": batteries.status() == battery::CHARGING,
     })
 }
 
@@ -270,7 +249,7 @@ pub(super) fn summary_json(specs: &Specs, live: &Live<'_>, sample: &Sample) -> V
         "npu": specs.npu.as_ref().map(|name| json!({"name": name})),
         "disk": disk_json(&specs.disk_model, live.rates),
         "network": network_json(live.rates),
-        "battery": battery_json(Path::new(BATTERIES)),
+        "battery": battery_json(Path::new(battery::POWER_SUPPLIES)),
         "screen": specs.screen,
     })
 }
@@ -378,6 +357,7 @@ mod tests {
             ("charge_full_design", "4000000"),
             ("cycle_count", "578"),
             ("status", "Charging"),
+            ("type", "Battery"),
         ] {
             fs::write(battery.join(name), format!("{value}\n")).unwrap();
         }

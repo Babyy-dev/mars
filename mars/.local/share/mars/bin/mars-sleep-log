@@ -7,8 +7,8 @@ learn: Power: What each sleep cost the battery
   mars-sleep-log N      the last N
 
 One row per phase: a suspend-then-hibernate shows as a suspend row, then a hibernate row.
-mW is the battery's average draw while asleep (from the charge counter, in µAh, so even a
-30 min sleep reads to a few mW); deep is the share of the suspend spent in the platform's
+mW is the battery's average draw while asleep (from the battery's own counter, µAh or µWh
+by what it counts in, so even a 30 min sleep reads to a few mW); deep is the share of the suspend spent in the platform's
 deepest state (S0ix). Rows with the charger in say "on AC": their drain means nothing.
 """
 import json
@@ -20,13 +20,22 @@ from pathlib import Path
 LOG = Path(os.environ.get("MARS_SLEEP_LOG", "/var/lib/mars/sleep.jsonl"))  # override: tests
 
 
-def charge_full() -> float | None:
-    for bat in sorted(Path("/sys/class/power_supply").glob("BAT*")):
+def battery_full() -> tuple[str, float | None]:
+    """The log key the machine's battery fills (it counts charge or energy) and its full amount"""
+    for bat in sorted(Path("/sys/class/power_supply").glob("*")):
         try:
-            return int((bat / "charge_full").read_text())
-        except (OSError, ValueError):
-            pass
-    return None
+            if (bat / "type").read_text().strip() != "Battery":
+                continue
+            if (bat / "scope").exists() and (bat / "scope").read_text().strip() == "Device":
+                continue
+        except OSError:
+            continue
+        for key, name in (("energy_uwh", "energy_full"), ("charge_uah", "charge_full")):
+            try:
+                return key, int((bat / name).read_text())
+            except (OSError, ValueError):
+                pass
+    return "charge_uah", None
 
 
 def phases(rows):
@@ -52,8 +61,9 @@ def main():
             rows.append(json.loads(line))
         except json.JSONDecodeError:
             pass
-    full = charge_full()
-    print(f"{'went to sleep':<17}{'phase':<11}{'asleep':>8}{'mAh':>7}{'mW':>7}{'%/h':>6}{'deep':>6}")
+    key, full = battery_full()
+    amount = "mWh" if key == "energy_uwh" else "mAh"
+    print(f"{'went to sleep':<17}{'phase':<11}{'asleep':>8}{amount:>7}{'mW':>7}{'%/h':>6}{'deep':>6}")
     for pre, post in list(phases(rows))[-count:]:
         hours = (post["t"] - pre["t"]) / 3600
         when = time.strftime("%a %d %H:%M", time.localtime(pre["t"]))
@@ -62,18 +72,21 @@ def main():
         if pre.get("ac") or post.get("ac"):
             print(cols + "   on AC")
             continue
-        if None in (pre.get("charge_uah"), post.get("charge_uah")) or hours <= 0:
+        if None in (pre.get(key), post.get(key)) or hours <= 0:
             print(cols + "   no battery reading")
             continue
-        mah = (pre["charge_uah"] - post["charge_uah"]) / 1000
-        volts = ((pre.get("voltage_uv") or 0) + (post.get("voltage_uv") or 0)) / 2e6
-        mw = mah * volts / hours if volts else None
-        rate = mah * 1000 / full * 100 / hours if full else None
+        drained = (pre[key] - post[key]) / 1000
+        if key == "energy_uwh":
+            mw = drained / hours
+        else:
+            volts = ((pre.get("voltage_uv") or 0) + (post.get("voltage_uv") or 0)) / 2e6
+            mw = drained * volts / hours if volts else None
+        rate = drained * 1000 / full * 100 / hours if full else None
         deep = ""
         if pre["action"] == "suspend" and pre.get("deep_us") is not None and post.get("deep_us") is not None:
             grown = post["deep_us"] - pre["deep_us"]
             deep = f"{grown / 1e6 / (hours * 3600):.0%}" if grown >= 0 else "?"
-        print(cols + f"{mah:>7.0f}" + (f"{mw:>7.0f}" if mw is not None else f"{'?':>7}")
+        print(cols + f"{drained:>7.0f}" + (f"{mw:>7.0f}" if mw is not None else f"{'?':>7}")
               + (f"{rate:>6.2f}" if rate is not None else f"{'?':>6}") + f"{deep:>6}")
 
 

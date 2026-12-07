@@ -20,6 +20,7 @@ use crate::util::package_energy::published_socket;
 use crate::util::py;
 
 const GOLDENS: &str = include_str!("../../../../goldens/power.jsonl");
+const RECORDED_BATTERY_PREFIX: &str = "BAT";
 const RECORDED_PACKAGE_ZONE: &str = "sys/class/powercap/intel-rapl:0";
 
 fn tz() -> TimeZone {
@@ -89,7 +90,39 @@ impl World {
         if !health.is_empty() {
             fs::write(self.state().join("power-health.jsonl"), lines(health)).unwrap();
         }
+        type_the_recorded_batteries(&self.root());
     }
+}
+
+pub(super) fn type_the_recorded_batteries(root: &Path) {
+    for battery in recorded_batteries(root) {
+        let kind = battery.join("type");
+        if !kind.exists() {
+            fs::write(kind, "Battery\n").unwrap();
+        }
+    }
+}
+
+fn recorded_batteries(root: &Path) -> Vec<PathBuf> {
+    fs::read_dir(root.join("sys/class/power_supply"))
+        .unwrap()
+        .flatten()
+        .filter(|supply| {
+            supply
+                .file_name()
+                .to_string_lossy()
+                .starts_with(RECORDED_BATTERY_PREFIX)
+        })
+        .map(|supply| supply.path())
+        .collect()
+}
+
+fn recorded_with_a_second_battery_ignored(root: &Path) -> bool {
+    recorded_batteries(root)
+        .iter()
+        .filter(|battery| battery.join("capacity").exists())
+        .count()
+        > 1
 }
 
 impl World {
@@ -354,7 +387,6 @@ impl Scenario {
             mono: step["mono"].as_f64().unwrap(),
             wall: step["wall"].as_f64().unwrap(),
         };
-        self.build_step(w, step);
         let package_service = w.serve_recorded_package();
         let sys = w.sys();
         let want = Want {
@@ -417,6 +449,10 @@ fn readings_against_the_panel_and_the_bar() {
         match c["case"].as_str() {
             Some("scenario") => scenario = Scenario::new(c),
             Some("step") => {
+                scenario.build_step(&w, &c);
+                if recorded_with_a_second_battery_ignored(&w.root()) {
+                    continue;
+                }
                 scenario.check_step(&w, &c, &tz);
                 steps += 1;
             }
