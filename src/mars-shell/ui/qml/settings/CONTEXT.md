@@ -9,7 +9,8 @@ Facts the code can't show:
   `run` (PresetRows, WallpaperSection, YoursBody). Rows that share a verb (Camera's `camera.set`,
   Activity's `activity.feature`) name their own thing through `runFor`, so one row's failure
   isn't dropped by another's call. Calls left elsewhere: the wallpaper catalogs are a
-  `CoreReplies` (their failure shows in the grid, not the banner) and Commands' copy (logged).
+  `CoreReplies` (their failure shows in the grid, not the banner), Commands' copy (logged) and
+  Fingerprint's `enrol` (a failed start shows in the adding view, devices/CONTEXT.md).
 - A Switch or PillRow that sends a command does it in `act`, with `done` as `run()`'s reply, so a
   refused change shows the saved value again; a question before it is the Switch's `asks`.
   Any other pick that shows as chosen until the topic has it is a `HeldPick`; a call with no
@@ -36,6 +37,10 @@ Facts the code can't show:
   "Some images open in X" (one app) or "… in other apps", and its menu ends with "Use X for all
   images": `handlers.set_role` with the current app, held (a second `HeldPick`, on "`elsewhere`
   is empty") until the topic shows no other app or the call fails, so the line never flashes back.
+- A section with `needs` (a state topic, as in its first index.json entry) is in the sidebar
+  only while that topic's `listed` is true (`needsMet`) or it is the page shown. The sidebar
+  makes a row for every section and hides the unlisted ones (`listed`), so a section coming or
+  going never rebuilds the list or loses its scroll.
 - `settings.page` may carry `row`, a row's or header's title as shown (`SettingsPage.reveal`).
   Each tick after layout it looks for the first visible item with that title; found, it scrolls
   there and flashes it once, then keeps it in view while the content's height still changes
@@ -337,7 +342,7 @@ line, "Label: value", on the clipboard (`clipboard.copy`, logged as Commands' co
   colours in the drawings; the catalog doesn't list them). Picking it keeps the Custom colours
   in effect, else starts from the theme's first dot; Reset goes back to that dot.
 
-## Camera, Arrangement, Phones & Tablets
+## Camera, Arrangement, Phones & Tablets, Fingerprint
 
 Their notes are in `devices/CONTEXT.md` (Arrangement's also holds the Night Light group).
 
@@ -387,22 +392,7 @@ disabled. `savedScene` is the "Saved" side, clipped at the divider. `WallpaperPi
   edge into a corner. Each throw starts in a fresh window (Loader) behind the veil; the window
   moves on `THROW` seeded with the throw's speed (`DemoWindow.fling`) and grows by `demoLift`
   while held, as the plugin lifts it. Reduced motion takes the overshoot out of both.
-- Lock & Sleep (`system/LockPage.qml`, core `idle`, INTERFACE 3.14a): core refuses steps out of
-  order (dim, lock, screen off, sleep; never doesn't count). A step's list offers only times no
-  sooner than the steps before it, and a pick sends the later steps along, raised to it, so
-  raising the dim past the lock moves the lock too. A time saved outside the list (the defaults
-  3 min 30 s and 4 min 10 s) is offered as well, so the row always names it. The Battery
-  section shows only when the topic has `battery`; its lists hold only levels core takes.
-- Date & Language (`system/RegionPage.qml`, core `region`, INTERFACE 3.25b): `region.read` when
-  the page is made (and on reconnect) fills network time, which the topic doesn't carry until
-  then. Time zone, Language and Formats each open into a search over a catalog fetched on first
-  open and kept for the page's life; only the first `matchesShown` matches are made, so typing
-  never makes hundreds of rows. A time zone or network time change may bring the password ask;
-  a language change makes missing locales (seconds each), then brings the password ask, while
-  its row stays busy.
-- Firewall (`system/FirewallPage.qml`, core `firewall`, INTERFACE 3.25d): turning off or
-  unblocking may bring the password ask; a refusal shows core's line and the switch goes back.
-  While `changing` names keys, both switches wait and the named ones spin, whoever sent the
-  change; Block all waits too while the firewall is off. A row's sub line carries core's
-  `place` ("On the hotspot"). The allowances are read-only, `faded` while the firewall is off
-  or Block all is on.
+
+## Lock & Sleep, Date & Language, Firewall
+
+Their notes are in `system/CONTEXT.md`.

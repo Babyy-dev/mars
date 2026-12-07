@@ -32,6 +32,7 @@ AppWindow {
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
         { key: "phones", name: "Phones & Tablets", glyph: Tokens.glyphPhones, heading: "Devices", page: phonesPage },
         { key: "input", name: "Keyboard & Mouse", glyph: Tokens.glyphMouse, heading: "Devices", page: keyboardPage },
+        { key: "fingerprint", name: "Fingerprint", glyph: Tokens.glyphFingerprint, heading: "Devices", needs: "fingerprint.reader", page: fingerprintPage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Devices", page: shortcutsPage },
         { key: "drivers", name: "Drivers", glyph: Tokens.glyphChip, heading: "Devices", page: driversPage },
         { key: "activity", name: "Activity", glyph: Tokens.glyphActivity, heading: "System", page: activityPage },
@@ -43,6 +44,8 @@ AppWindow {
         { key: "about", name: "About", glyph: Tokens.glyphInfo, heading: "System", page: aboutPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
+    readonly property var needsMet: ({ [readerTopic.name]: readerTopic.data.listed === true })
+    readonly property var listedKeys: sections.filter(section => !section.needs || app.needsMet[section.needs] || section.key === app.current).map(section => section.key)
     readonly property var schemes: schemesTopic.data.schemes ?? []
     readonly property string schemeId: themeTopic.data.scheme ?? ""
     readonly property var scheme: schemes.find(entry => entry.id === schemeId) ?? null
@@ -74,6 +77,7 @@ AppWindow {
 
     Topic { id: themeTopic; name: "theme" }
     Topic { id: schemesTopic; name: "theme.schemes" }
+    Topic { id: readerTopic; name: "fingerprint.reader" }
     Topic {
         name: "settings.page"
         onChanged: {
@@ -169,6 +173,11 @@ AppWindow {
     }
 
     Component {
+        id: fingerprintPage
+        FingerprintPage {}
+    }
+
+    Component {
         id: driversPage
         DriversPage {}
     }
@@ -229,6 +238,7 @@ AppWindow {
             width: Tokens.settingsSide
             height: parent.height
             sections: app.sections
+            listed: app.listedKeys
             current: app.current
             schemeName: app.scheme ? app.scheme.name : ""
             lively: app.active

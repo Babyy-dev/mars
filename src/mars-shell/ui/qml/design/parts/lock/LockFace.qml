@@ -15,6 +15,9 @@ Item {
     property bool takesTyping: false
     property bool leaving: false
     property bool music: false
+    property bool fingerWaiting: false
+    property bool fingerReading: false
+    property bool fingerMatched: false
     default property alias musicSlot: musicHolder.data
     readonly property alias coverValue: cover.value
     readonly property alias coverTarget: cover.target
@@ -237,6 +240,24 @@ Item {
             focus: face.takesTyping
             onEntered: secret => face.entered(secret)
             onEdited: secret => face.edited(secret)
+        }
+    }
+
+    Lift {
+        visible: face.takesTyping && mark.opacity > 0
+        x: (face.width - width) / 2 + wobble.offset
+        y: face.height * Tokens.lockFieldMiddle - height / 2
+        width: mark.size
+        height: mark.size
+        sigma: face.dot * field.shadeShare
+        drop: face.dot * field.dropShare
+
+        FingerprintMark {
+            id: mark
+            size: Math.round(face.height * Tokens.lockMark)
+            shown: face.fingerMatched || (face.fingerWaiting && !face.leaving && field.text === "" && !face.checking)
+            reading: face.fingerReading
+            matched: face.fingerMatched
         }
     }
 

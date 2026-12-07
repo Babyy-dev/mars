@@ -5,6 +5,7 @@ Item {
     id: side
 
     required property var sections
+    required property var listed
     required property string current
     required property string schemeName
     required property bool lively
@@ -41,6 +42,12 @@ Item {
     }
     function pick(result: var): void {
         pickedRow(result.page, result.row ?? "")
+    }
+    function listedBefore(index: int): int {
+        let before = index - 1
+        while (before >= 0 && !listed.includes(sections[before].key))
+            --before
+        return before
     }
     function glyphOf(key: string): string {
         return sections.find(section => section.key === key)?.glyph ?? ""
@@ -88,12 +95,13 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property bool chosen: modelData.key === side.current
+                readonly property int before: side.listedBefore(index)
                 width: scroll.width
-                visible: !side.searching
+                visible: !side.searching && side.listed.includes(modelData.key)
                 onChosenChanged: if (chosen) scroll.reveal(entry, true)
                 Header {
-                    visible: entry.index === 0 || side.sections[entry.index - 1].heading !== entry.modelData.heading
-                    first: entry.index === 0
+                    visible: entry.before < 0 || side.sections[entry.before].heading !== entry.modelData.heading
+                    first: entry.before < 0
                     text: entry.modelData.heading
                 }
                 ListRow {

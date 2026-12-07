@@ -1,13 +1,25 @@
 # lock: our own lock screen
 
-`LockScreen` holds the ext-session-lock (`SessionLock`, `src/shell/CONTEXT.md`) and the core
-checks the password and finger (`core/daemon/src/modules/lock/CONTEXT.md`). The look is
-`LockFace` (`qml/design/CONTEXT.md`).
+`LockScreen` holds the ext-session-lock (`SessionLock`, `src/shell/CONTEXT.md`). The core
+checks the password (`core/daemon/src/modules/lock/CONTEXT.md`) and reads the finger
+(`core/daemon/src/modules/fingerprint/CONTEXT.md`). The look is `LockFace`
+(`qml/design/PARTS.md`).
 
 There is a lock surface on every output, but Hyprland gives keyboard focus to only one of them (the
 focused output's, and it moves with the pointer). So the typed password is `LockScreen.secret`, and
 every face shows it: the dots appear on every screen, and moving the pointer mid-password
 doesn't split it.
+
+## Fingerprint
+
+`fingerprint.unlock` and `fingerprint.events` are followed only while the lock is held. The
+`FingerprintMark` sits in the field's place, made with the face, inside a `Lift` (its shadow)
+that draws only while the mark is visible: shown while the state is
+`waiting`, nothing is typed and no check runs; the first dot takes its place and clearing brings
+it back. `reading` gives it the reading look. Every other state shows no mark: the password is the
+only way in, and nothing says why. `fingerprint.matched` tints the mark and leaves at once (it
+stays shown under the leave); `fingerprint.missed` takes the wrong-password path, the same shake
+(the mark shakes with the field's place) and the same counted line.
 
 ## Veils: the motion around the lock
 

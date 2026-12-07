@@ -33,7 +33,26 @@ marks a keyring row.
 - A rising `failed` on the same row shakes the card (WOBBLE, `Tokens.shakeKick` px/s); the red
   error stays until the next answer.
 - The status line is one line: "Checking…" while checking, else a mismatch, core's `error`
-  (red) or `info` (fingerprint texts come here).
+  (red) or `info` (why a fingerprint step ended comes here).
 - `ask.echo` is honoured (shown as typed).
 - `send polkit preview` shows the sheet with a preview request (Ghostty running pkexec) and no
-  row behind it; it never reaches core, so nothing can be answered.
+  row behind it; it never reaches core, so nothing can be answered. `send polkit preview touch`
+  shows it in the fingerprint step; Use Password or a letter there turns the preview to asking.
+
+## Fingerprint step (`touching`)
+
+A polkit row in `touching` waits for the reader (the PAM side: `modules/polkit/CONTEXT.md`). The
+sheet then shows the `FingerprintMark` in the field's place, the status line says "Touch the
+fingerprint reader" (core's `error` after a miss, a neutral "Try again" in the line's quiet tone:
+pam_fprintd's retry hints and real misses can't be told apart, so the ui adds no words of its
+own; only a refused Use Password is red) and the buttons are Cancel and Use Password. There is no field and no primary button, so nothing can send an empty password.
+- Use Password, or any typed letter, sends `prompt.password`; letters typed until the row is
+  `asking` are kept and become the start of the field. A refusal (`unavailable`) shows in the
+  status line and drops them; the row stays touching.
+- A rising `touch.misses` calls the mark's `refuse()`. The sheet gets no `reading`: the reader is
+  pam_fprintd's, not core's.
+- Mark and field are both made with the sheet (`AuthEntry`) and crossfade. `AuthEntry` is a
+  `Grow`, so the room between them glides on GLIDE and the Glass follows it frame by frame
+  (`CardFollows`) instead of running its own FIT over it. The field takes focus a turn after
+  the row turns `asking` (`Qt.callLater`): the Fade and the field are enabled by the same
+  change, and a disabled field can't take focus.

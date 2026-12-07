@@ -18,6 +18,9 @@ QtObject {
     property string secret: ""
     property int failures: 0
     property bool checking: false
+    property bool fingerMatched: false
+    readonly property bool fingerWaiting: unlockTopic.data.state === "waiting"
+    readonly property bool fingerReading: fingerWaiting && unlockTopic.data.reading === true
     readonly property real stretchGive: 0.55
     readonly property bool barTimeAway: veiled && veilsDrawn > 0
     readonly property bool compositorLocked: !!sessionTopic.data.compositor_locked
@@ -195,6 +198,7 @@ QtObject {
         failure = ""
         failures = 0
         checking = false
+        fingerMatched = false
     }
     onBarTimeAwayChanged: Shell.setShown("lockveil", barTimeAway)
     onCompositorLockedChanged: if (compositorLocked && !held) lockNow()
@@ -227,13 +231,16 @@ QtObject {
     property Topic wallpaperTopic: Topic { name: "wallpaper" }
     property Topic claudeTopic: Topic { name: lock.held || lock.veiled ? "claude.summary" : "" }
     property Topic nowTopic: Topic { name: lock.held || lock.veiled ? "media.now" : "" }
-    property Topic lockEvents: Topic {
-        name: lock.held ? "lock.events" : ""
+    property Topic unlockTopic: Topic { name: lock.held ? "fingerprint.unlock" : "" }
+    property Topic fingerEvents: Topic {
+        name: lock.held ? "fingerprint.events" : ""
         onEvent: (name, data) => {
-            if (name === "lock.matched")
+            if (name === "fingerprint.matched") {
+                lock.fingerMatched = true
                 lock.leave()
-            else if (name === "lock.missed")
+            } else if (name === "fingerprint.missed") {
                 lock.missed(data?.message ?? "")
+            }
         }
     }
 
@@ -259,6 +266,9 @@ QtObject {
                 failure: lock.failure
                 secret: lock.secret
                 checking: lock.checking
+                fingerWaiting: lock.fingerWaiting
+                fingerReading: lock.fingerReading
+                fingerMatched: lock.fingerMatched
                 music: surface.index === 0 && lock.musicPlaying
                 onEntered: secret => lock.check(secret)
                 onEdited: typed => lock.secret = typed
