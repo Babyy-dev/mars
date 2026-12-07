@@ -116,7 +116,7 @@ FocusScope {
         focusField()
     }
     function pasteHeld(): bool {
-        return attachable && pasted.take(mail)
+        return pasted.take(mail)
     }
     function letGo(path: string): void {
         if (mail)

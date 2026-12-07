@@ -170,6 +170,17 @@ Popover {
             Page {
                 name: "thread"
                 title: openChatState.data.chat?.name ?? (peek.openChat?.name ?? "")
+                trail: Component {
+                    Button {
+                        objectName: "inbox.peek.open"
+                        kind: "icon"
+                        width: Tokens.navBarHeight
+                        height: Tokens.navBarHeight
+                        glyph: Tokens.glyphExpand
+                        tip: "Open in Inbox"
+                        onClicked: peek.openWindow([peek.openChat.service, peek.openChat.chat])
+                    }
+                }
                 ChatView {
                     id: thread
                     clip: true

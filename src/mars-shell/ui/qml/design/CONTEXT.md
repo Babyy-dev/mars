@@ -329,7 +329,8 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   label is the `backName` of the page Back returns to (its `title` unless set, as Sound's "Input"),
   or the panel's `mainName` for main. A panel handles its own first steps (a pairing ask, a search
   query) and then returns `pages.stepBack()`. State a page shows is cleared on `pageLeft(name)`, once
-  that page is off screen, not when the move starts.
+  that page is off screen, not when the move starts. A `Page.trail` is the one control at the nav
+  bar's right end; the title stays centred and gives way to the wider of Back and the trail.
 
 ## Blocked tiles, disclosure lines, stacked glyphs
 

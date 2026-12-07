@@ -10,7 +10,8 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 
 - Both the peek and the window embed `ChatView` (its contract is in chat/CONTEXT.md): the peek's
   is `narrow` and hands a clicked photo to the window (`open messages SERVICE CHAT MESSAGE`,
-  then `view`); the window's covers the whole window with its viewer (`viewerHost`). Escape asks
+  then `view`) and has the window open its chat from the thread page's nav bar ("Open in Inbox",
+  `Page.trail`); the window's covers the whole window with its viewer (`viewerHost`). Escape asks
   `stepBack()` before the conversation is closed; the head calls `openFind()` (also Ctrl+F) and
   `toggleDetails()`; the Starred page is chat/'s `StarredPage`, its pick opens the chat and
   `seek`s. Drafts (`drafts`) give the rows their "Draft:" line.

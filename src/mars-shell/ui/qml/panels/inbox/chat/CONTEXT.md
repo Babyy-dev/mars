@@ -175,7 +175,8 @@ its failures (the field's placeholder, `ChatView.complain`).
   copied files (`x-special/gnome-copied-files`, or a `text/uri-list` naming a `file:` URI) go
   through `fileops.clipped`, as the explorer's paste does; else a copied picture is saved by
   `Shell.pastedPicture`. A chat takes the first file, mail all of them. Plain-text paths and web
-  links stay words. Nothing is attached in the narrow peek (`attachable`).
+  links stay words. The narrow peek has no paperclip (`attachable`), but a paste and a drop
+  attach there too.
 - `clipboard.copy {text}` (Copy, a one-time code, an invite link). Media goes through
   `ChatView.copyMedia`: `Shell.copyFile(path)` (fetching first with `inbox.fetch {for: "copy"}` when the file
   isn't here yet). Copy and Save As end with "Copied" / "Saved" in that bubble's stamp for

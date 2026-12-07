@@ -8,6 +8,7 @@ Item {
     property string backName: title
     property string backTo
     property Pages pages: null
+    property Component trail: null
     default property alias content: body.data
     implicitHeight: body.childrenRect.height
 
@@ -36,10 +37,17 @@ Item {
         }
         Txt {
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, parent.width - 2 * backButton.width)
+            width: Math.min(implicitWidth, parent.width - 2 * Math.max(backButton.width, trailer.width))
             elide: Text.ElideRight
             text: page.title
             font.weight: Font.DemiBold
+        }
+        Loader {
+            id: trailer
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: page.trail
+            active: page.trail !== null
         }
     }
     Item {
