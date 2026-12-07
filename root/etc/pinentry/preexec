@@ -1,0 +1,12 @@
+# Sourced by /usr/bin/pinentry (root/apply.sh installs this). On a screen it would pick
+# pinentry-gnome3, which needs gcr's system prompter; on Mars that name is mars-core's, which
+# answers only gnome-keyring, so gnome3 would fall back to curses and fail with no terminal.
+# A user's own ~/.config/pinentry/preexec runs first, and a pinentry-program in
+# gpg-agent.conf never comes here.
+if [[ -n "$DISPLAY" || "$XDG_SESSION_TYPE" == "wayland" ]]; then
+	for backend in qt gtk; do
+		lddout=$(ldd "/usr/bin/pinentry-$backend" 2>/dev/null) || continue
+		[[ "$lddout" == *'not found'* ]] && continue
+		exec "/usr/bin/pinentry-$backend" "$@"
+	done
+fi

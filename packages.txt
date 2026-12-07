@@ -38,6 +38,10 @@ adwaita-cursors
 # saved passwords for apps (the Secret Service): the login keyring unlocks with the login
 # password (root/etc/pam.d/login), and mars-core draws its prompts
 gnome-keyring
+# GnuPG's passphrase and smartcard PIN window: root/etc/pinentry/preexec picks pinentry-qt
+# (kguiaddons and kwindowsystem are its libraries), since mars-core's keyring prompter answers
+# only gnome-keyring
+pinentry kguiaddons kwindowsystem
 # the sandbox (mars-box, src/mars-shell/core/box): bubblewrap makes the box, and
 # xdg-dbus-proxy filters the session bus a boxed program sees
 bubblewrap xdg-dbus-proxy

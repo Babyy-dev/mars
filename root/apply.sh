@@ -332,6 +332,7 @@ if [ "$mode" = check ]; then
   [ -n "$wallpapers" ] && pending+=("$default_wallpapers (each theme's first wallpaper)")
   changed root/etc/xdg/fastfetch/config.jsonc && pending+=("/etc/xdg/fastfetch/config.jsonc (fastfetch shows the Mars logo)")
   changed root/etc/xdg/xdg-terminals.list && pending+=("/etc/xdg/xdg-terminals.list (Ghostty is the terminal until one is chosen)")
+  changed root/etc/pinentry/preexec && pending+=("/etc/pinentry/preexec (GnuPG asks for passphrases and PINs in pinentry-qt)")
   mimeapps_changed && pending+=("$mimeapps_dest (Files opens folders and archives, mpv video and music, until other apps are chosen)")
   [ -e /run/mars-store/lock ] || pending+=("/run/mars-store (the Store's lock)")
   [ -e /run/ufw.lock ] && [ -e /run/xtables.lock ] || pending+=("/run/ufw.lock, /run/xtables.lock (the firewall's locks, for Settings > Firewall)")
@@ -548,6 +549,10 @@ changed root/etc/xdg/fastfetch/config.jsonc &&
 # The terminal xdg-terminal-exec picks until Settings > Apps writes the user's own list
 changed root/etc/xdg/xdg-terminals.list &&
   install -Dm644 root/etc/xdg/xdg-terminals.list /etc/xdg/xdg-terminals.list
+# GnuPG's pinentry on a screen: qt, then gtk (gnome3 needs gcr's prompter, which mars-core keeps
+# for gnome-keyring)
+changed root/etc/pinentry/preexec &&
+  install -Dm644 root/etc/pinentry/preexec /etc/pinentry/preexec
 mimeapps_changed && mimeapps_wanted | install -Dm644 /dev/stdin $mimeapps_dest
 
 # the Firefox family's startup hook (Zen, Firefox, LibreWolf...); a running browser picks it up
