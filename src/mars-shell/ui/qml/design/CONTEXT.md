@@ -3,7 +3,7 @@
 Numbers here were measured from the original GTK shell unless the note says otherwise.
 Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable, Expand, Parallax), PARTS.md
 (Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts,
-Store, Keypad keys), surfaces/CONTEXT.md (Glass, Popover, Sheet, Lightbox, Detach, AppWindow, Menu,
+Store, Keypad keys, Activity's gauges, split bars and sortable columns), surfaces/CONTEXT.md (Glass, Popover, Sheet, Lightbox, Detach, AppWindow, Menu,
 cards fitting their content).
 
 ## Folders
@@ -27,7 +27,8 @@ never changes how it is used. New parts go in the folder whose first line fits t
 - `calls/`: no pixels; what a control or page asked core, what is out and what came back
   (`HeldPick`, `NewestCall`, `InFlight`, `CoreReplies`): `calls/CONTEXT.md`.
 - `parts/<surface>/`: the parts only one big surface draws (media, chat, call, voice, lock,
-  lens, overview, devices, settings, demo); PARTS.md has their notes. A part a second surface
+  lens, overview, devices, settings, demo); PARTS.md has their notes, `parts/fingerprint/`
+  (Settings, lock, administrator prompt) its own CONTEXT.md. A part a second surface
   starts using moves up to the shared folder it fits.
 
 ## Tokens
@@ -127,7 +128,9 @@ hidden child `culled` (not drawn, no pointer events) and clears that only while 
 child, so a Menu that left one while hidden took the keyboard and never showed. `WindowDialog`
 still moves itself: don't declare one inside a positioner (ScrollBox's and PanelCard's children are).
 `scrimDismisses: false` keeps it open on a scrim press (a question holding a job). A SettingsRow
-naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
+naming a file sets `titleElide: Text.ElideMiddle` so the extension stays. A clickable row whose click opens a Menu
+opens it at `clickedX` (the click's x in the row) under the row, holding the row (`held`); from
+the keys, under the row's middle.
 
 ## Controls
 
@@ -199,7 +202,7 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   change; stopping hands focus back. While recording it holds a `KeyGrab` and accepts every ShortcutOverride.
   QtWayland reports modifiers as they were before the event, so modifier keys' own bits are set by hand; lock and
   level keys never end a combo.
-- SettingsRow: its hover fill rounds at a Group's ends; an inline-edited title keeps at most half the row. Disabled, only its
+- SettingsRow: its hover fill rounds at a Group's ends; an inline-edited title keeps at most half the row, or with `editReplacesTitle` gives its place to the field (a rename). Disabled, only its
   words and value fade (controls fade themselves). Settings pages put rows in a `SettingsGroup`
   (at least `roomyRow` tall, `roomyRowRoom` around the words; details inherit it). Panels stay dense.
   `fitsTrail` grows the row to its trailing control plus `roomyRowRoom` above and below (a row
@@ -208,7 +211,7 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   done)`, the change a `*.set` command takes as it is. `enabled` false is the one "can't switch
   now": the row's words fade and its Switch holds.
 - InlineEdit puts its one inline `Field` in `slot` (a SettingsRow's `editSlot`, or any Item;
-  changing `slot` mid-edit moves it) only while `editing`. `textAlign` 0/0.5/1: left/centre/right;
+  changing `slot` mid-edit moves it; a `row` destroyed mid-edit ends it) only while `editing`. `textAlign` 0/0.5/1: left/centre/right;
   `textSize` matches the words it replaces (Field's own `textSize`, default body).
   `FieldRow` is a form's labelled value in a Group, saved by the page's own button: a
   SettingsRow held in its editing look with the inline Field always there, so a form's field
@@ -314,7 +317,8 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   first (then passes on); arrows and Ctrl+J/K/N/P become `stepped` while something is typed,
   and Tab leaves the field.
 - `EmptyState` is every "nothing here" and "unavailable": `text`, an optional `glyph` or
-  `picture` (a Component, Claude's sleeping mascot), `tone: "danger"` for failures (red text, an
+  `picture` (a Component, Claude's sleeping mascot), an optional `heading` over the text and
+  `actions` (buttons) under it, `tone: "danger"` for failures (red text, an
   alert glyph when none is given). With no glyph or picture it is a short block (padding
   `emptyInline`, the failure's own alert glyph included); with one it is a page-sized state
   (`emptyAbove`).
@@ -383,46 +387,3 @@ Anything that can be on for a while (Do Not Disturb, Stay Awake) is a `TimedPill
 into 1, 2, 4, 8 h and ∞, and while on it shows "Until 4:30 pm" (core keeps the end as wall-clock
 seconds). The choices fold back on Esc, a tap elsewhere in the card, the switch changing, or the
 panel closing.
-
-## Gauges, split bars, sortable columns
-
-Made for Settings > Activity; any page showing levels or a table of rows can opt in.
-- `RingGauge` is a `FillRing` (an `Arc` level with its number inside) and three lines beside it.
-  The ring turns orange above `hotAbove`. Its first value jumps, later ones glide, so nothing
-  fills from zero when a page opens.
-- `LevelHistory`: a caption line (caption left, `readout` right, set by the page) over a
-  `LevelTrace` of `levels` on a fixed 0 to 1 scale, newest at the right edge, `span` samples
-  across the width, so a short history starts part-way. It doesn't glide between samples: a new
-  one shifts it. Hovering gives `hoveredIndex` (-1 off the trace or left of the first sample);
-  the crosshair and dot sit on that sample by plain bindings and fade on `stateMs`. The pointer
-  never repaints the curve: `LevelTrace` works out the sample on its own signal.
-- `LeaderRow`: a `ListRow` 28 px tall naming who leads a measure: label left, a small icon or
-  glyph, the name (elided) and its amount right. No name shows a quiet "—" at the same height.
-  It overhangs its column by its `padX` so the words line up with the column's edges.
-- `NamedValue`: a "sub" name left and its value right in fg, tabular, elided first.
-- `SplitBar`: parts (`name`, `value`, `text`, `look`: strong, medium, light, hatched, plain) laid
-  side by side by share, with a legend that lists every part, also those at 0. Edges glide on
-  `GLIDE` when the values change; a part at 0 keeps its delegate at zero width. `Hatch` is a Canvas drawn at the part's
-  target width and clipped by the gliding part, so it repaints only when the target, size or
-  colours change; it rounds its own ends, so a hatched last part keeps the bar's corners.
-- `ShareBar`: a label, its percent and an accent `LevelBar` gliding on `GLIDE`.
-- `ProgressLine`: the thin accent bar of something still arriving, a `LevelBar` that glides on
-  `GLIDE` and starts where it is when made. `RingButton`: a small tappable `ProgressRing`,
-  gone with the ring at progress -1.
-- `ColumnCells` is a row's right-aligned number columns (fixed `cellWidth`, an optional
-  caption under a number) and an end slot for a switch or button. Rows put it in their `trail`;
-  `SortHeads` uses the same component for its labels, so header and rows line up. A row without
-  a detail chevron (a nested child row) sets `chevronRoom`. `SortHeads` sticks to the top of
-  the Flickable it is given (`within`) by a Translate, over the rows that pass under it; a
-  second press on the sorted column is the caller's to undo. `busy` puts a spinner over the end
-  control (made inert) or, with none, at the row's end.
-- `Grow.feel` is the spring it opens and closes on (default `GLIDE`), the same both ways: two
-  springs under a chevron turning on `FIT` read as two speeds. A close never shows an
-  overshoot, since the height stops at 0. `SettingsRow.growFeel` passes it to the row's detail;
-  Activity rows and groups use `FIT`. `SettingsRow.fadeTrail: false` makes `faded` dim only the
-  lead, words and chevron, so a switch in the trail stays at full strength.
-- `FoldHeader`: a section header that folds what follows it (the caller's `Grow`); its chevron
-  turns on `FIT`. Hover brightens its words and chevron, with no ground: a tinted bar touching
-  the card under it reads as a separate card.
-- `Resorted`: a Translate for a repeated row that glides (`GLIDE`) from its old place when its
-  model index changes. A move caused by a size change above it (a `Grow`) doesn't glide.

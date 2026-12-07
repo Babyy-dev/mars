@@ -127,4 +127,5 @@ action: a single red choice under `item`; `answered(true)` on the choice, `answe
 menu closes, another menu replaces it or it can't open (no window), so a held switch never waits
 on a question nobody sees. `popupWithAnswer` takes the answer in, after the one it replaces is
 settled. `confirm(item, verb, heading, fn)` is that with `fn` run
-on yes. A row with a `held` property stays highlighted while it is open.
+on yes. A row with a `held` property stays highlighted while it is open; the menu remembers the
+row it marked, so popping it up for another row while open lets the first one go.

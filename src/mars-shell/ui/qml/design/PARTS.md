@@ -89,7 +89,9 @@ caption never moves the row.
 
 ## The lock screen (LockFace, GlassClock, LockField, Lift)
 
-- One scene for lock surfaces and the veils around them (`qml/lock/CONTEXT.md`). `cover` (0
+- One scene for lock surfaces and the veils around them (`qml/lock/CONTEXT.md`). LockFace
+  carries the fingerprint mark (`FingerprintMark`, parts/fingerprint/CONTEXT.md) in the field's
+  place, sized `lockMark` of the face's height as the dots are. `cover` (0
   desktop, 1 locked; `COVER`) drives all of it, so a finger holds it anywhere: backdrop opaque
   from 0.6, 4% zoom, the clock flying home from a Txt copy of the bar's time (`barTime`, out by
   5%, then the glass in: never two fonts at once). Date, Claude line, field, music are `Extra`s
@@ -342,3 +344,46 @@ qml/settings/CONTEXT.md; the arrangement's `ScreenStage`/`ScreenTile`: qml/setti
 - `TouchSwipe` (drag/) is a stroke that acts once, not a thing that follows the finger: a
   touchscreen stroke `reach` px sideways emits `swiped(direction)`; drifting `drift` px up or down
   first ends it. Mouse and touchpad never trigger it.
+
+## Gauges, split bars, sortable columns
+
+Made for Settings > Activity; any page showing levels or a table of rows can opt in.
+- `RingGauge` is a `FillRing` (an `Arc` level with its number inside) and three lines beside it.
+  The ring turns orange above `hotAbove`. Its first value jumps, later ones glide, so nothing
+  fills from zero when a page opens.
+- `LevelHistory`: a caption line (caption left, `readout` right, set by the page) over a
+  `LevelTrace` of `levels` on a fixed 0 to 1 scale, newest at the right edge, `span` samples
+  across the width, so a short history starts part-way. It doesn't glide between samples: a new
+  one shifts it. Hovering gives `hoveredIndex` (-1 off the trace or left of the first sample);
+  the crosshair and dot sit on that sample by plain bindings and fade on `stateMs`. The pointer
+  never repaints the curve: `LevelTrace` works out the sample on its own signal.
+- `LeaderRow`: a `ListRow` 28 px tall naming who leads a measure: label left, a small icon or
+  glyph, the name (elided) and its amount right. No name shows a quiet "—" at the same height.
+  It overhangs its column by its `padX` so the words line up with the column's edges.
+- `NamedValue`: a "sub" name left and its value right in fg, tabular, elided first.
+- `SplitBar`: parts (`name`, `value`, `text`, `look`: strong, medium, light, hatched, plain) laid
+  side by side by share, with a legend that lists every part, also those at 0. Edges glide on
+  `GLIDE` when the values change; a part at 0 keeps its delegate at zero width. `Hatch` is a Canvas drawn at the part's
+  target width and clipped by the gliding part, so it repaints only when the target, size or
+  colours change; it rounds its own ends, so a hatched last part keeps the bar's corners.
+- `ShareBar`: a label, its percent and an accent `LevelBar` gliding on `GLIDE`.
+- `ProgressLine`: the thin accent bar of something still arriving, a `LevelBar` that glides on
+  `GLIDE` and starts where it is when made. `RingButton`: a small tappable `ProgressRing`,
+  gone with the ring at progress -1.
+- `ColumnCells` is a row's right-aligned number columns (fixed `cellWidth`, an optional
+  caption under a number) and an end slot for a switch or button. Rows put it in their `trail`;
+  `SortHeads` uses the same component for its labels, so header and rows line up. A row without
+  a detail chevron (a nested child row) sets `chevronRoom`. `SortHeads` sticks to the top of
+  the Flickable it is given (`within`) by a Translate, over the rows that pass under it; a
+  second press on the sorted column is the caller's to undo. `busy` puts a spinner over the end
+  control (made inert) or, with none, at the row's end.
+- `Grow.feel` is the spring it opens and closes on (default `GLIDE`), the same both ways: two
+  springs under a chevron turning on `FIT` read as two speeds. A close never shows an
+  overshoot, since the height stops at 0. `SettingsRow.growFeel` passes it to the row's detail;
+  Activity rows and groups use `FIT`. `SettingsRow.fadeTrail: false` makes `faded` dim only the
+  lead, words and chevron, so a switch in the trail stays at full strength.
+- `FoldHeader`: a section header that folds what follows it (the caller's `Grow`); its chevron
+  turns on `FIT`. Hover brightens its words and chevron, with no ground: a tinted bar touching
+  the card under it reads as a separate card.
+- `Resorted`: a Translate for a repeated row that glides (`GLIDE`) from its old place when its
+  model index changes. A move caused by a size change above it (a `Grow`) doesn't glide.

@@ -10,6 +10,7 @@ Item {
     property bool open: false
     property bool leaving: false
     property Item held: null
+    property Item _marked: null
     property var whenAnswered: null
     property Item returnTo: null
     property Component overChoices: null
@@ -82,6 +83,9 @@ Item {
         limit.stop()
         leaving = false
         open = true
+        if (_marked && _marked !== held)
+            _marked.held = false
+        _marked = held
         if (held) held.held = true
         card.forceActiveFocus()
         scaling.jump(from)
@@ -106,6 +110,8 @@ Item {
         open = false
         leaving = false
         if (held) held.held = false
+        if (_marked) _marked.held = false
+        _marked = null
         held = null
         if (hadKeys && returnTo)
             returnTo.forceActiveFocus()

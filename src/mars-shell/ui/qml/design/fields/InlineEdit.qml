@@ -89,6 +89,8 @@ QtObject {
         done()
     }
 
+    onRowChanged: if (!row) cancel()
+
     property Field _field: Field {
         id: inlineField
         kind: "inline"

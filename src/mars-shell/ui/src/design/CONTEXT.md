@@ -98,6 +98,23 @@ Painted items and the singletons QML styles itself with.
   text has no tables and keeps the culling. A 256 KB README drawn whole costs about 55 MB more
   than culled, only while it is shown.
 
+## FingerprintPrint
+
+The fingerprint drawing of Settings > Fingerprint, the lock and the administrator prompt
+(qml/design/parts/fingerprint). Its ridges are rings of an oval cut into pieces by uneven gaps (a
+fixed-seed generator, so every run draws the same print) and clipped to the finger's outline, in a
+100 x 128 unit box fitted into the item. Each piece has an order, its distance from the centre
+bent into uneven lobes, so `lit` (0 to 1) lights pieces from the centre outward in patches: piece
+i's accent alpha is `lit * count - i`, clamped. Twelve rings give the full drawing's 45 pieces
+(the adding view and the invite); a smaller item gets fewer rings (one per 2.6 px at least, never under three) with
+wider gaps and a line of at least 1.3 px. Below a fifth of the unit box (the 18 px row mark) the
+print has its own small look: rings from the third place out, one per 2.4 px, the inner ones
+whole and the rest cut once, and a 1.2 px line rounded to whole device pixels, so it reads as
+a print instead of a few broken arcs. Pieces are made once per ring count and look and shared by every item (made on the GUI
+thread, only read in `paint`), never per frame; a paint happens
+only when `lit`, `ink`, `accent` or the size change. A transparent `ink` draws only the lit
+pieces, so a lit layer can fade over a dim one by opacity.
+
 ## CoffeeCup
 
 The Stay Awake cup. It is drawn on the icon font's

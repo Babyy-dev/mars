@@ -713,6 +713,34 @@ QtObject {
     readonly property real lockFailureTop: 0.7
     readonly property real lockFailureShare: 0.0169
     readonly property real lockRiseShare: 0.0124
+    readonly property real lockMark: 0.0319
+
+    readonly property string glyphFingerprint: "\u{F0237}"
+    readonly property int printEnrol: 164
+    readonly property int printInvite: 104
+    readonly property int printRowMark: 18
+    readonly property int sheetMark: 44
+    readonly property real printInRing: 0.66
+    readonly property real ridgeAlpha: 0.2
+    readonly property real printRingLine: 0.022
+    readonly property real printCheckShare: 0.46
+    readonly property real printGone: 0.84
+    readonly property real printCheckFrom: 0.6
+    readonly property real printKick: 1.9
+    readonly property real ringSegmentFrom: 0.6
+    readonly property real ringGapMost: 9
+    readonly property real ringGapsShare: 140
+    readonly property real ringEdgeShare: 0.6
+    readonly property real printStepShare: 0.13
+    readonly property real markFrom: 0.9
+    readonly property real markReadingScale: 0.88
+    readonly property real markPopRoom: 1.1
+    readonly property real markRestAlpha: glyphAlpha
+    readonly property int stageAbove: emptyAbove
+    readonly property int stageTextAbove: 28
+    readonly property int stageActionsAbove: 22
+    readonly property int stageTextWidth: 400
+    readonly property int fingerprintNameMost: 40
 
     readonly property int settingsWidth: 1180
     readonly property int pickListHeight: 320

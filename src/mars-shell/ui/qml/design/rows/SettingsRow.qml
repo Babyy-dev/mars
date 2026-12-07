@@ -54,7 +54,9 @@ Item {
     property point growFeel: Feels.glide
     property bool editing: false
     property bool editAligned: false
+    property bool editReplacesTitle: false
     property bool fitsTrail: false
+    property real clickedX
     readonly property Item flashArea: ground
     readonly property Item editSlot: slot
     signal clicked()
@@ -89,6 +91,7 @@ Item {
     readonly property real groupCorner: groupHost && groupHost.radius !== undefined ? groupHost.radius : 0
     readonly property bool hasMark: mark.a > 0
     readonly property bool emojiLead: leadClass === "flag" && lead.codePointAt(0) >= 0x1F1E6 && lead.codePointAt(0) <= 0x1F1FF
+    readonly property bool titleGivenUp: editing && editReplacesTitle
     readonly property int sep: first && !nested ? 0 : 1
     readonly property bool roomy: {
         for (let above = parent; above; above = above.parent) {
@@ -204,10 +207,10 @@ Item {
 
     Column {
         id: texts
-        opacity: row.wordsOpacity * row.partsOpacity
+        opacity: row.titleGivenUp ? 0 : row.wordsOpacity * row.partsOpacity
         x: leadBox.visible ? leadBox.x + row.leadWidth + Tokens.pad : row.nested ? Tokens.textIndent : Tokens.pad
         readonly property real editLabelMost: (tail.x - x) / 2
-        width: !row.editing ? tail.x - x : row.editAligned ? editLabelMost : Math.min(Math.ceil(titleMetrics.advanceWidth), editLabelMost)
+        width: !row.editing || row.editReplacesTitle ? tail.x - x : row.editAligned ? editLabelMost : Math.min(Math.ceil(titleMetrics.advanceWidth), editLabelMost)
         TextMetrics { id: titleMetrics; font: titleText.font; text: row.title }
         y: row.sep + (row.bodyHeight - height) / 2 + row.evenRowNudge
         Item {
@@ -268,7 +271,7 @@ Item {
     Item {
         id: slot
         visible: row.editing
-        x: texts.x + texts.width + Tokens.markGap
+        x: row.editReplacesTitle ? texts.x : texts.x + texts.width + Tokens.markGap
         y: row.sep
         width: tail.x - x
         height: row.bodyHeight
@@ -415,7 +418,13 @@ Item {
         enabled: row.clickable || row.pickable
         hoverEnabled: true
         cursorShape: enabled ? Qt.PointingHandCursor : undefined
-        onClicked: row.pickable ? row.openOptions() : row.clicked()
+        onClicked: click => {
+            row.clickedX = click.x
+            if (row.pickable)
+                row.openOptions()
+            else
+                row.clicked()
+        }
         z: -1
     }
 }
