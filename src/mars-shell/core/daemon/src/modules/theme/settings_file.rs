@@ -77,6 +77,8 @@ pub(in crate::modules) const PROMPT: &str = "prompt";
 pub(in crate::modules) const CORNERS: &str = "corners";
 pub(in crate::modules) const BAR: &str = "bar";
 pub(in crate::modules) const BAR_BACKGROUND: &str = "background";
+pub(in crate::modules) const BAR_SHAPE: &str = "shape";
+pub(in crate::modules) const BAR_SOLID: &str = "solid";
 pub(in crate::modules) const BAR_NUMBERING: &str = "numbering";
 pub(in crate::modules) const BAR_ZERO_ICON: &str = "zero_icon";
 pub(in crate::modules) const BAR_WORKSPACES: &str = "workspaces";
@@ -332,6 +334,8 @@ pub(in crate::modules) struct PointerSetting {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::modules) struct BarSetting {
     pub background: Option<String>,
+    pub shape: Option<String>,
+    pub solid: Option<bool>,
     pub numbering: Option<String>,
     pub zero_icon: Option<String>,
     pub workspaces: Option<String>,
@@ -628,6 +632,8 @@ fn battery_in(table: Option<&Table>) -> BatterySetting {
 fn bar_in(table: Option<&Table>) -> BarSetting {
     BarSetting {
         background: text_in(table, BAR_BACKGROUND),
+        shape: text_in(table, BAR_SHAPE),
+        solid: flag_in(table, BAR_SOLID),
         numbering: text_in(table, BAR_NUMBERING),
         zero_icon: text_in(table, BAR_ZERO_ICON),
         workspaces: text_in(table, BAR_WORKSPACES),

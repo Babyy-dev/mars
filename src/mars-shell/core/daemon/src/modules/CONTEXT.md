@@ -443,10 +443,10 @@ Settings > Keyboard & Mouse: settings.toml `[input]`, applied by running its hyp
 
 ## bar (bar/, its own CONTEXT.md, INTERFACE 3.1y)
 
-Settings > Bar: the bar's background, where workspace numbers start, workspace 0's icon, where
+Settings > Bar: the bar's shape and whether it is solid, where workspace numbers start, workspace 0's icon, where
 the workspace strip and the Mars logo sit, and the order of the other items (core derives the
 bar's places from them).
-A named choice in a settings table (the background, the numbering, the
+A named choice in a settings table (the bar's shape, the numbering, the
 windows module's spacing and carry) is a `theme/choice.rs` `Choice`: a name the file doesn't
 list reads as the default, and only a listed name is written.
 

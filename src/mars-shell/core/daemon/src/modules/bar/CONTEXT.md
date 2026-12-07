@@ -1,7 +1,7 @@
 # bar: how the bar looks, numbers its workspaces and places its items
 
 Only the ui draws the bar, so core keeps the choices in settings.toml (`[bar]`) and publishes
-them. The background and the numbering are `Choice`s (modules/CONTEXT.md). The icons are
+them. The shape and the numbering are `Choice`s (modules/CONTEXT.md); `solid` is a bool. The icons are
 `zero_icon.rs`'s list (key, name, glyph; the first is the default), published whole in the
 topic so Settings draws its picker from it instead of a copy in QML; settings.toml keeps the
 key, never the glyph, so a glyph can be redrawn without touching anyone's file. The icon is
@@ -22,6 +22,17 @@ in `hypr`: that module reads Hyprland, this one keeps saved choices (as `windows
   Left out: what the bar already means (bell, mail, plug, lock, key, gear, clock, camera,
   globe, shield), logos, and Octicons that changed drawing or place in 3.0 (paintcan became
   paintbrush at U+F48F; device-desktop moved).
+
+## Shape and solidity (`shape.rs`)
+
+`[bar] shape` is "full", "floating" or "islands" (default "full"); `solid` is a bool (default
+true: today's opaque bar). `Look::in_effect` is the one place the old `background` is read: only
+while neither new key is saved, opaque is full + solid, glass is full + not solid, islands is
+islands + not solid (anything else, opaque). Once either new key is saved the old one is ignored
+and a missing new key takes its default. `bar.set {shape}` / `{solid: bool}` saves BOTH keys
+(the one not asked keeps its value in effect) and writes `background` as absent, so the first
+change moves the file to the new keys without turning a glass bar solid. The topic
+publishes `shape` and `solid`, never `background`.
 
 ## Places (`places.rs`)
 

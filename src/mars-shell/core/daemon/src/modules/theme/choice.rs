@@ -21,9 +21,11 @@ impl Choice {
     }
 
     #[must_use]
-    pub(in crate::modules) fn in_effect<'saved>(&self, saved: Option<&'saved str>) -> &'saved str {
-        saved
-            .filter(|name| self.names.contains(name))
+    pub(in crate::modules) fn in_effect(&self, saved: Option<&str>) -> &'static str {
+        self.names
+            .iter()
+            .copied()
+            .find(|name| Some(*name) == saved)
             .unwrap_or(self.default)
     }
 }

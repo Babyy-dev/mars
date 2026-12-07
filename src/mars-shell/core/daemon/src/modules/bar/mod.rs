@@ -1,6 +1,7 @@
 mod item_runs;
 mod numbering;
 mod places;
+mod shape;
 mod zero_icon;
 
 use std::time::Duration;
@@ -13,8 +14,8 @@ use crate::module::{BoxFuture, Ctx, Module};
 use crate::modules::hypr::socket;
 use crate::modules::theme::choice::Choice;
 use crate::modules::theme::settings_file::{
-    BAR, BAR_BACKGROUND, BAR_END, BAR_LOGO, BAR_NUMBERING, BAR_START, BAR_WORKSPACES,
-    BAR_ZERO_ICON, BarSetting, Entry,
+    BAR, BAR_END, BAR_LOGO, BAR_NUMBERING, BAR_SOLID, BAR_START, BAR_WORKSPACES, BAR_ZERO_ICON,
+    BarSetting, Entry,
 };
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 
@@ -22,20 +23,16 @@ use item_runs::{ITEMS, ItemRuns};
 pub(in crate::modules) use numbering::Numbering;
 use numbering::{FROM_ONE, FROM_ZERO};
 use places::{End, LOGO_ENDS, Place, Places, WORKSPACES_PLACES};
+use shape::{Look, SHAPES};
 use zero_icon::ZeroIcon;
 
 pub(in crate::modules) const TOPIC: &str = "bar";
-const BACKGROUNDS: Choice = Choice {
-    key: BAR_BACKGROUND,
-    names: &["opaque", "glass", "islands"],
-    default: "opaque",
-};
 const NUMBERINGS: Choice = Choice {
     key: BAR_NUMBERING,
     names: &[FROM_ZERO, FROM_ONE],
     default: FROM_ZERO,
 };
-const CHOICES: [Choice; 4] = [BACKGROUNDS, NUMBERINGS, WORKSPACES_PLACES, LOGO_ENDS];
+const CHOICES: [Choice; 3] = [NUMBERINGS, WORKSPACES_PLACES, LOGO_ENDS];
 const PLACE_KEYS: [&str; 4] = [BAR_WORKSPACES, BAR_LOGO, BAR_START, BAR_END];
 const BIND_WORKSPACE_KEYS: &str = "mars_bind_workspace_keys()";
 const EVAL_TIMEOUT: Duration = Duration::from_secs(1);
@@ -82,8 +79,10 @@ fn shown(chosen: &BarSetting) -> Value {
     let logo = chosen.logo.as_deref();
     let items = ItemRuns::in_effect(&chosen.start, &chosen.end);
     let (place, end) = (Place::of_workspaces(workspaces), End::of_logo(logo));
+    let look = Look::in_effect(chosen);
     json!({
-        "background": BACKGROUNDS.in_effect(chosen.background.as_deref()),
+        "shape": look.shape,
+        "solid": look.solid,
         "numbering": NUMBERINGS.in_effect(chosen.numbering.as_deref()),
         "zero_icon": ZeroIcon::in_effect(chosen.zero_icon.as_deref()).key,
         "zero_icons": ZeroIcon::listed(),
@@ -96,7 +95,13 @@ fn shown(chosen: &BarSetting) -> Value {
 }
 
 async fn set(ctx: &Ctx, files: &SettingsFiles, cmd: Cmd) {
-    let saved = match ctx.acting().and_then(|()| entries(&cmd.args)) {
+    let asked = match ctx.acting() {
+        Ok(()) => look_in_effect(files)
+            .await
+            .and_then(|current| entries(&cmd.args, &current)),
+        Err(error) => Err(error),
+    };
+    let saved = match asked {
         Ok(entries) => published(ctx, files, entries).await,
         Err(error) => Err(error),
     };
@@ -117,8 +122,16 @@ async fn reset_places(ctx: &Ctx, files: &SettingsFiles, cmd: Cmd) {
     cmd.reply.send(done.map(|()| json!({})));
 }
 
-fn entries(args: &Value) -> Result<Vec<(&'static str, Entry)>, CmdError> {
-    let mut entries = Vec::new();
+async fn look_in_effect(files: &SettingsFiles) -> Result<Look, CmdError> {
+    let files = files.clone();
+    let chosen = tokio::task::spawn_blocking(move || files.in_effect_or_default().bar)
+        .await
+        .map_err(|error| CmdError::new("internal", error.to_string()))?;
+    Ok(Look::in_effect(&chosen))
+}
+
+fn entries(args: &Value, current: &Look) -> Result<Vec<(&'static str, Entry)>, CmdError> {
+    let mut entries = shape::entries(args, current)?;
     for choice in &CHOICES {
         if let Some(asked) = args.get(choice.key) {
             entries.push((choice.key, choice.entry(asked)?));
@@ -131,7 +144,8 @@ fn entries(args: &Value) -> Result<Vec<(&'static str, Entry)>, CmdError> {
         entries.extend(ItemRuns::entries(asked)?);
     }
     if entries.is_empty() {
-        let mut keys: Vec<&str> = CHOICES.iter().map(|choice| choice.key).collect();
+        let mut keys = vec![SHAPES.key, BAR_SOLID];
+        keys.extend(CHOICES.iter().map(|choice| choice.key));
         keys.extend([BAR_ZERO_ICON, ITEMS]);
         return Err(CmdError::bad_request(format!("any of {}", keys.join(", "))));
     }
@@ -167,9 +181,18 @@ async fn workspace_keys_bound() -> Result<(), CmdError> {
 mod tests {
     use super::*;
 
+    const SOLID_FULL_BAR: Look = Look {
+        shape: "full",
+        solid: true,
+    };
+
     #[test]
     fn a_change_names_any_of_the_bar_choices() {
-        let asked = entries(&json!({"numbering": "from_one", "zero_icon": "rocket"})).unwrap();
+        let asked = entries(
+            &json!({"numbering": "from_one", "zero_icon": "rocket"}),
+            &SOLID_FULL_BAR,
+        )
+        .unwrap();
         assert_eq!(
             asked,
             [
@@ -177,7 +200,11 @@ mod tests {
                 (BAR_ZERO_ICON, Entry::Text("rocket".into()))
             ]
         );
-        let asked = entries(&json!({"logo": "right", "workspaces": "left"})).unwrap();
+        let asked = entries(
+            &json!({"logo": "right", "workspaces": "left"}),
+            &SOLID_FULL_BAR,
+        )
+        .unwrap();
         assert_eq!(
             asked,
             [
@@ -190,21 +217,28 @@ mod tests {
             json!({"numbering": "from_two"}),
             json!({"numbering": 1}),
             json!({"zero_icon": "comet"}),
-            json!({"background": "glass", "zero_icon": "comet"}),
+            json!({"shape": "floating", "zero_icon": "comet"}),
             json!({"workspaces": "top"}),
             json!({"logo": "middle"}),
             json!({"workspaces": "left", "logo": "top"}),
             json!({"items": {"start": [], "end": []}}),
-            json!({"background": "glass", "items": {"start": ["claude"]}}),
+            json!({"shape": "floating", "items": {"start": ["claude"]}}),
         ] {
-            assert_eq!(entries(&wrong).unwrap_err().code, "bad_request", "{wrong}");
+            assert_eq!(
+                entries(&wrong, &SOLID_FULL_BAR).unwrap_err().code,
+                "bad_request",
+                "{wrong}"
+            );
         }
     }
 
     #[test]
     fn an_order_is_saved_as_both_runs_beside_the_other_choices() {
         let every = ItemRuns::default().together();
-        let asked = entries(&json!({"logo": "right", "items": {"start": [], "end": every}}));
+        let asked = entries(
+            &json!({"logo": "right", "items": {"start": [], "end": every}}),
+            &SOLID_FULL_BAR,
+        );
         let keys: Vec<&str> = asked.unwrap().into_iter().map(|(key, _)| key).collect();
         assert_eq!(keys, [BAR_LOGO, BAR_START, BAR_END]);
     }
@@ -214,11 +248,17 @@ mod tests {
         let state = shown(&BarSetting::default());
         assert_eq!(
             (
-                &state["background"],
+                &state["shape"],
+                &state["solid"],
                 &state["numbering"],
                 &state["zero_icon"]
             ),
-            (&json!("opaque"), &json!("from_zero"), &json!("book"))
+            (
+                &json!("full"),
+                &json!(true),
+                &json!("from_zero"),
+                &json!("book")
+            )
         );
         assert_eq!(
             (&state["workspaces"], &state["logo"]),

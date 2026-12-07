@@ -48,68 +48,124 @@ fn save_in(config_home: &Path, settings: &str) {
 }
 
 #[test]
-fn the_background_is_opaque_until_one_is_saved_and_is_read_back_at_start() {
+fn the_bar_is_a_solid_full_bar_until_one_is_saved_and_is_read_back_at_start() {
     let home = config_home("saved");
     let mut core = core_in(&home);
-    assert_eq!(snap(&core.socket(), "bar")["background"], "opaque");
+    let state = snap(&core.socket(), "bar");
+    assert_eq!(
+        (&state["shape"], &state["solid"]),
+        (&json!("full"), &json!(true))
+    );
 
     let mut ui = core.client(Role::Ui);
-    ui.call("bar.set", json!({"background": "glass"}))
+    ui.call("bar.set", json!({"shape": "floating", "solid": false}))
         .unwrap()
         .unwrap();
-    assert_eq!(snap(&core.socket(), "bar")["background"], "glass");
+    let state = snap(&core.socket(), "bar");
+    assert_eq!(
+        (&state["shape"], &state["solid"]),
+        (&json!("floating"), &json!(false))
+    );
     let saved = saved_in(&home);
-    assert!(saved.contains("[bar]\nbackground = \"glass\"\n"), "{saved}");
+    assert!(
+        saved.contains("[bar]\nshape = \"floating\"\nsolid = false\n"),
+        "{saved}"
+    );
 
     core.restart();
-    assert_eq!(snap(&core.socket(), "bar")["background"], "glass");
+    let state = snap(&core.socket(), "bar");
+    assert_eq!(
+        (&state["shape"], &state["solid"]),
+        (&json!("floating"), &json!(false))
+    );
     common::remove_dir_if_present(&home);
 }
 
 #[test]
-fn only_a_named_background_is_taken() {
+fn only_a_named_shape_and_a_boolean_solid_are_taken() {
     let home = config_home("refused");
     let core = core_in(&home);
     let mut ui = core.client(Role::Ui);
     for wrong in [
         json!({}),
-        json!({"background": "frosted"}),
-        json!({"background": true}),
+        json!({"shape": "round"}),
+        json!({"shape": true}),
+        json!({"solid": "yes"}),
+        json!({"solid": 1}),
+        json!({"background": "glass"}),
     ] {
         let refused = ui.call("bar.set", wrong.clone()).unwrap().unwrap_err();
         assert_eq!(refused.code, "bad_request", "{wrong}");
     }
-    assert_eq!(snap(&core.socket(), "bar")["background"], "opaque");
+    let state = snap(&core.socket(), "bar");
+    assert_eq!(
+        (&state["shape"], &state["solid"]),
+        (&json!("full"), &json!(true))
+    );
     assert_eq!(saved_in(&home), "");
     common::remove_dir_if_present(&home);
 }
 
 #[test]
-fn a_saved_background_the_shell_does_not_know_is_shown_as_opaque() {
-    let home = config_home("unknown");
-    save_in(&home, "[bar]\nbackground = \"frosted\"\n");
+fn a_saved_legacy_background_is_read_as_a_shape_and_solidity() {
+    for (background, shape, solid) in [
+        ("opaque", "full", true),
+        ("glass", "full", false),
+        ("islands", "islands", false),
+        ("frosted", "full", true),
+    ] {
+        let home = config_home(&format!("legacy-{background}"));
+        save_in(&home, &format!("[bar]\nbackground = \"{background}\"\n"));
+        let core = core_in(&home);
+        let state = snap(&core.socket(), "bar");
+        assert_eq!(
+            (&state["shape"], &state["solid"]),
+            (&json!(shape), &json!(solid)),
+            "{background}"
+        );
+        assert!(state.get("background").is_none());
+        common::remove_dir_if_present(&home);
+    }
+}
+
+#[test]
+fn a_saved_shape_wins_over_a_legacy_background() {
+    let home = config_home("new-wins");
+    save_in(
+        &home,
+        "[bar]\nbackground = \"glass\"\nshape = \"floating\"\n",
+    );
     let core = core_in(&home);
-    assert_eq!(snap(&core.socket(), "bar")["background"], "opaque");
+    let state = snap(&core.socket(), "bar");
+    assert_eq!(
+        (&state["shape"], &state["solid"]),
+        (&json!("floating"), &json!(true))
+    );
     common::remove_dir_if_present(&home);
 }
 
 #[test]
-fn saving_a_background_keeps_the_other_settings() {
+fn saving_a_shape_or_solidity_drops_the_legacy_background_and_keeps_the_other_settings() {
     let home = config_home("kept");
-    save_in(&home, "[windows]\nspacing = \"roomy\"\n");
+    save_in(
+        &home,
+        "[windows]\nspacing = \"roomy\"\n\n[bar]\nbackground = \"glass\"\nnumbering = \"from_one\"\n",
+    );
     let core = core_in(&home);
     let mut ui = core.client(Role::Ui);
-    ui.call("bar.set", json!({"background": "islands"}))
-        .unwrap()
-        .unwrap();
+    ui.call("bar.set", json!({"solid": true})).unwrap().unwrap();
     let saved = saved_in(&home);
     assert!(
         saved.contains("[windows]\nspacing = \"roomy\"\n"),
         "{saved}"
     );
-    assert!(
-        saved.contains("[bar]\nbackground = \"islands\"\n"),
-        "{saved}"
+    assert!(saved.contains("solid = true"), "{saved}");
+    assert!(saved.contains("numbering = \"from_one\""), "{saved}");
+    assert!(!saved.contains("background"), "{saved}");
+    let state = snap(&core.socket(), "bar");
+    assert_eq!(
+        (&state["shape"], &state["solid"]),
+        (&json!("full"), &json!(true))
     );
     common::remove_dir_if_present(&home);
 }
@@ -405,7 +461,7 @@ fn an_order_that_loses_or_repeats_an_item_is_refused_and_nothing_changes() {
         json!({"items": {"end": EVERY_ITEM}}),
         json!({"items": {"start": [1], "end": EVERY_ITEM}}),
         json!({"items": EVERY_ITEM}),
-        json!({"background": "glass", "items": {"start": [], "end": []}}),
+        json!({"shape": "floating", "items": {"start": [], "end": []}}),
     ] {
         let refused = ui.call("bar.set", wrong.clone()).unwrap().unwrap_err();
         assert_eq!(refused.code, "bad_request", "{wrong}");
@@ -415,7 +471,7 @@ fn an_order_that_loses_or_repeats_an_item_is_refused_and_nothing_changes() {
         state["items"],
         json!({"start": EVERY_ITEM[..3], "end": EVERY_ITEM[3..]})
     );
-    assert_eq!(state["background"], "opaque");
+    assert_eq!(state["shape"], "full");
     assert_eq!(saved_in(&home), "");
     common::remove_dir_if_present(&home);
 }
@@ -439,14 +495,14 @@ fn a_hand_edited_order_still_shows_every_item_once() {
 }
 
 #[test]
-fn resetting_the_places_brings_back_the_default_places_and_keeps_the_background() {
+fn resetting_the_places_brings_back_the_default_places_and_keeps_the_shape() {
     let home = config_home("reset");
     let core = core_in(&home);
     let mut ui = core.client(Role::Ui);
     let default_places = snap(&core.socket(), "bar")["places"].clone();
     ui.call(
         "bar.set",
-        json!({"background": "islands", "workspaces": "left", "logo": "right",
+        json!({"shape": "islands", "workspaces": "left", "logo": "right",
                "items": {"start": [], "end": EVERY_ITEM}}),
     )
     .unwrap()
@@ -460,12 +516,9 @@ fn resetting_the_places_brings_back_the_default_places_and_keeps_the_background(
         (&json!("middle"), &json!("left"), &json!(false))
     );
     assert_eq!(state["places"], default_places);
-    assert_eq!(state["background"], "islands");
+    assert_eq!(state["shape"], "islands");
     let saved = saved_in(&home);
-    assert!(
-        saved.contains("[bar]\nbackground = \"islands\"\n"),
-        "{saved}"
-    );
+    assert!(saved.contains("[bar]\nshape = \"islands\"\n"), "{saved}");
     for gone in ["workspaces", "logo", "start", "end"] {
         assert!(!saved.contains(&format!("{gone} =")), "{saved}");
     }

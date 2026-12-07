@@ -2649,14 +2649,15 @@ placeholder. Nothing runs while the list is empty.
   read by envs.lua at login). pointer/CONTEXT.md has the files and the rules.
 
 ### 3.1y `bar`
-- How the shell's bar looks and what sits where, kept in settings.toml's `[bar]`: `background`
-  ("opaque", "glass" or "islands"; absent or anything else is "opaque"), `numbering`
+- How the shell's bar looks and what sits where, kept in settings.toml's `[bar]`: `shape`
+  ("full", "floating" or "islands"; absent or anything else is "full"), `solid` (a bool; absent is
+  true: the bar is opaque, not glass), `numbering`
   ("from_zero" or "from_one"; absent or anything else is "from_zero"), `zero_icon` (a key of
   `zero_icons`; absent or unlisted is "book"), `workspaces` (the place of the workspace strip:
   "left", "middle" or "right"; absent or anything else is "middle"), `logo` (the end the Mars
   logo sits at: "left" or "right"; absent or anything else is "left"), and `start` and `end`
   (lists of item ids: the items before and after the workspace strip, in order).
-- State `bar {background: s, numbering: s, zero_icon: s, zero_icons: [{key, name, glyph}],
+- State `bar {shape: s, solid: b, numbering: s, zero_icon: s, zero_icons: [{key, name, glyph}],
   workspaces: s, logo: s, items: {start: [id], end: [id]}, moved: b, places: {left: [[id]],
   middle: [[id]], right: [[id]]}}`: the choices in effect, and every icon workspace 0 may show,
   in the order to offer them (the first is the default). From 0, workspace 1 is labelled with
@@ -2677,9 +2678,10 @@ placeholder. Nothing runs while the list is empty.
   right: [["recording", …, "power"]]}`. With the workspaces in the middle `start` is drawn left of
   them and `end` right; at a side both runs are one group, `start` first. The rules are in
   `modules/bar/CONTEXT.md`.
-- Command `bar.set {background?: s, numbering?: s, zero_icon?: s, workspaces?: s, logo?: s,
+- Command `bar.set {shape?: s, solid?: b, numbering?: s, zero_icon?: s, workspaces?: s, logo?: s,
   items?: {start: [id], end: [id]}}` (at least one) → `{}` once settings.toml has them and the
-  state shows them. A name not listed → `bad_request`, nothing written. `items` needs both lists,
+  state shows them. A name not listed, or a `solid` that is not a JSON bool → `bad_request`, nothing written. A
+  `shape` or `solid` also removes the legacy `background` key. `items` needs both lists,
   which together hold every item id exactly once ("notifications" and "workspaces" are not
   items); either may be empty. A missing, unknown or repeated id, or a missing list, is
   `bad_request`, nothing written. A `numbering` then runs `eval mars_bind_workspace_keys()` so
@@ -2687,7 +2689,7 @@ placeholder. Nothing runs while the list is empty.
   with the choice already saved. Acting.
   An `items` that is the default order removes `start` and `end` instead of writing them.
 - Command `bar.reset_places {}` → `{}`: removes `workspaces`, `logo`, `start` and `end` from
-  `[bar]`, so the places are the defaults again; the background, numbering and icon stay.
+  `[bar]`, so the places are the defaults again; the shape, solidity, numbering and icon stay.
   Acting.
 
 ### 3.10 `display`
