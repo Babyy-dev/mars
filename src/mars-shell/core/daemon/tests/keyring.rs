@@ -31,6 +31,11 @@ const LOGIN_PATH: &str = "/org/freedesktop/secrets/collection/login";
 const DEFAULT_ALIAS_PATH: &str = "/org/freedesktop/secrets/aliases/default";
 const RIGHT_PASSWORD: &str = "right";
 const PROMPT_POLL: Duration = Duration::from_millis(20);
+const SYSTEM_PROMPTER: &str = "org.gnome.keyring.SystemPrompter";
+const PROMPTER_PATH: &str = "/org/gnome/keyring/Prompter";
+const PROMPTER: &str = "org.gnome.keyring.internal.Prompter";
+const STRANGER_CALLBACK: &str = "/org/example/Callback";
+const REFUSED_WITHIN: Duration = Duration::from_secs(2);
 
 struct World {
     runtime: Runtime,
@@ -240,5 +245,40 @@ fn cancel_leaves_the_keyring_locked_and_an_alias_names_its_keyring() {
     let dismissed = world.runtime.block_on(unlocking).unwrap();
     assert!(dismissed);
     assert_eq!(world.locked(), Some(true));
+    world.no_prompt_left();
+}
+
+#[test]
+fn a_prompt_begun_by_anyone_but_gnome_keyring_is_refused_at_once() {
+    let world = World::start();
+    let refused = world.runtime.block_on(async {
+        let prompter = zbus::Proxy::new(&world.client, SYSTEM_PROMPTER, PROMPTER_PATH, PROMPTER)
+            .await
+            .unwrap();
+        let callback = OwnedObjectPath::try_from(STRANGER_CALLBACK).unwrap();
+        tokio::time::timeout(
+            REFUSED_WITHIN,
+            prompter.call::<_, _, ()>("BeginPrompting", &(callback,)),
+        )
+        .await
+        .expect("a refused BeginPrompting gets an answer")
+        .unwrap_err()
+    });
+    let zbus::Error::MethodError(name, _, _) = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name.as_str(), "org.freedesktop.DBus.Error.AccessDenied");
+    assert!(
+        world.core.log().contains("isn't gnome-keyring"),
+        "{}",
+        world.core.log()
+    );
+    let mut ui = world.core.client(Role::Ui);
+    let unlocking = world.unlock(LOGIN_PATH);
+    let asking = world.prompt_when(|prompt| prompt["phase"] == "asking");
+    ui.call("prompt.cancel", json!({"id": asking["id"]}))
+        .unwrap()
+        .unwrap();
+    assert!(world.runtime.block_on(unlocking).unwrap());
     world.no_prompt_left();
 }

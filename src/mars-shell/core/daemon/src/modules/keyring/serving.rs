@@ -1,4 +1,5 @@
 use std::collections::{HashMap, VecDeque};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -33,7 +34,7 @@ const REPLY_NONE: &str = "";
 const REPLY_YES: &str = "yes";
 const REPLY_NO: &str = "no";
 const CALLER_WATCH_QUEUE: usize = 4;
-const KEYRING_DAEMON: &str = "/usr/bin/gnome-keyring-daemon";
+const READIED_FOR: Duration = Duration::from_secs(10);
 
 pub(super) struct Serving {
     ctx: Ctx,
@@ -78,12 +79,21 @@ impl Serving {
     pub(super) async fn run(mut self) -> anyhow::Result<()> {
         self.ask_for_names().await;
         loop {
+            let stalls_at = self
+                .active
+                .as_ref()
+                .filter(|active| active.stage == Stage::Readied)
+                .map(|active| active.began + READIED_FOR);
             tokio::select! {
                 Some(call) = self.calls.recv() => self.on_call(call).await,
                 cmd = self.ctx.cmd() => self.on_cmd(cmd).await,
                 Some(seen) = next_secret_call(self.secret_calls.as_mut()) => self.saw_secret_call(seen).await,
                 () = caller_gone(self.active.as_mut()) => {
                     log::warn!("keyring: gnome-keyring left mid-prompt");
+                    self.finish_active().await;
+                }
+                () = stalls(stalls_at) => {
+                    log::warn!("keyring: a prompt was readied and never asked: dropped");
                     self.finish_active().await;
                 }
                 changed = self.owners.next() => {
@@ -125,31 +135,12 @@ impl Serving {
     async fn on_call(&mut self, call: PrompterCall) {
         match call {
             PrompterCall::Begin(callback) => {
-                if !self.caller_is_keyring(&callback.caller).await {
-                    log::warn!(
-                        "keyring: {} tried to drive the prompter and isn't gnome-keyring",
-                        callback.caller
-                    );
-                    return;
-                }
                 self.waiting.push_back(callback);
                 self.next_ready().await;
             }
             PrompterCall::Perform(perform) => self.perform(perform),
             PrompterCall::Stop(callback) => self.stop(&callback).await,
         }
-    }
-
-    async fn caller_is_keyring(&self, caller: &str) -> bool {
-        let Some(pid) = secret_calls::sender_pid(&self.conn, caller).await else {
-            return false;
-        };
-        let Ok(exe) = tokio::fs::read_link(format!("/proc/{pid}/exe")).await else {
-            return false;
-        };
-        exe.to_str()
-            .map(|path| path.strip_suffix(" (deleted)").unwrap_or(path))
-            .is_some_and(|path| path == KEYRING_DAEMON)
     }
 
     async fn next_ready(&mut self) {
@@ -399,6 +390,13 @@ fn no_changes() -> HashMap<&'static str, ZValue<'static>> {
 async fn next_secret_call(calls: Option<&mut SecretCalls>) -> Option<SecretCall> {
     match calls {
         Some(calls) => calls.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn stalls(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
         None => std::future::pending().await,
     }
 }

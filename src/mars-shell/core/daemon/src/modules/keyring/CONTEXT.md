@@ -80,6 +80,23 @@ nameless.
   its own text and have core encrypt the typed password back to its key — the login keyring's
   password is the login password. `PerformPrompt`/`StopPrompting` need no check: they match an
   `Active`/`waiting` whose caller the `Begin` gate already cleared.
+- The gate answers in the method itself: a refused `BeginPrompting` gets an `AccessDenied` error,
+  the way gcr's own prompter refuses a begin (`prompter_method_begin_prompting` returns an error).
+  The client's open then fails at once (gcr-system-prompt.c `on_prompter_begin_prompting`) instead
+  of waiting for a `PromptReady` that never comes. Any other caller is gcr's own client library:
+  pinentry-gnome3 opens a test prompt first and, refused, falls back to curses, which fails
+  under gpg-agent with no terminal. So GnuPG doesn't use gnome3 here: `/usr/bin/pinentry` sources
+  `/etc/pinentry/preexec` (root/etc/pinentry/preexec), which runs pinentry-qt (then gtk) on a
+  screen; a user's own preexec or `pinentry-program` still wins.
+- An accepted `BeginPrompting` is passed on before its reply is sent, and `PromptReady` usually
+  follows a bus round trip later (the caller's name watch; zbus skips it while the same match is
+  still registered), so the reply comes first in practice but not by construction: gcr's client
+  drops a `PromptReady` that comes before its open is pending. Its `StopPrompting` comes only after
+  that reply (`begun_prompting`), so a stop never overtakes its begin.
+- A prompt still `Readied` 10 s after `PromptReady` is dropped (`READIED_FOR`). gnome-keyring asks
+  within milliseconds; one that never does was dismissed while its begin was in flight (gcr then
+  unregisters the callback without `StopPrompting`), or lost its `PromptReady` as above. Without
+  this it would hold `active` and queue every later prompt behind it.
 - The gate does not close a separate hole: core asks for `SystemPrompter` with `AllowReplacement`
   (so a dev core can take the prompter from the live one), so any peer can `ReplaceExisting` and
   become the prompter itself, bypassing the gate. Closing that means giving up dev-core takeover,

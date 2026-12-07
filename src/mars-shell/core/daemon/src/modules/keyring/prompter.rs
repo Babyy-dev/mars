@@ -6,11 +6,15 @@
 use std::collections::HashMap;
 
 use tokio::sync::{mpsc, oneshot};
+use zbus::Connection;
 use zbus::message::Header;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
+use super::secret_calls;
+
 pub(super) const PROMPTER_PATH: &str = "/org/gnome/keyring/Prompter";
 pub(super) const CALLBACK_INTERFACE: &str = "org.gnome.keyring.internal.Prompter.Callback";
+const KEYRING_DAEMON: &str = "/usr/bin/gnome-keyring-daemon";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Callback {
@@ -46,6 +50,18 @@ fn callback_of(header: &Header<'_>, path: OwnedObjectPath) -> zbus::fdo::Result<
     })
 }
 
+async fn is_keyring_daemon(bus: &Connection, caller: &str) -> bool {
+    let Some(pid) = secret_calls::sender_pid(bus, caller).await else {
+        return false;
+    };
+    let Ok(exe) = tokio::fs::read_link(format!("/proc/{pid}/exe")).await else {
+        return false;
+    };
+    exe.to_str()
+        .map(|path| path.strip_suffix(" (deleted)").unwrap_or(path))
+        .is_some_and(|path| path == KEYRING_DAEMON)
+}
+
 impl Prompter {
     fn pass_on(&self, call: PrompterCall) -> zbus::fdo::Result<()> {
         self.calls
@@ -56,12 +72,23 @@ impl Prompter {
 
 #[zbus::interface(name = "org.gnome.keyring.internal.Prompter")]
 impl Prompter {
-    fn begin_prompting(
+    async fn begin_prompting(
         &self,
         #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] bus: &Connection,
         callback: OwnedObjectPath,
     ) -> zbus::fdo::Result<()> {
-        self.pass_on(PrompterCall::Begin(callback_of(&header, callback)?))
+        let callback = callback_of(&header, callback)?;
+        if !is_keyring_daemon(bus, &callback.caller).await {
+            log::warn!(
+                "keyring: {} tried to drive the prompter and isn't gnome-keyring",
+                callback.caller
+            );
+            return Err(zbus::fdo::Error::AccessDenied(
+                "only gnome-keyring may begin a system prompt".into(),
+            ));
+        }
+        self.pass_on(PrompterCall::Begin(callback))
     }
 
     #[expect(
