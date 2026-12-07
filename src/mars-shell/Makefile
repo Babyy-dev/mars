@@ -11,7 +11,9 @@ core:
 
 ui-tree:
 	grep -qsx 'CMAKE_HOME_DIRECTORY:INTERNAL=$(CURDIR)/ui' $(UI_BUILD)/CMakeCache.txt || rm -rf $(UI_BUILD)
-	cmake -S ui -B $(UI_BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Release -DMARS_UI_QML_CACHEGEN=on -DMARS_UI_RIG=off >/dev/null
+	cmake -S ui -B $(UI_BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_EXE_LINKER_FLAGS_RELEASE=-s -DCMAKE_SHARED_LINKER_FLAGS_RELEASE=-s -DCMAKE_MODULE_LINKER_FLAGS_RELEASE=-s \
+		-DMARS_UI_QML_CACHEGEN=on -DMARS_UI_RIG=off >/dev/null
 
 ui: ui-tree
 	cmake --build $(UI_BUILD)
