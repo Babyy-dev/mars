@@ -21,6 +21,7 @@ Item {
     readonly property bool ticking: browser.ticking && !ancestor && file.matches === true
     readonly property bool renamingHere: browser.renaming !== "" && browser.renaming === file.path
     signal picked()
+    signal menuAsked(real x, real y)
 
     function onTick(position: point): bool {
         return position.x < tickReach.width && position.y < tickReach.height
@@ -103,8 +104,12 @@ Item {
         folder: fileItem.browser.opensInNewWindow(fileItem.file) ? fileItem.file.path : ""
     }
     SecondaryTap {
-        enabled: !fileItem.ancestor
         holds: !fileItem.browser.multiple
-        onAsked: (x, y) => fileItem.browser.showMenu(fileItem.index, fileItem.file, fileItem, x, y)
+        onAsked: (x, y) => {
+            if (fileItem.ancestor)
+                fileItem.menuAsked(x, y)
+            else
+                fileItem.browser.showMenu(fileItem.index, fileItem.file, fileItem, x, y)
+        }
     }
 }

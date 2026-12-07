@@ -10,6 +10,7 @@ Item {
     property bool current: false
     readonly property RowModel rows: listing.rows
     signal picked(var row)
+    signal menuAsked(var row, Item at, real x, real y)
     signal resized(real wanted, bool all)
     signal fitAsked()
 
@@ -30,6 +31,7 @@ Item {
         height: column.height
         model: listing.rows
         delegate: FileRow {
+            id: entry
             required property var row
             width: scroller.width
             browser: column.browser
@@ -39,6 +41,7 @@ Item {
             ancestor: !column.current
             chosenHere: column.current ? browser.isChosen(row.path) : row.path === column.next
             onPicked: column.picked(row)
+            onMenuAsked: (x, y) => column.menuAsked(row, entry, x, y)
         }
     }
     FolderState {

@@ -66,6 +66,11 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   clicked column (`held`), a file goes to its column and is chosen. Up/Down move in the
   focused column (opening folders as they pass), Right enters the newest column, Left goes
   back. Double-click opens files only. `FolderView.key()` is how a view takes keys first.
+- A right-click on a row of an earlier column picks it as a click on a file there does (its
+  column becomes the folder, the row is chosen, a folder shows as the preview) and opens its
+  menu once the folder's `files.place` state is in (`menuOnArrival`), so what the menu
+  enables (`canChange`) is that folder's. It opens only while that row is still the one chosen,
+  and after the columns are laid out and slid, since a menu keeps the point it opened at.
 - Rows in every column drag. One in an earlier column lifts alone and isn't chosen
   (`FileCarry.choosable`), so the columns stay as they are during the drag. A drop on an
   earlier column's empty space goes into that column's folder; the deepest column's falls

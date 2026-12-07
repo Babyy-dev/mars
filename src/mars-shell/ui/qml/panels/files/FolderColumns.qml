@@ -10,6 +10,7 @@ FolderView {
     property var ownWidths: ({})
     property real shownWidth: 0
     property string clickedInto: ""
+    property var menuOnArrival: null
     readonly property int focusedColumn: {
         const at = held.folder === browser.folder ? crumbs.findIndex(crumb => crumb.path === held.column) : -1
         return at >= 0 ? at : crumbs.length - 1
@@ -47,9 +48,36 @@ FolderView {
             browser.goTo(row.path)
             return
         }
+        chooseIn(path, row)
+    }
+
+    function chooseIn(path: string, row: var): void {
         held = { column: "", folder: "" }
         browser.goTo(path)
         browser.chooseFile(row)
+    }
+
+    function menuFor(path: string, row: var, at: Item, x: real, y: real): void {
+        chooseIn(path, row)
+        menuOnArrival = { folder: path, row: row, at: at, x: x, y: y }
+        showArrivedMenu()
+    }
+
+    function showArrivedMenu(): void {
+        if (menuOnArrival && browser.placeState.writable !== undefined)
+            Qt.callLater(popArrivedMenu)
+    }
+
+    function popArrivedMenu(): void {
+        const asked = menuOnArrival
+        menuOnArrival = null
+        const stillChosen = asked && browser.folder === asked.folder && browser.chosen.length === 1 && browser.chosen[0] === asked.row.path
+        if (!stillChosen || !asked.at)
+            return
+        sync()
+        lanesRow.forceLayout()
+        settle(false)
+        browser.menu.popup(asked.at, asked.x, asked.y, browser.fileMenu.choicesFor(asked.row), "")
     }
 
     function indexIn(rows: RowModel, path: string): int {
@@ -140,6 +168,9 @@ FolderView {
             if (columns.browser.folder !== columns.clickedInto)
                 columns.clickedInto = ""
         }
+        function onPlaceStateChanged(): void {
+            columns.showArrivedMenu()
+        }
     }
     onFocusedColumnChanged: Qt.callLater(settle, false)
     Component.onCompleted: {
@@ -195,6 +226,7 @@ FolderView {
                     width: columns.widthOf(lane.path)
                     height: lanesRow.height
                     onPicked: row => columns.click(lane.path, row)
+                    onMenuAsked: (row, at, x, y) => columns.menuFor(lane.path, row, at, x, y)
                     onResized: (wanted, all) => columns.resize(lane.path, wanted, all)
                     onFitAsked: columns.resize(lane.path, fit.fit(lane.rows), false)
                 }
