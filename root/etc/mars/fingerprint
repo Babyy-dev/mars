@@ -1,0 +1,538 @@
+#!/usr/bin/python3 -I
+"""Fingerprint for administrator prompts: Settings > Fingerprint's root half.
+
+  fingerprint serve   mars-fingerprint.socket runs this once per connection; anyone may connect.
+                      It reads one line and answers one line:
+                        admin-prompts on      STACK written to /etc/pam.d/polkit-1: polkit's
+                                              com.marslinux.fingerprint.admin-prompts-on decides
+                                              (an admin's password, every time)
+                        admin-prompts off     Mars's /etc/pam.d/polkit-1 removed, so polkit's
+                                              own stack in /usr/lib/pam.d is read again:
+                                              com.marslinux.fingerprint.admin-prompts-off
+                                              decides (the seat: yes)
+                        offer-touch           the caller's next administrator prompt may
+                                              offer the fingerprint step (once, within
+                                              FRESH_SECONDS, only to a conversation the
+                                              caller itself opens), while the caller's own
+                                              graphical session is the active one at the
+                                              seat, unlocked, no lid is shut, and the caller
+                                              runs in that session or the user's manager;
+                                              a refusal withdraws an earlier offer
+                      Each answers "ok", "denied" (polkit said no, the ask was dismissed, or
+                      the caller couldn't be named for certain), "refused: why" (a request this
+                      never takes now) or "failed: why". A change already in effect is "ok" at
+                      once, with no ask.
+  fingerprint check   as any user (root/apply.sh check): a line when Mars's polkit-1 isn't STACK
+  fingerprint apply   as root (root/apply.sh): Mars's polkit-1 rewritten to STACK then; one
+                      that isn't there stays away
+
+/etc/pam.d/polkit-1 is Mars's while its first line starts with MARKER. On is that file being
+there. One without the marker (a link, someone's own) is never written over or removed: "on"
+refuses it with HAND_WRITTEN, "off" is "ok" (the fingerprint step is Mars's only). It is
+written whole: a temp file beside it, synced, then renamed over it; nothing here opens a link
+in /etc/pam.d or FLAGS, and a change holds an flock on /etc/pam.d itself.
+
+offer-touch writes FLAGS/touch-offered-UID, UID the caller's (a uid from FIRST_UID to LAST_UID):
+"PID PIDFD_ID BOOT", the caller's pid, its pidfd's inode id (pidfs) and CLOCK_BOOTTIME in whole
+seconds (the clock /proc/uptime shows, which the gate reads; no wall-clock step moves it), by a
+temp file renamed over it. Refusing offer-touch removes the caller's uid's flag, so an offer the
+agent never used can't be taken by a conversation it opens after a refusal.
+/etc/mars/fingerprint-gate accepts it only from inside the polkit helper unit systemd started
+for a connection from that same process (the unit's instance name carries the peer's pid, pidfd
+id and uid), and takes it away as it does: only a fresh flag lets the stack reach pam_fprintd,
+one conversation per offer, only the asker's, and every other way through the stack asks for the
+password. FRESH_SECONDS only has to cover the start of the conversation the administrator prompt
+opens next. The session is logind's Display session of the caller's user (mars-core runs in the
+user's manager, in no session): it must be the user's, a graphical one with a seat, Active, not
+Remote and not LockedHint. The caller's own cgroup must be under user@UID.service or that
+session's scope, so an ssh session's process or another user's is refused. A lid that says
+closed refuses too: the reader is then out of reach.
+
+STACK, line by line: preauth stops a locked account first. The gate jumps over the next line to
+pam_fprintd only when it took a fresh flag and printed the announce mars-core waits for; any
+other result (no flag, a stale one, the gate missing or failing) reaches pam_permit, which jumps
+to the guard. pam_fprintd's success jumps to pam_faillock authsucc, which clears the failed
+logins counted so far (and fails an account locked meanwhile), then ends the stack; anything else
+it returns, a missing module included, reaches the second pam_permit, which jumps to the guard.
+The guard is pam_exec asking for the password (expose_authtok, read by pam_unix's
+try_first_pass): a closed conversation ends the stack there, before system-auth's pam_unix and
+pam_faillock count a failure. Every jump is taken on success only.
+
+The caller is the process at the socket's other end, named as /etc/mars/firewall names it:
+SO_PEERCRED's pid and uid, SO_PEERPIDFD's pidfd, the start time and real uid read by pid, then
+the pidfd checked to still be that pid and alive. pkcheck asks polkit about it by pid, start
+time and uid. A caller that can't be named so is denied.
+"""
+
+import contextlib
+import fcntl
+import os
+import re
+import secrets
+import select
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from typing import NamedTuple
+
+STACK = """\
+#%PAM-1.0 written by /etc/mars/fingerprint (Settings > Fingerprint, Approve administrator prompts)
+auth      requisite                      pam_faillock.so preauth
+auth      [success=1 default=ignore]     pam_exec.so quiet stdout /etc/mars/fingerprint-gate offered
+auth      [success=3 default=die]        pam_permit.so
+-auth     [success=1 default=ignore]     pam_fprintd.so max-tries=3 timeout=20
+auth      [success=1 default=die]        pam_permit.so
+auth      [success=done default=die]     pam_faillock.so authsucc
+auth      [success=ok default=die]       pam_exec.so quiet quiet_log expose_authtok /usr/bin/true
+auth      include      system-auth
+account   include      system-auth
+password  include      system-auth
+session   include      system-auth
+"""
+MARKER = "#%PAM-1.0 written by /etc/mars/fingerprint"
+PAM_DIR = "/etc/pam.d"
+PAM_NAME = "polkit-1"
+PAM_MODULE = "/usr/lib/security/pam_fprintd.so"
+PAM_MOST_BYTES = 65536
+FLAGS = "/run/mars-fingerprint"
+FLAG_PREFIX = "touch-offered-"
+FRESH_SECONDS = 10
+LIDS = "/proc/acpi/button/lid"
+SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]{0,63}")
+SESSION_TYPES = ("wayland", "x11")
+LOGINCTL_WITHIN_SECONDS = 5
+CGROUP_OF = "/proc/{}/cgroup"
+FIRST_UID, LAST_UID = 1000, 60000
+OFFER_TOUCH = "offer-touch"
+ON, OFF = ("com.marslinux.fingerprint.admin-prompts-on",
+           "com.marslinux.fingerprint.admin-prompts-off")
+OK = "ok"
+DENIED = "denied"
+NOT_A_REQUEST = "refused: not a fingerprint request"
+HAND_WRITTEN = "refused: /etc/pam.d/polkit-1 was changed by hand"
+NOT_INSTALLED = "refused: fprintd isn't installed"
+NOT_A_PERSON = "refused: not a person's account"
+LID_SHUT = "refused: the lid is shut"
+NOT_AT_THE_SEAT = "refused: no unlocked session of yours at the seat"
+NOT_FROM_THE_SESSION = "refused: not asked from your session at the seat"
+REQUEST_BYTES = 64
+REQUEST_WITHIN_SECONDS = 5
+STARTTIME_FIELD = 19
+SO_PEERPIDFD = getattr(socket, "SO_PEERPIDFD", 77)
+DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+os.environ.update(PATH="/usr/bin", LC_ALL="C")
+
+
+class PamFile(NamedTuple):
+    present: bool
+    marked: str | None          # its text while Mars wrote it, else None
+
+
+def opened_dir(path: str) -> int:
+    return os.open(path, DIRECTORY)
+
+
+def pam_file(directory: int) -> PamFile:
+    """/etc/pam.d/polkit-1 as it is, read without following a link."""
+    try:
+        fd = os.open(PAM_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                     dir_fd=directory)
+    except FileNotFoundError:
+        return PamFile(False, None)
+    except OSError:
+        return PamFile(True, None)
+    with os.fdopen(fd, "rb") as held:
+        if not stat.S_ISREG(os.fstat(held.fileno()).st_mode):
+            return PamFile(True, None)
+        data = held.read(PAM_MOST_BYTES + 1)
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return PamFile(True, None)
+    return PamFile(True, text if text.partition("\n")[0].startswith(MARKER) else None)
+
+
+def read_pam() -> PamFile:
+    try:
+        directory = opened_dir(PAM_DIR)
+    except OSError:
+        return PamFile(False, None)
+    try:
+        return pam_file(directory)
+    finally:
+        os.close(directory)
+
+
+def written(directory: int) -> str:
+    """STACK as /etc/pam.d/polkit-1, by a synced temp file renamed over it."""
+    temp = f".{PAM_NAME}.{secrets.token_hex(8)}"
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o644, dir_fd=directory)
+    except OSError as error:
+        return f"failed: {PAM_DIR} not written: {error.strerror}"
+    try:
+        with os.fdopen(fd, "wb") as out:
+            os.fchmod(out.fileno(), 0o644)
+            out.write(STACK.encode())
+            out.flush()
+            os.fsync(out.fileno())
+        os.rename(temp, PAM_NAME, src_dir_fd=directory, dst_dir_fd=directory)
+        os.fsync(directory)
+    except OSError as error:
+        with contextlib.suppress(OSError):
+            os.unlink(temp, dir_fd=directory)
+        return f"failed: {PAM_DIR}/{PAM_NAME} not written: {error.strerror}"
+    return OK
+
+
+def removed(directory: int) -> str:
+    try:
+        os.unlink(PAM_NAME, dir_fd=directory)
+        os.fsync(directory)
+    except FileNotFoundError:
+        return OK
+    except OSError as error:
+        return f"failed: {PAM_DIR}/{PAM_NAME} not removed: {error.strerror}"
+    return OK
+
+
+def turned_on(directory: int) -> str:
+    found = pam_file(directory)
+    if found.marked == STACK:
+        return OK
+    if found.present and found.marked is None:
+        return HAND_WRITTEN
+    return written(directory)
+
+
+def turned_off(directory: int) -> str:
+    return removed(directory) if pam_file(directory).marked is not None else OK
+
+
+class Change(NamedTuple):
+    action: str
+    done: Callable[[PamFile], bool]
+    refusal: Callable[[PamFile], str | None]
+    run: Callable[[int], str]
+
+
+def on_refusal(found: PamFile) -> str | None:
+    if found.present and found.marked is None:
+        return HAND_WRITTEN
+    if not os.path.exists(PAM_MODULE):
+        return NOT_INSTALLED
+    return None
+
+
+CHANGES = {
+    "admin-prompts on": Change(ON, lambda found: found.marked is not None, on_refusal, turned_on),
+    "admin-prompts off": Change(OFF, lambda found: found.marked is None, lambda found: None,
+                                turned_off),
+}
+
+
+def boot_seconds() -> int:
+    return int(time.clock_gettime(time.CLOCK_BOOTTIME))
+
+
+def flag_written(uid: int, binding: str) -> str:
+    """FLAGS/touch-offered-UID holding BINDING and the boot clock now, by a temp file renamed over
+    it; nothing here follows a link."""
+    name = f"{FLAG_PREFIX}{uid}"
+    temp = f".{name}.{secrets.token_hex(8)}"
+    try:
+        directory = opened_dir(FLAGS)
+    except OSError as error:
+        return f"failed: {FLAGS}: {error.strerror}"
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                     0o600, dir_fd=directory)
+        with os.fdopen(fd, "w", encoding="ascii") as out:
+            out.write(f"{binding} {boot_seconds()}\n")
+        os.rename(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
+    except OSError as error:
+        with contextlib.suppress(OSError):
+            os.unlink(temp, dir_fd=directory)
+        return f"failed: {FLAGS}/{name}: {error.strerror}"
+    finally:
+        os.close(directory)
+    return OK
+
+
+class Caller(NamedTuple):
+    pid: int
+    uid: int
+    pidfd: int
+
+
+def start_time(pid: int) -> str:
+    with open(f"/proc/{pid}/stat", encoding="ascii") as listed:
+        return listed.read().rpartition(")")[2].split()[STARTTIME_FIELD]
+
+
+def proc_field(path: str, wanted: str) -> str:
+    """The value of a "Key:\tvalue" line of a /proc file, or ""."""
+    with open(path, encoding="utf-8", errors="replace") as listed:
+        for line in listed:
+            key, _, value = line.partition(":")
+            if key == wanted:
+                return value.strip()
+    return ""
+
+
+def pid_of(pidfd: int) -> int:
+    return int(proc_field(f"/proc/self/fdinfo/{pidfd}", "Pid") or -1)
+
+
+def real_uid(pid: int) -> int:
+    return int(proc_field(f"/proc/{pid}/status", "Uid").split()[0])
+
+
+def alive(pidfd: int) -> bool:
+    poller = select.poll()
+    poller.register(pidfd, select.POLLIN)
+    return not poller.poll(0)
+
+
+def subject(caller: Caller) -> str | None:
+    """pkcheck's PID,START,UID for the caller, or None when what /proc says may not be its."""
+    try:
+        if pid_of(caller.pidfd) != caller.pid:
+            return None
+        start = start_time(caller.pid)
+        uid = real_uid(caller.pid)
+    except (OSError, IndexError, ValueError):
+        return None
+    if uid != caller.uid or not alive(caller.pidfd):
+        return None
+    return f"{caller.pid},{start},{caller.uid}"
+
+
+def lid_shut() -> bool:
+    try:
+        lids = os.listdir(LIDS)
+    except OSError:
+        return False
+    for lid in lids:
+        try:
+            with open(os.path.join(LIDS, lid, "state"), encoding="ascii", errors="replace") as state:
+                if "closed" in state.read(256):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def logind(*argv: str) -> dict[str, str]:
+    """loginctl's KEY=VALUE lines as a dict; empty when it fails or says a key twice."""
+    try:
+        said = subprocess.run(["loginctl", *argv], capture_output=True, text=True, check=False,
+                              timeout=LOGINCTL_WITHIN_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if said.returncode != 0:
+        return {}
+    told = {}
+    for line in said.stdout.splitlines():
+        key, equals, value = line.partition("=")
+        if not equals:
+            continue
+        if key in told:
+            return {}
+        told[key] = value
+    return told
+
+
+def display_session(uid: int) -> str | None:
+    """The user's Display session when it is theirs, graphical, local, on a seat, active and
+    unlocked."""
+    display = logind("show-user", str(uid), "--property=Display").get("Display", "")
+    if not SESSION_ID.fullmatch(display):
+        return None
+    session = logind("show-session", display, *(f"--property={key}" for key in
+                     ("User", "Type", "Class", "Seat", "Active", "Remote", "LockedHint")))
+    seated = (session.get("User") == str(uid) and session.get("Type") in SESSION_TYPES
+              and session.get("Class") == "user" and session.get("Seat", "") != ""
+              and session.get("Active") == "yes" and session.get("Remote") == "no"
+              and session.get("LockedHint") == "no")
+    return display if seated else None
+
+
+def cgroup_of(caller: Caller) -> str | None:
+    """The caller's cgroup v2 path, read while its pidfd says it is still that live process."""
+    try:
+        with open(CGROUP_OF.format(caller.pid), encoding="utf-8") as listed:
+            lines = listed.read(4096).splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if len(lines) != 1 or not lines[0].startswith("0::/"):
+        return None
+    try:
+        if pid_of(caller.pidfd) != caller.pid or not alive(caller.pidfd):
+            return None
+    except (OSError, ValueError):
+        return None
+    return lines[0].removeprefix("0::")
+
+
+def in_the_session(caller: Caller, display: str) -> bool:
+    """The caller runs in the user's manager (user@UID.service) or in the Display session's
+    scope, not in another session (ssh) or another user's tree."""
+    path = cgroup_of(caller)
+    if path is None or "/../" in f"{path}/" or "/./" in f"{path}/":
+        return False
+    user = f"/user.slice/user-{caller.uid}.slice"
+    return any(path == place or path.startswith(f"{place}/") for place in
+               (f"{user}/user@{caller.uid}.service", f"{user}/session-{display}.scope"))
+
+
+def flag_withdrawn(uid: int) -> None:
+    """FLAGS/touch-offered-UID gone, whatever it is; a missing one is fine."""
+    try:
+        directory = opened_dir(FLAGS)
+    except OSError:
+        return
+    try:
+        os.unlink(f"{FLAG_PREFIX}{uid}", dir_fd=directory)
+    except OSError:
+        pass
+    finally:
+        os.close(directory)
+
+
+def offered(caller: Callable[[], Caller]) -> str:
+    try:
+        named = caller()
+    except OSError:
+        return DENIED
+    said = offer_for(named)
+    if said != OK:
+        flag_withdrawn(named.uid)
+    return said
+
+
+def offer_for(named: Caller) -> str:
+    if subject(named) is None:
+        return DENIED
+    if not FIRST_UID <= named.uid <= LAST_UID:
+        return NOT_A_PERSON
+    if lid_shut():
+        return LID_SHUT
+    display = display_session(named.uid)
+    if display is None:
+        return NOT_AT_THE_SEAT
+    if not in_the_session(named, display):
+        return NOT_FROM_THE_SESSION
+    try:
+        pidfd_id = os.fstat(named.pidfd).st_ino
+    except OSError:
+        return DENIED
+    return flag_written(named.uid, f"{named.pid} {pidfd_id}")
+
+
+def authorized(action: str, caller: Caller) -> bool:
+    named = subject(caller)
+    if named is None:
+        return False
+    check = subprocess.run(["pkcheck", "--action-id", action, "--process", named,
+                            "--allow-user-interaction"], capture_output=True, check=False)
+    return check.returncode == 0
+
+
+@contextlib.contextmanager
+def locked():
+    """One change to /etc/pam.d/polkit-1 at a time, from the socket and root/apply.sh alike:
+    the folder's fd, flocked."""
+    directory = opened_dir(PAM_DIR)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def changed(change: Change, caller: Callable[[], Caller]) -> str:
+    found = read_pam()
+    if change.done(found):
+        return OK
+    refusal = change.refusal(found)
+    if refusal:
+        return refusal
+    try:
+        allowed = authorized(change.action, caller())
+    except OSError:
+        allowed = False
+    if not allowed:
+        return DENIED
+    try:
+        with locked() as directory:
+            return change.run(directory)
+    except OSError as error:
+        return f"failed: {PAM_DIR}: {error.strerror}"
+
+
+def answer(request: str, caller: Callable[[], Caller]) -> str:
+    line = request.removesuffix("\n")
+    if line == OFFER_TOUCH:
+        return offered(caller)
+    change = CHANGES.get(line)
+    if change is None:
+        return NOT_A_REQUEST
+    return changed(change, caller)
+
+
+def peer() -> Caller:
+    """The process at the other end of stdin, the connection systemd handed over."""
+    with socket.socket(fileno=os.dup(sys.stdin.fileno())) as connection:
+        creds = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+        pidfd = connection.getsockopt(socket.SOL_SOCKET, SO_PEERPIDFD)
+    pid, uid, _ = struct.unpack("3i", creds)
+    return Caller(pid, uid, pidfd)
+
+
+def request() -> str:
+    signal.alarm(REQUEST_WITHIN_SECONDS)
+    line = sys.stdin.buffer.readline(REQUEST_BYTES)
+    signal.alarm(0)
+    return line.decode("ascii", "replace")
+
+
+def stale(found: PamFile) -> bool:
+    """Mars's polkit-1 is there and isn't STACK."""
+    return found.marked is not None and found.marked != STACK
+
+
+def apply() -> int:
+    try:
+        with locked() as directory:
+            said = written(directory) if stale(pam_file(directory)) else OK
+    except OSError as error:
+        said = f"failed: {PAM_DIR}: {error.strerror}"
+    if said != OK:
+        print(f"fingerprint: {said.removeprefix('failed: ')}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(args: list[str]) -> int:
+    if args == ["serve"]:
+        print(answer(request(), peer))
+        return 0
+    if args == ["check"]:
+        if stale(read_pam()):
+            print(f"{PAM_DIR}/{PAM_NAME} (fingerprint for administrator prompts, Mars's new stack)")
+        return 0
+    if args == ["apply"]:
+        return apply()
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

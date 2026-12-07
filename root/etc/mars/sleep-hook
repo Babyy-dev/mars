@@ -50,8 +50,9 @@ deep_sleep_counter() {
 # built-in card reader's USB port (Genesys 05e3:0747), unpowered. Asleep they'd idle at a few
 # mW anyway; this takes them to nothing. What was off stays off: only what this turned off is
 # turned back on (/run/mars-sleep remembers, across a hibernate too). The card reader stays on
-# while a card from it is mounted (cutting it would yank the disk). The fingerprint reader is
-# left alone on purpose: the lock screen unlocks with it the moment the lid opens.
+# while a card from it is mounted (cutting it would yank the disk). The fingerprint reader keeps
+# its power on purpose (the lock screen unlocks with it the moment the lid opens); only its
+# daemon is restarted on waking (restart_fprintd).
 state=/run/mars-sleep
 # Bluetooth's on/off (the Bluetooth panel's switch) is BlueZ's Powered, not rfkill: only an
 # adapter that's on is blocked, and it's switched on again if unblocking alone doesn't
@@ -149,8 +150,15 @@ nudge_wifi() {
   systemctl kill --kill-whom=main --signal=SIGUSR1 'mars-link-group@*.service' 'mars-hotspot@*.service' >/dev/null 2>&1
 }
 
+# fprintd can come out of a sleep holding a claim on the reader it can't release (fprintd #173),
+# and the lock screen asks it again every few seconds, so its 30 s idle exit never comes: a
+# running one is restarted, queued and not waited on; one that isn't running stays so
+restart_fprintd() {
+  systemctl --no-block try-restart fprintd.service >/dev/null 2>&1
+}
+
 case $1 in
   pre) log_region "$1"; log_sleep "$@"; mark_kernel_log; radios_off ;;
-  post) keep_kernel_log "$2"; radios_back; log_sleep "$@"; log_region "$1"; nudge_wifi ;;
+  post) keep_kernel_log "$2"; restart_fprintd; radios_back; log_sleep "$@"; log_region "$1"; nudge_wifi ;;
 esac
 exit 0

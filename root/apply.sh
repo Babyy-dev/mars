@@ -34,6 +34,9 @@ for p in $(root/packages gone); do
   fi
 done
 changed() { [ -f "$1" ] && ! cmp -s "$1" "/${1#root/}"; }  # files only: not a stray __pycache__
+# The touch-offered flags' folder (root/etc/tmpfiles.d/mars-fingerprint.conf) as it must be,
+# tested the same way by check and apply
+fingerprint_dir_ready() { [ "$(stat -c '%F %a %u' /run/mars-fingerprint 2>/dev/null)" = "directory 700 0" ]; }
 # /etc/sudoers.d and /etc/polkit-1/rules.d are root-only, so check (as the user) can't read
 # them: apply keeps a readable copy of each file it installed there under /var/lib/mars, and
 # that's what gets compared.
@@ -111,6 +114,28 @@ os_logo_dest=/usr/share/pixmaps/mars-logo.svg
 fetch_logo_text=$(sed -e 's/\$1/\x1b[38;2;244;122;77m/g' -e 's/\$2/\x1b[38;2;185;52;27m/g' \
   mars/.local/share/mars/brand/mars-mark.txt)
 fetch_logo_dest=/usr/share/fastfetch/logos/mars
+# Each theme's first wallpaper (a scheme's default_wallpaper, owner/repo/path in a wallpaper
+# repo on GitHub, at its default_wallpaper_commit), kept at that path here: mars-theme links it
+# until one is picked, and an image carries it, so a new machine shows it with no network
+default_wallpapers=/usr/share/mars/wallpapers
+wallpaper_max_bytes=$((64 * 1024 * 1024))
+scheme_value() { sed -n "s/^$2 *= *[\"']\([^\"']*\)[\"'] *\(#.*\)\?$/\1/p" "$1"; }
+# one line per wallpaper not yet in place: PICTURE COMMIT SHA256
+missing_wallpapers() {
+  local scheme picture commit sha256
+  for scheme in theme/schemes/*.toml; do
+    picture=$(scheme_value "$scheme" default_wallpaper)
+    [ -n "$picture" ] || continue
+    commit=$(scheme_value "$scheme" default_wallpaper_commit)
+    sha256=$(scheme_value "$scheme" default_wallpaper_sha256)
+    if [[ ! $picture =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+$ || /$picture/ == */../* ||
+      /$picture/ == *//* || ! $commit =~ ^[0-9a-f]{40}$ || ! $sha256 =~ ^[0-9a-f]{64}$ ]]; then
+      echo "$scheme: default_wallpaper needs owner/repo/path, its commit and its sha256" >&2
+      return 1
+    fi
+    [ -f "$default_wallpapers/$picture" ] || echo "$picture $commit $sha256"
+  done
+}
 # the boot menu settings (root/etc/default/grub.d), only where GRUB is the bootloader
 grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ]; }
 # The Hyprland session's default apps, below any pick of the user's: Files for the folders and
@@ -303,6 +328,8 @@ if [ "$mode" = check ]; then
   cmp -s $os_logo $os_logo_dest || pending+=("$os_logo_dest (the logo os-release names)")
   [[ $(cat $fetch_logo_dest 2>/dev/null) == "$fetch_logo_text" ]] ||
     pending+=("$fetch_logo_dest (the logo fetch tools show)")
+  wallpapers=$(missing_wallpapers) || exit 2
+  [ -n "$wallpapers" ] && pending+=("$default_wallpapers (each theme's first wallpaper)")
   changed root/etc/xdg/fastfetch/config.jsonc && pending+=("/etc/xdg/fastfetch/config.jsonc (fastfetch shows the Mars logo)")
   changed root/etc/xdg/xdg-terminals.list && pending+=("/etc/xdg/xdg-terminals.list (Ghostty is the terminal until one is chosen)")
   mimeapps_changed && pending+=("$mimeapps_dest (Files opens folders and archives, mpv video and music, until other apps are chosen)")
@@ -310,6 +337,7 @@ if [ "$mode" = check ]; then
   [ -e /run/ufw.lock ] && [ -e /run/xtables.lock ] || pending+=("/run/ufw.lock, /run/xtables.lock (the firewall's locks, for Settings > Firewall)")
   [ -d /run/mars-hotspot ] && [ -d /run/mars-link-setup ] && [ -d /run/mars-link-group ] ||
     pending+=("/run/mars-hotspot, /run/mars-link-setup, /run/mars-link-group (the hotspot's state folders, which the shell and mars-link watch)")
+  fingerprint_dir_ready || pending+=("/run/mars-fingerprint (the fingerprint step of administrator prompts)")
   [ -e /usr/lib/systemd/system/linux-modules-cleanup.service ] &&
     ! systemctl is-enabled -q linux-modules-cleanup.service 2>/dev/null &&
     pending+=("enable linux-modules-cleanup (the old kernel's modules go after the restart)")
@@ -347,7 +375,7 @@ if [ "$mode" = check ]; then
   [ -d /var/lib/mars-drivers ] || pending+=("/var/lib/mars-drivers (Settings > Drivers: a driver trial and the way back)")
   systemctl is-enabled -q mars-drivers-boot.service 2>/dev/null ||
     pending+=("enable mars-drivers-boot (a driver trial not kept goes back to the built-in driver)")
-  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)" "mars-firewall.socket (Settings > Firewall)" "mars-wifi-network.socket (a Wi-Fi network's address, password and DNS)"; do
+  for socket in "mars-energy.socket (CPU energy readings for Activity, the power panel and the camera)" "mars-power.socket (power mode and charge limit)" "mars-locale.socket (language and formats)" "mars-firewall.socket (Settings > Firewall)" "mars-wifi-network.socket (a Wi-Fi network's address, password and DNS)" "mars-fingerprint.socket (Settings > Fingerprint, administrator prompts)"; do
     systemctl is-enabled -q "${socket%% *}" 2>/dev/null || pending+=("enable $socket")
     systemctl is-active -q "${socket%% *}" 2>/dev/null || pending+=("start $socket")
   done
@@ -390,6 +418,7 @@ if [ "$mode" = check ]; then
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/firewall check)
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/browser-hook check)
+  mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/fingerprint check)
   [ ${#pending[@]} -eq 0 ] && exit 0
   printf '%s\n' "${pending[@]}"
   exit 1
@@ -496,6 +525,24 @@ changed root/etc/os-release && install -Dm644 root/etc/os-release /etc/os-releas
 cmp -s $os_logo $os_logo_dest || install -Dm644 $os_logo $os_logo_dest
 [[ $(cat $fetch_logo_dest 2>/dev/null) == "$fetch_logo_text" ]] ||
   printf '%s\n' "$fetch_logo_text" | install -Dm644 /dev/stdin $fetch_logo_dest
+if wallpapers=$(missing_wallpapers); then
+  while read -r picture commit sha256; do
+    [ -n "$picture" ] || continue
+    rest=${picture#*/*/}
+    download=$(mktemp)
+    if curl -fsSL --retry 3 --max-time 300 --max-filesize $wallpaper_max_bytes -o "$download" \
+      "https://raw.githubusercontent.com/${picture%"/$rest"}/$commit/$rest" &&
+      sha256sum -c --status <<<"$sha256  $download"; then
+      install -Dm644 "$download" "$default_wallpapers/$picture"
+    else
+      echo "couldn't download $picture" >&2
+      pkg_failed=1
+    fi
+    rm -f "$download"
+  done <<<"$wallpapers"
+else
+  pkg_failed=1
+fi
 changed root/etc/xdg/fastfetch/config.jsonc &&
   install -Dm644 root/etc/xdg/fastfetch/config.jsonc /etc/xdg/fastfetch/config.jsonc
 # The terminal xdg-terminal-exec picks until Settings > Apps writes the user's own list
@@ -624,7 +671,7 @@ changed_sockets=" "
 for f in "${old_oomd_files[@]}"; do
   [ -e "$f" ] && rm -f "$f" && units=1
 done
-for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket mars-wifi-network.socket $tidy_path; do
+for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket mars-fingerprint.socket mars-wifi-network.socket $tidy_path; do
   changed root/etc/systemd/system/$socket && changed_sockets+="$socket "
 done
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
@@ -655,8 +702,11 @@ fi
 # saved Wi-Fi network's settings for the active session, and its address, IP, DNS and
 # password as polkit allows the caller (/etc/mars/wifi-network), for the Wi-Fi panel;
 # $tidy_path, which runs the same helper as root when iwd's saved networks change, is kept
-# running the same way. A changed socket file takes effect once the socket restarts.
-for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket mars-wifi-network.socket $tidy_path; do
+# running the same way. mars-fingerprint.socket: fingerprint for administrator prompts on (an
+# admin's password) and off (the seat), and the one-shot offer of the fingerprint step
+# (/etc/mars/fingerprint), for Settings > Fingerprint and the administrator prompts. A changed
+# socket file takes effect once the socket restarts.
+for socket in mars-energy.socket mars-power.socket mars-locale.socket mars-firewall.socket mars-fingerprint.socket mars-wifi-network.socket $tidy_path; do
   systemctl is-enabled -q $socket || systemctl enable -q $socket
   if [[ $changed_sockets == *" $socket "* ]] || ! systemctl is-active -q $socket; then
     systemctl restart $socket || pkg_failed=1
@@ -683,6 +733,11 @@ fi
 # them writable, so they are needed now, not at the next boot
 if [ ! -e /run/ufw.lock ] || [ ! -e /run/xtables.lock ]; then
   systemd-tmpfiles --create /etc/tmpfiles.d/mars-firewall.conf || pkg_failed=1
+fi
+# The touch-offered flags (root/etc/tmpfiles.d/mars-fingerprint.conf): mars-fingerprint@.service
+# binds the folder writable, so it is needed now, not at the next boot; check mode's test
+if ! fingerprint_dir_ready; then
+  systemd-tmpfiles --create /etc/tmpfiles.d/mars-fingerprint.conf || pkg_failed=1
 fi
 # Settings > Drivers: the folder its trial state lives in, watched by mars-core, needed now;
 # and the boot unit that counts a trial's boots (/etc/mars/drivers, the pacman hooks above)
@@ -805,5 +860,6 @@ src=root/etc/systemd/zram-generator.conf
 [ -e $swapfile ] && changed $src && install -Dm644 $src "/${src#root/}"
 stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 /etc/mars/firewall apply || pkg_failed=1
+/etc/mars/fingerprint apply || pkg_failed=1
 /etc/mars/vpn-helper index
 exit $pkg_failed

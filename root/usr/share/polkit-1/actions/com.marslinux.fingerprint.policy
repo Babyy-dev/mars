@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!-- Settings > Fingerprint's Approve administrator prompts, which /etc/mars/fingerprint
+     (mars-fingerprint.socket) checks with pkcheck for the process that asked. On opens a second
+     way into every administrator prompt, so it takes an admin's password each time; off only
+     takes that way away again (the seat: yes, root/etc/polkit-1/rules.d/50-mars-fingerprint.rules). -->
+<policyconfig>
+  <action id="com.marslinux.fingerprint.admin-prompts-on">
+    <description>Approve administrator prompts with a fingerprint</description>
+    <message>Settings needs an administrator's password to approve administrator prompts with a fingerprint.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="com.marslinux.fingerprint.admin-prompts-off">
+    <description>Stop approving administrator prompts with a fingerprint</description>
+    <message>Settings needs an administrator's password to change how administrator prompts are approved.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

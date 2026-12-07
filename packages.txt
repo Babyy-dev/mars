@@ -43,6 +43,11 @@ gnome-keyring
 bubblewrap xdg-dbus-proxy
 # accounts for Settings > Users (adding, removing, names, pictures; polkit decides)
 accountsservice
+# the fingerprint reader, for the lock screen and administrator prompts (Settings >
+# Fingerprint): a root daemon started over D-Bus, with its own polkit policy (checking a
+# finger: yes at the seat; adding or removing one asks the user's password). No version pin:
+# a libfprint built here for a reader the packaged one lacks stays.
+fprintd
 # clipboard, notifications
 cliphist wl-clipboard libnotify
 # opening a link or file when no app is set for it: the xdg-open shim and mars-core run the

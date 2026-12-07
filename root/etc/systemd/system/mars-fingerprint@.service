@@ -1,0 +1,40 @@
+[Unit]
+Description=mars fingerprint: one request
+Documentation=file:///etc/mars/fingerprint
+CollectMode=inactive-or-failed
+
+[Service]
+Type=oneshot
+ExecStart=/etc/mars/fingerprint serve
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# turning it on waits on a person typing an admin's password (polkit's ask)
+TimeoutStartSec=6min
+# /etc/pam.d/polkit-1 (by a temp file beside it, under an flock on the folder) and the
+# touch-offered flags in /run/mars-fingerprint (tmpfiles.d/mars-fingerprint.conf, made at
+# boot) are all this writes; pkcheck reads the caller's /proc entry (no ProtectProc) and asks
+# polkit over the system bus, loginctl asks logind there; offer-touch reads the lid and the
+# caller's cgroup in /proc
+ProtectSystem=strict
+ReadWritePaths=/etc/pam.d /run/mars-fingerprint
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

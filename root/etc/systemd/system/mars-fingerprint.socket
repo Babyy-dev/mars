@@ -1,0 +1,21 @@
+[Unit]
+Description=mars fingerprint: fingerprint for administrator prompts, as polkit allows
+Documentation=file:///etc/mars/fingerprint
+
+[Socket]
+ListenStream=/run/mars/fingerprint.sock
+# anyone may connect: /etc/mars/fingerprint asks polkit about each switch's caller, and
+# offer-touch is only for a caller whose own graphical session is active and unlocked at the seat
+SocketMode=0666
+DirectoryMode=0755
+Accept=yes
+# Twenty requests in any 10 s: Settings switches now and then, and an administrator prompt
+# sends one offer-touch per conversation that may take a touch, so a person never meets it,
+# while a runaway client can't keep root busy. Four at once, so offer-touch still answers while
+# a switch waits on a password.
+PollLimitIntervalSec=10s
+PollLimitBurst=20
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target

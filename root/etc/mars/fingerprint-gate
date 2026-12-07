@@ -1,0 +1,106 @@
+#!/bin/sh
+# The gate of the fingerprint step in Mars's /etc/pam.d/polkit-1 (/etc/mars/fingerprint writes
+# it). pam_exec runs this as root inside the administrator prompt's PAM stack; it reads only
+# PAM_USER, its own cgroup, /proc/uptime and /run/mars-fingerprint (root's), and runs only what
+# /usr/bin has.
+#   fingerprint-gate offered   exit 0 only when PAM_USER's touch-offered flag (root's, written by
+#                              /etc/mars/fingerprint offer-touch) is under 10 s old and names the
+#                              process this conversation's helper unit was started for, then
+#                              print the line that tells mars-core the step starts. The unit is
+#                              polkit-agent-helper@NR-COOKIE-PID_PIDFDID-UID.service (systemd's
+#                              name for an Accept=yes connection): PID, PIDFDID and UID are the
+#                              agent's, and the name must have exactly that shape. Its age is
+#                              /proc/uptime (CLOCK_BOOTTIME) less the boot seconds the flag
+#                              holds, whole seconds both, so a wall-clock step never extends it;
+#                              a stamp from the future is refused. The flag is removed before the
+#                              announce; only the gate whose unlink succeeds goes on, so one
+#                              offer opens at most one fingerprint step.
+# Anything else, and any doubt, exits 1: the stack then asks for the password.
+# polkit-agent-helper@.service.d/mars-fingerprint.conf lets the helper's sandbox remove the flag.
+PATH=/usr/bin
+LC_ALL=C
+export PATH LC_ALL
+flags=/run/mars-fingerprint
+flag_owner=0
+fresh_seconds=10
+own_cgroup=/proc/self/cgroup
+uptime=/proc/uptime
+helper_cgroup='0::/system.slice/system-polkit\x2dagent\x2dhelper.slice/polkit-agent-helper@'
+
+number() {
+  case $1 in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ ${#1} -le 20 ]
+}
+
+helper_peer() {
+  cgroup=$(cat -- "$own_cgroup" 2>/dev/null) || return 1
+  case $cgroup in
+    *'
+'*) return 1 ;;
+    "$helper_cgroup"*.service) ;;
+    *) return 1 ;;
+  esac
+  instance=${cgroup#"$helper_cgroup"}
+  instance=${instance%.service}
+  case $instance in
+    *[!0-9_-]*|*-|*_) return 1 ;;
+    *-*-*_*-*) ;;
+    *) return 1 ;;
+  esac
+  set -f
+  saved_ifs=$IFS
+  IFS=-_
+  set -- $instance
+  IFS=$saved_ifs
+  set +f
+  [ $# -eq 5 ] || return 1
+  for field in "$@"; do
+    number "$field" || return 1
+  done
+  peer_pid=$3
+  peer_id=$4
+  peer_uid=$5
+}
+
+boot_seconds() {
+  { read -r up rest < "$uptime"; } 2>/dev/null || return 1
+  now=${up%%.*}
+  number "$now"
+}
+
+fresh_for_peer() {
+  [ -f "$1" ] && [ ! -L "$1" ] || return 1
+  owner=$(stat -c %u -- "$1" 2>/dev/null) && [ "$owner" = "$flag_owner" ] || return 1
+  bound=$(head -c 64 -- "$1" 2>/dev/null) || return 1
+  stamp=${bound#"$peer_pid $peer_id "}
+  [ "$bound" = "$peer_pid $peer_id $stamp" ] || return 1
+  number "$stamp" && [ ${#stamp} -le 18 ] || return 1
+  case $stamp in
+    0?*) return 1 ;;
+  esac
+  boot_seconds && [ ${#now} -le 18 ] || return 1
+  [ "$stamp" -le "$now" ] && [ $((now - stamp)) -lt $fresh_seconds ]
+}
+
+offered() {
+  user=$PAM_USER
+  case $user in
+    ''|[!a-z_]*|*[!a-z0-9_-]*) return 1 ;;
+  esac
+  [ ${#user} -le 32 ] || return 1
+  uid=$(id -u -- "$user" 2>/dev/null) && number "$uid" || return 1
+  helper_peer || return 1
+  [ "$peer_uid" = "$uid" ] || return 1
+  flag=$flags/touch-offered-$uid
+  fresh_for_peer "$flag" || return 1
+  unlink -- "$flag" 2>/dev/null || return 1
+  printf '%s\n' mars-fingerprint
+}
+
+[ $# -eq 1 ] || exit 1
+case $1 in
+  offered) offered ;;
+  *) exit 1 ;;
+esac
