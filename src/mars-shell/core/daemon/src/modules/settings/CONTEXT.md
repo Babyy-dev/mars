@@ -17,6 +17,11 @@ settings"). This file is about finding a setting.
   again only when index.json's mtime changes; a failed read is logged once per change. The
   search and the launcher both take it from there. Titles forgive typos in the search; the
   launcher refuses them, like its other sources (launcher/CONTEXT.md, "matching").
+- A page shown only on some machines names a state topic in its first entry's `needs`
+  (`"fingerprint.reader"`): while that topic's `listed` isn't true, `settings.search` and the
+  launcher leave out every entry of the page, as the sidebar leaves out the page. It is checked
+  as each search matches, never baked into a kept copy of the index, so a reader plugged in
+  after the launcher read its sources is found at the next keystroke.
 - Search results carry `row`: the title to reveal, or null for a page's own entry.
 - `settings.page.row` is one-shot: an open without a row and every toggle drop it, so a window
   started later never reveals an old row.

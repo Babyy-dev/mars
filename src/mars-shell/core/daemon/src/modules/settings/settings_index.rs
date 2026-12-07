@@ -10,14 +10,17 @@ use mars_textmatch::Letters;
 use mars_textmatch::Text;
 use mars_textmatch::Typos;
 use serde::Deserialize;
+use serde_json::Value;
 use thiserror::Error;
 
+use crate::hub::Hub;
 use crate::util;
 
 const INDEX_IN_REPO: &str = "src/mars-shell/ui/qml/settings/index.json";
 const TITLE_WEIGHT: f64 = 1.0;
 const WORDS_WEIGHT: f64 = 0.9;
 const PAGE_NAME_WEIGHT: f64 = 0.6;
+const LISTED: &str = "listed";
 
 pub(in crate::modules) type IndexRead = Result<Arc<SettingsIndex>, Arc<IndexError>>;
 
@@ -35,6 +38,8 @@ struct Listed {
     title: String,
     #[serde(default)]
     words: Vec<String>,
+    #[serde(default)]
+    needs: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -56,16 +61,31 @@ pub(in crate::modules) enum Titles {
     OneWordByWordsOnly,
 }
 
+#[derive(Clone)]
 pub(in crate::modules) struct SettingsLink {
     pub page: String,
     pub page_name: String,
     pub title: String,
     searched: Vec<(Text, f64)>,
     searched_by_words: Option<Vec<(Text, f64)>>,
+    needs: Option<String>,
+}
+
+struct Named {
+    page: String,
+    page_name: String,
+    title: String,
+    needs: Option<String>,
 }
 
 impl SettingsLink {
-    fn new(page: String, page_name: String, title: String, words: &[String]) -> SettingsLink {
+    fn new(named: Named, words: &[String]) -> SettingsLink {
+        let Named {
+            page,
+            page_name,
+            title,
+            needs,
+        } = named;
         let title_field = (Text::new(&title), TITLE_WEIGHT);
         let word_fields: Vec<(Text, f64)> = words
             .iter()
@@ -84,7 +104,18 @@ impl SettingsLink {
             title,
             searched,
             searched_by_words,
+            needs,
         }
+    }
+
+    #[must_use]
+    pub(in crate::modules) fn listed_on(&self, hub: &Hub) -> bool {
+        let Some(topic) = &self.needs else {
+            return true;
+        };
+        hub.get(topic)
+            .and_then(|state| state.get(LISTED).and_then(Value::as_bool))
+            .unwrap_or(false)
     }
 
     fn fields(&self, titles: Titles) -> &[(Text, f64)] {
@@ -155,14 +186,26 @@ impl SettingsIndex {
     }
 
     fn from_listed(listed: Vec<Listed>) -> SettingsIndex {
-        let mut page_names: HashMap<String, String> = HashMap::new();
+        let mut pages: HashMap<String, (String, Option<String>)> = HashMap::new();
         let mut links = Vec::with_capacity(listed.len());
-        for Listed { page, title, words } in listed {
-            let page_name = page_names
+        for Listed {
+            page,
+            title,
+            words,
+            needs,
+        } in listed
+        {
+            let (page_name, needs) = pages
                 .entry(page.clone())
-                .or_insert_with(|| title.clone())
+                .or_insert_with(|| (title.clone(), needs))
                 .clone();
-            links.push(SettingsLink::new(page, page_name, title, &words));
+            let named = Named {
+                page,
+                page_name,
+                title,
+                needs,
+            };
+            links.push(SettingsLink::new(named, &words));
         }
         SettingsIndex { links }
     }
@@ -173,10 +216,12 @@ impl SettingsIndex {
         words: &[String],
         typos: Typos,
         titles: Titles,
+        listed: impl Fn(&SettingsLink) -> bool,
     ) -> Vec<Match<'_>> {
         let mut found: Vec<Match> = self
             .links
             .iter()
+            .filter(|&link| listed(link))
             .filter_map(|link| {
                 mars_textmatch::best(words, link.fields(titles), Letters::Adjacent, typos)
                     .map(|score| Match { link, score })
@@ -196,6 +241,7 @@ mod tests {
             page: page.into(),
             title: title.into(),
             words: words.iter().map(|word| (*word).to_string()).collect(),
+            needs: None,
         }
     }
 
@@ -214,7 +260,7 @@ mod tests {
 
     fn titles(index: &SettingsIndex, query: &str, typos: Typos) -> Vec<String> {
         index
-            .matches(&words(query), typos, Titles::All)
+            .matches(&words(query), typos, Titles::All, |_| true)
             .iter()
             .map(|found| found.link.title.clone())
             .collect()
@@ -259,6 +305,25 @@ mod tests {
     }
 
     #[test]
+    fn every_row_of_a_page_carries_the_need_of_its_first_entry() {
+        let index = SettingsIndex::parse(
+            r#"[{"page": "fingerprint", "title": "Fingerprint", "needs": "fingerprint.reader"},
+                {"page": "fingerprint", "title": "Add a fingerprint"},
+                {"page": "windows", "title": "Windows"}]"#,
+        )
+        .unwrap();
+        let needs: Vec<Option<&str>> = index
+            .links
+            .iter()
+            .map(|link| link.needs.as_deref())
+            .collect();
+        assert_eq!(
+            needs,
+            vec![Some("fingerprint.reader"), Some("fingerprint.reader"), None]
+        );
+    }
+
+    #[test]
     fn a_one_word_title_matches_only_by_its_words_when_asked() {
         let index = SettingsIndex::from_listed(vec![
             listed("terminal", "Terminal", &["shell"]),
@@ -268,7 +333,12 @@ mod tests {
         ]);
         let found = |query: &str| -> Vec<String> {
             index
-                .matches(&words(query), Typos::Refused, Titles::OneWordByWordsOnly)
+                .matches(
+                    &words(query),
+                    Typos::Refused,
+                    Titles::OneWordByWordsOnly,
+                    |_| true,
+                )
                 .iter()
                 .map(|found| found.link.title.clone())
                 .collect()

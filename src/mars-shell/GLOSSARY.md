@@ -377,3 +377,39 @@ _Avoid_: exception, hole, open port
 "Block all incoming connections": one rule above every allowance that shuts them all out
 without removing them; turning it off brings them back as they were.
 _Avoid_: shields up, lockdown
+
+## Fingerprint
+
+**Fingerprint**:
+A saved print with the name given to it; until named it is "Fingerprint N", N its slot's place.
+_Avoid_: print, template
+
+**Reader**:
+The fingerprint device fprintd talks to.
+_Avoid_: sensor, scanner
+
+**Slot**:
+One of fprintd's ten storage places for a person's prints. Never shown, and never the finger
+that was used: names say that.
+_Avoid_: finger name
+
+**Adding a fingerprint**:
+Touching the reader until fprintd has the whole print. `enrol` stays the code's word.
+_Avoid_: enrol, register (in UI text)
+
+**Touch**:
+One press or swipe on the reader.
+_Avoid_: scan, stage
+
+**Administrator prompt**:
+The sheet that asks before something changes the system (polkit's).
+_Avoid_: polkit (in UI text)
+
+**Fingerprint step**:
+The part of an administrator prompt that waits for a touch (`touching`).
+
+**Touch offer**:
+The root side's one-time permission for the next administrator prompt conversation to have a
+fingerprint step (`offer-touch`, a flag the gate takes within 10 s). Without one the prompt
+asks the password.
+_Avoid_: password chosen (the old skip flag, turned around)

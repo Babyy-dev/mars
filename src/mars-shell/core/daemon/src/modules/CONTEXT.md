@@ -7,9 +7,9 @@ whatever `--modules` says: without it nothing answers `core.ping` or `ui.shown`.
 ## core (core.rs, INTERFACE 3.0)
 
 `core.ping`, `ui.shown` (only the ui or the locker), `ui.pref.set`, and `prompt.answer` /
-`prompt.cancel` (only the ui), which go on to the module that owns the prompt. `ui.prefs` lives
-here; the media module keeps its `media.*` keys in `media.json` (media/CONTEXT.md), and this
-module keeps `panes.*` (side pane widths) in `panes.json`, both through `util/saved_prefs.rs`:
+`prompt.cancel` / `prompt.password` (only the ui), which go on to the module that owns the
+prompt. `ui.prefs` lives here; the media module keeps its `media.*` keys in `media.json`
+(media/CONTEXT.md), and this module keeps `panes.*` (side pane widths) in `panes.json`, both through `util/saved_prefs.rs`:
 at start the file fills in keys not set yet, afterwards each change is merged into the file as
 it is on disk then, and a key set to `null` leaves it.
 

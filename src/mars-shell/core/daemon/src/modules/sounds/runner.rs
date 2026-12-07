@@ -25,7 +25,7 @@ use crate::modules::theme::schemes;
 use crate::modules::theme::settings_file::{self, Entry};
 use crate::util;
 use crate::util::inotify::{Inotify, dir_changes};
-use crate::util::uevent::{Uevent, Uevents};
+use crate::util::uevent::{self, Uevent, Uevents};
 
 const CATALOG_FOLDER: &str = "sounds";
 const CATALOG_SETTLE: Duration = Duration::from_millis(40);
@@ -409,7 +409,7 @@ async fn settings_written(writes: Vec<SettingsWrite>) -> Result<(), CmdError> {
 
 async fn usb_messages(uevents: Option<&Uevents>) -> io::Result<Vec<Uevent>> {
     match uevents {
-        Some(uevents) => uevents.messages().await,
+        Some(uevents) => uevents.messages_carrying(uevent::USB).await,
         None => future::pending().await,
     }
 }

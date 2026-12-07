@@ -372,9 +372,8 @@ downloads nothing.
 
 Real libpam with `MARS_PAM_DIR` pointing at a folder of the test's own: a `mars-lock` service of
 `pam_exec.so expose_authtok` running a script that compares stdin with "right" and logs each run
-(so a test sees whether PAM ran at all), or `pam_echo` + `pam_deny` for a refusal with words. A
-fake fprintd on a private system bus answers each `VerifyStart` with the next scripted status,
-50 ms later, `done` true.
+(so a test sees whether PAM ran at all), or `pam_echo` + `pam_deny` for a refusal with words.
+fingerprint.rs's fake fprintd and machine: modules/fingerprint/CONTEXT.md, "Tests".
 
 ## polkit.rs
 
@@ -384,6 +383,7 @@ GetSessionByPID fails, so the session comes from the user's `Display` (`7`). The
 shell script given as `MARS_POLKIT_HELPER`: it logs how it was started, the cookie and each
 answer, says a fingerprint-style info line (first run only: PAM's info would clear the wrong-password error), asks once and says SUCCESS only for "right". The
 real helper, its socket and PAM are never reached. The no-ui test waits out core's 10 s.
+Fingerprint steps: modules/fingerprint/CONTEXT.md, "Tests".
 
 ## link.rs (common/link.rs)
 

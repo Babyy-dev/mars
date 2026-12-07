@@ -21,6 +21,7 @@ mod emoji;
 mod explorer;
 mod fileops;
 mod files;
+mod fingerprint;
 mod firewall;
 mod focus;
 mod fonts;
@@ -136,19 +137,26 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(bar::Bar),
         Arc::new(session::Session),
         Arc::new(lock::Lock),
+        Arc::new(fingerprint::Fingerprint),
         Arc::new(launch::Launch),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
         Arc::new(keyring::Keyring),
+    ];
+    modules.extend(machine_modules());
+    modules.extend(file_modules());
+    modules
+}
+
+fn machine_modules() -> Vec<Arc<dyn Module>> {
+    vec![
         Arc::new(users::Users),
         Arc::new(region::Region),
         Arc::new(firewall::Firewall),
         Arc::new(about::About),
         Arc::new(startup::Startup),
         Arc::new(drivers::Drivers),
-    ];
-    modules.extend(file_modules());
-    modules
+    ]
 }
 
 fn file_modules() -> Vec<Arc<dyn Module>> {

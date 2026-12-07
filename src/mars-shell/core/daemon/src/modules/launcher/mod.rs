@@ -665,6 +665,7 @@ async fn collect(ctx: &Ctx) -> Collected {
     let binds = hypr::query("binds").await.unwrap_or(Value::Null);
     let topics = live::Topics::from_hub(&ctx.hub);
     let zen_homes = page_search::zen_homes(ctx.opts.profile);
+    let hub = ctx.hub.clone();
     let built = task::spawn_blocking(move || {
         let state = xdg::state();
         let now = util::now_s();
@@ -684,7 +685,7 @@ async fn collect(ctx: &Ctx) -> Collected {
             projects,
             things,
             shortcuts: shortcuts::load(&binds),
-            settings_links: settings_links::load(),
+            settings_links: settings_links::load(&hub),
             pending,
         };
         Collected {

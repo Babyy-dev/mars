@@ -1,6 +1,5 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::sync::Arc;
 
 use jiff::tz::TimeZone;
 use serde_json::json;
@@ -16,6 +15,7 @@ use super::places::Page;
 use super::projects::Projects;
 use super::row::Row;
 use super::settings_links;
+use super::settings_links::SettingsLinks;
 use super::shortcuts;
 use super::shortcuts::Shortcut;
 use super::steam::Library;
@@ -27,7 +27,6 @@ use super::things::Thing;
 use super::timers;
 use super::timers::Pending;
 use super::zen_tabs::Tab;
-use crate::modules::settings::SettingsIndex;
 use crate::util::py;
 
 pub(super) const SHOWN: usize = 8;
@@ -53,7 +52,7 @@ pub(super) struct Index {
     pub projects: Projects,
     pub things: Vec<Thing>,
     pub shortcuts: Vec<Shortcut>,
-    pub settings_links: Arc<SettingsIndex>,
+    pub settings_links: SettingsLinks,
     pub pending: Vec<Pending>,
 }
 

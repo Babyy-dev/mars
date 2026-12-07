@@ -307,6 +307,14 @@ unpacking, by `fileops` for an extract job, then with the job's `window`; `phase
 extract from an archive unlocked while browsing doesn't ask again). The `*_shown` kinds are
 display-only; they end when BlueZ says so. The ui shakes on a rising `failed`.
 
+Polkit rows have one more phase, `touching`: the helper is in Mars's fingerprint step (the
+administrator prompts switch, 3.1o4). `ask` is null and `touch {misses: i}` is set; each
+PAM_ERROR_MSG in it (a no-match or one of pam_fprintd's retry hints, which can't be told apart)
+raises it and sets `error` "Try again". `touch` is null in every other phase.
+Leaving it for `asking`, `info` says why: "Fingerprint didn't match. Enter your password." (tries
+ran out), "Enter your password to continue" (timed out), null (Use Password, or the step ended
+at once). A match is SUCCESS: the row goes.
+
 What happens when there is no ui, or it goes away:
 
 | kind | no ui connected | ui connected, surface not shown | ui leaves mid-prompt |
@@ -1592,6 +1600,106 @@ devices by group, their choices, `trial`, `off`, `online`, `restart`, `summary`)
 `{plan}` for the packages of that choice (`store.plan {kind: packages}`), run with `store.run`;
 `drivers.keep {}` *acts*; `drivers.note_answered {id, key}` answers the trial notice.
 
+### 3.1o4 `fingerprint` (Settings > Fingerprint, the lock screen's touch)
+
+One owner for the reader (fprintd): adding, removing, names, both switches and the lock screen's
+verify (modules/fingerprint/CONTEXT.md). `lock` keeps only the password; `lock.events` is gone
+(its `matched`/`missed` are `fingerprint.events`).
+
+- `fingerprint.reader` (state, always; sysfs and libfprint's list, plus fprintd's word for a
+  reader the list doesn't call supported): `{reader: "none"|"supported"|"unsupported",
+  usb: "1c7a:05a5"|null (absent), listed: b}`; `listed` = reader isn't none. The sidebar and search follow
+  it (a settings index page with `"needs": "fingerprint.reader"` is hidden from search while
+  `listed` isn't true).
+- `fingerprint` (state; read and watched only while followed):
+  `{read, reader: "ready"|"no-driver"|"none"|"not-installed", usb, maker, scan:
+  "press"|"swipe"|null, touches: i|null, owner, prints: [{slot, name, named}], most: 10,
+  suggestions: [s], unlock: b, admin_prompts: b, admin_prompts_unavailable: s|null, changing:
+  ["unlock"?, "admin_prompts"?], removing: [slot], enrol: null|{phase:
+  "starting"|"authorizing"|"scanning"|"naming"|"failed", slot: s|null, default_name: s|null,
+  done: i, touches: i|null, hint, reading, failure: null|{kind, title, detail, retry}}}`. `read` false: show no rows yet. `ready` is
+  fprintd's word and wins; `no-driver`: listed in sysfs, fprintd has no device; `not-installed`:
+  fprintd can't be activated; `none`: unplugged while shown. `owner` is the real name, else the
+  login. `prints` in slot order, `name` is what to show: a saved name, else "Fingerprint N",
+  N the smallest number no other print shows, any case (unnamed prints take theirs in slot order,
+  so it depends only on which slots are enrolled and the saved names); enrol's `default_name` is
+  the same for the new slot. `suggestions`: "Right thumb" … "Right little", "Left thumb" … "Left little", minus names
+  in use (any case). `admin_prompts_unavailable`: "Fingerprint for administrator prompts isn't set
+  up yet: run setup.sh." (no socket), "The administrator prompts' PAM file was changed by hand"
+  (an /etc/pam.d/polkit-1 without Mars's marker). `changing` lists each switch of a
+  `fingerprint.set` in flight (both while one call carries both). `enrol` is
+  `{phase: "starting", slot: null, default_name: null, done: 0, touches: null, hint: null,
+  reading: false, failure: null}` from the moment `fingerprint.enrol` is accepted; `slot` and
+  `default_name` come with `authorizing`, once Claim succeeded. `touches` (here and on the page)
+  is null when fprintd's `num-enroll-stages` can't be read or isn't above 0.
+- `fingerprint.unlock` (state, always): `{state: "off"|"observing"|"waiting"|"rested"|"none"|
+  "no-prints"|"switched-off", reading: b}`. `none`: no reader, no driver or the lid shut;
+  `reading` only while `waiting` (fprintd's `finger-present`).
+- Events `fingerprint.events`: `fingerprint.touched {good, hint}` each enrol touch;
+  `fingerprint.matched {}`; `fingerprint.missed {message}` ("Fingerprint did not match", the 10th of the lock, however
+  often the prompt hid and showed, "Fingerprint auth disabled (too many failed attempts)").
+
+Enrol statuses (core's words; the ui adds only the progress guidance): `enroll-stage-passed`
+`done`+1, event good, hint cleared. Retry statuses are event bad with a hint (press / swipe):
+`enroll-retry-scan` "Lift, then touch again" / "Swipe again, the same way";
+`enroll-swipe-too-short` "Too short. Swipe the whole finger, tip to crease";
+`enroll-finger-not-centered` "Not centred. Move your finger slightly" / "Not centred. Swipe down
+the middle of the reader"; `enroll-remove-and-retry` "Lift your finger, then touch again";
+`enroll-too-fast` "Too quick. Rest your finger a moment longer" / "Too fast. Swipe a little
+slower". `enroll-completed`: `naming`, claim released. Failures (`kind` is the status's last word,
+title / detail, retry): `enroll-duplicate` "This finger is already added" / "Try a finger you
+haven’t added yet."; `enroll-data-full` "The reader is full" / "Remove a fingerprint to make room
+for this one." (no retry); `enroll-disconnected` "The reader was disconnected" / "Connect it
+again, then try once more."; `enroll-failed` "Couldn’t add this finger" / "The reader stopped
+after too many unclear touches."; `enroll-unknown-error` and any other done status "Couldn’t add
+this finger" / "Something went wrong with the reader."; the signals ending or fprintd leaving the
+bus: `interrupted`, "Adding this finger stopped" / "Try once more.". Other statuses are logged. A
+failure releases the claim and stays until the next `enrol`, `enrol_stop` or unfollow.
+
+Commands (all *act*; a dev core answers `denied`):
+- `fingerprint.enrol {}` → `{}` once Claim succeeded and EnrollStart is sent (`authorizing`;
+  fprintd's password ask runs inside that call); `enrol` shows `starting` meanwhile, and a
+  second `fingerprint.enrol` then is `busy` "A fingerprint is being added already". Stopped
+  (`enrol_stop`, the lock, unfollowing) before its claim landed: `canceled` "Adding the
+  fingerprint was stopped before it began". A dismissed ask sets `enrol` null, no failure.
+  Refusals: `bad_request` "10 is the most. Remove one to add another."; `busy` "A fingerprint is
+  being added already" / "The reader is in use. Try again in a moment." / "The screen is locked";
+  `unavailable` "This reader has no Linux driver yet" / "Open the lid to use the fingerprint
+  reader" / "The fingerprint service isn't installed yet: run setup.sh." / "The fingerprint
+  reader isn't connected"; `failed` with fprintd's message, or "no answer within 25 s" when the
+  start took that long (`enrol` then shows `failed`, kind `error`). A refusal while `enrol`
+  shows `failed` sets `enrol` null.
+- `fingerprint.enrol_stop {}` → `{}`: EnrollStop + Release; in `naming` the print stays with its
+  default name; clears `failed`. None: `not_found`.
+- `fingerprint.name {slot, name}` → `{}`: trimmed; "" drops the stored name; past 40 characters
+  `bad_request` "A name is at most 40 characters"; another print's shown name (any case) `exists`
+  "Another fingerprint is called that"; not enrolled `not_found`. Ends `naming` for that slot.
+  Nothing reaches fprintd.
+- `fingerprint.remove {slot}` → `{}` after Claim, DeleteEnrolledFinger, Release, name dropped.
+  Dismissed ask: `denied` "Not removed: the password wasn't given". The lock coming first:
+  `canceled` "Not removed: the screen locked first". `busy` as enrol. `not_found`. After any
+  failure the prints are listed again: a print fprintd no longer lists answers `{}`.
+  No timeout (a password ask).
+- `fingerprint.remove_all {}`: DeleteEnrolledFingers2, every name dropped; the switches stay.
+  Refusals as remove.
+- `fingerprint.set {unlock?: b, admin_prompts?: b}` → `{}` once the state shows it. `unlock` is
+  settings.toml `[fingerprint] unlock`; `admin_prompts` goes to `/etc/mars/fingerprint` over
+  `/run/mars/fingerprint.sock` (on asks an admin's password every time, off only the seat).
+  Refused or dismissed `denied`; socket missing `unavailable`; fprintd missing `unavailable` "The
+  fingerprint service isn't installed yet: run setup.sh."; a polkit-1 Mars didn't write `failed`
+  "The administrator prompts' PAM file was changed by hand"; any other helper answer `failed`
+  with its text; one running `busy`. No
+  timeout. A changed `unlock` takes effect on a lock already showing its prompt.
+
+Claims: `lock` or `unlock` in `ui.shown` ends an enrol or a remove in flight (`canceled`) and
+makes new ones `busy`. A polkit prompt's pam_fprintd
+holding the reader: the verify retries every 2 s, enrol or remove are `busy`. Unfollowing acts as
+`enrol_stop`. A core restart has `enrol` null. The lid shut while the prompt shows stops the
+verify (`none`); opened, it starts again. fprintd leaving the bus mid-verify: it starts again
+(`waiting` stays) or, if fprintd doesn't come back at once, `none` until it does. `none` from
+fprintd starts again on any USB device change too; `rested` lasts until the lock ends. After
+`matched` nothing verifies again until the prompt is hidden and shown again.
+
 ### 3.1p `drives`
 
 USB sticks, card readers, optical discs, internal data partitions (through UDisks2) and
@@ -2201,12 +2309,39 @@ placeholder. Nothing runs while the list is empty.
 - Prompts kind `auth` (2.9). Wrong password: `error` + `failed` rises + a new conversation starts.
   Empty answers are refused by core too (faillock), not only by the ui. Failure replies
   `org.freedesktop.PolicyKit1.Error.Cancelled` "The authentication was dismissed".
-- Commands: only `prompt.answer` / `prompt.cancel`.
+- Commands: `prompt.answer`, `prompt.cancel` and `prompt.password {id}` → `{}` once the
+  request's next conversation started (`starting`), with no offer of the touch: only for a polkit
+  row in `touching` (`bad_request` otherwise), `not_found`. It needs no root call. `prompt.cancel`,
+  polkitd's CancelAuthentication and the ui-gone give-up close the conversation and answer
+  `Error.Cancelled`.
+- Fingerprint step (the administrator prompts switch, 3.1o4): Mars's PAM stack runs pam_fprintd
+  only for a conversation the root side offered it to, once (`offer-touch` on
+  `/run/mars/fingerprint.sock`, for the caller's own uid while its graphical session is active
+  and local at the seat, asked from that session or the user's manager), and only when that
+  conversation is the asking process's own (the gate matches the helper unit's peer pid and pidfd
+  id to the offer); any other conversation, another agent's included, asks the password.
+  Core asks the offer before a conversation that may take a touch: the switch on, not locked,
+  fewer than ten misses in a row, the request's user mine, and Use Password not picked for that
+  request. A refused or unanswered offer opens the conversation anyway (a password prompt). An
+  offer granted but not taken (its request ended, or the lock came while it was in flight) may
+  still be taken for 10 s: no conversation without an offer of its own opens until 12 s after it,
+  and a request the lock met that way opens as a password prompt then. A
+  match passes pam_faillock `authsucc`, clearing earlier failed logins. The step is found by the
+  gate's PAM_TEXT_INFO `mars-fingerprint` (never shown): touching starts at the next
+  PAM_TEXT_INFO, every PAM_ERROR_MSG in it is a miss and pam_fprintd's own texts are never shown;
+  the last line before a prompt says why it ended (ERROR: misses, INFO: timeout).
+- Locked (`lock` or `unlock` in `ui.shown`, or `session.locked` / `session.sleeping`): no offer
+  is asked, so conversations are password prompts and the socket isn't called. A row in the
+  fingerprint step when the lock comes, or whose step `prompt.password` left behind is still
+  running (its helper hasn't closed the socket), is ended with `Error.Cancelled`, as a cancel; so
+  is a step that starts while locked.
+- Ten misses in a row across prompts with no approval between: no offer is asked (password only)
+  until an approval resets the count (in memory only).
 - Never run unattended (8.2).
 - Pure Rust, no libpolkit-agent and no GLib thread: polkit 128's `polkit-agent-helper-1` is not
   setuid but socket-activated, and core speaks its line protocol over `/run/polkit/agent-helper.socket` (modules/polkit/CONTEXT.md).
   State topic `polkit {agent: "observing"|"registered"|"waiting", why}`. Prompt phases
-  `waiting`, `starting`, `asking`, `checking`. Acts only where it may (`--allow polkit`).
+  `waiting`, `starting`, `asking`, `checking`, `touching`. Acts only where it may (`--allow polkit`).
 - The row carries `action` (the polkit action id) and `requester`
   `{app, icon, process, pid, command}`: the process polkitd names in `polkit.subject-pid`, its
   app found from its systemd app scope (`null` app when it runs outside one).

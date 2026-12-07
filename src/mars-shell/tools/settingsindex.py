@@ -129,6 +129,11 @@ def problems_with(index, pages):
             continue
         if not isinstance(words, list) or not all(isinstance(word, str) for word in words):
             problems.append(f"index: {key} {title!r}: words must be a list of strings")
+        needs = entry.get("needs")
+        if key in seen_pages and needs is not None:
+            problems.append(f"index: {key} {title!r}: only a page's first entry has needs")
+        if needs is not None and not isinstance(needs, str):
+            problems.append(f"index: {key}: needs must name a state topic")
         if key not in seen_pages:
             seen_pages.add(key)
             if title != named[key]:

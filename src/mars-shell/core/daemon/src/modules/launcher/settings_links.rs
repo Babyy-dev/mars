@@ -6,6 +6,7 @@ use super::act::Act;
 use super::asked_source::Asking;
 use super::row::Row;
 use super::text::Typos;
+use crate::hub::Hub;
 use crate::modules::settings::SettingsIndex;
 use crate::modules::settings::SettingsLink;
 use crate::modules::settings::Titles;
@@ -15,13 +16,21 @@ const WEIGHT: f64 = 0.75;
 const ASK: [&str; 2] = ["settings", "setting"];
 const CAPTION: &str = "Settings";
 
-#[must_use]
-pub(super) fn load() -> Arc<SettingsIndex> {
-    SettingsIndex::current().unwrap_or_default()
+pub(super) struct SettingsLinks {
+    pub(super) index: Arc<SettingsIndex>,
+    pub(super) hub: Hub,
 }
 
 #[must_use]
-pub(super) fn rows(index: &SettingsIndex, words: &[String]) -> Vec<Row> {
+pub(super) fn load(hub: &Hub) -> SettingsLinks {
+    SettingsLinks {
+        index: SettingsIndex::current().unwrap_or_default(),
+        hub: hub.clone(),
+    }
+}
+
+#[must_use]
+pub(super) fn rows(links: &SettingsLinks, words: &[String]) -> Vec<Row> {
     let asking = Asking::read(words, &ASK, &[]);
     if asking.terms.is_empty() || asking.too_short() {
         return vec![];
@@ -31,8 +40,10 @@ pub(super) fn rows(index: &SettingsIndex, words: &[String]) -> Vec<Row> {
     } else {
         Titles::OneWordByWordsOnly
     };
-    let mut found: Vec<Row> = index
-        .matches(&asking.terms, Typos::Refused, titles)
+    let listed = |link: &SettingsLink| link.listed_on(&links.hub);
+    let mut found: Vec<Row> = links
+        .index
+        .matches(&asking.terms, Typos::Refused, titles, listed)
         .iter()
         .filter_map(|found| {
             asking

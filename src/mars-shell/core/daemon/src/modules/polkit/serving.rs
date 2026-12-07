@@ -10,7 +10,7 @@ use zbus::fdo::NameOwnerChangedStream;
 use super::agent::{AGENT_PATH, Agent, AgentCall};
 use super::helper::HelperPlace;
 use super::registration::{self, POLKITD};
-use super::requests::Requests;
+use super::requests::{Offered, Requests};
 use crate::hub::Follower;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
@@ -18,6 +18,8 @@ use crate::util::{objmgr, sleep_until};
 
 pub(super) const TOPIC: &str = "polkit";
 const UI_TOPIC: &str = "ui.shown";
+const SESSION_TOPIC: &str = "session";
+const LOCK_SURFACES: [&str; 2] = ["lock", "unlock"];
 const RETRY_REGISTER: Duration = Duration::from_secs(30);
 
 pub(super) struct Serving {
@@ -26,6 +28,7 @@ pub(super) struct Serving {
     calls: mpsc::UnboundedReceiver<AgentCall>,
     polkitd_owners: NameOwnerChangedStream,
     ui: Follower,
+    offered: mpsc::UnboundedReceiver<Offered>,
     requests: Requests,
     retry_at: Option<Instant>,
     said_waiting: bool,
@@ -42,14 +45,22 @@ impl Serving {
             .await?
             .receive_name_owner_changed_with_args(&[(0, POLKITD)])
             .await?;
-        let ui = ctx.hub.follow(&[UI_TOPIC]);
-        let requests = Requests::new(ctx.hub.clone(), ctx.id, helper, ui_here(&ctx));
+        let ui = ctx.hub.follow(&[UI_TOPIC, SESSION_TOPIC]);
+        let (offered_tx, offered) = mpsc::unbounded_channel();
+        let requests = Requests::new(
+            ctx.hub.clone(),
+            ctx.id,
+            helper,
+            UiView::of(&ctx),
+            offered_tx,
+        );
         Ok(Serving {
             ctx,
             conn,
             calls,
             polkitd_owners,
             ui,
+            offered,
             requests,
             retry_at: None,
             said_waiting: false,
@@ -60,18 +71,24 @@ impl Serving {
         self.register().await;
         loop {
             let give_up_at = self.requests.give_up_at();
+            let wake_at = self.requests.wake_at();
             tokio::select! {
                 Some(call) = self.calls.recv() => match call {
                     AgentCall::Begin(begin) => self.requests.begin(begin).await,
                     AgentCall::Cancel { cookie } => self.requests.cancel_cookie(&cookie).await,
                 },
-                said = self.requests.next_said() => self.requests.said(said).await,
+                said = self.requests.next_said() => {
+                    if let Some(said) = said {
+                        self.requests.said(said).await;
+                    }
+                }
+                Some(offered) = self.offered.recv() => self.requests.offered(offered).await,
                 cmd = self.ctx.cmd() => self.answer(cmd).await,
                 _ = self.ui.changed_topics() => {
-                    let here = ui_here(&self.ctx);
-                    self.requests.ui_changed(here).await;
+                    self.requests.ui_changed(UiView::of(&self.ctx)).await;
                 }
                 () = sleep_until(give_up_at) => self.requests.give_up(),
+                () = sleep_until(wake_at) => self.requests.go_on().await,
                 () = sleep_until(self.retry_at) => self.register().await,
                 changed = self.polkitd_owners.next() => {
                     let Some(changed) = changed else { anyhow::bail!("the system bus went away") };
@@ -114,6 +131,7 @@ impl Serving {
         match cmd.verb.as_str() {
             "prompt.answer" => self.requests.answer(cmd).await,
             "prompt.cancel" => self.requests.cancel_prompt(cmd).await,
+            "prompt.password" => self.requests.use_password(cmd).await,
             verb => cmd
                 .reply
                 .err(CmdError::unknown(format!("no command {verb}"))),
@@ -121,9 +139,26 @@ impl Serving {
     }
 }
 
-fn ui_here(ctx: &Ctx) -> bool {
-    ctx.hub
-        .get(UI_TOPIC)
-        .and_then(|shown| shown.get("ui").and_then(Value::as_bool))
-        .unwrap_or_default()
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct UiView {
+    pub(super) here: bool,
+    pub(super) locked: bool,
+}
+
+impl UiView {
+    fn of(ctx: &Ctx) -> UiView {
+        let shown = ctx.hub.get(UI_TOPIC).unwrap_or_default();
+        let session = ctx.hub.get(SESSION_TOPIC).unwrap_or_default();
+        let flag = |state: &Value, key: &str| state[key].as_bool().unwrap_or_default();
+        let lock_shown = shown["surfaces"].as_array().is_some_and(|surfaces| {
+            surfaces
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|surface| LOCK_SURFACES.contains(&surface))
+        });
+        UiView {
+            here: flag(&shown, "ui"),
+            locked: lock_shown || flag(&session, "locked") || flag(&session, "sleeping"),
+        }
+    }
 }

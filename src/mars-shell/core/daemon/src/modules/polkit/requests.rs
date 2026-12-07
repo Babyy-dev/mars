@@ -1,52 +1,30 @@
 use std::collections::VecDeque;
+use std::mem;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::process::Command;
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
-use super::agent::{AgentError, Begin, Verdict};
-use super::helper::{Conversation, HelperPlace, HelperSaid};
+use super::agent::{AgentError, Begin};
+use super::helper::{Abandoned, HelperPlace, HelperSaid};
+use super::request::{self, Request};
+use super::serving::UiView;
+use super::talk::{Heard, Talk};
 use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
-use crate::util::requester::Requester;
+use crate::modules::fingerprint::{self, TouchOffer};
+use crate::util::send_if_listening;
 
-const PROMPT_KIND: &str = "auth";
 const NO_UI_FOR: Duration = Duration::from_secs(10);
 const UI_GONE_MID_TALK_FOR: Duration = Duration::from_secs(30);
-const NO_MESSAGE: &str = "A program needs your permission to continue.";
+const MISSES_BEFORE_PASSWORD_ONLY: u32 = 10;
+const AN_UNUSED_OFFER_MAY_BE_TAKEN_FOR: Duration = Duration::from_secs(12);
 const WRONG_PASSWORD: &str = "Incorrect password, try again";
-const SUBJECT_PID: &str = "polkit.subject-pid";
 
-struct Request {
+pub(super) struct Offered {
     prompt: String,
-    cookie: String,
-    user: String,
-    verdict: Verdict,
-    answered: bool,
-    failed: u32,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Starting,
-    Asking,
-    Checking,
-}
-
-impl Phase {
-    fn name(self) -> &'static str {
-        match self {
-            Phase::Starting => "starting",
-            Phase::Asking => "asking",
-            Phase::Checking => "checking",
-        }
-    }
-}
-
-struct Talk {
-    conversation: Conversation,
-    phase: Phase,
+    offer: TouchOffer,
 }
 
 pub(super) struct Requests {
@@ -55,7 +33,12 @@ pub(super) struct Requests {
     helper: HelperPlace,
     queue: VecDeque<Request>,
     talk: Option<Talk>,
-    ui_here: bool,
+    abandoned: Option<(String, Abandoned)>,
+    offering: Option<String>,
+    unused_offer_until: Option<Instant>,
+    offered: UnboundedSender<Offered>,
+    ui: UiView,
+    misses_in_a_row: u32,
     give_up_at: Option<Instant>,
 }
 
@@ -64,7 +47,8 @@ impl Requests {
         hub: Hub,
         owner: &'static str,
         helper: HelperPlace,
-        ui_here: bool,
+        ui: UiView,
+        offered: UnboundedSender<Offered>,
     ) -> Requests {
         Requests {
             hub,
@@ -72,7 +56,12 @@ impl Requests {
             helper,
             queue: VecDeque::new(),
             talk: None,
-            ui_here,
+            abandoned: None,
+            offering: None,
+            unused_offer_until: None,
+            offered,
+            ui,
+            misses_in_a_row: 0,
             give_up_at: None,
         }
     }
@@ -82,107 +71,149 @@ impl Requests {
         self.give_up_at
     }
 
-    pub(super) async fn next_said(&mut self) -> HelperSaid {
-        match self.talk.as_mut() {
-            Some(talk) => talk.conversation.next_said().await,
-            None => std::future::pending().await,
+    #[must_use]
+    pub(super) fn wake_at(&self) -> Option<Instant> {
+        let waiting = self.talk.is_none() && self.offering.is_none() && !self.queue.is_empty();
+        self.unused_offer_until.filter(|_| waiting && self.ui.here)
+    }
+
+    pub(super) async fn next_said(&mut self) -> Option<HelperSaid> {
+        let Requests {
+            talk, abandoned, ..
+        } = self;
+        let said = {
+            let talking = async {
+                match talk.as_mut() {
+                    Some(talk) => talk.next_said().await,
+                    None => std::future::pending().await,
+                }
+            };
+            let abandoned_ended = async {
+                match abandoned.as_mut() {
+                    Some((_, step)) => step.ended().await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                said = talking => Some(said),
+                () = abandoned_ended => None,
+            }
+        };
+        if said.is_none() {
+            log::info!("polkit: the helper of an abandoned fingerprint step ended");
+            *abandoned = None;
         }
+        said
     }
 
     pub(super) async fn begin(&mut self, begin: Begin) {
-        let mine = rustix::process::getuid().as_raw();
-        let chosen = begin
-            .user_ids
-            .iter()
-            .find(|&&uid| uid == mine)
-            .or_else(|| begin.user_ids.first())
-            .copied();
-        let Some(uid) = chosen else {
-            log::warn!(
-                "polkit: {} asks for no user it can authenticate",
-                begin.action_id
-            );
-            refuse(begin.verdict);
+        let Some(request) = Request::shown(begin, &self.hub, self.owner).await else {
             return;
         };
-        let Some(user) = user_name(uid).await else {
-            log::warn!("polkit: no user with uid {uid}");
-            refuse(begin.verdict);
-            return;
-        };
-        let program = ["command_line", "program"]
-            .iter()
-            .find_map(|key| begin.details.get(*key).filter(|value| !value.is_empty()));
-        let message = if begin.message.is_empty() {
-            NO_MESSAGE
-        } else {
-            &begin.message
-        };
-        let requester = match begin
-            .details
-            .get(SUBJECT_PID)
-            .and_then(|pid| pid.parse().ok())
-        {
-            Some(pid) => Requester::of(pid).await,
-            None => None,
-        };
-        let fields = json!({
-            "message": message, "program": program, "user": user,
-            "action": begin.action_id,
-            "requester": requester.as_ref().map(Requester::to_json),
-            "as_other": (uid != mine).then_some(&user),
-            "phase": "waiting", "ask": null, "info": null, "error": null,
-        });
-        let prompt = self.hub.prompt_add(self.owner, PROMPT_KIND, &fields);
-        self.queue.push_back(Request {
-            prompt,
-            cookie: begin.cookie,
-            user,
-            verdict: begin.verdict,
-            answered: false,
-            failed: 0,
-        });
+        self.queue.push_back(request);
         self.go_on().await;
     }
 
-    async fn go_on(&mut self) {
-        if self.talk.is_some() || self.queue.is_empty() {
+    pub(super) async fn go_on(&mut self) {
+        if self.talk.is_some() || self.offering.is_some() || self.queue.is_empty() {
             return;
         }
-        if !self.ui_here {
+        if !self.ui.here {
             self.give_up_at
                 .get_or_insert_with(|| Instant::now() + NO_UI_FOR);
             return;
         }
         self.give_up_at = None;
-        while let Some(front) = self.queue.front_mut() {
-            front.answered = false;
-            match Conversation::open(&self.helper, &front.user, &front.cookie).await {
-                Ok(conversation) => {
-                    self.talk = Some(Talk {
-                        conversation,
-                        phase: Phase::Starting,
-                    });
-                    self.show_phase(Phase::Starting);
-                    return;
-                }
-                Err(error) => {
-                    log::warn!("polkit: the helper didn't start: {error}");
-                    self.finish_front(Err(AgentError::dismissed()));
-                }
+        while self.talk.is_none() && self.offering.is_none() {
+            let Some(front) = self.queue.front() else {
+                return;
+            };
+            let mine = front.mine;
+            if self.may_offer_a_touch(front) {
+                self.offer_touch();
+            } else if mine && self.an_unused_offer_may_be_taken() {
+                return;
+            } else {
+                self.open_front().await;
             }
         }
     }
 
-    fn show_phase(&mut self, phase: Phase) {
+    fn may_offer_a_touch(&self, front: &Request) -> bool {
+        front.may_touch && !self.ui.locked && self.misses_in_a_row < MISSES_BEFORE_PASSWORD_ONLY
+    }
+
+    fn an_unused_offer_may_be_taken(&mut self) -> bool {
+        let fresh = self
+            .unused_offer_until
+            .is_some_and(|until| Instant::now() < until);
+        if !fresh {
+            self.unused_offer_until = None;
+        }
+        fresh
+    }
+
+    fn offer_touch(&mut self) {
         let Some(front) = self.queue.front() else {
             return;
         };
-        if let Some(talk) = self.talk.as_mut() {
-            talk.phase = phase;
+        let prompt = front.prompt.clone();
+        let offered = self.offered.clone();
+        self.offering = Some(prompt.clone());
+        crate::stall::spawn(self.owner, async move {
+            let offer = fingerprint::offer_touch().await;
+            send_if_listening(&offered, Offered { prompt, offer });
+        });
+    }
+
+    pub(super) async fn offered(&mut self, offered: Offered) {
+        let made = matches!(offered.offer, TouchOffer::Made);
+        if made {
+            self.unused_offer_until = Some(Instant::now() + AN_UNUSED_OFFER_MAY_BE_TAKEN_FOR);
         }
-        self.hub
-            .prompt_update(&front.prompt, &json!({"phase": phase.name(), "ask": null}));
+        if self.offering.as_deref() != Some(offered.prompt.as_str()) {
+            return;
+        }
+        self.offering = None;
+        if let TouchOffer::Refused(failure) = offered.offer {
+            log::info!("polkit: the reader isn't offered, so the password is asked: {failure}");
+        }
+        let front = self
+            .queue
+            .front_mut()
+            .filter(|front| front.prompt == offered.prompt);
+        if let Some(front) = front {
+            if made && !self.ui.locked {
+                if self.ui.here {
+                    self.open_front().await;
+                }
+            } else {
+                if made {
+                    log::info!(
+                        "polkit: the screen locked while the reader was offered; the password is asked once the offer is stale"
+                    );
+                }
+                front.may_touch = false;
+            }
+        }
+        self.go_on().await;
+    }
+
+    async fn open_front(&mut self) {
+        let Some(front) = self.queue.front_mut() else {
+            return;
+        };
+        front.answered = false;
+        match Talk::open(&self.helper, &front.user, &front.cookie).await {
+            Ok(talk) => {
+                self.talk = Some(talk);
+                self.update_front(&Talk::starting_row());
+            }
+            Err(error) => {
+                log::warn!("polkit: the helper didn't start: {error}");
+                self.finish_front(Err(AgentError::dismissed()));
+            }
+        }
     }
 
     fn update_front(&self, change: &Value) {
@@ -192,25 +223,34 @@ impl Requests {
     }
 
     pub(super) async fn said(&mut self, said: HelperSaid) {
-        match said {
-            HelperSaid::Asks { text, echo } => {
-                if let Some(talk) = self.talk.as_mut() {
-                    talk.phase = Phase::Asking;
-                }
-                self.update_front(&json!({"phase": "asking", "ask": {"text": text, "echo": echo}}));
+        let Some(talk) = self.talk.as_mut() else {
+            return;
+        };
+        let heard = talk.heard(said);
+        if talk.in_fingerprint_step() {
+            self.unused_offer_until = None;
+        }
+        if self.ui.locked && talk.in_fingerprint_step() {
+            log::info!(
+                "polkit: a fingerprint step while the screen is locked; the request is dismissed"
+            );
+            self.dismiss(0).await;
+            return;
+        }
+        match heard {
+            Heard::Hidden => {}
+            Heard::Shows(change) => self.update_front(&change),
+            Heard::Missed(change) => {
+                self.misses_in_a_row = self.misses_in_a_row.saturating_add(1);
+                self.update_front(&change);
             }
-            HelperSaid::Info(text) => {
-                self.update_front(&json!({"info": text.trim(), "error": null}));
-            }
-            HelperSaid::Error(text) => {
-                self.update_front(&json!({"error": text.trim(), "info": null}));
-            }
-            HelperSaid::Gained => {
+            Heard::Gained => {
+                self.misses_in_a_row = 0;
                 self.talk = None;
                 self.finish_front(Ok(()));
                 self.go_on().await;
             }
-            HelperSaid::NotGained => self.not_gained().await,
+            Heard::NotGained => self.not_gained().await,
         }
     }
 
@@ -248,21 +288,39 @@ impl Requests {
                 .reply
                 .err(CmdError::not_found(format!("{id} isn't asking")));
         };
-        let Some(talk) = self
-            .talk
-            .as_mut()
-            .filter(|talk| talk.phase == Phase::Asking)
-        else {
-            return cmd
-                .reply
-                .err(CmdError::bad_request(format!("{id} isn't asking yet")));
+        let not_asking_yet = || CmdError::bad_request(format!("{id} isn't asking yet"));
+        let Some(talk) = self.talk.as_mut() else {
+            return cmd.reply.err(not_asking_yet());
+        };
+        let Ok(change) = talk.answer(text).await else {
+            return cmd.reply.err(not_asking_yet());
         };
         front.answered = true;
-        if let Err(error) = talk.conversation.answer(text).await {
-            log::warn!("polkit: the helper went before the answer: {error}");
+        self.update_front(&change);
+        cmd.reply.ok(json!({}));
+    }
+
+    pub(super) async fn use_password(&mut self, cmd: Cmd) {
+        let id = cmd.args["id"].as_str().unwrap_or_default();
+        let Some(at) = self.queue.iter().position(|request| request.prompt == id) else {
+            return cmd
+                .reply
+                .err(CmdError::not_found(format!("no prompt {id}")));
+        };
+        let touching = at == 0 && self.talk.as_ref().is_some_and(Talk::is_touching);
+        let Some(front) = self.queue.front_mut().filter(|_| touching) else {
+            return cmd.reply.err(CmdError::bad_request(format!(
+                "{id} isn't waiting for a touch"
+            )));
+        };
+        front.may_touch = false;
+        let prompt = front.prompt.clone();
+        if let Some(talk) = self.talk.take() {
+            self.abandoned = Some((prompt, talk.abandon()));
         }
-        talk.phase = Phase::Checking;
-        self.update_front(&json!({"phase": "checking", "ask": null, "info": null, "error": null}));
+        self.update_front(&json!({"info": null, "error": null}));
+        self.open_front().await;
+        self.go_on().await;
         cmd.reply.ok(json!({}));
     }
 
@@ -295,20 +353,34 @@ impl Requests {
             return;
         };
         self.hub.prompt_remove(&request.prompt);
-        refuse(request.verdict);
+        request::refuse(request.verdict);
         self.go_on().await;
     }
 
-    pub(super) async fn ui_changed(&mut self, here: bool) {
-        if here == self.ui_here {
-            return;
+    pub(super) async fn ui_changed(&mut self, now: UiView) {
+        let was = mem::replace(&mut self.ui, now);
+        if now.locked && !was.locked && self.front_may_take_a_touch() {
+            log::info!(
+                "polkit: the screen locked while the reader could approve; the request is dismissed"
+            );
+            self.dismiss(0).await;
         }
-        self.ui_here = here;
-        if here {
-            self.give_up_at = None;
-            self.go_on().await;
-            return;
+        if was.here && !now.here {
+            self.ui_went();
         }
+        self.go_on().await;
+    }
+
+    fn front_may_take_a_touch(&self) -> bool {
+        let abandoned_step_lives = self.queue.front().is_some_and(|front| {
+            self.abandoned
+                .as_ref()
+                .is_some_and(|(prompt, _)| *prompt == front.prompt)
+        });
+        abandoned_step_lives || self.talk.as_ref().is_some_and(Talk::in_fingerprint_step)
+    }
+
+    fn ui_went(&mut self) {
         if self.talk.is_some() {
             log::warn!(
                 "polkit: the ui went mid-conversation; it is cancelled in {} s unless the ui comes back",
@@ -331,7 +403,7 @@ impl Requests {
         }
         while let Some(request) = self.queue.pop_front() {
             self.hub.prompt_remove(&request.prompt);
-            refuse(request.verdict);
+            request::refuse(request.verdict);
         }
     }
 
@@ -344,26 +416,4 @@ impl Requests {
             log::debug!("polkit: polkitd stopped waiting for {}", request.prompt);
         }
     }
-}
-
-fn refuse(verdict: Verdict) {
-    if verdict.send(Err(AgentError::dismissed())).is_err() {
-        log::debug!("polkit: polkitd stopped waiting");
-    }
-}
-
-async fn user_name(uid: u32) -> Option<String> {
-    let found = Command::new("getent")
-        .args(["passwd", &uid.to_string()])
-        .output()
-        .await
-        .ok()
-        .filter(|output| output.status.success())?;
-    let entry = String::from_utf8_lossy(&found.stdout);
-    entry
-        .split(':')
-        .next()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(String::from)
 }

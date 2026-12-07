@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use tokio::task;
 
 use crate::args;
+use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 pub(super) use settings_index::SettingsIndex;
@@ -172,12 +173,13 @@ fn answer_search(ctx: &Ctx, cmd: Cmd) {
         Ok(query) => query_words(query),
         Err(error) => return cmd.reply.err(error),
     };
+    let hub = ctx.hub.clone();
     ctx.spawn(async move {
         let read = task::spawn_blocking(SettingsIndex::current)
             .await
             .expect("reading the settings index doesn't panic");
         let answer = match read {
-            Ok(index) => Ok(json!({ "results": search_results(&index, &words) })),
+            Ok(index) => Ok(json!({ "results": search_results(&index, &words, &hub) })),
             Err(error) => Err(CmdError::unavailable(format!("settings index: {error}"))),
         };
         cmd.reply.send(answer);
@@ -204,9 +206,11 @@ fn forget_row(ctx: &Ctx) {
     }
 }
 
-fn search_results(index: &SettingsIndex, words: &[String]) -> Vec<Value> {
+fn search_results(index: &SettingsIndex, words: &[String], hub: &Hub) -> Vec<Value> {
     index
-        .matches(words, Typos::Forgiven, Titles::All)
+        .matches(words, Typos::Forgiven, Titles::All, |link| {
+            link.listed_on(hub)
+        })
         .iter()
         .take(RESULTS_SHOWN)
         .map(|found| {

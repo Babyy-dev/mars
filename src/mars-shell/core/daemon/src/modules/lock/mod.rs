@@ -1,4 +1,3 @@
-mod fingerprint;
 mod pam;
 
 use std::env;
@@ -10,12 +9,8 @@ use serde_json::Value;
 use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::sync::watch;
-use tokio::task::JoinHandle;
 
-use self::fingerprint::Reading;
 use self::pam::Verdict;
-use crate::hub::Shown;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::BoxFuture;
@@ -25,11 +20,8 @@ use crate::util::accounts::Accounts;
 
 const SERVICE: &str = "mars-lock";
 const CONFIG_DIR: &str = "MARS_PAM_DIR";
-const UNLOCK_PROMPT: &str = "unlock";
 const CHECK_LIMIT: Duration = Duration::from_mins(1);
 const REFUSED: &str = "Authentication failed";
-const NO_MATCH: &str = "Fingerprint did not match";
-const RESTED: &str = "Fingerprint auth disabled (too many failed attempts)";
 
 pub(super) struct Lock;
 
@@ -39,10 +31,7 @@ impl Module for Lock {
     }
 
     fn topics(&self) -> Vec<(String, Kind)> {
-        vec![
-            ("lock".into(), Kind::State),
-            ("lock.events".into(), Kind::Events),
-        ]
+        vec![("lock".into(), Kind::State)]
     }
 
     fn timeout(&self, _verb: &str) -> Option<Duration> {
@@ -58,37 +47,13 @@ impl Module for Lock {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Finger {
-    Off,
-    Observing,
-    Waiting,
-    Rested,
-    NoReader,
-    NoPrints,
-}
-
-impl Finger {
-    fn as_str(self) -> &'static str {
-        match self {
-            Finger::Off => "off",
-            Finger::Observing => "observing",
-            Finger::Waiting => "waiting",
-            Finger::Rested => "rested",
-            Finger::NoReader => "none",
-            Finger::NoPrints => "no-prints",
-        }
-    }
-}
-
 struct LockState {
     checking: bool,
-    finger: Finger,
 }
 
 impl LockState {
     fn to_json(&self) -> Value {
-        json!({ "ready": true, "checking": self.checking, "fingerprint": self.finger.as_str() })
+        json!({ "ready": true, "checking": self.checking })
     }
 }
 
@@ -172,73 +137,12 @@ fn check(ctx: &Ctx, cmd: Cmd, state: &mut LockState, finished: &UnboundedSender<
     });
 }
 
-fn prompt_shown(shown: &watch::Receiver<Shown>) -> bool {
-    shown.borrow().contains(UNLOCK_PROMPT)
-}
-
-struct Reader {
-    readings: UnboundedSender<Reading>,
-    task: Option<JoinHandle<()>>,
-}
-
-impl Reader {
-    fn follow(&mut self, ctx: &Ctx, wanted: bool, state: &mut LockState) {
-        if wanted == self.task.is_some() {
-            return;
-        }
-        if !wanted {
-            if let Some(task) = self.task.take() {
-                task.abort();
-            }
-            state.finger = Finger::Off;
-            return;
-        }
-        if ctx.acting().is_err() {
-            state.finger = Finger::Observing;
-            return;
-        }
-        self.task = Some(ctx.spawn(fingerprint::watch(self.readings.clone())));
-    }
-}
-
-fn heard(ctx: &Ctx, reading: Reading, state: &mut LockState) {
-    match reading {
-        Reading::Waiting => state.finger = Finger::Waiting,
-        Reading::Matched => {
-            state.finger = Finger::Off;
-            ctx.event("lock.events", "lock.matched", json!({}));
-        }
-        Reading::Missed => ctx.event("lock.events", "lock.missed", json!({ "message": NO_MATCH })),
-        Reading::Rested => {
-            state.finger = Finger::Rested;
-            ctx.event("lock.events", "lock.missed", json!({ "message": RESTED }));
-        }
-        Reading::NoReader => state.finger = Finger::NoReader,
-        Reading::NoPrints => state.finger = Finger::NoPrints,
-    }
-}
-
 async fn run(ctx: Ctx) -> anyhow::Result<()> {
-    let (readings_tx, mut readings) = mpsc::unbounded_channel();
     let (finished_tx, mut finished) = mpsc::unbounded_channel();
-    let mut shown = ctx.shown();
-    let mut state = LockState {
-        checking: false,
-        finger: Finger::Off,
-    };
-    let mut reader = Reader {
-        readings: readings_tx,
-        task: None,
-    };
-    reader.follow(&ctx, prompt_shown(&shown), &mut state);
+    let mut state = LockState { checking: false };
     ctx.state("lock", state.to_json());
     loop {
         tokio::select! {
-            changed = shown.changed() => {
-                changed?;
-                reader.follow(&ctx, prompt_shown(&shown), &mut state);
-            }
-            Some(reading) = readings.recv() => heard(&ctx, reading, &mut state),
             Some(()) = finished.recv() => state.checking = false,
             cmd = ctx.cmd() => check(&ctx, cmd, &mut state, &finished_tx),
         }

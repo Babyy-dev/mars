@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::fs;
 use std::fs::File;
@@ -41,6 +42,7 @@ use super::settings::Sources;
 use super::settings::Vpn;
 use super::settings::VpnPlace;
 use super::settings::Wifi;
+use super::settings_links::SettingsLinks;
 use super::shortcuts;
 use super::steam::Library;
 use super::text;
@@ -52,14 +54,31 @@ use super::things::Thing;
 use super::timers;
 use super::timers::Pending;
 use super::when;
+use crate::hub::Hub;
 use crate::modules::display::NightLightNow;
 use crate::modules::settings::SettingsIndex;
+use crate::options::{Options, Profile};
 use crate::util::desktop::{self, AppIndex};
 
 const GOLDENS: &str = include_str!("../../../../goldens/launcher.jsonl");
 const SETTINGS_INDEX: &str = include_str!("../../../../../ui/qml/settings/index.json");
 
 struct Fixture(Value);
+
+fn test_hub() -> Hub {
+    Hub::new(&Options {
+        profile: Profile::Test,
+        dir: PathBuf::new(),
+        socket: PathBuf::new(),
+        front: PathBuf::new(),
+        pidfile: PathBuf::new(),
+        observe: false,
+        allow: BTreeSet::new(),
+        modules: None,
+        die_with_parent: false,
+        stall_check: Duration::from_secs(1),
+    })
+}
 
 pub(super) fn fixture(st: Value) -> Box<dyn Sources> {
     Box::new(Fixture(st))
@@ -392,7 +411,10 @@ fn world(world: &Value, states: &Value) -> World {
         projects,
         things: thing_list,
         shortcuts: shortcuts::load(&world["binds"]),
-        settings_links: Arc::default(),
+        settings_links: SettingsLinks {
+            index: Arc::default(),
+            hub: test_hub(),
+        },
         pending: pending.clone(),
     };
     remove_leftover(&tmp);
@@ -673,7 +695,8 @@ fn titles_of(rows: &[Row]) -> Vec<String> {
 #[test]
 fn settings_rows_from_the_real_index_stay_below_apps() {
     let mut checker = golden_checker(&golden_lines());
-    checker.world.index.settings_links = Arc::new(SettingsIndex::parse(SETTINGS_INDEX).unwrap());
+    checker.world.index.settings_links.index =
+        Arc::new(SettingsIndex::parse(SETTINGS_INDEX).unwrap());
     let terminal = checker.ranked("terminal");
     let last_app = terminal.iter().rposition(|row| row.key.starts_with("app:"));
     let first_setting = terminal.iter().position(is_setting);

@@ -65,7 +65,7 @@ fn handle(ctx: &Ctx, cmd: Cmd) {
             ctx.hub.merge_state("ui.prefs", &json!({ key: value }));
             cmd.reply.ok(json!({}));
         }
-        "prompt.answer" | "prompt.cancel" => {
+        "prompt.answer" | "prompt.cancel" | "prompt.password" => {
             if role != Some(Role::Ui) {
                 return cmd
                     .reply

@@ -1,6 +1,7 @@
 pub mod application;
 pub mod demo;
 pub mod files;
+pub mod fprintd;
 pub mod game;
 pub mod link;
 pub mod mpris;

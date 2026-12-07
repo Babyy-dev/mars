@@ -3,22 +3,18 @@ use std::path::Path;
 
 use super::output::Output;
 use super::rules::Lid;
+use crate::util::lid;
 
 const DRM_FOLDER: &str = "sys/class/drm";
-const LID_FOLDER: &str = "proc/acpi/button/lid";
 const CARD_PREFIX: &str = "card";
-const SHUT_WORD: &str = "closed";
 
 #[must_use]
 pub(super) fn lid(root: &Path) -> Lid {
-    let shut = fs::read_dir(root.join(LID_FOLDER))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .next()
-        .and_then(|lid| fs::read_to_string(lid.path().join("state")).ok())
-        .is_some_and(|state| state.contains(SHUT_WORD));
-    if shut { Lid::Shut } else { Lid::Open }
+    if lid::is_shut(root) {
+        Lid::Shut
+    } else {
+        Lid::Open
+    }
 }
 
 #[must_use]

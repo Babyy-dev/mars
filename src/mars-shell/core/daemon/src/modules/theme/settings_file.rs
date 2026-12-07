@@ -107,6 +107,9 @@ pub(in crate::modules) const NIGHTLIGHT_TO: &str = "to";
 pub(in crate::modules) const NIGHTLIGHT_WARMTH: &str = "warmth";
 pub(in crate::modules) const NIGHTLIGHT_LATITUDE: &str = "latitude";
 pub(in crate::modules) const NIGHTLIGHT_LONGITUDE: &str = "longitude";
+pub(in crate::modules) const FINGERPRINT: &str = "fingerprint";
+pub(in crate::modules) const FINGERPRINT_UNLOCK: &str = "unlock";
+pub(in crate::modules) const FINGERPRINT_NAMES: &str = "names";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -373,6 +376,21 @@ pub(in crate::modules) struct NightlightSetting {
     pub longitude: Option<f64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::modules) struct FingerprintSetting {
+    pub unlock: bool,
+    pub names: BTreeMap<String, String>,
+}
+
+impl Default for FingerprintSetting {
+    fn default() -> FingerprintSetting {
+        FingerprintSetting {
+            unlock: true,
+            names: BTreeMap::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
@@ -392,6 +410,7 @@ pub(in crate::modules) struct Settings {
     pub idle: IdleSetting,
     pub battery: BatterySetting,
     pub nightlight: NightlightSetting,
+    pub fingerprint: FingerprintSetting,
 }
 
 #[must_use]
@@ -557,6 +576,24 @@ fn settings_in(document: &DocumentMut) -> Settings {
         idle: idle_in(document.get(IDLE).and_then(Item::as_table)),
         battery: battery_in(document.get(BATTERY).and_then(Item::as_table)),
         nightlight: nightlight_in(document.get(NIGHTLIGHT).and_then(Item::as_table)),
+        fingerprint: fingerprint_in(document.get(FINGERPRINT).and_then(Item::as_table)),
+    }
+}
+
+fn fingerprint_in(table: Option<&Table>) -> FingerprintSetting {
+    let names = table
+        .and_then(|table| table.get(FINGERPRINT_NAMES))
+        .and_then(Item::as_table)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(|(slot, name)| Some((slot.to_string(), name.as_str()?.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
+    FingerprintSetting {
+        unlock: flag_in(table, FINGERPRINT_UNLOCK).unwrap_or(FingerprintSetting::default().unlock),
+        names,
     }
 }
 
@@ -717,6 +754,7 @@ pub(in crate::modules) enum Entry {
     Texts(Vec<String>),
     Integer(i64),
     Integers(Vec<(String, i64)>),
+    TextTable(Vec<(String, String)>),
     Absent,
 }
 
@@ -826,6 +864,13 @@ pub(in crate::modules) fn edited(
                     numbers.insert(name, toml_edit::value(*integer));
                 }
                 table.insert(key, Item::Table(numbers))
+            }
+            Entry::TextTable(texts) => {
+                let mut named = Table::new();
+                for (name, text) in texts {
+                    named.insert(name, toml_edit::value(text.as_str()));
+                }
+                table.insert(key, Item::Table(named))
             }
             Entry::Absent => table.remove(key),
         };
@@ -1192,6 +1237,50 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_fingerprint_table_defaults_unlock_on_and_round_trips_its_names() {
+        let path = scratch("fingerprint");
+        assert_eq!(
+            settings_or_default(&path).fingerprint,
+            FingerprintSetting::default()
+        );
+        let names = vec![
+            ("left-thumb".to_string(), "Work \"desk\"".to_string()),
+            ("right-index-finger".to_string(), "Home".to_string()),
+        ];
+        let settings = update_table(
+            &path,
+            FINGERPRINT,
+            &[
+                (FINGERPRINT_UNLOCK, Entry::Flag(false)),
+                (FINGERPRINT_NAMES, Entry::TextTable(names)),
+            ],
+        )
+        .unwrap();
+        assert!(!settings.fingerprint.unlock);
+        assert_eq!(settings.fingerprint.names["left-thumb"], "Work \"desk\"");
+        assert!(
+            fs::read_to_string(&path)
+                .unwrap()
+                .contains("[fingerprint.names]")
+        );
+        let renamed = update_table(
+            &path,
+            FINGERPRINT,
+            &[(
+                FINGERPRINT_NAMES,
+                Entry::TextTable(vec![("right-index-finger".into(), "Home".into())]),
+            )],
+        )
+        .unwrap();
+        assert_eq!(renamed.fingerprint.names.len(), 1);
+        assert!(!renamed.fingerprint.unlock);
+        let cleared =
+            update_table(&path, FINGERPRINT, &[(FINGERPRINT_NAMES, Entry::Absent)]).unwrap();
+        assert!(cleared.fingerprint.names.is_empty());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

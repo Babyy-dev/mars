@@ -48,11 +48,22 @@ type Writer = Box<dyn AsyncWrite + Send + Unpin>;
 pub(super) struct Conversation {
     lines: Lines<BufReader<Reader>>,
     answers: Writer,
+    helper_process: Option<Child>,
+}
+
+pub(super) struct Abandoned {
+    lines: Lines<BufReader<Reader>>,
     #[expect(
         dead_code,
-        reason = "held only so that ending the conversation kills the spawned helper"
+        reason = "held only so that dropping it kills a spawned helper still running"
     )]
     helper_process: Option<Child>,
+}
+
+impl Abandoned {
+    pub(super) async fn ended(&mut self) {
+        while let Ok(Some(_)) = self.lines.next_line().await {}
+    }
 }
 
 impl Conversation {
@@ -89,6 +100,14 @@ impl Conversation {
             lines: BufReader::new(read).lines(),
             answers,
             helper_process,
+        }
+    }
+
+    #[must_use]
+    pub(super) fn abandon(self) -> Abandoned {
+        Abandoned {
+            lines: self.lines,
+            helper_process: self.helper_process,
         }
     }
 

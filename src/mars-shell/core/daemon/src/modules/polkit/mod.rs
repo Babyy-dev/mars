@@ -1,8 +1,10 @@
 mod agent;
 mod helper;
 mod registration;
+mod request;
 mod requests;
 mod serving;
+mod talk;
 
 use mars_core_proto::Kind;
 use serde_json::json;

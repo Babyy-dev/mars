@@ -1,7 +1,9 @@
 # lock: unlocking the shell's own lock screen
 
-The password check and the fingerprint reader behind `ui/qml/lock` (the ui holds the
-ext-session-lock; this module only says yes or no). The ui half: ui/src/shell/CONTEXT.md (lock surfaces) and ui/qml/lock/CONTEXT.md.
+The password check behind `ui/qml/lock` (the ui holds the ext-session-lock; this module only
+says yes or no). The fingerprint reader on the lock screen is the `fingerprint` module's
+(`fingerprint.unlock`, `fingerprint.events`, modules/fingerprint/CONTEXT.md): one owner decides
+who holds the reader. The ui half: ui/src/shell/CONTEXT.md (lock surfaces) and ui/qml/lock/CONTEXT.md.
 
 ## Password (`lock.check {secret}`)
 
@@ -22,15 +24,6 @@ ext-session-lock; this module only says yes or no). The ui half: ui/src/shell/CO
 - `MARS_PAM_DIR` points PAM at another config folder: tests stand a `pam_exec` script in for the
   password and `pam_echo` in for faillock's message, so no test touches the account.
 
-## Fingerprint (fprintd)
+## State
 
-- Runs while the ui shows `unlock` (the prompt), never for `lock` alone.
-- `GetDefaultDevice` (D-Bus activates fprintd), statuses subscribed before `Claim("")` (the
-  caller) and `VerifyStart("any")`. `verify-match` -> event `lock.matched`; `verify-no-match` ->
-  `lock.missed {message}` and a new scan, up to `MOST_MISSES` (10; hyprlock stops after 4). Any other status with `done` starts the scan again without counting a miss:
-  some drivers end a scan after ~30-40 s with `verify-unknown-error`, which makes
-  hyprlock give up until the next wake. A call failing or the signals ending starts over from the
-  manager, waiting 1 s, doubling to 30 s.
-- Hiding the prompt aborts the task. Its own system-bus connection closes with it and fprintd
-  releases a claim whose owner left the bus.
-- State `lock {checking, fingerprint: off|observing|waiting|rested|none|no-prints}`.
+`lock {ready, checking}`; no events since the fingerprint moved out.
