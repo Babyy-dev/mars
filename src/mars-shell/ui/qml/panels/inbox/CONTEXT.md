@@ -38,7 +38,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
   kind, a group's members "Alice, Frank, Olivia and 5 others".
 - "Seen by N" on a status post (MessageInfo).
 - `clipboard.copy {text}` for the UI's copy (Copy, a one-time code, an invite link). Media is
-  copied by the UI itself (`Shell.copyFile`, below).
+  copied by the UI through `fileops.clip` and `Shell.offerFiles`, as the explorer copies (below).
 
 ## Lists and opening
 

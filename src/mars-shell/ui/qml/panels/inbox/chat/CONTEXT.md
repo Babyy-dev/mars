@@ -178,11 +178,12 @@ its failures (the field's placeholder, `ChatView.complain`).
   links stay words. The narrow peek has no paperclip (`attachable`), but a paste and a drop
   attach there too.
 - `clipboard.copy {text}` (Copy, a one-time code, an invite link). Media goes through
-  `ChatView.copyMedia`: `Shell.copyFile(path)` (fetching first with `inbox.fetch {for: "copy"}` when the file
-  isn't here yet). Copy and Save As end with "Copied" / "Saved" in that bubble's stamp for
-  `doneNoteMs` (`ChatView.showDone`): the bubble is where the download was showing, and the
-  composer's line is out of sight. It offers several types at once, which `wl-copy` can't: a picture as decoded image
-  data (png and friends) plus its own bytes; any file as `text/uri-list` and
+  `ChatView.copyMedia`: `fileops.clip` + `Shell.offerFiles(types, path)`, as the explorer's
+  Copy does (fetching first with `inbox.fetch {for: "copy"}` when the file isn't here yet).
+  Copy and Save As end with "Copied" / "Saved" in that bubble's stamp for `doneNoteMs`
+  (`ChatView.showDone`): the bubble is where the download was showing, and the composer's line
+  is out of sight. It offers several types at once, which `wl-copy` can't: a picture as decoded
+  image data (png and friends) plus its own bytes; any file as `text/uri-list` and
   `x-special/gnome-copied-files`, so a chat box pastes the picture and a file manager the file.
   Offered from the viewer (button, Ctrl+C) and the bubble menu (Copy image / video / GIF / sticker).
 - A download under way (the row's `fetching`) stops from the bubble menu's "Stop download" or a tap on

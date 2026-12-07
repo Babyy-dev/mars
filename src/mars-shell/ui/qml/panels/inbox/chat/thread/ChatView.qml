@@ -251,10 +251,18 @@ FocusScope {
     }
     function copyMedia(message: var): void {
         const copied = path => {
-            if (Shell.copyFile(path))
-                showDone(message.id, "Copied")
-            else
+            if (path === "") {
                 complain("Couldn't copy it")
+                return
+            }
+            Core.call("fileops.clip", { paths: [path] }, (ok, reply) => {
+                if (ok) {
+                    Shell.offerFiles(reply.types, path)
+                    showDone(message.id, "Copied")
+                } else {
+                    complain("Couldn't copy it")
+                }
+            })
         }
         if (message.media)
             copied(message.media)

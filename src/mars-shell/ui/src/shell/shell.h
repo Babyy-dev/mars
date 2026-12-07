@@ -68,7 +68,6 @@ public:
     Q_INVOKABLE bool isShown(const QString &surface) const { return m_shown.contains(surface); }
     Q_INVOKABLE void log(const QString &message) const;
     Q_INVOKABLE QString clipboardText() const;
-    Q_INVOKABLE bool copyFile(const QString &path) const;
     Q_INVOKABLE void offerFiles(const QVariantMap &types, const QString &imagePath) const;
     Q_INVOKABLE QVariantMap ownFilesOffer() const;
     Q_INVOKABLE void keepFiles(const QVariantMap &types, const QString &imagePath,

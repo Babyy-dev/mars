@@ -15,8 +15,6 @@ namespace fileoffer {
 
 using Offer = QList<std::pair<QString, QByteArray>>;
 
-Offer ofImage(const QString &path, const QByteArray &bytes);
-
 Offer ofFiles(const QVariantMap &types, const QString &imagePath);
 
 QByteArray bytesOf(const Offer &offer, const QString &type);

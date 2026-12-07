@@ -444,20 +444,6 @@ bool Shell::pathWithin(const QString &path, const QString &folder) const
     return inner == outer || inner.startsWith(outer.endsWith('/') ? outer : outer + '/');
 }
 
-bool Shell::copyFile(const QString &path) const
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    const QUrl url = QUrl::fromLocalFile(path);
-    fileoffer::Offer offer = fileoffer::ofImage(path, file.readAll());
-    offer.append({u"x-special/gnome-copied-files"_s, "copy\n" + url.toEncoded()});
-    std::unique_ptr<QMimeData> data = fileoffer::mimeData(offer);
-    data->setUrls({url});
-    QGuiApplication::clipboard()->setMimeData(data.release());
-    return true;
-}
-
 void Shell::offerFiles(const QVariantMap &types, const QString &imagePath) const
 {
     const QString mark = fileoffer::newMark();

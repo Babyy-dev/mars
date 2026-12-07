@@ -24,28 +24,28 @@ QString originalType(const QString &path)
     return QMimeDatabase().mimeTypeForFile(path).name();
 }
 
-}
-
-Offer ofImage(const QString &path, const QByteArray &bytes)
+Offer ofImage(const QString &path)
 {
     const QByteArray png = pngOf(path);
     if (png.isEmpty())
         return {};
     Offer offer{{kPng, png}};
     const QString type = originalType(path);
-    if (type != kPng)
-        offer.append({type, bytes});
+    if (type != kPng) {
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly))
+            offer.append({type, file.readAll()});
+    }
     return offer;
+}
+
 }
 
 Offer ofFiles(const QVariantMap &types, const QString &imagePath)
 {
     Offer offer;
-    if (!imagePath.isEmpty() && !QImageReader::imageFormat(imagePath).isEmpty()) {
-        QFile file(imagePath);
-        if (file.open(QIODevice::ReadOnly))
-            offer = ofImage(imagePath, file.readAll());
-    }
+    if (!imagePath.isEmpty() && !QImageReader::imageFormat(imagePath).isEmpty())
+        offer = ofImage(imagePath);
     for (auto type = types.cbegin(); type != types.cend(); ++type)
         offer.append({type.key(), type.value().toString().toUtf8()});
     return offer;
