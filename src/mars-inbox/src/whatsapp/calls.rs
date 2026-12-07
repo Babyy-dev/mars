@@ -341,7 +341,8 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
             }
             // Before it was answered this is the caller giving up; after, the end of the call.
             CallAction::Terminate { call_id, reason, .. } => {
-                info!("call {call_id}: ended by {} ({})", call.from, reason.as_deref().unwrap_or("no reason"));
+                info!("call {call_id}: ended ({})", reason.as_deref().unwrap_or("no reason"));
+                log::debug!("call {call_id}: ended by {}", call.from);
                 let unanswered = wa.calls.live.lock().unwrap().as_ref().is_some_and(|live| live.handle.is_none());
                 if wa.calls.is(call_id) && unanswered {
                     finish(wa, call_id, End::Missed).await;
@@ -351,7 +352,8 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
             // without calls, one already in a call): their others ring on. None is a decline.
             CallAction::Reject { call_id, reason, .. } => {
                 if let Some(why) = reason {
-                    info!("call {call_id}: one of their devices can't take it ({why}: {})", call.from);
+                    info!("call {call_id}: one of their devices can't take it ({why})");
+                    log::debug!("call {call_id}: rejected by {}", call.from);
                 } else if wa.calls.is(call_id) {
                     let handle = wa.calls.live.lock().unwrap().as_ref().and_then(|live| live.handle.clone());
                     if let Some(handle) = handle {
@@ -1033,7 +1035,7 @@ fn log_roster(id: &str, handle: &CallHandle) {
         .iter()
         .map(|p| format!("{} {} {:?}", p.jid, p.state.as_deref().unwrap_or("?"), p.devices))
         .collect();
-    info!("call {id}: roster {}", people.join(" | "));
+    log::debug!("call {id}: roster {}", people.join(" | "));
 }
 
 /// A call's name from who is in it: "Alice & Bo", "Alice, Bo & Dev", "Alice, Bo & 2 others".
@@ -1134,7 +1136,8 @@ pub async fn add_person(wa: &Arc<Wa>, person: &str) -> Result<()> {
     let listed = wa.calls.live.lock().unwrap().as_ref().is_some_and(|live| live.info.people.iter().any(|p| p.0 == person));
     let done = if listed { handle.ring_participant(&jid).await } else { handle.invite_participant(&jid).await };
     done.map_err(|e| anyhow!("{e}"))?;
-    info!("call {}: {} {person}", handle.call_id(), if listed { "rang again" } else { "invited" });
+    info!("call {}: {} someone", handle.call_id(), if listed { "rang again" } else { "invited" });
+    log::debug!("call {}: {} {person}", handle.call_id(), if listed { "rang again" } else { "invited" });
     if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
         live.info.group = true;
     }

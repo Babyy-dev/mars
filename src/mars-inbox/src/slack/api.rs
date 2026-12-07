@@ -503,7 +503,7 @@ impl Api {
     }
 
     /// Posts a file's bytes to the address `files.getUploadURLExternal` gave.
-    pub async fn upload(&self, url: &str, bytes: Vec<u8>) -> Result<()> {
+    pub async fn upload<B: ureq::AsSendBody + Send + 'static>(&self, url: &str, body: B) -> Result<()> {
         if !host_of(url).is_some_and(|host| host.ends_with(".slack.com")) {
             bail!("an upload address outside Slack: {url}");
         }
@@ -517,7 +517,7 @@ impl Api {
                     .header("cookie", &cookie)
                     .header("origin", "https://app.slack.com")
                     .header("content-type", "application/octet-stream")
-                    .send(&bytes[..])?,
+                    .send(body)?,
             )
         })
         .await??;

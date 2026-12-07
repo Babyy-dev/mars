@@ -150,20 +150,25 @@ pub async fn fetch(sl: &Arc<Sl>, chat: &str, message: &str) -> Result<String> {
 /// Sends a file from disk into a chat (or among `parent`'s replies), with a caption; the
 /// message's id when Slack says it, else "" (it comes over the socket either way).
 pub async fn send(sl: &Arc<Sl>, chat: &str, parent: &str, path: &str, caption: &str) -> Result<String> {
-    let bytes = tokio::fs::read(path).await.with_context(|| format!("reading {path}"))?;
-    if bytes.len() as u64 > LARGEST {
+    let meta = tokio::fs::metadata(path).await.with_context(|| format!("reading {path}"))?;
+    if !meta.is_file() {
+        bail!("{path} isn't a file");
+    }
+    let size = meta.len();
+    if size > LARGEST {
         bail!("Slack takes files up to 1 GB");
     }
+    let file = std::fs::File::open(path).with_context(|| format!("reading {path}"))?;
     let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("file").to_string();
     let api = sl.api()?;
-    let length = bytes.len().to_string();
+    let length = size.to_string();
     let asked = api.call("files.getUploadURLExternal", &[("filename", &name), ("length", &length)]).await?;
     let text_of = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
     let (url, id) = (text_of(&asked, "upload_url"), text_of(&asked, "file_id"));
     if url.is_empty() || id.is_empty() {
         bail!("Slack gave nowhere to upload to");
     }
-    api.upload(&url, bytes).await?;
+    api.upload(&url, file).await?;
     let files = json!([{"id": id, "title": name}]).to_string();
     let mut form = vec![("files", files.as_str()), ("channel_id", chat)];
     let comment = text::write(caption, &sl.channels());
