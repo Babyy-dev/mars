@@ -14,7 +14,7 @@ const DEFAULT_SOLID: bool = true;
 
 pub(super) const SHAPES: Choice = Choice {
     key: BAR_SHAPE,
-    names: &[FULL, FLOATING, ISLANDS],
+    names: &[FULL, ISLANDS, FLOATING],
     default: FULL,
 };
 

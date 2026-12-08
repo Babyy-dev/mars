@@ -9,11 +9,20 @@ Item {
     required property bool solid
     required property Component piece
     property bool blurred: false
+    property Item backdrop: null
+    property rect backdropArea
     readonly property alias layout: barLayout
     readonly property real room: Tokens.barHeight + barLayout.faces.roomAbove
     default property alias beneath: underPieces.data
 
     implicitHeight: room
+
+    function seenOf(left: real, top: real, across: real, down: real): rect {
+        const scaleAcross = backdropArea.width / Math.max(1, width)
+        const scaleDown = backdropArea.height / Math.max(1, height)
+        return Qt.rect(backdropArea.x + left * scaleAcross, backdropArea.y + top * scaleDown,
+                       across * scaleAcross, down * scaleDown)
+    }
 
     Item {
         id: band
@@ -24,8 +33,12 @@ Item {
         Repeater {
             model: barLayout.faces
             delegate: BarGround {
+                id: face
                 ground: barLayout.faces.ground
                 blurred: barPlaces.blurred
+                behind: barPlaces.backdrop
+                look: Tokens.panelGlass
+                seen: barPlaces.seenOf(face.shownX + face.boxX, band.y + face.faceY, face.boxWidth, face.faceHeight)
             }
         }
 

@@ -166,7 +166,7 @@ QtObject {
     readonly property int barHeight: barSized(30)
     readonly property int barTop: barTopic.data.shape === "floating" ? hyprGapsOut : 0
     readonly property int barReach: barTop + barHeight
-    readonly property int barCorner: control
+    readonly property int barCorner: window + hyprBorder
     readonly property int barModuleHeight: barSized(22)
     readonly property int barTextInset: 6
     readonly property int barSide: 15

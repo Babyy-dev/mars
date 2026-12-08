@@ -72,7 +72,7 @@ registering panel anchors.
   (`BarFaces`, `src/design/CONTEXT.md`), each row a `BarGround`. Full is one face over the band,
   square, with no hairline and no rim, since it runs from screen edge to screen edge and has no
   card edge to draw. Floating is one face set in by the windows' outer gap (`hyprGapsOut`) at the
-  top, left and right, with the `barCorner` corner, the hairline and the rim; the band moves
+  top, left and right, with the corner a window's border draws (`barCorner`), the hairline and the rim; the band moves
   down by that gap (one `y`, the pieces are not laid out again) and the bar's surface and
   exclusive zone grow by it (`room`). Islands is a face under each group at the box the layout
   gives it: the panels' glass as a pill, with its hairline and rim and no shadow, which the

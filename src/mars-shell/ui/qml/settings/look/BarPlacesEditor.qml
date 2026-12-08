@@ -154,6 +154,7 @@ Item {
         height: Math.ceil(Tokens.barHeight * placesEditor.fit * Tokens.barPreviewRows)
 
         WallpaperPicture {
+            id: picture
             x: Math.round((band.width - width) / 2)
             width: Math.max(band.width, Math.round(Screen.width * placesEditor.fit))
             height: Math.round(width / placesEditor.screenAspect)
@@ -176,6 +177,8 @@ Item {
                 places: placesEditor.places
                 shape: placesEditor.bar.shape ?? ""
                 solid: placesEditor.bar.solid ?? true
+                backdrop: picture
+                backdropArea: Qt.rect(-picture.x, 0, barPlaces.width * placesEditor.fit, barPlaces.height * placesEditor.fit)
                 piece: BarPiece {
                     editor: placesEditor
                 }

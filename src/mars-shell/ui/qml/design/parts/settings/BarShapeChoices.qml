@@ -12,8 +12,8 @@ Row {
 
     readonly property var shapes: [
         { key: "full", name: "Full bar" },
-        { key: "floating", name: "Floating" },
-        { key: "islands", name: "Islands" }
+        { key: "islands", name: "Islands" },
+        { key: "floating", name: "Floating" }
     ]
 
     spacing: Tokens.trailGap

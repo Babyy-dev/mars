@@ -123,9 +123,11 @@ qml/settings/CONTEXT.md; the arrangement's `ScreenStage`/`ScreenTile`: qml/setti
 - `WallpaperSample` is the current wallpaper at a sample's size (one shared decode for all, since
   no smaller copy of the applied, recoloured picture exists) in a `RoundedLayer`, which cuts a
   full-width bar at its corners. A `GlassPane` on it is a glass shape at `area` (shares of the
-  picture): blur is the picture under it rendered small and scaled up
-  (`ShaderEffectSource.textureSize`, never a blur effect), darken a black layer, ground and rim
-  the `GlassFace` the shell's own glass uses, from a `look` as core's presets give it.
+  picture): a `BackdropStandIn` under the `GlassFace` the shell's own glass uses, from a `look` as
+  core's presets give it.
+- `BackdropStandIn` draws what the compositor puts behind glass where there is none (a picture
+  of the desktop): blur is `behind` at `seen` rendered small and scaled up
+  (`ShaderEffectSource.textureSize`, never a blur effect), darken a black layer.
 - `GlassRow` is the Glass row of Settings > Windows and the Material row of Bar & Panels: the
   choice's sentence and `GlassChoices`, a `GlassSample` per look, led by Follow windows for the
   panels (`followsWindows`). A sample is two windows (core's `ground` on the front one,
@@ -213,7 +215,9 @@ qml/settings/CONTEXT.md; the arrangement's `ScreenStage`/`ScreenTile`: qml/setti
   `Tokens.resisted`, the one curve `Elastic` and `Pager` stretch by (`Tokens.unresisted` is its
   inverse).
 - `BarGround` is one of the bar's faces, drawn by `bar/BarPlaces` for each row of
-  `BarLayout.faces`: a `GlassFace`, or a plain fill while square and solid.
+  `BarLayout.faces`: a `GlassFace`, or a plain fill while square and solid. A bar drawn over a
+  picture (the Items editor, the Theme preview) passes that picture as `BarPlaces.backdrop` with
+  where the bar lies on it (`backdropArea`), and each face draws a `BackdropStandIn` under its glass.
 - `NameLine.org`: a Slack Connect company after the name, in tertiary ink, at most half the room.
 - `WindowDialog` (ConfirmDialog is one) sits under menus (z), so a row's
   Menu opens over it, gives the keyboard back to what had it when it closes, and closes on a press

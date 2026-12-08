@@ -82,6 +82,8 @@ Item {
         width: screen.width
         height: face.room
         connector: screen.connector
+        backdrop: picture
+        backdropArea: Qt.rect(0, 0, face.width, face.height)
     }
 
     Appear {

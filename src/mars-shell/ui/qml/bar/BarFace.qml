@@ -8,6 +8,8 @@ Item {
     property string output
     property bool locked: false
     property bool blurred: false
+    property Item backdrop: null
+    property rect backdropArea
     readonly property Workspaces strip: itemOf("workspaces") as Workspaces
     readonly property var items: barPlaces.layout.items
     readonly property real room: barPlaces.room
@@ -59,6 +61,8 @@ Item {
         shape: barTopic.data.shape ?? ""
         solid: barTopic.data.solid ?? true
         blurred: face.blurred
+        backdrop: face.backdrop
+        backdropArea: face.backdropArea
         piece: barItems
     }
 
