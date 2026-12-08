@@ -14,6 +14,7 @@ Item {
     readonly property ClipboardCuts cuts: ClipboardCuts {}
     readonly property ExplorerJobs jobs: ExplorerJobs { app: explorer }
     readonly property OpenWithApps openWith: OpenWithApps {}
+    readonly property Topic templates: Topic { name: "files.templates/all" }
 
     function tokenOf(key: int): string {
         return windowPrefix + key

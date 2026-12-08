@@ -281,9 +281,15 @@ FocusScope {
             })
     }
     function newFolder(): void {
+        makeHere("fileops.new_folder", {})
+    }
+    function newFile(template: string): void {
+        makeHere("fileops.new_file", template !== "" ? { template: template } : {})
+    }
+    function makeHere(verb: string, args: var): void {
         if (!canChange)
             return
-        run("fileops.new_folder", { folder: folder, window: windowToken }, reply => {
+        run(verb, Object.assign({ folder: folder, window: windowToken }, args), reply => {
             fileBrowser.revealing = reply.path
             fileBrowser.chosen = [reply.path]
             fileBrowser.renameAt(reply.path)

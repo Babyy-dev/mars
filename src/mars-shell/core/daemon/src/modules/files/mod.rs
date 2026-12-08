@@ -34,6 +34,7 @@ mod serving;
 mod shown_rows;
 mod sniff;
 pub(crate) mod special;
+mod templates;
 pub(crate) mod thumbs;
 pub(crate) mod trash;
 #[cfg(test)]
@@ -76,6 +77,7 @@ const FAMILIES: &[(&str, Kind)] = &[
     ("files.search/*", Kind::List),
     ("files.renaming/*", Kind::List),
     ("files.renaming_state/*", Kind::State),
+    ("files.templates/*", Kind::State),
 ];
 
 impl Module for Files {
@@ -152,6 +154,10 @@ enum Done {
     Sidebar {
         topic: String,
         value: Value,
+    },
+    Templates {
+        read: u64,
+        listed: Value,
     },
     LocalRecents {
         topic: String,

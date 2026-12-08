@@ -1,15 +1,14 @@
 use std::cmp::Ordering;
 use std::ffi::OsStr;
-use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value, json};
 
 use super::trash::LONGEST_NAME_BYTES;
 
 pub(crate) const NEW_FOLDER: &str = "New folder";
-const TAR_COMPRESSIONS: [&str; 4] = ["gz", "bz2", "xz", "zst"];
+const TAR_COMPRESSIONS: [&str; 7] = ["gz", "bz2", "xz", "zst", "lz", "lz4", "lzma"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NameProblem {
@@ -50,6 +49,15 @@ pub(crate) fn problem(name: &OsStr) -> Option<NameProblem> {
 pub(crate) fn extension(name: &str) -> &str {
     let length = extension_bytes(name.as_bytes()).len();
     &name[name.len() - length..]
+}
+
+#[must_use]
+pub(crate) fn stem(name: &str) -> &str {
+    let extension = extension(name).len();
+    if extension == 0 {
+        return name;
+    }
+    &name[..name.len() - extension - 1]
 }
 
 #[must_use]
@@ -97,23 +105,6 @@ pub(super) fn name_check(folder: &Path, name: &str, original: Option<&str>) -> V
         "extension": extension_change,
         "writable": folder_takes_files(folder),
     })
-}
-
-pub(crate) fn made_new_folder(folder: &Path) -> std::io::Result<PathBuf> {
-    let mut number = 1;
-    loop {
-        let name = if number == 1 {
-            NEW_FOLDER.to_string()
-        } else {
-            format!("{NEW_FOLDER} {number}")
-        };
-        let path = folder.join(name);
-        match std::fs::create_dir(&path) {
-            Ok(()) => return Ok(path),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => number += 1,
-            Err(error) => return Err(error),
-        }
-    }
 }
 
 #[must_use]
@@ -164,6 +155,21 @@ fn number_order(left: &str, right: &str) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stem_drops_the_extension_and_keeps_a_compressed_tar_whole() {
+        for (name, stem) in [
+            ("photos.zip", "photos"),
+            ("src.tar.gz", "src"),
+            ("src.tar.lz4", "src"),
+            ("src.tgz", "src"),
+            ("v1.2.7z", "v1.2"),
+            ("Makefile", "Makefile"),
+            (".zip", ".zip"),
+        ] {
+            assert_eq!(super::stem(name), stem, "{name}");
+        }
+    }
 
     #[test]
     fn digit_runs_compare_as_numbers_and_case_is_ignored() {

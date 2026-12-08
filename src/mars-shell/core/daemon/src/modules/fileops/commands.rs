@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -10,12 +11,17 @@ use super::super::files::naming;
 use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits;
 use super::job::{ClashAnswer, JobId, JobKind, Request};
+use super::placing;
 use super::trashed;
 use super::undo::Undoable;
 use crate::args;
 use crate::mailbox::CmdError;
 use crate::util::fingerprint::Fingerprint;
 use crate::util::wire_path::wire_path;
+
+const NEW_TEXT_FILE: &str = "New text file.txt";
+const NEW_FILE_MODE: u32 = 0o666;
+const PERMISSION_BITS: u32 = 0o777;
 
 pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> {
     let (sources_key, into) = match kind {
@@ -144,7 +150,10 @@ pub(super) fn new_folder(args: &Value) -> Result<Made, CmdError> {
     let folder = absolute(args, "folder")?;
     let window = window(args)?;
     let path = if args.get("name").is_none_or(Value::is_null) {
-        naming::made_new_folder(&folder)
+        placing::made_under_free_name(&folder, OsStr::new(naming::NEW_FOLDER), |path| {
+            fs::create_dir(path)
+        })
+        .map(|(path, ())| path)
     } else {
         let path = folder.join(checked_name(args, "name")?);
         fs::create_dir(&path).map(|()| path)
@@ -155,23 +164,74 @@ pub(super) fn new_folder(args: &Value) -> Result<Made, CmdError> {
 
 pub(super) fn new_file(args: &Value) -> Result<Made, CmdError> {
     let folder = absolute(args, "folder")?;
-    let path = folder.join(checked_name(args, "name")?);
     let window = window(args)?;
-    let template: Option<PathBuf> = match args::optional_text(args, "template")? {
-        Some(_) => Some(absolute(args, "template")?),
+    let template = match args::optional_text(args, "template")? {
+        Some(_) => Some(Template::open(absolute(args, "template")?)?),
         None => None,
     };
-    let mut file = fs::File::create_new(&path).map_err(|error| failed_in(&folder, &error))?;
-    if let Some(template) = template {
-        let copied = fs::File::open(&template).and_then(|mut from| io::copy(&mut from, &mut file));
-        if let Err(error) = copied {
-            fs::remove_file(&path).map_err(|error| failed_in(&folder, &error))?;
-            return Err(CmdError::new(
-                "failed",
-                format!("Couldn't read the template {}: {error}", template.display()),
-            ));
-        }
+    let mode = template
+        .as_ref()
+        .map_or(NEW_FILE_MODE, |template| template.mode);
+    let create = |path: &Path| {
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(path)
+    };
+    let created = if args.get("name").is_none_or(Value::is_null) {
+        let wanted = template
+            .as_ref()
+            .and_then(|template| template.path.file_name())
+            .unwrap_or(OsStr::new(NEW_TEXT_FILE));
+        placing::made_under_free_name(&folder, wanted, create)
+    } else {
+        let path = folder.join(checked_name(args, "name")?);
+        create(&path).map(|file| (path, file))
+    };
+    let (path, mut file) = created.map_err(|error| failed_in(&folder, &error))?;
+    if let Some(mut template) = template
+        && let Err(error) = io::copy(&mut template.file, &mut file)
+    {
+        drop(file);
+        return Err(template.copy_failed(&path, &error));
     }
     drop(file);
     Ok(Made::new(path, false, window))
+}
+
+struct Template {
+    path: PathBuf,
+    file: fs::File,
+    mode: u32,
+}
+
+impl Template {
+    fn open(path: PathBuf) -> Result<Template, CmdError> {
+        let opened = fs::File::open(&path).and_then(|file| {
+            let mode = file.metadata()?.permissions().mode() & PERMISSION_BITS;
+            Ok((file, mode))
+        });
+        match opened {
+            Ok((file, mode)) => Ok(Template { path, file, mode }),
+            Err(error) => Err(CmdError::new(
+                "failed",
+                format!("Couldn't read the template {}: {error}", path.display()),
+            )),
+        }
+    }
+
+    fn copy_failed(&self, made: &Path, error: &io::Error) -> CmdError {
+        let left = match fs::remove_file(made) {
+            Ok(()) => String::new(),
+            Err(_) => format!("; {} is left half made", made.display()),
+        };
+        CmdError::new(
+            "failed",
+            format!(
+                "Couldn't copy the template {}: {error}{left}",
+                self.path.display()
+            ),
+        )
+    }
 }

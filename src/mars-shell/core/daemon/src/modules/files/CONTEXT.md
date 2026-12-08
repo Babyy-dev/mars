@@ -14,8 +14,9 @@ unpack and password prompts; `serving/picking.rs` a pick's start, answer and can
 ## Zero idle cost
 
 - No inotify fd, thread, cache or file handle exists while no `files.*` topic is followed and
-  no pick is open. A watch is created with the first topic on a folder (or on `files.places`)
-  and closed with the last; two families on one path share one watch.
+  no pick is open. A watch is created with the first topic on a folder (or on `files.places`,
+  or `files.templates/all` on the templates folder) and closed with the last; two families on one
+  path share one watch.
 - The MIME tables and `picker.json` are loaded with the first user and dropped 30 s after the
   last one ends. A new user within the 30 s keeps them.
 - Recents are read once per follow and never watched; a search (walk or index) stops when its

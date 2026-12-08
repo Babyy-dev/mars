@@ -1,5 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
+use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
@@ -537,6 +538,26 @@ fn note_replaced_for_good(work: &Work, path: &Path) {
 #[must_use]
 pub(super) fn may_be_cut(marked: &OsStr) -> bool {
     marked.len() + LONGEST_CHAR_BYTES > LONGEST_NAME_BYTES
+}
+
+pub(super) fn made_under_free_name<Made>(
+    folder: &Path,
+    wanted: &OsStr,
+    make: impl Fn(&Path) -> io::Result<Made>,
+) -> io::Result<(PathBuf, Made)> {
+    let mut number = 1;
+    loop {
+        let path = if number == 1 {
+            folder.join(wanted)
+        } else {
+            folder.join(numbered(wanted, number))
+        };
+        match make(&path) {
+            Ok(made) => return Ok((path, made)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 #[must_use]

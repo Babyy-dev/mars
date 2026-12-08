@@ -10,6 +10,7 @@ QtObject {
     required property DeleteForever asking
     property bool previewOn: false
     readonly property OpenWithApps openWith: app.openWith
+    readonly property list<var> templates: app.templates.data.templates ?? []
     readonly property var views: [{ name: "List", view: "list", keys: ["Ctrl", "1"] }, { name: "Grid", view: "grid", keys: ["Ctrl", "2"] },
                                   { name: "Columns", view: "columns", keys: ["Ctrl", "3"] }]
     readonly property bool inTrash: (browser.elsewhere?.topic ?? "").startsWith("trash.items/")

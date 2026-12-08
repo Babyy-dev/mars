@@ -254,7 +254,9 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   `fileVerbs` it is the picker's menu (Open/Choose, Preview, Rename, Pin, New folder, Trash,
   Delete Forever…). The explorer sets `fileVerbs` to its `ExplorerMenu` (the verbs: open, cut,
   paste, trash with undo, Open with, Properties…) and the same function adds its entries, by
-  view (Trash, other views, archive, folder). Every label and hint comes from one builder and
+  view (Trash, other views, archive, folder). A folder's menu offers New file beside New folder
+  (explorer only): a plain "New text file" while `files.templates/all` is empty, else a "New file"
+  list of "Text file" and the templates. Every label and hint comes from one builder and
   the `keys` table; `Menu.keyed` makes a hinted choice. `hiddenEntry` and `keyed` also serve the
   explorer's view menu. A lone folder's menu offers Pin in both. `crumbChoices(path)` is a path
   bar crumb's menu (Open in New Window, Copy Path, Pin, Properties; Pin alone in the picker;
@@ -275,7 +277,7 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 - Every acting verb goes to `fileops` with the browser's `windowToken` (`picker-ID` in the
   picker, the window token in the explorer): Delete is `fileops.trash` (`trashPaths` emits
   `trashStarted(job, paths)`), Delete Forever `fileops.delete`, New folder
-  `fileops.new_folder`. `JobEnds` follows `fileops.jobs` only while a job it was handed runs
+  `fileops.new_folder`, New file `fileops.new_file` (no name: core picks it). `JobEnds` follows `fileops.jobs` only while a job it was handed runs
   and calls back once with the ended row. The picker hands each trash job to `TrashToast`
   and `ForeverOffer`: the toast ("Moved to the Trash" / "Moved N items…", N = paths minus the
   row's problems) shows when the row ends with an `undo`; Undo sends `fileops.undo {undo,
@@ -322,7 +324,7 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   window's order, to `renamesMany` while `canRenameMany` (explorer/CONTEXT.md, "Rename many");
   the picker leaves `renamesMany` null.
 - Rename (`startRename`, F2) works only while `canRename` (one chosen row, not searching, a
-  folder that can change); menus disable Rename on the same flag. A new folder from core's
+  folder that can change); menus disable Rename on the same flag. A new folder or file from core's
   reply is chosen, scrolled to once listed (`revealing`), and its row opens the inline name
   field (text, focus, selection) whether the row existed before the reply or arrives after it.
   The field selects the stem of a file, all of a folder's name. It saves on Enter and on focus

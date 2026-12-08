@@ -12,6 +12,7 @@ use super::super::files::archive::Inside;
 use super::super::files::archive::path::{parent_of, split, split_from_wire};
 use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::mime::MimeDb;
+use super::super::files::naming;
 use super::archive_calls::{EXITS_WITH_THE_CALL, answer_of, called};
 use super::clash_list::{Answers, Clash};
 use super::job::{Halt, ItemError, LandedAs, Phase, ProblemCode, Request};
@@ -31,7 +32,6 @@ use crate::util::wire_path::wire_path;
 
 const SPLIT_LIMIT: Duration = Duration::from_secs(2);
 const USUAL_UMASK: u32 = 0o022;
-const TAR_SUFFIX: &str = ".tar";
 
 struct Picked {
     archive: PathBuf,
@@ -368,7 +368,13 @@ fn placed_out(
         .find_map(|source| work.request.landed_as(source));
     let Some(landed) = partly_landed else {
         rustix::fs::fchmod(&staging, usual_folder_mode())?;
-        return landed_numbered(copier, into, staging_name, into, &stem_of(archive_name));
+        return landed_numbered(
+            copier,
+            into,
+            staging_name,
+            into,
+            &wrapping_name(archive_name),
+        );
     };
     if let Some(wrapping) = landed_folder(work, landed) {
         moved_out(copier, picked, &staging, &names, &wrapping)?;
@@ -432,34 +438,6 @@ fn usual_folder_mode() -> Mode {
     Mode::from_raw_mode(MADE_FOLDER & !umask)
 }
 
-fn stem_of(archive_name: &OsStr) -> OsString {
-    let name = archive_name.to_string_lossy();
-    let without_last = name
-        .rsplit_once('.')
-        .map_or(name.as_ref(), |(stem, _)| stem);
-    let stem = without_last
-        .strip_suffix(TAR_SUFFIX)
-        .unwrap_or(without_last);
-    if stem.is_empty() {
-        return archive_name.to_os_string();
-    }
-    OsString::from(stem)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_wrapping_folder_drops_archive_suffixes() {
-        for (archive, stem) in [
-            ("photos.zip", "photos"),
-            ("src.tar.gz", "src"),
-            ("src.tgz", "src"),
-            ("v1.2.7z", "v1.2"),
-            (".zip", ".zip"),
-        ] {
-            assert_eq!(stem_of(OsStr::new(archive)), OsStr::new(stem), "{archive}");
-        }
-    }
+fn wrapping_name(archive_name: &OsStr) -> OsString {
+    OsString::from(naming::stem(&archive_name.to_string_lossy()))
 }

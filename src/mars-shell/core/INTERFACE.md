@@ -1166,6 +1166,13 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   spaces). Read when the family opens; the bookmarks file and the two mount folders are
   watched while it is followed (a mount folder that doesn't exist yet is waited for through its
   nearest existing parent, as is a followed folder that is deleted or not made yet).
+- `files.templates/all` *(state)*: `{templates: [{name, path}]}`, the files in the user's templates
+  folder (`XDG_TEMPLATES_DIR` from `user-dirs.dirs`; none when unset or `$HOME`) that a new
+  file can start from: regular files (links followed), not hidden, not in subfolders, `name`
+  without its extension (the whole file name when two would read the same), natural name
+  order. Watched while followed, waited for while missing; on a mount that can stall it is read
+  once per follow through a helper and not watched. A new file from one takes its name,
+  contents and permissions.
 - State family `files.place/PATH`: `{path, name, crumbs: [{name, path}], exists, readable,
   writable, trash: "home"|"drive"|"none", free: int|null, total: int|null, live: bool, view: "list"|"grid"|"columns", loading, count,
   truncated: bool, error: null|"missing"|"denied"|"failed", archive}`. `crumbs` start at `~`
@@ -1985,8 +1992,9 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   is gone or its dev, inode or birth time differ. At run time the same checks are made again per item
   (`gone`, `changed`).
 - `fileops.new_folder {folder, name?, window?}` *acts* → `{path, undo}` ("New folder", 2, ...
-  when no name). `fileops.new_file {folder, name, template?, window?}` *acts* → `{path, undo}`
-  (`template` an absolute file to start from). Taken name → `exists`; no answer from a
+  when no name). `fileops.new_file {folder, name?, template?, window?}` *acts* → `{path, undo}`
+  (`template` an absolute file to start from; with no name the template's name, else "New text
+  file.txt", then "NAME 2.EXT", 3, ...). Taken name → `exists`; no answer from a
   network or FUSE mount within 2 s → `unavailable` (the folder or file may still appear
   later; until that place answers, the next one there is `unavailable` at once). `undo` is a
   token (10 minutes, 20 newest) for `fileops.undo`: a folder goes only while empty and the

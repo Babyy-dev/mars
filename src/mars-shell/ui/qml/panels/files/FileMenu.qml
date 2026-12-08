@@ -45,7 +45,7 @@ Item {
             return [[["Extract all to…", () => verbs.extractTo([browser.archive.path])]],
                     editing ? [newFolderEntry(), pasteEntry(browser.folder)] : [],
                     [hiddenEntry()]]
-        return [[newFolderEntry(), pasteEntry(browser.folder), copyPathEntry([])],
+        return [[newFolderEntry(), newFileEntry(), pasteEntry(browser.folder), copyPathEntry([])],
                 [hiddenEntry(), propertiesEntry([browser.folder])]]
     }
 
@@ -135,7 +135,14 @@ Item {
         return allowed(browser.folder === "" || browser.searching || browser.canChange)
     }
 
-    function newFolderEntry(): var { return [keyed("New folder", "newFolder"), () => browser.newFolder()] }
+    function newFolderEntry(): var { return [keyed("New folder", "newFolder"), () => browser.newFolder(), allowed(browser.canChange)] }
+    function newFileEntry(): var {
+        if (verbs.templates.length === 0)
+            return ["New text file", () => browser.newFile(""), allowed(browser.canChange)]
+        return ["New file", ["New file", () => [["Text file", () => browser.newFile("")], null]
+                                                .concat(verbs.templates.map(template => [template.name, () => browser.newFile(template.path)]))],
+                allowed(browser.canChange)]
+    }
     function renameEntry(): var {
         const count = browser.chosen.length
         if (count > 1 && browser.renamesMany !== null)

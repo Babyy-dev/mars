@@ -844,3 +844,69 @@ async fn a_left_folder_is_forgotten_after_a_while() {
     let first_rows = shown.hub.get(FRESH).unwrap().as_array().unwrap().len();
     assert!(first_rows < STREAMED_ENTRIES, "{first_rows} rows first");
 }
+
+#[tokio::test]
+async fn templates_in_a_folder_also_shown_are_still_watched_once_the_folder_closes() {
+    let scratch = Scratch::new("templates-shown");
+    let templates = scratch.folder("Templates");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    shown
+        .folders
+        .follow_templates(Some(templates.clone()), &mut jobs);
+    jobs.join_next().await;
+    shown.open(COPYING, &templates).await;
+    shown.folders.close(COPYING);
+
+    fs::write(templates.join("Letter.txt"), "").unwrap();
+    let events = next_events(&shown.folders).await;
+    shown.folders.note_events(events);
+    shown.folders.flush(&mut jobs, &shown.mime);
+    let Some(Ok(Done::Templates { read, listed })) = jobs.join_next().await else {
+        panic!("the templates are read again");
+    };
+    assert!(shown.folders.templates_read_is_latest(read));
+    assert_eq!(listed["templates"][0]["name"], "Letter");
+}
+
+#[tokio::test]
+async fn a_templates_read_from_before_a_reopen_is_not_the_latest() {
+    let scratch = Scratch::new("templates-reopened");
+    let templates = scratch.folder("Templates");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    shown
+        .folders
+        .follow_templates(Some(templates.clone()), &mut jobs);
+    let Some(Ok(Done::Templates { read: early, .. })) = jobs.join_next().await else {
+        panic!("the templates are read on follow");
+    };
+    shown.folders.leave_templates();
+    assert!(!shown.folders.templates_read_is_latest(early));
+    shown.folders.follow_templates(Some(templates), &mut jobs);
+    assert!(!shown.folders.templates_read_is_latest(early));
+    shown.folders.leave_templates();
+    assert!(shown.folders.is_empty());
+}
+
+#[tokio::test]
+async fn a_templates_folder_made_after_the_follow_is_read_when_it_appears() {
+    let scratch = Scratch::new("templates-later");
+    let templates = scratch.0.join("Templates");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    shown
+        .folders
+        .follow_templates(Some(templates.clone()), &mut jobs);
+    jobs.join_next().await;
+
+    fs::create_dir(&templates).unwrap();
+    fs::write(templates.join("Letter.txt"), "").unwrap();
+    let events = next_events(&shown.folders).await;
+    shown.folders.note_events(events);
+    shown.folders.flush(&mut jobs, &shown.mime);
+    let Some(Ok(Done::Templates { listed, .. })) = jobs.join_next().await else {
+        panic!("the templates are read once their folder appears");
+    };
+    assert_eq!(listed["templates"][0]["name"], "Letter");
+}

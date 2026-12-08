@@ -37,6 +37,7 @@ impl Folders {
                         .or_insert(Happened::empty()) |= change.happened;
                 }
             }
+            self.note_templates_change(&change);
             if self.sidebars_watch(&change) {
                 self.dirty.entry(change.path).or_default().whole = true;
                 continue;
@@ -52,7 +53,7 @@ impl Folders {
                 None => dirty.whole = true,
             }
         }
-        if !self.dirty.is_empty() || !self.touched_archives.is_empty() {
+        if !self.dirty.is_empty() || !self.touched_archives.is_empty() || self.templates_changed() {
             self.flush_at
                 .get_or_insert_with(|| Instant::now() + COALESCE);
         }
@@ -92,6 +93,7 @@ impl Folders {
                 reads::read_sidebar(topic, *mode, &self.recent, jobs);
             }
         }
+        self.reread_changed_templates(jobs);
     }
 
     pub(super) fn read_names(

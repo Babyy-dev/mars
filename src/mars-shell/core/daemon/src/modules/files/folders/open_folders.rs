@@ -14,6 +14,7 @@ use super::super::places::{self, Mode};
 use super::super::shown_rows::ShownRows;
 use super::super::watching::Watches;
 use super::folder::{Dirty, Folder, Reading};
+use super::followed_templates::FollowedTemplates;
 use super::publishing::FolderView;
 use super::reads::{self, FOLLOW_SETTLES_AFTER, ReadStart};
 use crate::modules::fileops::mounts;
@@ -31,6 +32,7 @@ pub(in super::super) struct Folders {
     pub(super) shown: HashMap<String, ShownRows>,
     pub(super) places: HashMap<String, PathBuf>,
     pub(super) sidebars: HashMap<String, Mode>,
+    pub(super) templates: Option<FollowedTemplates>,
     pub(super) recent: Vec<PathBuf>,
     pub(super) dirty: HashMap<PathBuf, Dirty>,
     pub(super) flush_at: Option<Instant>,
@@ -45,7 +47,10 @@ pub(in super::super) struct Folders {
 impl Folders {
     #[must_use]
     pub(in super::super) fn is_empty(&self) -> bool {
-        self.views.is_empty() && self.places.is_empty() && self.sidebars.is_empty()
+        self.views.is_empty()
+            && self.places.is_empty()
+            && self.sidebars.is_empty()
+            && self.templates.is_none()
     }
 
     #[must_use]

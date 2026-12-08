@@ -231,8 +231,8 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 ## Undo
 
 - Ctrl+Z calls `fileops.undo {window}`: core picks the newest undoable action of this window
-  (jobs, and "New folder", which `FileBrowser.newFolder` sends as `fileops.new_folder` with
-  its `windowToken`). Nothing is kept in the ui.
+  (jobs, and New folder and New file, which `FileBrowser.makeHere` sends as
+  `fileops.new_folder`/`new_file` with its `windowToken`). Nothing is kept in the ui.
 - `ExplorerUndo` hands its own undo jobs and the trash jobs `ExplorerMenu.trash` and
   `FileDrops` start (`trashStarted`) to a `ForeverOffer` (panels/files), which follows
   `fileops.jobs` only while one runs (through `JobEnds`). When one ends with a `forever` token (`no_trash_here`

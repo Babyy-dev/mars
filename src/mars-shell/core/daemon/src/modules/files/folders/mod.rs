@@ -1,5 +1,6 @@
 mod changes;
 mod folder;
+mod followed_templates;
 mod open_folders;
 mod place_facts;
 mod place_state;

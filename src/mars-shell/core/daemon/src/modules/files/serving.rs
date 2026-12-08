@@ -30,6 +30,7 @@ use super::places::Mode;
 use super::renaming::ShownPlans;
 use super::search::Search;
 use super::special::SpecialDirsCache;
+use super::templates;
 use super::{Done, answered, failed};
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
@@ -248,6 +249,7 @@ impl Serving {
                     self.ctx.state(&topic, value);
                 }
             }
+            Done::Templates { read, listed } => self.publish_templates(read, listed),
             Done::LocalRecents { topic, found } => self.local_recents_found(&topic, found).await,
             Done::DeviceRecents { topic, found } => self.device_recents_found(&topic, found).await,
             Done::Pick(done) => self.pick_finished(*done).await,
@@ -424,6 +426,11 @@ impl Serving {
                 self.follow_renaming(family, id).await;
                 Ok(())
             }
+            (templates::FAMILY, _) if topic == templates::TOPIC => {
+                self.folders
+                    .follow_templates(templates::folder(), &mut self.jobs);
+                Ok(())
+            }
             ("files.recent", [filter]) => filter
                 .parse()
                 .map(|filter| self.open_recents(&topic, filter, &mime)),
@@ -438,7 +445,7 @@ impl Serving {
         }
         if opened.is_err() {
             log::info!("files: {topic} names nothing to show");
-            if family == "files.places" || family == "files.place" {
+            if family == "files.places" || family == "files.place" || family == templates::FAMILY {
                 self.ctx.state(&topic, json!({"error": "failed"}));
             } else {
                 self.ctx.list(&topic, Vec::new());
@@ -482,6 +489,12 @@ impl Serving {
         self.searches.insert(topic.to_string(), owner);
     }
 
+    fn publish_templates(&self, read: u64, listed: Value) {
+        if self.folders.templates_read_is_latest(read) {
+            self.ctx.state(templates::TOPIC, listed);
+        }
+    }
+
     fn close_topic(&mut self, args: &Value) {
         let topic = args["topic"].as_str().unwrap_or_default();
         self.recents.remove(topic);
@@ -489,6 +502,9 @@ impl Serving {
         let family = topic.split_once('/').map_or(topic, |(family, _)| family);
         if let (true, [id]) = (is_renaming(family), topic_args(topic).as_slice()) {
             self.leave_renaming(family, id);
+        }
+        if topic == templates::TOPIC {
+            self.folders.leave_templates();
         }
         self.folders.close(topic);
         self.drop_closed_archives();

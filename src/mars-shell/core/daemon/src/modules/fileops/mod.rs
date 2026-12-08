@@ -65,6 +65,8 @@ mod leftover_tests;
 #[cfg(test)]
 mod move_scan_tests;
 #[cfg(test)]
+mod new_file_tests;
+#[cfg(test)]
 mod picker_trash_tests;
 #[cfg(test)]
 mod rename_tests;
