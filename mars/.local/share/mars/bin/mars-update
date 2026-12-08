@@ -117,11 +117,26 @@ if command -v yay >/dev/null; then
 else
   upgrade=(sudo pacman -Syu --noconfirm)
 fi
+# pacman's lock left by an update the power or a crash cut off keeps pacman out; mars-undo
+# takes it away unless a process holds it, keeping the cut-off noted for the next boot's check,
+# and puts back into pacman's database what the cut-off update was writing
+if [ -x /usr/lib/mars-undo/mars-undo ] && sudo -n true 2>/dev/null; then
+  locked=$([ -e /var/lib/pacman/db.lck ] && echo 1)
+  if sudo -n /usr/lib/mars-undo/mars-undo unlock --noconfirm >>"$log" 2>&1 && [ -n "$locked" ] &&
+    [ ! -e /var/lib/pacman/db.lck ]; then
+    warn "System" "removed pacman's lock a crash left"
+  fi
+fi
 if ! run "Upgrading the system" "${upgrade[@]}"; then
   printf '  %s✗%s %s  %s%s%s\n' "$r" "$n" "System upgrade failed" "$d" "$(took $t)" "$n"
   tail_of_step
   printf '\n  %sUpdate took %s%s  %sfull log: %s%s\n' "$b" "$(took $start)" "$n" "$d" "$log" "$n"
   exit 1
+fi
+# what the cut-off update left unfinished and the upgrade didn't redo: mars-undo reinstalls it
+if [ -x /usr/lib/mars-undo/mars-undo ] && sudo -n true 2>/dev/null &&
+  ! sudo -n /usr/lib/mars-undo/mars-undo redo --noconfirm >>"$log" 2>&1; then
+  warn "System" "the update that was cut off isn't finished (log: $log)"
 fi
 pacman -Q >"$tmp/after"
 # name old new ("new" as old for a newly installed package)
