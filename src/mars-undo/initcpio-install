@@ -2,7 +2,7 @@
 
 build() {
     map add_module vfat 'nls_cp437?' 'nls_iso8859-1?' 'nls_ascii?'
-    map add_binary bash btrfs mount umount mkdir mv rm rmdir cat date sync tail tr findmnt udevadm stat realpath
+    map add_binary bash btrfs mount umount mkdir mv rm rmdir cat date sync tail tr findmnt udevadm stat realpath sort
     add_file /usr/lib/mars-undo/mars-undo
     add_file /usr/lib/systemd/system/emergency.service.d/mars-undo.conf
     # kernel.panic for the initrd too

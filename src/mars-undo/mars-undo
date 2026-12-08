@@ -19,10 +19,12 @@
 #   mars-undo notice    as the user, in the session: say what broke this boot and offer the undo
 #   mars-undo unlock    before "Finish Update" upgrades: pacman's lock left by the cut-off
 #                       update goes (the cut-off stays noted), and what it was writing goes back
-#                       into pacman's database
+#                       into pacman's database; 3 when another package manager holds the lock
 #   mars-undo finish    "Finish Update", in a terminal: unlock, the upgrade, then redo
 #   mars-undo redo      after an upgrade: reinstall what the cut-off update left unfinished
 set -euo pipefail
+# root runs only the system's own programs; the notice runs as the user, in their session
+[ "${1:-}" = notice ] || export PATH=/usr/bin
 
 state=/var/lib/mars-boot
 esp=/efi
@@ -42,8 +44,8 @@ initrd_esp=/run/mars-undo/esp
 top=/run/mars-undo/top
 trouble=/run/mars-undo/trouble
 finished=$state/finished
-# the identity of pacman's lock when prepare last ran, then the size of pacman's log then: its
-# transaction's lines come after
+# the identity of pacman's lock when prepare last ran, then the size of pacman's log then (its
+# transaction's lines come after), then the boot it ran in
 started=$state/started
 # the packages of the transaction prepare last saw (its hook's NeedsTargets), in the mark's shape:
 # those it removes (the removals hook's) as -NAME
@@ -66,6 +68,8 @@ cut_off_when=$state/cut-off.when
 good=/run/mars-undo/good
 crashes=3
 grace=30
+# the compositor's unit (see desktop_crashes)
+desktop_unit=wayland-wm@hyprland.desktop.service
 
 say() { echo "mars-undo: $*" >&2; }
 
@@ -238,14 +242,16 @@ image_kernel() {
 }
 
 # what is wrong with the main boot image, if anything: cut short or gone, or whole but starting a
-# kernel whose modules are gone (mkinitcpio stopped before it wrote)
+# kernel no installed package holds (mkinitcpio stopped before it wrote). Its modules may still
+# be there: kernel-modules-hook copies the running kernel's back after an upgrade, as no
+# package's files
 image_trouble() {
   local kernel
   if ! image_whole "$image"; then
     echo "the boot image $image is missing or cut short"
   elif kernel=$(image_kernel "$image") && [[ $kernel =~ ^[A-Za-z0-9._+-]+$ ]] &&
-    [ ! -e "/usr/lib/modules/$kernel/pkgbase" ]; then
-    echo "the boot image $image starts kernel $kernel, whose modules are gone"
+    ! { [ -e "/usr/lib/modules/$kernel/pkgbase" ] && pacman -Qqo "/usr/lib/modules/$kernel/vmlinuz" >/dev/null 2>&1; }; then
+    echo "the boot image $image starts kernel $kernel, which no installed package holds"
   else
     return 1
   fi
@@ -297,7 +303,8 @@ prepare() {
   # changed nothing yet, and the last transaction's `finished` still tells its lock is stale. Its
   # log lines come after the size noted here: an older one left ending in a start (a cut-off
   # undone since) is never taken for this one's.
-  if ! { printf '%s\n%s\n' "$id" "$(stat -c %s -- "$(pacman_log)" 2>/dev/null || echo 0)" | put "$started" &&
+  if ! { printf '%s\n%s\n%s\n' "$id" "$(stat -c %s -- "$(pacman_log)" 2>/dev/null || echo 0)" \
+    "$(cat /proc/sys/kernel/random/boot_id)" | put "$started" &&
     rm -f "$finished" && sync -f "$state"; }; then
     say "couldn't note this transaction in $state (is the disk full?): a cut-off of it would go unseen"
   fi
@@ -418,8 +425,8 @@ make_undo_point() {
 
 prune_points() {
   local kept file number
-  kept=$(snapper_root list --columns number) || return 1
-  kept=" $(awk 'NR > 2 { printf "%s ", $1 }' <<<"$kept")"
+  kept=$(snapper_root --csvout --no-headers list --columns number) || return 1
+  kept=" $(tr '\n' ' ' <<<"$kept")"
   for file in "$state"/images/*.efi "$state"/points/*; do
     [ -e "$file" ] || continue
     number=${file##*/}
@@ -508,7 +515,8 @@ status_of() {
     case ${line%% *} in
       active | reloading) echo "$line"; return 0 ;;
       failed) found=$line ;;
-      *) [ -n "$found" ] || found=$line ;;
+      # another user's unit that is up only now and then shows through one that never was
+      *) if [ -z "$found" ] || [[ $found == inactive* ]]; then found=$line; fi ;;
     esac
   done 3< <(each_user)
   [ -n "$found" ] && echo "$found"
@@ -597,12 +605,14 @@ record_watching() {
 }
 
 # Waits, however long it takes, until every watched unit that was up before the update has been
-# up for $stay_up seconds of this boot's uptime in one run (a restart counts again). The try is
+# up for $stay_up seconds in one run (a restart counts again, the compositor's inside its unit too),
+# counted in the waits between looks:
+# time asleep counts for nothing, as no unit ran then. The try is
 # used either way; a boot that never gets there simply isn't blessed. A boot that came up on a
 # cut-off update, or whose watched unit gave up or crashed $crashes times, is never good.
 check() {
-  local line scope unit i now id active restarts waiting last=
-  local -a scopes=() units=() seen=() since=()
+  local line scope unit i id active restarts waiting last= now=0 desktop
+  local -a scopes=() units=() seen=() since=() crashed=()
   local -A before=()
   # asked first; a pacman someone started in this boot holds its lock
   hold_if_cut_off "an update was cut off and isn't finished: this boot isn't good"
@@ -615,16 +625,18 @@ check() {
       say "$unit wasn't up before the update: not waiting for it"
       continue
     fi
-    scopes+=("$scope") units+=("$unit") seen+=("") since+=(0)
+    scopes+=("$scope") units+=("$unit") seen+=("") since+=(0) crashed+=("")
   done < <(watched)
   [ "${#units[@]}" -gt 0 ] || { good_boot; return 0; }
   while :; do
-    read -r now _ </proc/uptime
-    # hundredths: whole seconds would pass a unit up 19.01 s
-    now=$((10#${now/./}))
     waiting=
     for i in "${!units[@]}"; do
       read -r active id restarts <<<"$(status_of "${scopes[i]}" "${units[i]}" || true)"
+      desktop=
+      if [ "${scopes[i]} ${units[i]}" = "user $desktop_unit" ]; then
+        desktop=$(desktop_crashes)
+        restarts=$((${restarts:-0} + ${desktop%% *}))
+      fi
       if [ "${active:-}" = failed ]; then
         broken "${scopes[i]}" "${units[i]}" "gave up"
       elif [ "${restarts:-0}" -ge "$crashes" ]; then
@@ -640,8 +652,12 @@ check() {
       if [ "${seen[i]}" != "$id" ]; then
         [ -z "${seen[i]}" ] || say "${units[i]} started again: counting from now"
         seen[i]=$id since[i]=$now
+      elif [ -n "$desktop" ] && [ "$desktop" != "${crashed[i]}" ]; then
+        say "${units[i]} started again: counting from now"
+        since[i]=$now
       fi
-      [ $((now - since[i])) -ge $((stay_up * 100)) ] || waiting+=" ${units[i]}"
+      [ -z "$desktop" ] || crashed[i]=$desktop
+      [ $((now - since[i])) -ge "$stay_up" ] || waiting+=" ${units[i]}"
     done
     if [ -z "$waiting" ]; then
       say "the watched units stayed up for ${stay_up}s"
@@ -650,8 +666,29 @@ check() {
     fi
     [ "$waiting" = "$last" ] || say "waiting for$waiting to stay up for ${stay_up}s"
     last=$waiting
+    # a monotonic sleep: one that spans a suspend lasts 2 s of the system running
     sleep 2
+    now=$((now + 2))
   done
+}
+
+# Hyprland that crashed is started again by start-hyprland inside the same unit, which systemd
+# never counts as a restart: mars-hyprland notes each crash in the session's runtime folder (the
+# last 5 minutes of them; the third there starts it in safe mode), read as that user. "MOST NOTES":
+# the most any user has, then every user's notes, which change with each crash however many
+# notes it leaves (a crash drops those older than 5 minutes) and whichever user's it was.
+desktop_crashes() {
+  local uid gid notes count most=0 all=
+  while read -r uid gid <&3; do
+    notes=$(timeout 5 setpriv --reuid="$uid" --regid="$gid" --clear-groups \
+      head -c 4096 -- "/run/user/$uid/mars/desktop-crashes" 2>/dev/null | grep -x '[0-9][0-9]*') ||
+      notes=
+    count=0
+    [ -z "$notes" ] || count=$(wc -l <<<"$notes")
+    [ "$count" -le "$most" ] || most=$count
+    all+="$uid:${notes//$'\n'/,};"
+  done 3< <(each_user)
+  echo "$most $all"
 }
 
 # A boot on a cut-off update is never good: the cut-off's targets join the mark only when it is
@@ -696,7 +733,7 @@ good_boot() {
   # a try the initrd gave back and couldn't take again; not once an update on this boot (its
   # prepare wrote `started`) may have counted the entry again: that one stays as arm left it
   if [ -e "$given_back" ]; then
-    if [ "$(stat -c %Y "$started" 2>/dev/null || echo 0)" -lt "$(awk '$1 == "btime" { print $2 }' /proc/stat)" ]; then
+    if [ "$(sed -n 3p -- "$started" 2>/dev/null || true)" != "$(cat /proc/sys/kernel/random/boot_id)" ]; then
       take_back_on "$esp" || say "couldn't take the boot try again"
     fi
     rm -f "$given_back"
@@ -915,9 +952,9 @@ note_trouble() {
     [ -n "$number" ] && [ -e "$unproven" ] || since=
   fi
   mkdir -p "${trouble%/*}"
+  # readable by the session's notice from the moment it is there
   printf '%s\t%s\t%s\t%s\t%s%s\n' "$kind" "${number:--}" "${when:--}" "$scope" "${unit:--}" "${since:+$'\t'$since}" |
-    put "$trouble"
-  chmod 644 "$trouble"
+    { umask 022 && put "$trouble"; }
 }
 
 # A watched system unit leaves the session able to show the notice. A user unit is the session
@@ -1010,7 +1047,7 @@ unlock() {
       say "removed pacman's lock, left by $([ -n "$cut" ] && echo "an update that was cut off" || echo "a crash that cut off no update")"
     elif [ -e "$lock" ]; then
       say "pacman's lock is held: another package manager is running"
-      return 1
+      return 3
     fi
   fi
   mend "$@"
@@ -1165,7 +1202,7 @@ redo() {
 
 # NAME-VERSION's package in pacman's cache, for PACMAN_OPTION... (its --config, --cachedir)
 cached() {
-  local name=$1 version=$2 dir file
+  local name=$1 version=$2 dir file rest
   local -a config=() dirs=()
   shift 2
   while [ "$#" -gt 0 ]; do
@@ -1179,8 +1216,11 @@ cached() {
   done
   [ "${#dirs[@]}" -gt 0 ] || mapfile -t dirs < <(pacman-conf "${config[@]}" CacheDir 2>/dev/null)
   for dir in "${dirs[@]}"; do
-    for file in "${dir%/}/$name-$version"-*.pkg.tar.*; do
-      [[ -f $file && $file != *.sig ]] || continue
+    for file in "${dir%/}/$name-$version"-*.pkg.tar*; do
+      # NAME-VERSION-ARCH.pkg.tar[.EXT] only: not a download cut short (.part), a signature, or
+      # another package whose name goes on past this one's version
+      rest=${file#"${dir%/}/$name-$version"-}
+      [[ -f $file && $rest =~ ^[^-/]+\.pkg\.tar(\.[a-z0-9]+)?$ ]] || continue
       echo "$file"
       return 0
     done

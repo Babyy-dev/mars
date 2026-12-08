@@ -94,9 +94,10 @@ empty undo entry is refused.
   logs the transaction completed. So `arm` checks `mars.efi` is there and whole (every PE
   section and the signature inside the file: headers only, so every time, as vfat's 2 s times
   can't tell what this transaction wrote), and that the kernel it starts (its `.uname` section,
-  which mkinitcpio always writes) still has `/usr/lib/modules/VERSION/pkgbase`: mkinitcpio
-  stopped before it wrote leaves the old image whole, starting a kernel whose modules the
-  update took away. If not, the update is marked cut off (`mark_cut_off`), and Finish Update
+  which mkinitcpio always writes) still has `/usr/lib/modules/VERSION/pkgbase` and an installed
+  package holds its `vmlinuz` (`pacman -Qqo`): mkinitcpio stopped before it wrote leaves the old
+  image whole, starting a kernel the update took away. Its modules may still be there, as no
+  package's files: kernel-modules-hook copies the running kernel's back after an upgrade. If not, the update is marked cut off (`mark_cut_off`), and Finish Update
   installs it again. An unsigned image (sbctl's hook stopped) isn't checked: under Secure Boot
   it fails to start, and its failed tries end in the undo.
 - `check` (`mars-undo-check.service`, RequiredBy and Before `boot-complete.target`, no start
@@ -117,9 +118,10 @@ empty undo entry is refused.
   logged in); the check waits while there is none. That manager is asked as its user on its
   own socket (`setpriv` to the UID, `XDG_RUNTIME_DIR=/run/user/UID systemctl --user`), never
   with `--user -M USER@`: that opens a PAM login session per question, which starts the
-  manager, and the watched unit with it, of a user who has just logged out. Time is counted from
-  `/proc/uptime` while the unit stays active under the same InvocationID, so a restart counts
-  again; wall-clock time is never used. There is no time limit: the try was used when the boot
+  manager, and the watched unit with it, of a user who has just logged out. Time is counted in
+  the check's own 2 s waits while the unit stays active under the same InvocationID, so a restart
+  counts again; neither wall-clock time nor `/proc/uptime` is used, as both run on through a
+  suspend, when no unit runs. There is no time limit: the try was used when the boot
   started, and a boot that never gets there is simply not blessed (until then
   `boot-complete.target` waits and the system reports `starting`); a slow machine is never
   taken for a broken one. Once the units stayed up, a pacman under way is waited for: an update
@@ -177,7 +179,8 @@ empty undo entry is refused.
     "Finish Update" takes the lock away first (`mars-undo
     unlock` as root, which also adds to the mark, a cut-off told by the log too), so an upgrade that then fails before it
     changes anything still leaves the boot cut off. `mars-update` does the same with `sudo -n`
-    when mars-undo is installed: `unlock` before its upgrade and `redo` after it. A prepare that saw no lock (run by hand, another `--dbpath`) records none, and
+    when mars-undo is installed: `unlock` before its upgrade and `redo` after it (`unlock`
+    exits 3 when another package manager holds the lock, so it says that instead). A prepare that saw no lock (run by hand, another `--dbpath`) records none, and
     any lock then counts as the update's. Not a lock that cut off no update, which the check removes: one of a
     transaction `arm`, pacman's last hook, marked finished (`/var/lib/mars-boot/finished`,
     removed by `prepare`; a crash seconds after an update can leave a lock whose removal never
@@ -202,7 +205,11 @@ empty undo entry is refused.
     transaction, leaves the same log. Noted by `mark`, the check, and the next `prepare` (before
     its own list replaces the last; there the lock held is its own pacman's);
   - a watched unit is `failed` (gave up: a start limit, or no `Restart=`) or has restarted 3
-    times this boot (`NRestarts`) (`failed`). A system unit leaves the session able to show the
+    times this boot (`NRestarts`) (`failed`). Hyprland's crashes count for its unit too:
+    start-hyprland starts it again inside the same unit, which systemd never counts, and
+    `mars-hyprland` notes each in `/run/user/UID/mars/desktop-crashes` (the last 5 minutes;
+    the third there starts safe mode), read as that user; a new one there also starts its
+    stay-up count again, as a new run of the unit would. A system unit leaves the session able to show the
     notice, so the check just waits. A user unit is the session itself (mars-ui draws the
     notices, mars-core serves them, Hyprland runs both), so nothing could show it: a warning
     goes to every user's Hyprland (`hyprctl -i 0 notify`, as that user) and to the consoles
@@ -288,11 +295,12 @@ empty undo entry is refused.
   back only when it is the same entry with the same total and fewer tries left, so a sleep with
   no start, or an arm or bless in between, changes nothing. A boot mid-check when it hibernated
   then finds `LoaderBootCountPath` (the resume's) gone and stays unblessed: the next start tries
-  again. Three resumes in a row left at the prompt still start the undo entry.
+  again. Three resumes in a row left at the prompt still start the undo entry, which undoes
+  only when its kernel isn't the hibernated one's: with the same kernel the resume goes ahead.
 - `initrd` (`mars-undo-initrd.service`, after `/dev/mapper/root` and hibernate resume,
   before `sysroot.mount`): takes the try again (if the ESP fails it there, `given-back`
-  outlives the switch to the system and the check's good_boot takes it, unless `started` is
-  newer than the boot: an update's arm has counted the entry since, and stays); mounts the top level and finishes any
+  outlives the switch to the system and the check's good_boot takes it, unless `started` names
+  this boot (its third line, the boot id): an update's arm has counted the entry since, and stays); mounts the top level and finishes any
   `undone.new` first, whichever entry was started; then, once `@` exists and no `undone.new`
   is left, deletes stale `@new-N` (an undo that stopped before writing `undone.new`; a name
   that isn't `@new-` and digits is someone else's). Then,
@@ -342,7 +350,8 @@ empty undo entry is refused.
 `make install`: the script in `/usr/lib/mars-undo/`, the three pacman hooks, the seven system
 units, enabled by links in `/usr/lib` (no `systemctl enable` needed: `mars-undo-mark` wanted by
 `sysinit.target`, `mars-undo-check` required by `boot-complete.target`, `mars-undo-after`
-wanted by `multi-user.target`, `mars-undo-sleep` wanted by `sleep.target`) and the `emergency.service` drop-in, the user `mars-undo-notice` path and service (wanted
+wanted by `multi-user.target`, `mars-undo-sleep` wanted by `hibernate.target`,
+`hybrid-sleep.target` and `suspend-then-hibernate.target`) and the `emergency.service` drop-in, the user `mars-undo-notice` path and service (wanted
 by `graphical-session.target` in `/usr/lib`), the polkit rule, `/usr/lib/sysctl.d/50-mars-undo.conf`,
 the mkinitcpio hook (which adds the drop-in and the sysctl to the initrd; with no `DESTDIR`,
 `mkinitcpio -P` rebuilds the boot images with it), an `/etc/mars-undo/watch` holding only
@@ -380,6 +389,12 @@ waits through the restarts the VM does by itself.
 counts a check only if it ran in this boot, and "good" only once `boot-complete.target` is
 reached.
 
+Units that write the boot partition (check, after, sleep) run with `NoNewPrivileges=yes` only,
+in the system's own mounts: a private copy would keep the partition mounted through a
+hibernation, which `sleep-before` unmounts for. `mark` and `undo-now` add `ProtectSystem=strict`
+and `ProtectHome=yes`; the initrd's units have no users to keep out. Every verb but `notice`
+(the user's) runs with `PATH=/usr/bin`.
+
 ## Not yet
 
 - Holding the undone packages until newer versions are out, and showing `undone-notice` in the
@@ -387,3 +402,7 @@ reached.
 - Restoring an older snapshot from Settings (arms the same entry with that snapshot's number and
   saved image), and the ISO's Repair mode.
 - Packaging (mars-packages).
+- The Store's repair: it takes pacman's lock away itself and runs no `unlock` or `redo`, so an
+  update cut off in its hooks stays marked. It should call both, as mars-update does.
+- The mkinitcpio hook goes into `HOOKS` only on the installer's layout: `mars-undo-initrd`
+  needs `/dev/mapper/root`, and waits 90 s for it on any other.
