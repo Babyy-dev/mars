@@ -14,6 +14,8 @@
 # - version 3, whose user unit crashes every 8 s (the session itself, in effect), with the boot
 #   image rebuilt (linux reinstalled): each boot restarts by itself after the third crash, and
 #   the fourth starts the undo entry, bringing 2 back with the image it ran on
+# - a desktop whose crashes start it again inside its own unit (start-hyprland), noted only by
+#   mars-hyprland: the boot after three restarts by itself
 # - a kernel panic restarts in 10 s and uses one try
 # - a system unit that gives up: the boot waits, no restart, the notice is noted
 # - a mount that fails: the emergency shell restarts instead, three times, then the undo
@@ -35,7 +37,7 @@ fresh=0
 host=${1:?usage: run [--fresh] PVE_HOST VMID [SECTION...]}
 vmid=${2:?usage: run [--fresh] PVE_HOST VMID [SECTION...]}
 shift 2
-all_sections=(stopped nospace during prompts broken panic system cutoff mount initrd slow picked plain)
+all_sections=(stopped nospace during prompts broken desktop panic system cutoff mount initrd slow picked plain)
 sections=("$@")
 [ ${#sections[@]} -gt 0 ] || sections=("${all_sections[@]}")
 for section in "${sections[@]}"; do
@@ -512,6 +514,45 @@ section_broken() {
   pass "pacman runs on the restored system and the update took a new undo point: $(entries)"
 }
 
+section_desktop() {
+  echo "== a desktop that crashed three times inside its own unit"
+  local log
+  # Hyprland's stand-in, kept up by start-hyprland through its crashes: one run of the unit, the
+  # crashes only in mars-hyprland's note. The boot after the flag is set takes the flag away and
+  # notes a crash every 15 s once the check is looking, three in all: each comes before the unit
+  # has been up 20 s since the last, and the third (safe mode) only after 20 s in all
+  vm 'mkdir -p ~/.config/systemd/user && cat >~/.config/systemd/user/wayland-wm@.service' <<'EOF'
+[Service]
+ExecStart=/usr/bin/sh -c 'if rm /var/tmp/mars-test-desktop 2>/dev/null; then mkdir -p %t/mars; until [ "$$(systemctl is-active mars-undo-check.service)" = activating ]; do sleep 1; done; for i in 1 2 3; do sleep 15; date +%%s >>%t/mars/desktop-crashes; done; fi; exec sleep infinity'
+
+[Install]
+WantedBy=default.target
+EOF
+  vm 'systemctl --user daemon-reload && systemctl --user enable --now wayland-wm@hyprland.desktop.service &&
+    echo "user wayland-wm@hyprland.desktop.service" | sudo tee /etc/mars-undo/watch.d/desktop.conf >/dev/null' \
+    >/dev/null 2>&1 || fail "couldn't start the desktop stand-in"
+  vm 'sudo pacman -U --noconfirm ~/standin/2/*.pkg.tar.zst' >/dev/null
+  counted || fail "entries after the update: $(entries)"
+  vm 'sudo grep -qx "user wayland-wm@hyprland.desktop.service" /var/lib/mars-boot/watching' ||
+    fail "prepare didn't record the desktop stand-in as up: $(vm 'sudo cat /var/lib/mars-boot/watching')"
+  vm 'touch /var/tmp/mars-test-desktop'
+  # boot 1 is started here and restarts by itself; boot 2 has no crash
+  reboot_vm 'sudo systemctl reboot' 2 600
+  log=$(check_log -1)
+  [[ $log == *"wayland-wm@hyprland.desktop.service started again: counting from now"* &&
+    $log == *"wayland-wm@hyprland.desktop.service crashed 3 times: this boot isn't good"* &&
+    $log == *"restarting: the session can't show what broke"* && $log != *"stayed up"* ]] ||
+    fail "a desktop that crashed three times inside its unit wasn't found broken: $log"
+  pass "a desktop that crashed every 15 s inside its own unit was never counted up and made the boot restart by itself"
+  [ "$(check_result)" = good ] || fail "the boot after the crashes didn't pass: $(check_log 0)"
+  sleep 3
+  blessed || fail "not blessed: $(entries)"
+  pass "the next boot, with no crash, was blessed: $(entries)"
+  vm 'systemctl --user disable --now wayland-wm@hyprland.desktop.service && rm ~/.config/systemd/user/wayland-wm@.service &&
+    systemctl --user daemon-reload && sudo rm /etc/mars-undo/watch.d/desktop.conf' >/dev/null 2>&1 ||
+    fail "couldn't take the desktop stand-in away"
+}
+
 section_panic() {
   echo "== a kernel panic"
   vm 'sudo pacman -U --noconfirm ~/standin/2/*.pkg.tar.zst' >/dev/null
@@ -761,11 +802,12 @@ section_cutoff() {
   local status
   status=$(vm 'sudo rm /var/lib/mars-boot/finished && echo mars-standin | sudo tee /var/lib/mars-boot/targets >/dev/null &&
     echo "[2026-12-08T00:00:00+0000] [ALPM] transaction started" | sudo tee -a /var/log/pacman.log >/dev/null &&
-    sudo mkdir -p /run/mars-test-bin &&
-    printf "#!/bin/sh\ncase \"\$*\" in *removals.next*) exec sleep 60 ;; esac\nexec /usr/bin/rm \"\$@\"\n" |
+    sudo mkdir -p /run/mars-test-bin && sudo cp /usr/bin/rm /run/mars-test-bin/rm.real &&
+    printf "#!/bin/sh\ncase \"\$*\" in *removals.next*) exec sleep 60 ;; esac\nexec /run/mars-test-bin/rm.real \"\$@\"\n" |
       sudo tee /run/mars-test-bin/rm >/dev/null && sudo chmod 755 /run/mars-test-bin/rm &&
-    { echo mars-cancelled | sudo env PATH=/run/mars-test-bin:/usr/bin timeout -s KILL 15 /usr/lib/mars-undo/mars-undo prepare - >/dev/null 2>&1; echo $?; }
-    sudo /usr/bin/rm -r /run/mars-test-bin; sudo /usr/lib/mars-undo/mars-undo mark >/dev/null 2>&1 || true')
+    sudo mount --bind /run/mars-test-bin/rm /usr/bin/rm &&
+    { echo mars-cancelled | sudo timeout -s KILL 15 /usr/lib/mars-undo/mars-undo prepare - >/dev/null 2>&1; echo $?; }
+    sudo umount /usr/bin/rm; sudo /usr/bin/rm -r /run/mars-test-bin; sudo /usr/lib/mars-undo/mars-undo mark >/dev/null 2>&1 || true')
   [ "$status" = 137 ] || fail "the prepare meant to hang after noting its packages ended with $status"
   vm 'sudo grep -qx mars-cancelled /var/lib/mars-boot/targets' ||
     fail "the cancelled prepare hung before noting its packages: $(vm 'sudo cat /var/lib/mars-boot/targets 2>&1')"
@@ -821,6 +863,21 @@ section_cutoff() {
     sudo /usr/lib/mars-undo/mars-undo finish --noconfirm --config /home/mars/standin/pacman.conf' >/dev/null 2>&1 &&
     vm 'sudo test ! -e /var/lib/mars-boot/cut-off' || fail "Finish Update didn't finish the update whose image starts a kernel gone"
   pass "an update stopped before its boot image was written (the image's kernel is gone) is a cut-off"
+  # the same with that kernel's modules kept, as no package's files (kernel-modules-hook copies the
+  # running kernel's back after an upgrade): here its folder moved and linked back, which
+  # pacman -Qo follows to where no package has it
+  vm 'printf "[Trigger]\nOperation = Install\nOperation = Upgrade\nType = Package\nTarget = mars-standin\n[Action]\nWhen = PostTransaction\nExec = /bin/sh -c \"mv /usr/lib/modules/%s /usr/lib/modules/mars-test-kept && ln -s mars-test-kept /usr/lib/modules/%s\"\n" "$(uname -r)" "$(uname -r)" |
+      sudo tee /etc/pacman.d/hooks/50-mars-test-kept-kernel.hook >/dev/null &&
+    sudo pacman -U --noconfirm ~/standin/2/*.pkg.tar.zst' >/dev/null 2>&1 || fail "couldn't run the update whose image starts a kernel kept as no package's"
+  vm 'test -L "/usr/lib/modules/$(uname -r)" && test -e "/usr/lib/modules/$(uname -r)/pkgbase"' ||
+    fail "the test hook didn't keep the kernel's modules as no package's"
+  [ "$(vm 'sudo cat /var/lib/mars-boot/cut-off 2>&1')" = mars-standin ] ||
+    fail "an update that left the image of a kernel no package holds wasn't noted: $(vm 'sudo cat /var/lib/mars-boot/cut-off 2>&1')"
+  vm 'sudo rm /etc/pacman.d/hooks/50-mars-test-kept-kernel.hook "/usr/lib/modules/$(uname -r)" &&
+    sudo mv /usr/lib/modules/mars-test-kept "/usr/lib/modules/$(uname -r)" &&
+    sudo /usr/lib/mars-undo/mars-undo finish --noconfirm --config /home/mars/standin/pacman.conf' >/dev/null 2>&1 &&
+    vm 'sudo test ! -e /var/lib/mars-boot/cut-off' || fail "Finish Update didn't finish the update whose image starts a kernel kept"
+  pass "an update stopped before its boot image was written is a cut-off though the old kernel's modules were kept"
   # a removal stopped at the snapshot (Ctrl-C there logs no transaction line): the next update,
   # removing nothing, is still noted as this one
   local out
@@ -882,6 +939,17 @@ EOF
   sleep 3
   blessed || fail "the finished update wasn't blessed: $(entries)"
   pass "Finish Update reinstalled what the cut-off update left, and the next boot proved it"
+  # a lock another package manager holds is no cut-off: unlock leaves it and says so (exit 3)
+  local held=0
+  vm 'sudo touch /var/lib/pacman/db.lck &&
+    sudo systemd-run -q --unit=mars-test-holder sh -c "exec 9</var/lib/pacman/db.lck; exec sleep 7778" &&
+    for _ in $(seq 20); do pgrep -fx "sleep 7778" >/dev/null && break; sleep 0.5; done' >/dev/null 2>&1
+  vm 'sudo /usr/lib/mars-undo/mars-undo unlock --noconfirm' >/dev/null 2>&1 || held=$?
+  [ "$held" = 3 ] && vm 'test -e /var/lib/pacman/db.lck && sudo test ! -e /var/lib/mars-boot/cut-off' ||
+    fail "unlock on a held lock: exit $held, cut-off $(vm 'sudo cat /var/lib/mars-boot/cut-off 2>&1')"
+  vm 'sudo systemctl stop mars-test-holder && sudo rm /var/lib/pacman/db.lck' >/dev/null 2>&1 ||
+    fail "couldn't let the held lock go"
+  pass "unlock leaves a lock another package manager holds, notes no cut-off, and exits 3"
   # the standin repository has only version 4: the next section starts from 2
   vm 'sudo pacman -U --noconfirm ~/standin/2/*.pkg.tar.zst' >/dev/null
 }

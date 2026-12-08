@@ -77,7 +77,7 @@ while time.monotonic() < deadline:
         found += 1
         if found >= args.count:
             sys.exit(0)
-        seen = seen[seen.index(args.until.encode()) + len(args.until):]
+        seen = seen[seen.index(args.until.encode()) + len(args.until.encode()):]
     seen = seen[-65536:]
     answered = min(answered, seen.count(PROMPT))
 sys.exit(1)

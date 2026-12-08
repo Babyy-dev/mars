@@ -6,7 +6,7 @@
 #   make-disk IMAGE AUTHORIZED_KEYS MARS_UNDO_SOURCE
 # The disk passphrase is $PASSPHRASE (default: mars-undo-test); user mars, same password.
 set -euo pipefail
-image=${1:?usage: make-disk IMAGE AUTHORIZED_KEYS}
+image=${1:?usage: make-disk IMAGE AUTHORIZED_KEYS MARS_UNDO_SOURCE}
 keys=${2:?usage: make-disk IMAGE AUTHORIZED_KEYS MARS_UNDO_SOURCE}
 undo_source=${3:?usage: make-disk IMAGE AUTHORIZED_KEYS MARS_UNDO_SOURCE}
 passphrase=${PASSPHRASE:-mars-undo-test}
