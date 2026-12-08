@@ -466,7 +466,7 @@ note_removals() {
 # prepare counts the tries of a system it took a snapshot of; one it skipped (still counted)
 # starts again from three
 arm() {
-  local covered= cut= trouble
+  local covered= cut= problem
   [ "${1:-}" != - ] || covered=$(cat) || true
   # pacman's last hook: all that's left is pacman taking its lock away, which may not reach the
   # disk before a crash that follows soon after
@@ -479,8 +479,8 @@ arm() {
   # image written in this transaction may be cut short, or gone; stopped before it wrote, the
   # image left whole starts the kernel the update took away. Every time (vfat's times are 2 s
   # coarse, so not "written since"): only its headers are read
-  if main_entry "$esp" >/dev/null && trouble=$(image_trouble); then
-    say "$trouble: this update counts as cut off"
+  if main_entry "$esp" >/dev/null && problem=$(image_trouble); then
+    say "$problem: this update counts as cut off"
     cut=1
     mark_cut_off || say "couldn't note the cut-off update"
   fi
@@ -1148,15 +1148,15 @@ redo() {
   [ -e "$cut_off_mark" ] || return 0
   # named only if still on the mark: a reinstall may have brought one in as a dependency
   local -a left=()
-  local trouble
+  local problem
   for name in "${missing[@]}"; do
     if grep -qxF -- "$name" "$cut_off_mark"; then left+=("$name"); fi
   done
   if [ "${#left[@]}" -gt 0 ]; then
     say "not in a repository or pacman's cache at the version installed, so not finished: ${left[*]} - reinstall them from where they came from (yay -S for an AUR package)$(counted_boot && [ -n "$(undo_numbers "$esp")" ] && echo ", or undo the update")"
-  elif trouble=$(image_trouble); then
+  elif problem=$(image_trouble); then
     # all reinstalled, the mark back all the same: arm found the boot image as bad as before
-    say "reinstalled, but $trouble (is the boot partition full?), so not finished$(counted_boot && [ -n "$(undo_numbers "$esp")" ] && echo ": undo the update, or free room and finish it again")"
+    say "reinstalled, but $problem (is the boot partition full?), so not finished$(counted_boot && [ -n "$(undo_numbers "$esp")" ] && echo ": undo the update, or free room and finish it again")"
   else
     say "reinstalled, but couldn't take them off the note of the cut-off update (is the disk full?): finish it again"
   fi

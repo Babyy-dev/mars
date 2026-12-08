@@ -55,8 +55,8 @@ trap 'exit 143' TERM
 # ssh exits 255 when it can't connect (the link to the lab drops now and then): try again
 # for a minute; a command that ran keeps its own exit status
 retry_ssh() {
-  local tries status
-  for tries in $(seq 12); do
+  local status
+  for _ in $(seq 12); do
     status=0
     "$@" || status=$?
     [ "$status" = 255 ] || return "$status"
@@ -95,7 +95,7 @@ fail() { printf 'FAIL  %s\n' "$*" >&2; exit 1; }
 # when the VM is to restart by itself in between, within SECONDS; the disk passphrase goes in
 # over the serial console, which listens before the reboot starts so no prompt goes by unseen
 reboot_vm() {
-  local command=${1:-sudo systemctl reboot} count=${2:-1} seconds=${3:-300} listener tries
+  local command=${1:-sudo systemctl reboot} count=${2:-1} seconds=${3:-300} listener
   # not tried again: a second listener would start the log and the count over
   ssh -o BatchMode=yes -o ConnectTimeout=10 "root@$host" "rm -f $serial; /var/lib/vz/undo/console $vmid --answer '$passphrase' --until 'login:' \
     --count $count --timeout $seconds --log $serial" </dev/null &
@@ -103,7 +103,7 @@ reboot_vm() {
   sleep 3
   vm_once "$command" 2>/dev/null || true
   wait "$listener" || fail "no login prompt after a reboot"
-  for tries in $(seq 30); do vm_once true 2>/dev/null && return 0; sleep 2; done
+  for _ in $(seq 30); do vm_once true 2>/dev/null && return 0; sleep 2; done
   fail "no ssh after a reboot"
 }
 # powers the VM off at the disk passphrase prompt, as someone who walks away would
@@ -113,9 +113,8 @@ abandon_prompt() {
 }
 power_off() {
   vm_once 'sudo systemctl poweroff' 2>/dev/null || true
-  local tries
-  for tries in $(seq 60); do
-    pve "qm status $vmid" | grep -q stopped && return 0
+  for _ in $(seq 60); do
+    pve "qm status $vmid" | grep stopped >/dev/null && return 0
     sleep 2
   done
   fail "the VM didn't power off"
@@ -123,8 +122,7 @@ power_off() {
 start_vm() {
   pve "qm start $vmid && /var/lib/vz/undo/console $vmid --answer '$passphrase' --until 'login:' --timeout 300" ||
     fail "no login prompt"
-  local tries
-  for tries in $(seq 30); do vm_once true 2>/dev/null && return 0; sleep 2; done
+  for _ in $(seq 30); do vm_once true 2>/dev/null && return 0; sleep 2; done
   fail "no ssh after starting"
 }
 entries() { vm 'sudo ls /efi/loader/entries' | tr '\n' ' '; }
@@ -156,9 +154,9 @@ up_before_check() {
 # boot-complete.target was reached), waiting (it ran in this boot and still waits 90 s in),
 # failed, or none
 check_result() {
-  local state tries started
+  local state started
   field() { sed -n "s/^$1=//p" <<<"$state"; }
-  for tries in $(seq 60); do
+  for _ in $(seq 60); do
     state=$(vm 'systemctl show -p InvocationID -p ExecMainStartTimestampMonotonic -p ActiveState \
         -p Result mars-undo-check.service
       echo "Uptime=$(cut -d. -f1 /proc/uptime)"
@@ -189,8 +187,7 @@ top_level() {
 trouble() { vm 'cat /run/mars-undo/trouble 2>/dev/null' | tr '\t' ' '; }
 # waits for the undo-after unit of a boot started from the undo entry
 await_after() {
-  local tries
-  for tries in $(seq 30); do
+  for _ in $(seq 30); do
     [ "$(vm 'systemctl show -P ActiveState mars-undo-after.service; systemctl show -P Result mars-undo-after.service' |
       tr '\n' ' ')" = "inactive success " ] && vm 'sudo test -e /var/lib/mars-boot/undone-handled' && return 0
     sleep 2
@@ -378,7 +375,7 @@ section_during() {
     fail "after the update: $(entries), watching $(vm 'sudo cat /var/lib/mars-boot/watching' | tr '\n' ' ')"
   reboot_vm
   # the check starts after graphical.target, which may come after ssh does
-  for tries in $(seq 30); do
+  for _ in $(seq 30); do
     [ "$(vm 'systemctl is-active mars-undo-check' || true)" = activating ] && break
     sleep 2
   done
@@ -386,7 +383,7 @@ section_during() {
     fail "the check isn't waiting for the gate: $(check_log 0)"
   vm 'sudo touch /run/mars-test-hang &&
     sudo systemd-run --quiet --unit=mars-test-pacman sh -c "pacman -U --noconfirm /home/mars/standin/4/*.pkg.tar.zst"'
-  for tries in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
+  for _ in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
   vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null || fail "the update never reached its hanging hook"
   vm 'sudo systemctl start mars-test-gate'
   sleep 30
@@ -396,7 +393,7 @@ section_during() {
     fail "the check didn't wait for the update under way: $log"
   pass "the check waits for an update under way on the boot it judges"
   vm 'sudo rm /run/mars-test-hang && sudo pkill -fx "/usr/bin/sleep 7777"'
-  for tries in $(seq 60); do vm 'systemctl is-active --quiet mars-test-pacman' || break; sleep 2; done
+  for _ in $(seq 60); do vm 'systemctl is-active --quiet mars-test-pacman' || break; sleep 2; done
   sleep 5
   [[ $(check_log 0) == *"an update ran on this boot: it is tried from the next start"* ]] && counted &&
     [ "$(standin_version)" = 4 ] || fail "after the update on the tried boot: $(entries), $(check_log 0)"
@@ -416,7 +413,7 @@ section_prompts() {
   counted || fail "entries after reinstalling: $(entries)"
   power_off
   # the first three are given back; the fourth counts, as would a prompt the update broke
-  for attempt in 1 2 3 4; do abandon_prompt; done
+  for _ in 1 2 3 4; do abandon_prompt; done
   start_vm
   initrd_log=$(vm 'sudo journalctl -b -u mars-undo-initrd -o cat --no-pager') || fail "no initrd log"
   [[ $initrd_log != *"is the system again"* ]] || fail "the abandoned prompts started the undo"
@@ -504,7 +501,7 @@ section_broken() {
   verify=$(vm 'sudo sbctl verify' 2>&1) || fail "sbctl verify failed: $verify"
   [[ $verify == *"/efi/EFI/mars/mars.efi is signed"* && $verify != *"not signed"* ]] ||
     fail "sbctl verify: $verify"
-  vm 'sudo sbctl status' | grep -q 'Secure Boot:.*Enabled' || fail "Secure Boot is off"
+  vm 'sudo sbctl status' | grep 'Secure Boot:.*Enabled' >/dev/null || fail "Secure Boot is off"
   pass "every boot file is signed and Secure Boot stayed on"
   vm "sudo grep -q '\"snapshot\": $point,' /var/lib/mars-boot/undone-notice" ||
     fail "no notice of the undo for the shell: $(vm 'sudo cat /var/lib/mars-boot/undone-notice')"
@@ -607,7 +604,7 @@ section_cutoff() {
   # the power goes while a hook of the transaction runs: version 4's own
   vm 'sudo touch /run/mars-test-hang &&
     sudo systemd-run --quiet --unit=mars-test-pacman sh -c "pacman -U --noconfirm /home/mars/standin/4/*.pkg.tar.zst"'
-  for tries in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
+  for _ in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
   vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null || fail "the update never reached its hanging hook"
   # what tells a held lock from a left one
   [ -n "$(vm 'sudo find /proc/[0-9]*/fd -maxdepth 1 -lname /var/lib/pacman/db.lck -print -quit 2>/dev/null')" ] ||
@@ -664,7 +661,7 @@ section_cutoff() {
   # repository of the stand-in alone, so nothing else is upgraded.
   vm 'sudo touch /run/mars-test-hang &&
     sudo systemd-run --quiet --unit=mars-test-pacman sh -c "pacman -U --noconfirm /home/mars/standin/4/*.pkg.tar.zst"'
-  for tries in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
+  for _ in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
   vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null || fail "the second update never reached its hanging hook"
   counted || fail "entries while the second update runs: $(entries)"
   # on disk before the cut, as the power going later would leave it: pacman's database has
@@ -690,12 +687,15 @@ section_cutoff() {
     repo-add -q ~/standin/repo/standin.db.tar.gz ~/standin/repo/*.pkg.tar.zst &&
     printf "[options]\nArchitecture = auto\nSigLevel = Never\n\n[standin]\nServer = file:///home/mars/standin/repo\n" >~/standin/pacman.conf'
   before=$(reinstalls)
-  vm 'sudo /usr/lib/mars-undo/mars-undo finish --noconfirm --config /home/mars/standin/pacman.conf' >/dev/null 2>&1 ||
+  [[ $(trouble) == "cut-off "* ]] || fail "the boot told no session of the cut-off: $(trouble)"
+  out=$(vm 'sudo /usr/lib/mars-undo/mars-undo finish --noconfirm --config /home/mars/standin/pacman.conf 2>&1') ||
     fail "Finish Update failed: $(vm 'sudo cat /var/lib/mars-boot/cut-off 2>&1')"
   vm 'sudo test ! -e /var/lib/mars-boot/cut-off && test ! -e /var/lib/pacman/db.lck' && [ "$(standin_version)" = 4 ] ||
     fail "after Finish Update: still noted, locked, or mars-standin $(standin_version)"
   [ "$(reinstalls)" = $((before + 1)) ] || fail "Finish Update never reinstalled mars-standin"
-  pass "Finish Update reinstalled the cut-off package from a repository"
+  [ -z "$(trouble)" ] && [[ $out != *"couldn't strike"* ]] ||
+    fail "after Finish Update a later session is still told of the cut-off ($(trouble)): $out"
+  pass "Finish Update reinstalled the cut-off package from a repository, and no later session is told of it"
   # from pacman's cache when no repository has the version installed (the mark as a cut-off leaves it)
   vm 'echo mars-standin | sudo tee /var/lib/mars-boot/cut-off >/dev/null &&
     sudo cp ~/standin/4/*.pkg.tar.zst /var/cache/pacman/pkg/'
@@ -865,7 +865,7 @@ EOF
       sudo tee /etc/pacman.d/hooks/50-mars-test-hang-remove.hook >/dev/null &&
     sudo touch /run/mars-test-hang &&
     sudo systemd-run --quiet --unit=mars-test-remove pacman -R --noconfirm mars-extra'
-  for tries in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
+  for _ in $(seq 60); do vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null && break; sleep 2; done
   vm 'pgrep -fx "/usr/bin/sleep 7777"' >/dev/null || fail "the removal never reached its hanging hook"
   vm sync
   pve "qm stop $vmid" >/dev/null

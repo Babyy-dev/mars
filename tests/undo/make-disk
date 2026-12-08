@@ -21,14 +21,13 @@ loop=
 # never removes a folder something is still mounted on: a recursive delete there would empty the
 # new system
 cleanup() {
-  local tries
   gpgconf --homedir "$work/root/etc/pacman.d/gnupg" --kill all 2>/dev/null || true
-  for tries in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     umount -R "$work/root" 2>/dev/null || true
-    findmnt -rn -o TARGET | grep -q "^$work/" || break
+    findmnt -rn -o TARGET | grep "^$work/" >/dev/null || break
     sleep 1
   done
-  if findmnt -rn -o TARGET | grep -q "^$work/"; then
+  if findmnt -rn -o TARGET | grep "^$work/" >/dev/null; then
     echo "make-disk: $work is still mounted: left as it is" >&2
     return
   fi
