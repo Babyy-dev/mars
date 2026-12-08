@@ -1,0 +1,12 @@
+[Unit]
+Description=Check that the system stays up after an update
+After=multi-user.target graphical.target
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=/usr/lib/mars-undo/mars-undo check
+
+[Install]
+RequiredBy=boot-complete.target

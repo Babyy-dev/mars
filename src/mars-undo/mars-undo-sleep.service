@@ -1,0 +1,13 @@
+[Unit]
+Description=Give back the boot tries a resume from hibernation took
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/mars-undo/mars-undo sleep-before
+ExecStop=/usr/lib/mars-undo/mars-undo sleep-after
+
+[Install]
+WantedBy=hibernate.target hybrid-sleep.target suspend-then-hibernate.target

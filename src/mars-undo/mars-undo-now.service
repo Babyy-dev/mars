@@ -1,0 +1,6 @@
+[Unit]
+Description=Undo the update this boot broke, now
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/mars-undo/mars-undo undo-now
